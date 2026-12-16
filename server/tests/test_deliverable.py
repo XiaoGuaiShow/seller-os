@@ -178,6 +178,28 @@ def test_pdf_without_chrome_raises_a_translatable_error(tmp_path, monkeypatch):
         deliverable.build_pdf(tmp_path / "x.pdf", "<html>hi</html>")
 
 
+@pytest.mark.parametrize("platform", ["darwin", "linux", "win32"])
+def test_pdf_chrome_keychain_isolation(tmp_path, monkeypatch, platform):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    out = tmp_path / "report.pdf"
+    monkeypatch.setattr(deliverable, "chrome_bin", lambda: "test-chrome")
+    monkeypatch.setattr(sys, "platform", platform)
+
+    def fake_run(cmd, **kwargs):
+        assert ("--use-mock-keychain" in cmd) == (platform == "darwin")
+        profiles = [Path(arg.split("=", 1)[1]) for arg in cmd if arg.startswith("--user-data-dir=")]
+        assert len(profiles) == 1
+        assert cmd[-1] == (profiles[0].parent / "report.html").as_uri()
+        out.write_bytes(b"%PDF-test")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert deliverable.build_pdf(out, "<html>test</html>") == out
+
+
 def test_pdf_is_produced_when_chrome_can_actually_run(tmp_path):
     """**"装了 Chrome"不等于"能跑无头"**。macOS 的 CI runner 上就是这样：
     二进制在，但无头打印会卡死。所以这里把"跑不动"当成环境不具备而跳过，
