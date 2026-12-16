@@ -46,7 +46,7 @@ def client_error(body: ClientErrorBody) -> dict:
 
 @router.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "IvyeaOps", "version": app_version()}
+    return {"status": "ok", "service": "SellerOS", "version": app_version()}
 
 
 class BackupBody(BaseModel):
@@ -84,7 +84,7 @@ def backup_list(_admin: str = Depends(require_admin)) -> dict:
     folder = Path(settings.data_dir) / "backups"
     items = []
     if folder.is_dir():
-        for p in sorted(folder.glob("ivyea-ops-backup-*.zip"),
+        for p in sorted([*folder.glob("seller-os-backup-*.zip"), *folder.glob("ivyea-ops-backup-*.zip")],
                         key=lambda x: x.stat().st_mtime, reverse=True):
             report = backup.inspect(p)
             items.append({"name": p.name, "path": str(p), "bytes": p.stat().st_size,
@@ -165,7 +165,7 @@ def audit_list(
         return Response(
             content=audit.to_csv(rows),
             media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": 'attachment; filename="ivyea-ops-audit.csv"'},
+            headers={"Content-Disposition": 'attachment; filename="seller-os-audit.csv"'},
         )
     return JSONResponse({"total": len(rows), "modules": audit.modules(), "rows": rows})
 

@@ -49,7 +49,7 @@ async def collect(owner: str, tid: str, wait: float) -> Any:
     entry = _tasks.get(tid or "")
     if entry is None or entry.owner != owner:
         return {"ok": False, "error": "task_not_found",
-                "detail": "任务不存在：可能已取走结果，或 IvyeaOps 中途重启过。"
+                "detail": "任务不存在：可能已取走结果，或 SellerOS 中途重启过。"
                           "报告类任务请先到对应板块的历史里找，别直接重跑。"}
     done, _ = await asyncio.wait({entry.task}, timeout=max(0.0, min(wait, 60.0)))
     if not done:

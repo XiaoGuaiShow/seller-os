@@ -19,12 +19,13 @@ from typing import Optional
 logger = logging.getLogger("ivyea.services.shared_layer.endpoint")
 
 _LOCK = threading.Lock()
-SERVER_NAME = "ivyea-ops"
+SERVER_NAME = "seller-os"
+LEGACY_SERVER_NAME = "ivyea-ops"
 
 
 def local_url() -> str:
     """本机 Agent 连回 ops 的地址。走回环，不绕公网域名（nginx 有读超时，长任务会被掐）。"""
-    configured = (os.getenv("IVYEA_OPS_SHARED_MCP_URL") or "").strip()
+    configured = (os.getenv("SELLER_OS_SHARED_MCP_URL") or "").strip()
     if configured:
         return configured.rstrip("/")
     from app.core.config import settings

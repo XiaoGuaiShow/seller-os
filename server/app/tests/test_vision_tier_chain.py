@@ -1,4 +1,4 @@
-"""视觉三档降级链在 IvyeaOps 侧的判定与排序。
+"""视觉三档降级链在 SellerOS 侧的判定与排序。
 
 盯住的故障：只看主脑 caps.vision → 主脑是纯文本模型时整条视觉链被判死，Listing 静默空转。
 老的「OpenAI 视觉 key / 全局兜底槽」已搬进独立的看图槽（见 tests/test_settings_migrate.py）。

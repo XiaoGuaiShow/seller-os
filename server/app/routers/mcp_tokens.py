@@ -56,7 +56,7 @@ def client_config(request: Request, token: str = "") -> Dict[str, Any]:
     # 自己那份能不能照抄。哪天格式分叉了，改这里就行。
     block = {
         "mcpServers": {
-            "ivyea-ops": {
+            "seller-os": {
                 "type": "http",
                 "url": endpoint,
                 "headers": {"Authorization": f"Bearer {shown}"},

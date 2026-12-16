@@ -9,10 +9,12 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from app.core.brand import import_legacy_env
+
 
 def _detect_root() -> Path:
-    """Return the IvyeaOps runtime root for source and frozen exe builds."""
-    explicit = os.getenv("IVYEA_OPS_ROOT", "").strip()
+    """Return the SellerOS runtime root for source and frozen exe builds."""
+    explicit = os.getenv("SELLER_OS_ROOT", "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
     if getattr(sys, "frozen", False):
@@ -21,12 +23,14 @@ def _detect_root() -> Path:
     return Path(__file__).resolve().parents[3]  # repo root
 
 
+import_legacy_env()
 _ROOT = _detect_root()
 load_dotenv(_ROOT / "server" / ".env")
+import_legacy_env()
 
 # load_dotenv 把 .env 灌进了 os.environ —— 也就是说**每个子进程都能读到**
 # 会话签名密钥和管理员密码哈希（终端里一条 env 命令就全看见了）。这里立刻把
-# IvyeaOps 自己的凭据摘走存进内部字典；下面这些 os.getenv 在摘走**之前**执行，
+# SellerOS 自己的凭据摘走存进内部字典；下面这些 os.getenv 在摘走**之前**执行，
 # 读到的仍是正确的值。详见 core/secret_env。
 from app.core import secret_env as _secret_env  # noqa: E402
 
@@ -94,19 +98,19 @@ class Settings:
     root_dir: Path = _ROOT
 
     # --- Networking ---
-    host: str = os.getenv("IVYEA_OPS_HOST", "127.0.0.1")
-    port: int = int(os.getenv("IVYEA_OPS_PORT", "8001"))
-    dev_mode: bool = os.getenv("IVYEA_OPS_DEV", "0") == "1"
+    host: str = os.getenv("SELLER_OS_HOST", "127.0.0.1")
+    port: int = int(os.getenv("SELLER_OS_PORT", "8001"))
+    dev_mode: bool = os.getenv("SELLER_OS_DEV", "0") == "1"
 
     # --- Security ---
-    # On first run if IVYEA_OPS_SECRET is absent we generate an ephemeral one.
+    # On first run if SELLER_OS_SECRET is absent we generate an ephemeral one.
     # For production: set it in .env so sessions survive process restarts.
-    secret_key: str = os.getenv("IVYEA_OPS_SECRET", "") or secrets.token_urlsafe(32)
+    secret_key: str = os.getenv("SELLER_OS_SECRET", "") or secrets.token_urlsafe(32)
 
     # A single user (personal hub). Username is arbitrary.
-    admin_user: str = os.getenv("IVYEA_OPS_USER", "admin")
+    admin_user: str = os.getenv("SELLER_OS_USER", "admin")
     # bcrypt hash, NOT plaintext. Generate with: python -m app.core.hashpw
-    admin_password_hash: str = os.getenv("IVYEA_OPS_PASSWORD_HASH", "")
+    admin_password_hash: str = os.getenv("SELLER_OS_PASSWORD_HASH", "")
 
     def __init__(self):
         # Auto-hash plaintext ADMIN_PASSWORD if no hash is set
@@ -119,11 +123,11 @@ class Settings:
                 except Exception:
                     logger.debug("self.admin_password_hash = bcrypt.hashpw 失败（旁路，已忽略）", exc_info=True)
 
-    session_cookie_name: str = "ivyea_ops_session"
+    session_cookie_name: str = "seller_os_session"
     session_max_age_seconds: int = 60 * 60 * 24 * 7  # 7 days
     # Empty default = host-only cookie (safest). Set to e.g. ".example.com"
     # only if you want the session shared across subdomains via auth_request.
-    cookie_domain: str = os.getenv("IVYEA_OPS_COOKIE_DOMAIN", "")
+    cookie_domain: str = os.getenv("SELLER_OS_COOKIE_DOMAIN", "")
 
     # CSRF: comma-separated list of origins permitted to make state-changing
     # requests to /api/*. Requests whose Origin header is missing or not in
@@ -132,14 +136,14 @@ class Settings:
     allowed_origins: list[str] = [
         o.strip()
         for o in os.getenv(
-            "IVYEA_OPS_ALLOWED_ORIGINS",
+            "SELLER_OS_ALLOWED_ORIGINS",
             "",
         ).split(",")
         if o.strip()
     ]
 
     # --- Data ---
-    data_dir: Path = Path(os.getenv("IVYEA_OPS_DATA_DIR", str(_ROOT / "data")))
+    data_dir: Path = Path(os.getenv("SELLER_OS_DATA_DIR", str(_ROOT / "data")))
 
 
 settings = Settings()

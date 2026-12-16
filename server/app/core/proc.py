@@ -2,16 +2,16 @@
 
 原来这个文件只管一件事（Windows 上别弹黑窗）。现在它还管更要紧的一件：
 
-**子进程默认读不到 IvyeaOps 的凭据。**
+**子进程默认读不到 SellerOS 的凭据。**
 
 为什么必须做（实测，不是假设）
 ------------------------------
 ``core/config`` 启动时 ``load_dotenv()`` 会把 ``server/.env`` 灌进 ``os.environ``，
 而 README 正是建议把密钥放那儿。于是任何子进程都能直接读到：
 
-    IVYEA_OPS_SECRET          ← **会话签名密钥**，拿到就能伪造管理员 cookie
-    IVYEA_OPS_PASSWORD_HASH   ← 管理员密码哈希，可离线爆破
-    IVYEA_OPS_ALERT_APP_SECRET
+    SELLER_OS_SECRET          ← **会话签名密钥**，拿到就能伪造管理员 cookie
+    SELLER_OS_PASSWORD_HASH   ← 管理员密码哈希，可离线爆破
+    SELLER_OS_ALERT_APP_SECRET
     SORFTIME_KEY
 
 而全仓有 ~69 处 spawn，其中不少跑的是**不完全可控的代码**：终端里用户敲的命令、
@@ -27,7 +27,7 @@ agents 里 AI 自己决定的工具调用、skills 目录下 63 个可执行脚�
 * **默认剥离**：名字像凭据的一律不传给子进程。
 * **要用就显式声明**：``child_env(allow=["IVYEA_API_TOKEN"])`` —— 谁需要谁自己写
   出来，读代码的人一眼能看见"这个子进程能碰到哪些秘密"。
-* **留逃生舱**：``IVYEA_OPS_CHILD_ENV_ALLOW`` 逗号分隔，给"我的某个工具就是靠
+* **留逃生舱**：``SELLER_OS_CHILD_ENV_ALLOW`` 逗号分隔，给"我的某个工具就是靠
   环境变量拿 key"的用户兜底，不至于升级后突然坏掉且无法自救。
 """
 from __future__ import annotations
@@ -69,7 +69,7 @@ def no_window_kwargs() -> dict:
 
 
 def _extra_allow() -> set:
-    raw = os.environ.get("IVYEA_OPS_CHILD_ENV_ALLOW", "")
+    raw = os.environ.get("SELLER_OS_CHILD_ENV_ALLOW", "")
     return {n.strip() for n in raw.split(",") if n.strip()}
 
 

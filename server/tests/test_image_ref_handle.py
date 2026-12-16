@@ -93,7 +93,7 @@ def test_old_handles_are_pruned_so_the_dir_cannot_grow_without_bound(monkeypatch
 
 def test_image_generate_tool_accepts_a_handle(monkeypatch):
     """agent 侧的入口：句柄要能一路走到 image_submit 的 image_urls。"""
-    from app.services import ivyea_ops_tools
+    from app.services import seller_os_tools
 
     seen: dict = {}
 
@@ -102,7 +102,7 @@ def test_image_generate_tool_accepts_a_handle(monkeypatch):
         return {"task_id": "edit_x"}
 
     monkeypatch.setattr(media, "submit_image", _fake_submit)
-    out = asyncio.run(ivyea_ops_tools._image_generate(
+    out = asyncio.run(seller_os_tools._image_generate(
         {"prompt": "改成夜景", "image_urls": ["ivyea-ref://deadbeef"]}))
     assert seen["urls"] == ["ivyea-ref://deadbeef"]
     assert out["task_id"] == "edit_x"

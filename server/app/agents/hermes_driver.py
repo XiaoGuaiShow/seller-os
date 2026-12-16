@@ -95,7 +95,7 @@ def _proc_env() -> dict:
     extra = [os.path.expanduser("~/.local/bin"), os.path.expanduser("~/.hermes/node/bin")]
     env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
     env.setdefault("HOME", os.path.expanduser("~"))
-    # Inject the API keys IvyeaOps wrote to ~/.hermes/.env into the subprocess env.
+    # Inject the API keys SellerOS wrote to ~/.hermes/.env into the subprocess env.
     # Hermes may not auto-load that file (especially on Windows), so without this the
     # model configured under 系统配置 has no key and silently fails — while the same
     # model "works" from a CLI terminal where the key is exported in the shell.

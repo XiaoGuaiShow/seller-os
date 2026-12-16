@@ -201,7 +201,7 @@ def page(
         f"<title>{esc(title)}</title>\n<style>{_CSS}</style>\n</head>\n<body>\n<main class=\"wrap\">\n"
         f'<header class="hd"><div class="hd-main">{"".join(head_bits)}</div>{score_html}</header>\n'
         + "\n".join(body)
-        + '\n<div class="foot">IvyeaOps 生成 · 数字由程序从数据源算出，文字解读只引用这些数字</div>\n'
+        + '\n<div class="foot">SellerOS 生成 · 数字由程序从数据源算出，文字解读只引用这些数字</div>\n'
         "</main>\n</body>\n</html>\n"
     )
 

@@ -39,7 +39,7 @@ logger = logging.getLogger("ivyea.services.agent_backends.codex")
 _CAPS = Capabilities(text=True, vision=True, tools=True, sessions=True, permissions=False,
                      questions=False, rewind=False, inject=False, native_skills=False)
 _ALLOW_ENV = ("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_HOME", "CODEX_API_KEY", "AZURE_OPENAI_API_KEY")
-_TOKEN_ENV = "IVYEA_OPS_MCP_TOKEN"
+_TOKEN_ENV = "SELLER_OS_MCP_TOKEN"
 
 
 def codex_account() -> dict:
@@ -281,7 +281,7 @@ class CodexBackend:
         cfg = _config_file()
         cfg.parent.mkdir(parents=True, exist_ok=True)
         existing = cfg.read_text(encoding="utf-8") if cfg.is_file() else ""
-        block = (f'\n# IvyeaOps 共享层（知识库 / 记忆 / 技能 / 数据源）。在 IvyeaOps 系统配置 → 智能体 里断开\n'
+        block = (f'\n# SellerOS 共享层（知识库 / 记忆 / 技能 / 数据源）。在 SellerOS 系统配置 → 智能体 里断开\n'
                  f'[mcp_servers.{server.name}]\nurl = "{server.url}"\n'
                  f'http_headers = {{ Authorization = "Bearer {server.token}" }}\n')
         cfg.write_text(existing.rstrip("\n") + "\n" + block, encoding="utf-8")

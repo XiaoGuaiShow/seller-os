@@ -108,7 +108,7 @@ def test_unhandled_exception_returns_contract_and_logs_stack(client, boom_route,
 
 def test_log_file_written_and_tailable(tmp_path, monkeypatch):
     """落盘 + tail_log：诊断包取日志靠的就是这两个。"""
-    monkeypatch.setenv("IVYEA_OPS_LOG_FILE", "1")
+    monkeypatch.setenv("SELLER_OS_LOG_FILE", "1")
     root = logging.getLogger()
     saved_handlers, saved_level = root.handlers[:], root.level
     monkeypatch.setattr(obs, "_configured", False)

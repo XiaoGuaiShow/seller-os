@@ -43,7 +43,7 @@ def _brain_root() -> Path:
     val = hub_settings.get("brain_root")
     if val:
         return Path(str(val)).resolve()
-    fallback = os.environ.get("IVYEA_OPS_BRAIN_ROOT") or str(Path.home() / "brain")
+    fallback = os.environ.get("SELLER_OS_BRAIN_ROOT") or str(Path.home() / "brain")
     return Path(fallback).resolve()
 
 

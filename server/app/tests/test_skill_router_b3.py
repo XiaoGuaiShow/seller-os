@@ -19,10 +19,10 @@ def client(tmp_path: Path, monkeypatch):
     studio = tmp_path / "skill-studio"
     skills.mkdir()
     studio.mkdir()
-    monkeypatch.setenv("IVYEA_OPS_SKILLS_ROOT", str(skills))
-    monkeypatch.setenv("IVYEA_OPS_STUDIO_ROOT", str(studio))
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
-    monkeypatch.setenv("IVYEA_OPS_ALLOWED_ORIGINS", _ORIGIN)
+    monkeypatch.setenv("SELLER_OS_SKILLS_ROOT", str(skills))
+    monkeypatch.setenv("SELLER_OS_STUDIO_ROOT", str(studio))
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", _ORIGIN)
 
     import importlib
     from app.core import config as cfg_mod

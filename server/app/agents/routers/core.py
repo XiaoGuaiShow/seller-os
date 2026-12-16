@@ -22,7 +22,7 @@ async def system_update() -> dict:
     # Updates are managed by the ops deployment, not from inside agents.
     return {
         "success": False,
-        "message": "Updates are managed by the IvyeaOps deployment; in-app update is disabled.",
+        "message": "Updates are managed by the SellerOS deployment; in-app update is disabled.",
     }
 
 

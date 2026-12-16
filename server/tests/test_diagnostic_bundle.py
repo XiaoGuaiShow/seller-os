@@ -81,10 +81,10 @@ def test_bundle_contains_expected_files(tmp_path):
         "config.redacted.json",
         "db_stats.json",
         "local_checks.json",
-        "logs/ivyea-ops.log",
+        "logs/seller-os.log",
     }
     versions = json.loads(entries["versions.json"])
-    assert versions["ivyea_ops"] and versions["python"] and versions["platform"]
+    assert versions["seller_os"] and versions["python"] and versions["platform"]
 
 
 def test_bundle_never_contains_a_live_secret(tmp_path, monkeypatch):
@@ -119,7 +119,7 @@ def test_bundle_reports_tables_but_no_row_content(tmp_path):
 def test_bundle_survives_missing_log_file(tmp_path):
     """日志还没生成时也必须导得出来，不能抛。"""
     entries = _entries(diagnostics.build_bundle(data_dir=tmp_path))
-    assert entries["logs/ivyea-ops.log"] == b""
+    assert entries["logs/seller-os.log"] == b""
 
 
 def test_bundle_makes_no_network_calls(tmp_path, monkeypatch):
@@ -151,7 +151,7 @@ def test_endpoint_returns_a_zip_attachment(admin_client):
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/zip"
     assert "attachment" in r.headers["content-disposition"]
-    assert "ivyea-ops-diagnostic-" in r.headers["content-disposition"]
+    assert "seller-os-diagnostic-" in r.headers["content-disposition"]
     with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
         assert "versions.json" in zf.namelist()
         assert zf.testzip() is None

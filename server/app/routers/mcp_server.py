@@ -1,4 +1,4 @@
-"""对外 MCP 服务：把 IvyeaOps 的亚马逊能力开放给别的 Agent。
+"""对外 MCP 服务：把 SellerOS 的亚马逊能力开放给别的 Agent。
 
 对标贝狸的 Amazon Seller MCP，**但方向是反的**：贝狸发的令牌指向贝狸的云，用户
 要用就得把店铺授权交出去；我们发的令牌指向**用户自己的机器** —— Claude Desktop、
@@ -31,7 +31,7 @@ logger = logging.getLogger("ivyea.routers.mcp_server")
 router = APIRouter()
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "ivyea-ops", "version": "1"}
+SERVER_INFO = {"name": "seller-os", "version": "1"}
 
 # 每令牌每分钟的调用上限。挡的不是攻击（令牌泄漏了限速也救不了），是**失控的
 # Agent 循环** —— 对面一个写坏的 while 循环能把这台自托管机器的 CPU 和上游

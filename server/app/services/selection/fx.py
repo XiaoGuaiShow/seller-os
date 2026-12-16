@@ -36,7 +36,7 @@ def _lock() -> asyncio.Lock:
         lock = _locks[id(loop)] = asyncio.Lock()
     return lock
 
-#: 站点代码 → 币种。站点代码沿用 IvyeaOps 的写法（英国是 UK）。
+#: 站点代码 → 币种。站点代码沿用 SellerOS 的写法（英国是 UK）。
 SITE_CURRENCY = {
     "US": "USD", "CA": "CAD", "MX": "MXN", "BR": "BRL", "UK": "GBP", "GB": "GBP",
     "DE": "EUR", "FR": "EUR", "IT": "EUR", "ES": "EUR", "NL": "EUR", "BE": "EUR", "IE": "EUR",

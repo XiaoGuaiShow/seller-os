@@ -385,7 +385,7 @@ def _hook(hits: Path, stdin: dict, answer: dict | None, env: dict | None = None)
     t = threading.Thread(target=answer_it)
     t.start()
     try:
-        full = {k: v for k, v in os.environ.items() if k != "IVYEA_OPS_TASK"}
+        full = {k: v for k, v in os.environ.items() if k != "SELLER_OS_TASK"}
         full.update(env or {})
         return subprocess.run([sys.executable, str(script), str(hits), "claude"], input=json.dumps(stdin),
                               capture_output=True, text=True, timeout=30, env=full)
@@ -415,7 +415,7 @@ def test_hook_script_stays_quiet_otherwise(tmp_path):
     assert _hook(hits, {"error": "rate_limit"}, {"action": "none"}).returncode == 0
     assert _hook(hits, {"error": "server_error"}, {"action": "switched"}).returncode == 0
     # ops 自己起的进程：一律不管（ops 当场处理）
-    r = _hook(hits, {"error": "rate_limit"}, {"action": "switched"}, env={"IVYEA_OPS_TASK": "1"})
+    r = _hook(hits, {"error": "rate_limit"}, {"action": "switched"}, env={"SELLER_OS_TASK": "1"})
     assert r.returncode == 0 and not list(hits.glob("*"))
 
 

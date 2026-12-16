@@ -21,7 +21,7 @@ from app.services import agent_mcp
 from app.services import console_sessions
 from app.services.console_bridge import store as _ext
 from app.services import ivyea_agent_service as svc
-from app.services import ivyea_ops_tools
+from app.services import seller_os_tools
 from app.core.errors import ServiceError
 
 logger = logging.getLogger("ivyea.services.agent_console")
@@ -876,18 +876,18 @@ def _checked_auth_provider(provider_id: str) -> str:
 _SESSION_FILE_MAX_BYTES = 10 * 1024 * 1024
 
 
-def _bridge_ctx(authorization: str) -> ivyea_ops_tools.BridgeContext:
+def _bridge_ctx(authorization: str) -> seller_os_tools.BridgeContext:
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise ServiceError(status_code=401, detail="missing bridge bearer token")
-    return ivyea_ops_tools.activate_bridge(token.strip())
+    return seller_os_tools.activate_bridge(token.strip())
 
 
 # ── 路由用的业务入口（路由函数体原样下沉）──────────────────────────────
 
 def agent_version() -> dict[str, Any]:
     """IvyeaAgent 版本卡片：当前版本 + GitHub 最新版 + 是否有更新（供系统配置显示/更新按钮）。
-    frozen=True 时 IvyeaAgent 是打包进 IvyeaOpsServer.exe 的、随 IvyeaOps 一起更新（无法独立升级）。
+    frozen=True 时 IvyeaAgent 是打包进 SellerOS.exe 的、随 SellerOS 一起更新（无法独立升级）。
     latest_known=False 表示这次没能连上 GitHub 查到最新版（别当成"已是最新"，要提示无法检查）。"""
     import sys as _sys
     installed = svc._installed_agent_version("") or svc.agent_version()
@@ -1495,7 +1495,7 @@ def agent_mcp_delete(name: str) -> dict[str, Any]:
 
 
 def ops_tools(module: str = "", query: str = "") -> dict[str, Any]:
-    out = ivyea_ops_tools.list_tools(module=module, query=query)
+    out = seller_os_tools.list_tools(module=module, query=query)
     out["tools"] = [{k: v for k, v in t.items() if k != "parameters"} for t in out["tools"]]
     return out
 

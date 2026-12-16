@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.services import ivyea_ops_tools as ops
+from app.services import seller_os_tools as ops
 from app.services.capabilities import grants, invoke as inv, policy, registry, results, table, tasks
 
 
@@ -538,7 +538,7 @@ def test_scheduled_task_gets_readonly_bridge(monkeypatch):
 
 def test_base_url_uses_loopback_for_local_agent(monkeypatch):
     from app.routers import ivyea_agent as r
-    monkeypatch.delenv("IVYEA_OPS_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("SELLER_OS_BRIDGE_URL", raising=False)
 
     class Req:
         scope = {"server": ("127.0.0.1", 8001)}
@@ -652,20 +652,20 @@ def test_generic_call_endpoint_never_performs_external_actions(monkeypatch):
     """/ops-tools/call 没有审批卡：发邮件、改广告这类一个都不许从这里执行。"""
     import asyncio
 
-    from app.services import ivyea_ops_tools
+    from app.services import seller_os_tools
     ran = []
 
     async def boom(name, *a, **k):
         ran.append(name)
         return {"ok": True}
 
-    monkeypatch.setattr(ivyea_ops_tools, "_execute", boom)
-    names = [x["name"] for x in ivyea_ops_tools.list_tools()["tools"] if ivyea_ops_tools.risk_of(x["name"]) == "R3"]
+    monkeypatch.setattr(seller_os_tools, "_execute", boom)
+    names = [x["name"] for x in seller_os_tools.list_tools()["tools"] if seller_os_tools.risk_of(x["name"]) == "R3"]
     assert "mail.send" in names
     loop = asyncio.new_event_loop()
     try:
         for n in names:
-            res = loop.run_until_complete(ivyea_ops_tools.call_tool(n, {}, {"id": 1, "role": "admin", "username": "admin"}))
+            res = loop.run_until_complete(seller_os_tools.call_tool(n, {}, {"id": 1, "role": "admin", "username": "admin"}))
             assert res["error"] == "not_allowed", n
     finally:
         loop.close()

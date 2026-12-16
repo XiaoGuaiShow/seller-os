@@ -5,7 +5,7 @@
 `client/src/lib/themes.ts` 里。两份分处两种语言，没法靠类型系统对齐。
 
 不钉住的后果已经发生过一次：在 `lib/themes.ts` 出现之前，同一份清单手抄了三份
-（workbench.css / MainLayout.tsx / agents/utils/ivyeaOpsTheme.ts），其中
+（workbench.css / MainLayout.tsx / agents/utils/sellerOsTheme.ts），其中
 deep-space、smoke-gold、catppuccin、hermes 四套的强调色 CSS 和 TS 是两个值 ——
 hermes 一个是橙 `#e8a84a`、一个是绿 `#34d399`。表现为主题选择器上的小圆点
 和点进去之后的界面根本不是一个颜色，而且没有任何报错。

@@ -70,7 +70,7 @@ def test_build_keeps_old_chunks_and_prunes():
 
 
 def test_nginx_template_gzip_never_touches_sse():
-    conf = (ROOT / "deploy" / "nginx" / "ivyea-ops.conf.template").read_text(encoding="utf-8")
+    conf = (ROOT / "deploy" / "nginx" / "seller-os.conf.template").read_text(encoding="utf-8")
     assert re.search(r"^\s*gzip on;", conf, re.M)
     types = re.search(r"^\s*gzip_types([^;]*);", conf, re.M)
     assert types, "开了 gzip 就要显式列 gzip_types"

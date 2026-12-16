@@ -159,7 +159,7 @@ def build_xlsx(out_path: Path, findings: Dict[str, Any], meta: Dict[str, Any]) -
          "结论由 AI 基于你提供的数据得出，建议动作请在执行前自行复核。"
          "标注为「不可回滚」的动作尤其如此。"),
         ("生成方",
-         "IvyeaOps（自托管）。这份文件在你自己的机器上生成，数据没有离开过它。"),
+         "SellerOS（自托管）。这份文件在你自己的机器上生成，数据没有离开过它。"),
     ]
     for i, (k, v) in enumerate(rows, start=1):
         _cell(info, i, 1, k, bold=True)
@@ -199,7 +199,7 @@ def build_pptx(out_path: Path, findings: Dict[str, Any], meta: Dict[str, Any]) -
     _tb(slide, Inches(0.9), Inches(3.7), Inches(11.5), Inches(0.6), sub, size=16,
         color=RGBColor(0x66, 0x6E, 0x6A))
     _tb(slide, Inches(0.9), Inches(6.3), Inches(11.5), Inches(0.6),
-        f"共 {len(items)} 条结论 · 由 IvyeaOps 在本机生成，数据未离开这台机器",
+        f"共 {len(items)} 条结论 · 由 SellerOS 在本机生成，数据未离开这台机器",
         size=12, color=RGBColor(0x8A, 0x92, 0x8E))
 
     for idx, f in enumerate(items, start=1):
@@ -374,5 +374,5 @@ def build_markdown(findings: Dict[str, Any], meta: Dict[str, Any]) -> str:
 
     if findings.get("data_notes"):
         lines += ["---", "", f"数据说明：{findings['data_notes']}", ""]
-    lines.append("_由 IvyeaOps 在你自己的机器上生成，数据没有离开过它。_")
+    lines.append("_由 SellerOS 在你自己的机器上生成，数据没有离开过它。_")
     return "\n".join(lines)

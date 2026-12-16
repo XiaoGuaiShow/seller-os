@@ -2,7 +2,7 @@
 
 为什么自己写：Listing 成图要给用户一个能直接拖进 Photoshop 的分层文件，而 Pillow
 只能读 PSD 不能写；能写 PSD 的第三方库（pytoshop 之类）为一个下载按钮拉一整个
-依赖不划算，且要跟着 IvyeaOps 一起打进 Windows 的 PyInstaller 包。PSD 的
+依赖不划算，且要跟着 SellerOS 一起打进 Windows 的 PyInstaller 包。PSD 的
 "8BPS" 结构本身很直白，够用的一版就在这里。
 
 产出规格：8 bit / 通道、RGB 色彩模式、每图层带 alpha，图层与合并图都用 PackBits

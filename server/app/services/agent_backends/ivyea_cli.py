@@ -46,13 +46,13 @@ def permission_args(binary: str, *, write: bool) -> List[str]:
 
     - 不许写：``default``（写工具一出现就终止整轮），比 policy 更保守，不依赖用户配没配 policy.json；
     - 许写：默认 ``approve-all``（广告审计的 xlsx 方案要写文件）。运维在 ~/.ivyea/policy.json 配好
-      写根 / 命令白名单后，可设环境变量 ``IVYEA_OPS_IVYEA_PERMISSION_MODE=policy`` 切到 policy 档
+      写根 / 命令白名单后，可设环境变量 ``SELLER_OS_IVYEA_PERMISSION_MODE=policy`` 切到 policy 档
       （单个工具被拒不终止整轮）；老版本命令行不认 ``--permission-mode`` 时退回 ``--approve-all``。
     """
     has_mode = "--permission-mode" in chat_help(binary)
     if not write:
         return ["--permission-mode", "default"] if has_mode else []
-    mode = (os.environ.get("IVYEA_OPS_IVYEA_PERMISSION_MODE") or "approve-all").strip().lower()
+    mode = (os.environ.get("SELLER_OS_IVYEA_PERMISSION_MODE") or "approve-all").strip().lower()
     if mode == "policy" and has_mode:
         return ["--permission-mode", "policy"]
     return ["--approve-all"]

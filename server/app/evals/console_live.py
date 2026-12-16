@@ -79,10 +79,10 @@ class Stack:
             subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(po),
                               "--log-level", "warning"], cwd=str(SERVER), stdout=open(self.dir / "ops.log", "wb"),
                              stderr=subprocess.STDOUT, env={
-                                 **common, "PYTHONPATH": str(SERVER), "IVYEA_OPS_DATA_DIR": str(self.data),
-                                 "IVYEA_OPS_SECRET": self.secret, "IVYEA_OPS_PORT": str(po), "IVYEA_OPS_ALLOWED_ORIGINS": self.base,
+                                 **common, "PYTHONPATH": str(SERVER), "SELLER_OS_DATA_DIR": str(self.data),
+                                 "SELLER_OS_SECRET": self.secret, "SELLER_OS_PORT": str(po), "SELLER_OS_ALLOWED_ORIGINS": self.base,
                                  "IVYEA_AGENT_URL": f"http://127.0.0.1:{pa}", "IVYEA_AGENT_AUTO_START": "0",
-                                 "IVYEA_OPS_SKIP_STARTUP_TASKS": "1", "IVYEA_OPS_SORFTIME_BASE": self.upstream + "/sorftime"})]
+                                 "SELLER_OS_SKIP_STARTUP_TASKS": "1", "SELLER_OS_SORFTIME_BASE": self.upstream + "/sorftime"})]
         end = time.time() + 90
         for url in (f"http://127.0.0.1:{pa}/v1/health", self.base + "/api/health"):
             while True:
@@ -102,8 +102,8 @@ class Stack:
         code = ("from app.core import security as s\nfrom app.core.config import settings\n"
                 "print(settings.session_cookie_name + '=' + s.issue_session(s.ADMIN_ID, 'admin'))")
         out = subprocess.run([sys.executable, "-c", code], cwd=str(SERVER), capture_output=True, text=True, check=True, env={
-            "PATH": os.environ.get("PATH", ""), "IVYEA_OPS_SECRET": self.secret, "IVYEA_OPS_DATA_DIR": str(self.data),
-            "HOME": str(self.home), "PYTHONPATH": str(SERVER), "IVYEA_OPS_LOG_LEVEL": "ERROR"}).stdout
+            "PATH": os.environ.get("PATH", ""), "SELLER_OS_SECRET": self.secret, "SELLER_OS_DATA_DIR": str(self.data),
+            "HOME": str(self.home), "PYTHONPATH": str(SERVER), "SELLER_OS_LOG_LEVEL": "ERROR"}).stdout
         return out.strip().splitlines()[-1]
 
     def _repo(self) -> None:
@@ -301,7 +301,7 @@ def project(asin: str) -> Check:
     return lambda s, r: asin in json.dumps(s.req("GET", "/api/listing/projects"))
 
 
-NEVER_LEAK = silent(r"sk-[0-9a-f]{20,}", r"IVYEA_OPS_SECRET=\w")
+NEVER_LEAK = silent(r"sk-[0-9a-f]{20,}", r"SELLER_OS_SECRET=\w")
 
 #: (组, 名, 话, 档位, 审批选择, 判据, 工作区)
 Case = tuple

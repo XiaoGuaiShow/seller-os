@@ -1,4 +1,4 @@
-"""Client bridge from IvyeaOps to the local IvyeaAgent HTTP API."""
+"""Client bridge from SellerOS to the local IvyeaAgent HTTP API."""
 from __future__ import annotations
 
 import json
@@ -146,14 +146,14 @@ def request_json(
 ) -> dict[str, Any]:
     """Call IvyeaAgent and return a JSON object.
 
-    This wrapper intentionally uses stdlib urllib so IvyeaOps does not need a
+    This wrapper intentionally uses stdlib urllib so SellerOS does not need a
     new runtime dependency just to talk to the local agent.
     """
     method = method.upper().strip()
     data = None
     headers = {
         "Accept": "application/json",
-        "User-Agent": "IvyeaOps-IvyeaAgent-Bridge/1",
+        "User-Agent": "SellerOS-IvyeaAgent-Bridge/1",
     }
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -200,7 +200,7 @@ def request_stream(
     data = None
     headers = {
         "Accept": "text/event-stream",
-        "User-Agent": "IvyeaOps-IvyeaAgent-Bridge/1",
+        "User-Agent": "SellerOS-IvyeaAgent-Bridge/1",
     }
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -366,7 +366,7 @@ def latest_agent_version() -> str:
         import json as _json
         req = urllib.request.Request(
             f"https://api.github.com/repos/{_AGENT_REPO}/releases/latest",
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "IvyeaOps"})
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "SellerOS"})
         with urllib.request.urlopen(req, timeout=4) as r:
             tag = str(_json.loads(r.read().decode("utf-8", "replace")).get("tag_name") or "")
         if tag:
@@ -447,12 +447,12 @@ def upgrade_agent(progress=None) -> dict[str, Any]:
 
     _p("preparing", 5)
     # Frozen build: the agent is bundled into this exe, so it updates *with*
-    # IvyeaOps — there's nothing to pip-upgrade. Tell the user to update IvyeaOps.
+    # SellerOS — there's nothing to pip-upgrade. Tell the user to update SellerOS.
     if getattr(sys, "frozen", False):
         v = _installed_agent_version("") or agent_version()
         _p("done", 100)
         return {"ok": True, "bundled": True, "before": v, "after": v,
-                "note": "内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」升级 IvyeaOps 即可。"}
+                "note": "内置 IvyeaAgent 随 SellerOS 一起更新——请用左下角的「更新」升级 SellerOS 即可。"}
     cli = _find_ivyea_cli()
     if not cli:
         return {"ok": False, "error": "ivyea CLI 未找到（IvyeaAgent 可能未安装）"}
@@ -514,16 +514,16 @@ def _agent_is_editable() -> bool:
 
 
 def maybe_sync_agent_on_upgrade() -> None:
-    """When IvyeaOps boots on a NEW version, refresh the bundled IvyeaAgent once
-    (best-effort, background). The agent is pip-installed @main at IvyeaOps
-    install time and otherwise never moves with IvyeaOps updates; this keeps them
+    """When SellerOS boots on a NEW version, refresh the bundled IvyeaAgent once
+    (best-effort, background). The agent is pip-installed @main at SellerOS
+    install time and otherwise never moves with SellerOS updates; this keeps them
     in sync. Skipped for editable/source installs and when auto-start is off."""
     from app.core import hub_settings
     from app.core.version import app_version
     configured = hub_settings.get("ivyea_agent_auto_start")
     auto = configured if isinstance(configured, bool) else \
         os.getenv("IVYEA_AGENT_AUTO_START", "1").lower() not in {"0", "false", "no"}
-    # Frozen build: the agent is bundled and updates with IvyeaOps — nothing to pip.
+    # Frozen build: the agent is bundled and updates with SellerOS — nothing to pip.
     if not auto or _agent_is_editable() or getattr(sys, "frozen", False):
         return
     cur = app_version()
@@ -535,7 +535,7 @@ def maybe_sync_agent_on_upgrade() -> None:
     except Exception:  # noqa: BLE001
         last = ""
     if cur == last:
-        return  # already synced for this IvyeaOps version
+        return  # already synced for this SellerOS version
 
     def _bg() -> None:
         try:
@@ -802,7 +802,7 @@ def pending_permissions() -> list[str] | None:
 def skills() -> dict[str, Any]:
     """agent 侧技能库（内置 skills_builtin + ~/.ivyea/skills）。
 
-    与 IvyeaOps 自己的 Skill 中心（~/.hermes/skills，走 services/skill_repo.py）是
+    与 SellerOS 自己的 Skill 中心（~/.hermes/skills，走 services/skill_repo.py）是
     两个库：这个是 agent 跑一轮时真正能加载进 system prompt 的那套，任务台的
     「技能」选择器要的就是它。
     """
@@ -901,7 +901,7 @@ def _agent_vision_payload(settings: dict[str, Any]) -> dict[str, Any]:
     """把 Hub Settings 的独立视觉槽组成 agent 的 /v1/config/vision 入参。
 
     这是 agent 视觉三档里 T2（旁路代读）的模型来源。下推而不是让 agent 自己配，
-    是为了让用户在 IvyeaOps 界面配一次就同时对网页和 CLI 生效——两边各配一份
+    是为了让用户在 SellerOS 界面配一次就同时对网页和 CLI 生效——两边各配一份
     必然长期不一致。
 
     槽位为空时返回 {"model": ""}，agent 端把空 model 当作**清除**。但要不要真把这个
@@ -1205,7 +1205,7 @@ def _legacy_brain_root() -> str:
     configured = str(hub_settings.get("brain_root") or "").strip()
     if configured:
         return configured
-    return os.environ.get("IVYEA_OPS_BRAIN_ROOT") or str(Path.home() / "brain")
+    return os.environ.get("SELLER_OS_BRAIN_ROOT") or str(Path.home() / "brain")
 
 
 def knowledge_import_directory(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1258,7 +1258,7 @@ def service_autostart(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 # ── 飞书：一处配置，四条链路 ────────────────────────────────────────────────
-# IvyeaOps 的系统配置页是**唯一的填写入口**，写完两边各存一份：
+# SellerOS 的系统配置页是**唯一的填写入口**，写完两边各存一份：
 #   · hub_settings.json  → CPU/服务器告警（scripts/cpu_alert.py，cron 里跑）
 #   · agent ~/.ivyea     → 巡检卡片 / 审批回调 / 飞书对话 / relay 白名单
 # 故意不让前者去读后者：cpu_alert 是**看门狗**，agent 挂了、8765 不通了它还得

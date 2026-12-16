@@ -1,4 +1,4 @@
-"""Live PTY manager for IvyeaOps server-terminal sessions.
+"""Live PTY manager for SellerOS server-terminal sessions.
 
 One terminal session ↔ one shell PTY. Sessions stay alive when the browser
 reloads; WebSocket subscribers can detach/reattach. Output is persisted via
@@ -28,12 +28,12 @@ from app.services import terminal_live_service as svc
 
 logger = logging.getLogger("ivyea.services.terminal_live_manager")
 
-MAX_LIVE_TERMINALS = int(os.environ.get("IVYEA_OPS_MAX_TERMINALS", "8"))
-IDLE_RECYCLE_SECS = int(os.environ.get("IVYEA_OPS_TERMINAL_IDLE_SECS", str(12 * 60 * 60)))
-RING_BYTES = int(os.environ.get("IVYEA_OPS_TERMINAL_RING_BYTES", str(512 * 1024)))
-PERSIST_FLUSH_MS = int(os.environ.get("IVYEA_OPS_TERMINAL_FLUSH_MS", "250"))
+MAX_LIVE_TERMINALS = int(os.environ.get("SELLER_OS_MAX_TERMINALS", "8"))
+IDLE_RECYCLE_SECS = int(os.environ.get("SELLER_OS_TERMINAL_IDLE_SECS", str(12 * 60 * 60)))
+RING_BYTES = int(os.environ.get("SELLER_OS_TERMINAL_RING_BYTES", str(512 * 1024)))
+PERSIST_FLUSH_MS = int(os.environ.get("SELLER_OS_TERMINAL_FLUSH_MS", "250"))
 READ_CHUNK = 8192
-RUNAWAY_ITERS = int(os.environ.get("IVYEA_OPS_TERMINAL_RUNAWAY_ITERS", "256"))
+RUNAWAY_ITERS = int(os.environ.get("SELLER_OS_TERMINAL_RUNAWAY_ITERS", "256"))
 PYTE_COLS = 220
 PYTE_ROWS = 50
 
@@ -43,7 +43,7 @@ PYTE_ROWS = 50
 # currently-visible 50-line pyte window. The service layer keeps at most
 # three rows per session (curr / prev / before), so the count stays
 # bounded no matter how long the session runs.
-SNAPSHOT_INTERVAL_S = int(os.environ.get("IVYEA_OPS_TERMINAL_SNAPSHOT_INTERVAL", "300"))
+SNAPSHOT_INTERVAL_S = int(os.environ.get("SELLER_OS_TERMINAL_SNAPSHOT_INTERVAL", "300"))
 # Skip writing if normalized content is shorter than this (prompt-only /
 # blank). Manual capture bypasses.
 SNAPSHOT_MIN_CHARS = 200
@@ -383,7 +383,7 @@ class TerminalLiveManager:
             import winpty  # pywinpty; only installed on Windows
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(
-                "Windows 终端组件 (pywinpty) 未能加载。请更新 IvyeaOps 到含该组件的版本。"
+                "Windows 终端组件 (pywinpty) 未能加载。请更新 SellerOS 到含该组件的版本。"
             ) from e
         env = {str(k): str(v) for k, v in os.environ.items()}
         env.setdefault("TERM", "xterm-256color")

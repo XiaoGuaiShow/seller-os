@@ -1,0 +1,97 @@
+"""Compatibility tests use only disposable credentials, cookies and paths."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+from itsdangerous import URLSafeTimedSerializer
+
+from app.core import brand, security
+from app.core.errors import ServiceError
+from app.routers import auth
+from app.services import setup_service as setup
+
+
+@pytest.mark.parametrize("prefix", ["IVYEA_OPS_", "SELLER_OS_"])
+def test_env_bootstrap_and_child_isolation(tmp_path, prefix):
+    (tmp_path / "server").mkdir()
+    (tmp_path / "server/.env").write_text(
+        f"{prefix}SECRET=fixture-only\n{prefix}PASSWORD_HASH=fixture-hash\n"
+        f"{prefix}DATA_DIR={tmp_path}/existing\n{prefix}PORT=8137\n",
+        encoding="utf8",
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SELLER_OS_", "IVYEA_OPS_"))}
+    env[prefix + "ROOT"] = str(tmp_path)
+    code = """
+import os
+from app.core.config import settings
+assert settings.secret_key == 'fixture-only'
+assert settings.admin_password_hash == 'fixture-hash'
+assert settings.port == 8137
+assert settings.data_dir == settings.root_dir / 'existing'
+assert not any(p+k in os.environ for p in ('IVYEA_OPS_', 'SELLER_OS_') for k in ('SECRET', 'PASSWORD_HASH'))
+"""
+    subprocess.run([sys.executable, "-c", code], env=env, check=True, timeout=15)
+
+
+def test_conflict_fails_without_exposing_values():
+    env = {"IVYEA_OPS_SECRET": "legacy-value", "SELLER_OS_SECRET": "new-value"}
+    with pytest.raises(RuntimeError, match="SELLER_OS_SECRET") as exc:
+        brand.import_legacy_env(env)
+    assert "value" not in str(exc.value)
+    env = {"IVYEA_OPS_PORT": "9000", "SELLER_OS_PORT": "8100"}
+    brand.import_legacy_env(env)
+    assert env["SELLER_OS_PORT"] == "8100"
+
+
+def test_old_session_http_and_socket_and_logout():
+    app = FastAPI()
+    app.include_router(auth.router)
+    settings = security.settings
+
+    @app.get("/protected")
+    def protected(user: str = Depends(security.require_admin)):
+        return user
+
+    token = URLSafeTimedSerializer(settings.secret_key, salt="ivyea-ops.session").dumps(
+        {"id": "admin", "r": "admin"}
+    )
+    old = {brand.LEGACY_COOKIE: token}
+    assert security.verify_session(brand.session_token(old, settings.session_cookie_name))
+    with TestClient(app) as client:
+        client.cookies.update(old)
+        assert client.get("/protected").status_code == 200
+        client.cookies.set(settings.session_cookie_name, "bad")
+        assert client.get("/protected").status_code == 401
+        client.cookies.set(settings.session_cookie_name, security.issue_session("admin", "admin"))
+        assert client.get("/protected").status_code == 200
+        removed = client.post("/logout").headers.get_list("set-cookie")
+        for key in (settings.session_cookie_name, brand.LEGACY_COOKIE):
+            assert any(h.startswith(key + "=") and "Max-Age=0" in h for h in removed)
+
+
+def test_updates_only_from_own_release(monkeypatch):
+    monkeypatch.setattr(setup, "_windows_update_supported", lambda root: True)
+    monkeypatch.setattr(setup, "app_version", lambda: "v1.0.0")
+    entry = {"tag_name": "v2.0.0", "html_url": brand.RELEASES + "/tag/v2.0.0",
+             "assets": [{"name": brand.WINDOWS_ASSET}]}
+
+    def fake(req, **kw):
+        assert req.full_url == "https://api.github.com/repos/XiaoGuaiShow/seller-os/releases/latest"
+        return io.BytesIO(json.dumps(entry).encode())
+
+    monkeypatch.setattr(setup.urllib.request, "urlopen", fake)
+    assert setup.update_info()["update_available"]
+    assert setup._UPDATE_ZIP_URL == brand.RELEASES + "/latest/download/SellerOS-Windows-x64.zip"
+    entry["html_url"] = "https://github.com/other/project/releases/latest"
+    assert not setup.update_info()["update_available"]
+    entry.pop("html_url")
+    entry["assets"] = []
+    with pytest.raises(ServiceError, match="发布包"):
+        setup.update_download()

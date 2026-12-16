@@ -1,4 +1,4 @@
-"""Config self-check probes + IvyeaAgent upgrade-from-IvyeaOps."""
+"""Config self-check probes + IvyeaAgent upgrade-from-SellerOS."""
 from __future__ import annotations
 
 import asyncio

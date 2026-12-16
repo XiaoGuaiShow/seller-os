@@ -653,7 +653,7 @@ async def ingest_url(body: IngestUrlBody) -> dict[str, Any]:
     import re
 
     # A browser-like UA + Accept headers cut down on the 403 / anti-bot blocks
-    # a bare "IvyeaOps/1.0" agent triggers on many sites.
+    # a bare "SellerOS/1.0" agent triggers on many sites.
     fetch_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                       "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",

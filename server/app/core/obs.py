@@ -2,7 +2,7 @@
 
 为什么要有这个文件
 ------------------
-IvyeaOps 是**自托管**产品：用户把它装在自己的机器上，出问题时你既拿不到他的
+SellerOS 是**自托管**产品：用户把它装在自己的机器上，出问题时你既拿不到他的
 服务器，也不该往外发任何遥测（零遥测是这个产品的卖点，不是缺陷）。在此之前
 6.4 万行后端只有 43 处 logger 调用、69 处 print，日志既不落盘也不带任何请求
 标识 —— 于是用户能给你的全部信息就是一句"打不开"。
@@ -10,10 +10,10 @@ IvyeaOps 是**自托管**产品：用户把它装在自己的机器上，出问�
 这里做三件事，全部在用户本机完成：
 
 1. **一处配置日志**（此前散落在 main.py 的 basicConfig），级别可由
-   ``IVYEA_OPS_LOG_LEVEL`` 覆盖；
-2. **落盘**到 ``data/logs/ivyea-ops.log``（10MB × 5 轮转）。默认开启：Windows
+   ``SELLER_OS_LOG_LEVEL`` 覆盖；
+2. **落盘**到 ``data/logs/seller-os.log``（10MB × 5 轮转）。默认开启：Windows
    没有 journald，systemd 之外的启动方式（双击 bat、Docker 之外的裸跑）也一样
-   拿不到 stdout。可用 ``IVYEA_OPS_LOG_FILE=0`` 关掉；
+   拿不到 stdout。可用 ``SELLER_OS_LOG_FILE=0`` 关掉；
 3. **request_id**：每个请求一个短 id，写进每一行日志、回给前端（``X-Request-Id``
    响应头 + 错误体），用户报错时只要贴这一个 id，就能在日志里 grep 到整条链路。
 
@@ -70,11 +70,11 @@ def log_dir(data_dir: Path | None = None) -> Path:
 
 
 def log_file(data_dir: Path | None = None) -> Path:
-    return log_dir(data_dir) / "ivyea-ops.log"
+    return log_dir(data_dir) / "seller-os.log"
 
 
 def _file_logging_enabled() -> bool:
-    return os.environ.get("IVYEA_OPS_LOG_FILE", "1").lower() not in {"0", "false", "no"}
+    return os.environ.get("SELLER_OS_LOG_FILE", "1").lower() not in {"0", "false", "no"}
 
 
 def configure_logging(data_dir: Path | None = None) -> None:
@@ -83,7 +83,7 @@ def configure_logging(data_dir: Path | None = None) -> None:
     if _configured:
         return
 
-    level_name = os.environ.get("IVYEA_OPS_LOG_LEVEL", "INFO").upper()
+    level_name = os.environ.get("SELLER_OS_LOG_LEVEL", "INFO").upper()
     level = getattr(logging, level_name, logging.INFO)
 
     root = logging.getLogger()

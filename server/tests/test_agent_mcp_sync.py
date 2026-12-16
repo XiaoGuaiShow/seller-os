@@ -1,4 +1,4 @@
-"""IvyeaOps provisions IvyeaAgent's MCP registry (~/.ivyea/mcp.json).
+"""SellerOS provisions IvyeaAgent's MCP registry (~/.ivyea/mcp.json).
 
 Without this a fresh clone has the data-source keys in System Settings and an
 agent with zero MCP servers. Every test points IVYEA_HOME at a tmp dir — the

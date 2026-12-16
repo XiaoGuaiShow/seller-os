@@ -1,7 +1,7 @@
 """ASIN 审计 / 广告搜索词审计的任务目录。
 
 历史包袱：两个审计的任务数据原来落在 ``~/.hermes/ivyea-ops-data/{amazon-audits,ad-audits}``
-（最初交给 hermes 跑时定的位置，去 hermes 之后一直没挪）。存的是 IvyeaOps 自己的数据，
+（最初交给 hermes 跑时定的位置，去 hermes 之后一直没挪）。存的是 SellerOS 自己的数据，
 却放在别的工具的目录里 —— 备份、Docker 挂卷都要多记一处。现在归位到 ``data_dir``，
 和其余所有数据放在一起。
 
@@ -32,7 +32,7 @@ def audit_root(name: str, env: str) -> Path:
     if explicit:
         root = Path(explicit)
     else:
-        root = Path(os.getenv("IVYEA_OPS_DATA_DIR") or settings.data_dir) / name
+        root = Path(os.getenv("SELLER_OS_DATA_DIR") or settings.data_dir) / name
         try:
             n = skill_paths._migrate_one(LEGACY_DATA_ROOT / name, root)
             if n:

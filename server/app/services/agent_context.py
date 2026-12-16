@@ -1,7 +1,7 @@
 """Agent 工具与能力调用共用的「调用者上下文」：当前是谁、他能碰哪些目录。
 
-原来这两个函数写在 ivyea_ops_tools 里，capabilities.invoke 读附件时要回头 import
-ivyea_ops_tools，两者绕成循环（2026-12-08 解耦整改，见 ADR-0062）。
+原来这两个函数写在 seller_os_tools 里，capabilities.invoke 读附件时要回头 import
+seller_os_tools，两者绕成循环（2026-12-08 解耦整改，见 ADR-0062）。
 """
 from __future__ import annotations
 

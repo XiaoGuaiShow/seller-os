@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 import logging
 import sys
+import os
 from pathlib import Path
 
 logger = logging.getLogger("ivyea.core.version")
@@ -11,7 +12,7 @@ logger = logging.getLogger("ivyea.core.version")
 
 def runtime_root() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
+        return Path(os.getenv("SELLER_OS_ROOT") or Path(sys.executable).resolve().parent)
     return Path(__file__).resolve().parents[3]
 
 

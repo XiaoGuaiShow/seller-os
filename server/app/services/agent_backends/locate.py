@@ -5,7 +5,7 @@
 「概览说装了、审计说没装」。现在都来问这里。
 
 搜索顺序（每家一样）：
-  1. 系统配置里显式填的路径（``<id>_bin``，也认 ``IVYEA_OPS_<ID>_BIN`` 环境变量）
+  1. 系统配置里显式填的路径（``<id>_bin``，也认 ``SELLER_OS_<ID>_BIN`` 环境变量）
   2. PATH
   3. systemd 的 PATH 很瘦，再补几处常见安装目录（hermes 自带 node、~/.local/bin、/usr/local/bin）
      Windows 上可执行文件带 .exe/.cmd/.bat 后缀，且 X_OK 不可靠，所以不看执行位。

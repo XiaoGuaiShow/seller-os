@@ -1,6 +1,6 @@
-"""Controlled IvyeaOps tool bridge for embedded IvyeaAgent chat.
+"""Controlled SellerOS tool bridge for embedded IvyeaAgent chat.
 
-The local IvyeaAgent process should not import or know IvyeaOps internals.
+The local IvyeaAgent process should not import or know SellerOS internals.
 Instead, Ops exposes a short-lived, signed bridge token and this registry of
 safe board actions. Each tool declares its board permission and parameter
 schema; execution rehydrates the principal into ``current_user`` so existing
@@ -28,7 +28,7 @@ from app.services.capabilities.invoke import InvokeError, invoke
 
 logger = logging.getLogger("ivyea.services.ops_tools")
 
-_BRIDGE_SALT = "ivyea-ops.ivyea-agent.bridge"
+_BRIDGE_SALT = "seller-os.ivyea-agent.bridge"
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt=_BRIDGE_SALT)
 
 
@@ -86,7 +86,13 @@ def owner_of(principal: dict[str, Any]) -> str:
 
 def bridge_context(token: str) -> BridgeContext:
     try:
-        data = _serializer.loads(token, max_age=grants.TOKEN_MAX_AGE)
+        try:
+            data = _serializer.loads(token, max_age=grants.TOKEN_MAX_AGE)
+        except SignatureExpired:
+            raise
+        except BadSignature:
+            data = _serializer.loads(token, salt="ivyea-ops.ivyea-agent.bridge",
+                                     max_age=grants.TOKEN_MAX_AGE)
     except SignatureExpired as exc:
         raise ServiceError(status_code=401, detail="IvyeaAgent bridge token expired") from exc
     except BadSignature as exc:

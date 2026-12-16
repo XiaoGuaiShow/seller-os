@@ -1,4 +1,4 @@
-"""Persistent server-terminal sessions + history for IvyeaOps.
+"""Persistent server-terminal sessions + history for SellerOS.
 
 Separate from the old tmux snapshot table in routers/terminal.py.
 This DB stores one row per terminal session plus an append-only history log
@@ -22,7 +22,7 @@ logger = logging.getLogger("ivyea.services.terminal_live_service")
 
 DB_PATH = Path(
     os.environ.get(
-        "IVYEA_OPS_TERMINAL_LIVE_DB",
+        "SELLER_OS_TERMINAL_LIVE_DB",
         str(settings.data_dir / "terminal_live.sqlite3"),
     )
 )

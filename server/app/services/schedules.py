@@ -519,7 +519,7 @@ def _agent_turn(svc: Any, payload: dict[str, Any], slot: dict[str, Any]) -> dict
 def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any]:
     """跑一次任务（阻塞）。返回本次 run 记录。
 
-    以任务所有者的身份执行：后台没有请求上下文时 ivyea_ops_tools 会把 principal
+    以任务所有者的身份执行：后台没有请求上下文时 seller_os_tools 会把 principal
     回落成管理员，照那么跑，普通用户建的定时任务会拿到管理员权限去调板块工具。
     """
     from app.core.security import current_user
@@ -574,11 +574,11 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
 
         # 工具桥：令牌档位写死 scheduled —— 只能读和出报告，改数据的一律由 ops 拦下。
         # 没有它的话，定时任务一个板块工具都用不上，"每天早上看看哪个店有问题"只能干想。
-        from app.services import ivyea_ops_tools
+        from app.services import seller_os_tools
         if svc.is_loopback():
             payload["ops_bridge"] = {
                 "base_url": f"http://127.0.0.1:{settings.port}/api/ivyea-agent-bridge",
-                "token": ivyea_ops_tools.issue_bridge_token("scheduled", who),
+                "token": seller_os_tools.issue_bridge_token("scheduled", who),
                 "version": 2,
             }
 

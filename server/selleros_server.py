@@ -1,4 +1,4 @@
-"""PyInstaller-friendly IvyeaOps backend launcher."""
+"""PyInstaller-friendly SellerOS backend launcher."""
 from __future__ import annotations
 
 import os
@@ -12,13 +12,13 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-logger = logging.getLogger("ivyeaops_server")
+logger = logging.getLogger("selleros_server")
 
 
 def _force_utf8_stdio() -> None:
     """把 stdout/stderr 钉成 UTF-8。**必须在任何分支之前跑。**
 
-    IvyeaOps 起内置 agent 时走 `<exe> agent-serve …`，子进程的 stdout 是
+    SellerOS 起内置 agent 时走 `<exe> agent-serve …`，子进程的 stdout 是
     NUL / 日志文件 / 管道 —— 不是控制台。Windows 上 Python 这时按系统代码页
     编码（中文机器 = GBK），而 agent 的开场白里有 ✓、正文全是中文：一个字符
     编不出来就是 UnicodeEncodeError，serve 当场退出，用户只看到
@@ -34,15 +34,15 @@ def _force_utf8_stdio() -> None:
 _force_utf8_stdio()
 
 # Run the bundled IvyeaAgent's serve straight from this exe — checked BEFORE the
-# heavy IvyeaOps imports so the frozen package needs no separate Python/pip/agent
-# install. IvyeaOps starts this via `<exe> agent-serve --host … --port …`.
+# heavy SellerOS imports so the frozen package needs no separate Python/pip/agent
+# install. SellerOS starts this via `<exe> agent-serve --host … --port …`.
 if len(sys.argv) > 1 and sys.argv[1] == "agent-serve":
     from ivyea_agent.cli import main as _agent_main  # bundled via PyInstaller --collect-all
     raise SystemExit(_agent_main(["serve", *sys.argv[2:]]))
 
 # Standalone IvyeaAgent CLI straight from this exe: `<exe> ivyea <args>` == `ivyea <args>`.
-# Lets a Windows `ivyea` launcher run the *in-exe* agent (always in sync with IvyeaOps,
-# no separate Python/pip install needed). Checked BEFORE the heavy IvyeaOps imports.
+# Lets a Windows `ivyea` launcher run the *in-exe* agent (always in sync with SellerOS,
+# no separate Python/pip install needed). Checked BEFORE the heavy SellerOS imports.
 if len(sys.argv) > 1 and sys.argv[1] == "ivyea":
     # This exe is a *windowed* (GUI-subsystem) PyInstaller build → it has no console, so
     # sys.stdin/stdout/stderr are None. Attach to the launching terminal's console and
@@ -65,13 +65,15 @@ if len(sys.argv) > 1 and sys.argv[1] == "ivyea":
     from ivyea_agent.cli import main as _agent_main
     raise SystemExit(_agent_main(sys.argv[2:]))
 
+from app.core.brand import import_legacy_env
+
 import uvicorn
 
 
 def _runtime_root() -> Path:
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
-        # macOS .app: sys.executable is IvyeaOps.app/Contents/MacOS/IvyeaOps, but the
+        # macOS .app: sys.executable is SellerOS.app/Contents/MacOS/SellerOS, but the
         # data dirs (client/dist, skills, docs) ship in ../Resources. Windows onedir
         # keeps them next to the exe, so only branch when we're clearly in a .app.
         if sys.platform == "darwin" and exe_dir.name == "MacOS":
@@ -99,7 +101,7 @@ def _desktop_paths() -> list[Path]:
 def _write_credentials(root: Path, password: str) -> Path:
     credentials = "\n".join(
         [
-            "IvyeaOps 本机登录信息",
+            "SellerOS 本机登录信息",
             "",
             "访问地址: http://127.0.0.1:8001",
             "用户名: admin",
@@ -111,13 +113,13 @@ def _write_credentials(root: Path, password: str) -> Path:
     )
     data_dir = root / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    cred_file = data_dir / "IvyeaOps 登录信息.txt"
+    cred_file = data_dir / "SellerOS 登录信息.txt"
     cred_file.write_text(credentials, encoding="utf-8")
     for desktop in _desktop_paths():
         try:
-            (desktop / "IvyeaOps 登录信息.txt").write_text(credentials, encoding="utf-8")
+            (desktop / "SellerOS 登录信息.txt").write_text(credentials, encoding="utf-8")
         except Exception:
-            logger.debug("(desktop / IvyeaOps 登录信息.txt).write_text(c 失败（旁路，已忽略）", exc_info=True)
+            logger.debug("(desktop / SellerOS 登录信息.txt).write_text(c 失败（旁路，已忽略）", exc_info=True)
     return cred_file
 
 
@@ -127,8 +129,8 @@ def _create_desktop_shortcut(root: Path) -> None:
     exe = Path(sys.executable).resolve()
     ps = r"""
 $ErrorActionPreference = 'SilentlyContinue'
-$Target = $env:IVYEA_SHORTCUT_TARGET
-$WorkDir = $env:IVYEA_SHORTCUT_WORKDIR
+$Target = $env:SELLER_OS_SHORTCUT_TARGET
+$WorkDir = $env:SELLER_OS_SHORTCUT_WORKDIR
 $Candidates = @()
 try { $Candidates += [Environment]::GetFolderPath('Desktop') } catch {}
 try { $Candidates += (New-Object -ComObject WScript.Shell).SpecialFolders.Item('Desktop') } catch {}
@@ -138,17 +140,17 @@ $Candidates = $Candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Obj
 foreach ($Desktop in $Candidates) {
   try {
     $Shell = New-Object -ComObject WScript.Shell
-    $Shortcut = $Shell.CreateShortcut((Join-Path $Desktop 'IvyeaOps.lnk'))
+    $Shortcut = $Shell.CreateShortcut((Join-Path $Desktop 'SellerOS.lnk'))
     $Shortcut.TargetPath = $Target
     $Shortcut.WorkingDirectory = $WorkDir
-    $Shortcut.Description = '启动 IvyeaOps 工作台'
+    $Shortcut.Description = '启动 SellerOS 工作台'
     $Shortcut.IconLocation = $Target
     $Shortcut.Save()
     break
   } catch {}
 }
 """
-    env = {**os.environ, "IVYEA_SHORTCUT_TARGET": str(exe), "IVYEA_SHORTCUT_WORKDIR": str(root)}
+    env = {**os.environ, "SELLER_OS_SHORTCUT_TARGET": str(exe), "SELLER_OS_SHORTCUT_WORKDIR": str(root)}
     try:
         kwargs = {}
         if hasattr(subprocess, "CREATE_NO_WINDOW"):
@@ -186,13 +188,13 @@ def _control_window_enabled() -> bool:
     return (
         getattr(sys, "frozen", False)
         and sys.platform.startswith("win")
-        and os.getenv("IVYEA_OPS_CONTROL_WINDOW", "1").lower() not in {"0", "false", "no"}
+        and os.getenv("SELLER_OS_CONTROL_WINDOW", "1").lower() not in {"0", "false", "no"}
     )
 
 
 def _ensure_ivyea_launcher() -> None:
     """Windows：放一个能用的 `ivyea` 启动器（`<exe> ivyea %*` → 内置 IvyeaAgent CLI），让 PowerShell
-    里输入 `ivyea` 就能打开内置 agent（随 IvyeaOps 更新，无需单独装 Python）。若 ~/.local/bin 下有
+    里输入 `ivyea` 就能打开内置 agent（随 SellerOS 更新，无需单独装 Python）。若 ~/.local/bin 下有
     失效的 pip 空壳 `ivyea.exe`（.exe 在 PATHEXT 里优先于 .cmd、且 import ivyea_agent 报错），实测
     它坏了就改名成 .disabled 让 ivyea.cmd 生效。幂等；出错不影响启动。"""
     if not sys.platform.startswith("win") or not getattr(sys, "frozen", False):
@@ -235,13 +237,13 @@ def _ensure_ivyea_launcher() -> None:
 def _bootstrap_frozen_env() -> None:
     if not getattr(sys, "frozen", False):
         return
-    root = _runtime_root()
+    root = Path(os.environ["SELLER_OS_ROOT"]).expanduser().resolve()
     logs_dir = root / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
     if sys.stdout is None:
-        sys.stdout = (logs_dir / "ivyeaops.out.log").open("a", encoding="utf-8", buffering=1)
+        sys.stdout = (logs_dir / "selleros.out.log").open("a", encoding="utf-8", buffering=1)
     if sys.stderr is None:
-        sys.stderr = (logs_dir / "ivyeaops.err.log").open("a", encoding="utf-8", buffering=1)
+        sys.stderr = (logs_dir / "selleros.err.log").open("a", encoding="utf-8", buffering=1)
     # 上面刚把 None 的流换成了日志文件对象，得对新流再钉一次（模块顶上那次
     # 作用在旧流上）。控制台也一样：附了控制台时它默认走系统代码页。
     _force_utf8_stdio()
@@ -258,21 +260,21 @@ def _bootstrap_frozen_env() -> None:
         _create_desktop_shortcut(root)
         return
 
-    password = os.getenv("IVYEA_OPS_ADMIN_PASSWORD") or os.getenv("ADMIN_PASSWORD") or secrets.token_urlsafe(12)
-    secret = secrets.token_urlsafe(32)
+    password = os.getenv("SELLER_OS_ADMIN_PASSWORD") or os.getenv("ADMIN_PASSWORD") or secrets.token_urlsafe(12)
+    secret = os.getenv("SELLER_OS_SECRET") or secrets.token_urlsafe(32)
     (root / "server").mkdir(parents=True, exist_ok=True)
     (root / "data").mkdir(parents=True, exist_ok=True)
     env_file.write_text(
         "\n".join(
             [
-                "# Generated by IvyeaOpsServer.exe on first run.",
-                "IVYEA_OPS_HOST=127.0.0.1",
-                "IVYEA_OPS_PORT=8001",
-                "IVYEA_OPS_DEV=0",
-                f"IVYEA_OPS_SECRET={secret}",
-                "IVYEA_OPS_USER=admin",
+                "# Generated by SellerOS.exe on first run.",
+                "SELLER_OS_HOST=127.0.0.1",
+                "SELLER_OS_PORT=8001",
+                "SELLER_OS_DEV=0",
+                f"SELLER_OS_SECRET={secret}",
+                "SELLER_OS_USER=admin",
                 f"ADMIN_PASSWORD={password}",
-                "IVYEA_OPS_ALLOWED_ORIGINS=http://127.0.0.1:8001",
+                "SELLER_OS_ALLOWED_ORIGINS=http://127.0.0.1:8001",
                 "",
             ]
         ),
@@ -283,6 +285,9 @@ def _bootstrap_frozen_env() -> None:
     _open_text_file(cred_file)
 
 
+import_legacy_env()
+if getattr(sys, "frozen", False):
+    os.environ.setdefault("SELLER_OS_ROOT", str(_runtime_root()))
 _bootstrap_frozen_env()
 _ensure_ivyea_launcher()
 
@@ -319,7 +324,7 @@ def _run_with_control_window() -> None:
     url = f"http://{browser_host}:{settings.port}"
     config = uvicorn.Config(app, host=settings.host, port=settings.port)
     server = uvicorn.Server(config)
-    server_thread = threading.Thread(target=server.run, name="ivyeaops-server", daemon=True)
+    server_thread = threading.Thread(target=server.run, name="selleros-server", daemon=True)
 
     # ── Polished native window: rounded cards / badges / buttons drawn on a
     # Canvas (Tk widgets are square), inside a normal window so the taskbar entry
@@ -359,7 +364,7 @@ def _run_with_control_window() -> None:
         logger.debug("try 失败（旁路，已忽略）", exc_info=True)
 
     root = tk.Tk()
-    root.title("IvyeaOps")
+    root.title("SellerOS")
     root.resizable(False, False)
 
     # Real DPI scale of the window's monitor (1.0 @ 96dpi, 1.5 @ 150%, …). All
@@ -455,7 +460,7 @@ def _run_with_control_window() -> None:
         if stopping:
             return
         stopping = True
-        root.title("IvyeaOps · 正在停止…")
+        root.title("SellerOS · 正在停止…")
         server.should_exit = True
 
         def finish() -> None:
@@ -532,11 +537,11 @@ def _run_with_control_window() -> None:
             return
         if server_thread.is_alive():
             running = _already_running(settings.host, settings.port)
-            root.title("IvyeaOps · 运行中" if running else "IvyeaOps · 启动中…")
+            root.title("SellerOS · 运行中" if running else "SellerOS · 启动中…")
             root.after(1000, poll)
             return
-        root.title("IvyeaOps · 已停止")
-        messagebox.showwarning("IvyeaOps", "IvyeaOps 服务已停止。如需排错，请查看 logs\\ivyeaops.err.log。")
+        root.title("SellerOS · 已停止")
+        messagebox.showwarning("SellerOS", "SellerOS 服务已停止。如需排错，请查看 logs\\selleros.err.log。")
         root.destroy()
 
     root.after(1000, poll)
@@ -554,6 +559,6 @@ if __name__ == "__main__":
     if _control_window_enabled():
         _run_with_control_window()
         sys.exit(0)
-    if getattr(sys, "frozen", False) and os.getenv("IVYEA_OPS_SERVER_OPEN_BROWSER", "1") != "0":
+    if getattr(sys, "frozen", False) and os.getenv("SELLER_OS_SERVER_OPEN_BROWSER", "1") != "0":
         threading.Thread(target=_open_browser_when_ready, daemon=True).start()
     uvicorn.run(app, host=settings.host, port=settings.port)

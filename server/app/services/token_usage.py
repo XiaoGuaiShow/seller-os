@@ -571,7 +571,7 @@ def _scan_dsh(since: float):
     ``usage: {inputTokens, outputTokens, reasoningTokens, cacheReadTokens}``。
     reasoning 归到 output（和 Hermes 一样：思考 token 是按输出价计的）。
 
-    这些文件是 zstd 压的，而 IvyeaOps 跑在系统 python 上、没有 zstandard 包 ——
+    这些文件是 zstd 压的，而 SellerOS 跑在系统 python 上、没有 zstandard 包 ——
     所以走 `zstd -dc` 子进程。没这个二进制就整源跳过并在覆盖表里说明，绝不静默归零。
     事件自带毫秒时间戳，按事件时间分桶，比按文件 mtime 准。
     """

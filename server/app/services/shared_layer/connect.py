@@ -60,7 +60,13 @@ def status(agent_id: str) -> dict:
         return {"connected": False, "builtin": False, "error": "不支持"}
     try:
         server = SharedServer(endpoint.SERVER_NAME, endpoint.local_url(), "")
-        return {"builtin": False, **backend.shared_status(server)}
+        current = backend.shared_status(server)
+        if not current.get("connected"):
+            old = SharedServer(endpoint.LEGACY_SERVER_NAME, server.url, "")
+            legacy = backend.shared_status(old)
+            if legacy.get("connected"):
+                return {"builtin": False, **legacy, "legacy": True}
+        return {"builtin": False, **current}
     except Exception as exc:  # noqa: BLE001 —— 那家命令行的原话正是要给用户看的
         return {"connected": False, "builtin": False, "error": str(exc)[:300]}
 
@@ -81,7 +87,8 @@ def disconnect(agent_id: str) -> dict:
     backend = _backend(agent_id)
     if backend.capabilities().builtin_shared or not isinstance(backend, SharedConfigurable):
         raise ValueError(f"{backend.label} 不支持断开共享层")
-    backend.shared_disconnect(endpoint.SERVER_NAME)
+    name = endpoint.LEGACY_SERVER_NAME if status(agent_id).get("legacy") else endpoint.SERVER_NAME
+    backend.shared_disconnect(name)
     endpoint.forget(backend.id)
     from app.core import audit
     audit.record("agents", "shared_layer.disconnect", target=backend.id)
@@ -108,7 +115,11 @@ def is_connected_quick(agent_id: str) -> Optional[bool]:
     if not isinstance(backend, SharedConfigurable):
         return False
     try:
-        return backend.shared_status_quick(SharedServer(endpoint.SERVER_NAME, endpoint.local_url(), ""))
+        url = endpoint.local_url()
+        current = backend.shared_status_quick(SharedServer(endpoint.SERVER_NAME, url, ""))
+        if current is False:
+            return backend.shared_status_quick(SharedServer(endpoint.LEGACY_SERVER_NAME, url, ""))
+        return current
     except Exception:  # noqa: BLE001
         logger.debug("快速判断 %s 接入状态失败（交给详情接口）", agent_id, exc_info=True)
         return None

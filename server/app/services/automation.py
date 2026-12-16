@@ -12,7 +12,7 @@
 执行档位约束**，不另开一道可以绕过既有安全闸的口子。
 
 定时任务在后台跑时永远是只读（schedules.run_task_now 写死的安全底线），这里不改它。报告里的按钮由人点，
-执行的是存下来的动作，权限走 ivyea_ops_tools（对外动作不从这里执行，广告改动一律先建工单）。
+执行的是存下来的动作，权限走 seller_os_tools（对外动作不从这里执行，广告改动一律先建工单）。
 """
 from __future__ import annotations
 
@@ -646,7 +646,7 @@ def mute(step_id: str, item_id: str, title: str = "", off: bool = False) -> None
 
 async def do_action(run_id: str, item_id: str, index: int, principal: Dict[str, Any]) -> Dict[str, Any]:
     """点了报告里的一个按钮。执行的是**存下来的**那个动作，不收前端传来的参数。"""
-    from app.services import ivyea_ops_tools as tools
+    from app.services import seller_os_tools as tools
     from app.services import lingxing_operate as op
     from app.services import lingxing_service as gw
     from app.services import schedules

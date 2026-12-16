@@ -138,7 +138,7 @@ def create(
     out_dir = Path(dest_dir) if dest_dir is not None else src / "backups"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = out_dir / f"ivyea-ops-backup-{stamp}.zip"
+    out = out_dir / f"seller-os-backup-{stamp}.zip"
 
     entries: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -205,7 +205,7 @@ def prune(keep: int = 7, dest_dir: Optional[Path] = None,
     out_dir = Path(dest_dir) if dest_dir is not None else src / "backups"
     if not out_dir.is_dir():
         return 0
-    files = sorted(out_dir.glob("ivyea-ops-backup-*.zip"),
+    files = sorted(out_dir.glob("seller-os-backup-*.zip"),
                    key=lambda p: p.stat().st_mtime, reverse=True)
     removed = 0
     for old in files[max(0, keep):]:
@@ -226,7 +226,7 @@ def inspect(path: Path) -> dict:
         with zipfile.ZipFile(path) as zf:
             names = set(zf.namelist())
             if MANIFEST not in names:
-                report["problems"].append("缺少 manifest.json，这不是 IvyeaOps 备份包")
+                report["problems"].append("缺少 manifest.json，这不是 SellerOS 备份包")
                 return report
             manifest = json.loads(zf.read(MANIFEST).decode("utf-8"))
             report["manifest"] = manifest
@@ -234,7 +234,7 @@ def inspect(path: Path) -> dict:
             if int(manifest.get("format", 0)) > FORMAT_VERSION:
                 report["problems"].append(
                     f"备份格式版本 {manifest.get('format')} 比当前程序（{FORMAT_VERSION}）新，"
-                    "请先升级 IvyeaOps 再恢复")
+                    "请先升级 SellerOS 再恢复")
 
             corrupted = []
             for entry in manifest.get("entries", []):

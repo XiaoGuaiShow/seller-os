@@ -33,7 +33,7 @@ from .protocol import (
 
 logger = logging.getLogger("ivyea.services.agent_backends.ivyea")
 
-_TEXT_SYSTEM = ("你正在作为 IvyeaOps 的内置文本生成引擎。"
+_TEXT_SYSTEM = ("你正在作为 SellerOS 的内置文本生成引擎。"
                 "直接基于输入数据生成最终成品，不要输出查数据/找工具一类的过程叙述。")
 
 # 它随 ops 打包：共享层是它自己的一部分（builtin_shared）、模型在「AI 模型 → 主脑」里管（不在智能体页

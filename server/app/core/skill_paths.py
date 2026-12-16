@@ -44,13 +44,13 @@ _LEGACY_HOME = Path(
 LEGACY_SKILLS_ROOT: Path = _LEGACY_HOME / "skills"
 LEGACY_STUDIO_ROOT: Path = _LEGACY_HOME / "skill-studio"
 
-_SKILLS_ENV = os.getenv("IVYEA_OPS_SKILLS_ROOT")
-_STUDIO_ENV = os.getenv("IVYEA_OPS_STUDIO_ROOT")
+_SKILLS_ENV = os.getenv("SELLER_OS_SKILLS_ROOT")
+_STUDIO_ENV = os.getenv("SELLER_OS_STUDIO_ROOT")
 
-# 直接认 IVYEA_OPS_DATA_DIR（与 config.Settings 同一个开关），这样重载本模块就能
+# 直接认 SELLER_OS_DATA_DIR（与 config.Settings 同一个开关），这样重载本模块就能
 # 换根，不必去 reload app.core.config —— 那会造出第二个 settings 实例，而别的模块
 # 还握着旧那个，测试之间会互相串。
-_DATA_DIR = Path(os.getenv("IVYEA_OPS_DATA_DIR") or settings.data_dir)
+_DATA_DIR = Path(os.getenv("SELLER_OS_DATA_DIR") or settings.data_dir)
 
 SKILLS_ROOT: Path = Path(_SKILLS_ENV or (_DATA_DIR / "skills")).resolve()
 STUDIO_ROOT: Path = Path(_STUDIO_ENV or (_DATA_DIR / "skill-studio")).resolve()
@@ -76,14 +76,14 @@ AUDIT_LOG_FILE: Path = STUDIO_ROOT / "audit.log"
 # Source layout: server/app/core/skill_paths.py → parents[3] = repo root.
 # Frozen exe (Windows x64 / PyInstaller --onefile): __file__ lives inside the
 # temp _MEIPASS extraction dir, so parents[3] is wrong — the skills are shipped
-# next to IvyeaOpsServer.exe instead. Resolve relative to the exe when frozen.
+# next to SellerOS.exe instead. Resolve relative to the exe when frozen.
 def _bundled_skills_root() -> Path:
-    # 可用 IVYEA_OPS_BUNDLED_SKILLS 指向别处：打包方想换一套自带技能时用得上，
+    # 可用 SELLER_OS_BUNDLED_SKILLS 指向别处：打包方想换一套自带技能时用得上，
     # 测试则指向一个空目录，让"播种"变成 no-op —— 否则每个用 tmp 目录当
     # SKILLS_ROOT 的测试都会被仓库自带技能污染（"期望 3 个，实际 7 个"）。
     # 必须是环境变量而不是 monkeypatch 模块属性：多个测试 fixture 会
     # importlib.reload 这个模块，reload 会把模块属性打回原值，环境变量才留得住。
-    override = os.getenv("IVYEA_OPS_BUNDLED_SKILLS")
+    override = os.getenv("SELLER_OS_BUNDLED_SKILLS")
     if override:
         return Path(override)
     if getattr(sys, "frozen", False):

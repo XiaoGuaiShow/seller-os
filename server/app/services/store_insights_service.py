@@ -3,7 +3,7 @@
 数据全部来自领星 OpenAPI 里**已经接好、已经实签核实过**的两个数据集：
 
 * ``asin_profit`` —— ``/bd/profit/statistics/open/asin/list``。领星限制单次跨度
-  ≤ 7 天。字段只用 ivyea-ops 与 ivyea-agent 两边都按同一契约解析过的四个：
+  ≤ 7 天。字段只用 seller-os 与 ivyea-agent 两边都按同一契约解析过的四个：
   ``totalSalesAmount`` / ``totalAdsCost`` / ``grossProfit`` / ``grossRate``。
   毛利是领星按它那边配置的成本、佣金、FBA 费算好的，这里不自己重算 —— 同一个数
   在两个系统里两套算法，迟早对不上。

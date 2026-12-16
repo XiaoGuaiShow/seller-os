@@ -75,7 +75,7 @@ def test_backup_never_swallows_other_backups_or_itself(data_dir):
     """
     old = data_dir / "backups"
     old.mkdir(exist_ok=True)
-    (old / "ivyea-ops-backup-20200101-000000.zip").write_bytes(b"P" * 5000)
+    (old / "seller-os-backup-20200101-000000.zip").write_bytes(b"P" * 5000)
 
     names = _names(backup.create(data_dir=data_dir, include_media=True))
     assert any(n.startswith("files/imagegen-jobs/") for n in names)   # 媒体确实收了
@@ -248,7 +248,7 @@ def test_prune_keeps_the_newest_n(data_dir):
 
     made = []
     for i in range(5):
-        p = data_dir / "backups" / f"ivyea-ops-backup-2026010{i}-000000.zip"
+        p = data_dir / "backups" / f"seller-os-backup-2026010{i}-000000.zip"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b"x")
         os.utime(p, (time.time() + i, time.time() + i))
