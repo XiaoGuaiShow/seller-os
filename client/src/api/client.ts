@@ -740,7 +740,36 @@ export type BrainOverview = {
   };
 };
 
+export type CompanyItem = {
+  number: string; title: string; category: string; scope: string; revision: number;
+  url: string; commit: string; path: string; time: string;
+};
+type SyncCounts = { add: number; update: number; retire: number; same: number };
+export type CompanyStatus = {
+  configured: boolean; reason?: string; history_warning?: string; repo: string; items: CompanyItem[]; history: CompanyItem[];
+  time?: string; commit?: string; counts?: SyncCounts;
+};
+export type CompanyPreview = {
+  repo: string; commit: string; preview_id: string; counts: SyncCounts;
+  changes: (Omit<CompanyItem, "time" | "commit"> & {
+    action: "add" | "update" | "retire"; previous: CompanyItem | null;
+  })[];
+};
+
+export async function brainCompany(history = false) {
+  return (await api.get<CompanyStatus>("/brain/company", { params: { history } })).data;
+}
+
+export async function brainCompanyPreview() {
+  return (await api.post<CompanyPreview>("/brain/company/preview", {}, { timeout: 60000 })).data;
+}
+
+export async function brainCompanyApply(preview_id: string) {
+  return (await api.post<CompanyStatus>("/brain/company/apply", { preview_id, confirm: true }, { timeout: 180000 })).data;
+}
+
 export type BrainSearchItem = {
+  title?: string;
   score: number;
   slug: string;
   snippet: string;
@@ -798,7 +827,7 @@ export async function brainFiles() {
 }
 
 export async function brainFileRead(path: string) {
-  const { data } = await api.get<{ path: string; content: string; size: number }>(
+  const { data } = await api.get<{ path: string; content: string; size: number; company?: CompanyItem }>(
     "/brain/file",
     { params: { path } },
   );

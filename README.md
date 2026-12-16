@@ -145,7 +145,7 @@ bash scripts/start.sh
 
 ## 致谢
 
-SellerOS 基于 [Hector-xue / IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 独立维护，保留原作者和贡献者的工作记录。内置智能体 **SellerAgent** 使用 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 运行时。SellerOS 在自己的安装副本中扩展了工作台名称的审批识别，详见 [ADR-0080](docs/decisions/0080-seller-agent.md)。
+SellerOS 基于 [Hector-xue / IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 独立维护，保留原作者和贡献者的工作记录。内置智能体 **SellerAgent** 使用 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 运行时。SellerOS 在自己的安装副本中扩展了工作台名称的审批识别，详见 [ADR-0081](docs/decisions/0081-seller-agent.md)。
 
 - CloudCLI UI (https://github.com/siteboon/claudecodeui) —— 「外部智能体」板块移植自该项目（AGPL-3.0）。本项目对其做了修改，并非 CloudCLI UI 原版。
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent)（NousResearch）—— 可选的外部智能体，作为独立程序调用，未内置其源码。

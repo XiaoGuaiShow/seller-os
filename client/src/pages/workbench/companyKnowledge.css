@@ -1,0 +1,19 @@
+.brx-company-box { padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.brx-company-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; overflow-wrap: anywhere; }
+.brx-company-bar > .dsx-btn:last-child { margin-inline-start: auto; }
+.brx-company-bar > input.dsx-input { flex: 1 1 220px; min-width: 0; }
+.brx-company-bar > select.dsx-input { width: auto; }
+.brx-company-list { max-height: 55vh; overflow: auto; }
+.brx-company-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 4px; border-top: 1px solid var(--x-line); overflow-wrap: anywhere; }
+.brx-company-row .brx-dim { margin-top: 5px; }
+.brx-company-title { color: var(--x-ink); cursor: pointer; text-align: left; background: none; border: none; padding: 0; font: inherit; font-weight: 600; }
+.brx-company-title:hover, .brx-company a, .brx-company-source a { color: var(--x-brand); text-decoration: underline; text-underline-offset: 3px; }
+.brx-company-source { padding: 14px 18px; color: var(--x-ink-2); line-height: 1.6; overflow-wrap: anywhere; background: var(--x-wash); }
+.brx-company-source .brx-company-bar { margin-bottom: 8px; }
+.brx-company-source + .brx-prev .brx-preview { max-height: 65vh; overflow-wrap: anywhere; }
+.brx-files .brx-file-name, .brx-files .brx-file-sum { max-width: 100%; }
+@media (max-width: 600px) {
+  .brx-company-box { padding: 12px; }
+  .brx-company-row { gap: 8px; }
+  .brx-company-row .brx-dim { font-size: 12px; }
+}

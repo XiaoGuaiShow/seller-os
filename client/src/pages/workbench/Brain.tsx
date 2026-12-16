@@ -3,6 +3,7 @@ import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useConfirm } from "../../components/ConfirmDialog";
+import CompanyKnowledge, { CompanySource } from "./CompanyKnowledge";
 import BrainMarkdown from "./BrainMarkdown";
 import SheetSelect from "../../components/SheetSelect";
 import KnowledgeGovernancePanel from "./KnowledgeGovernance";
@@ -23,6 +24,7 @@ import {
   brainSearch,
   brainUpload,
   brainUploads,
+  type CompanyItem,
   type BrainChatStatus,
   type BrainFileItem,
   type BrainOverview,
@@ -56,7 +58,7 @@ function toChatMessages(sid: string, messages: { role: string; content: string }
     .map((m, i) => ({ id: `${sid}-${i}`, role: m.role, content: m.content || "" }));
 }
 
-type Tab = "governance" | "upload" | "search" | "pages" | "templates" | "settings" | "memory";
+type Tab = "company" | "governance" | "upload" | "search" | "pages" | "templates" | "settings" | "memory";
 
 // 按**来这一页要干什么**排，不按功能清单排：
 //   搜索 = 找一条知识（最高频，多数人来就是为了这个）
@@ -69,6 +71,7 @@ type Tab = "governance" | "upload" | "search" | "pages" | "templates" | "setting
 const PRIMARY_TABS: { key: Tab; label: string }[] = [
   { key: "search", label: "搜索" },
   { key: "pages", label: "页面" },
+  { key: "company", label: "企业知识" },
   { key: "upload", label: "上传" },
   { key: "governance", label: "治理中心" },
   // 记忆和知识是两回事，但都属于"这个大脑里装了什么"，所以同页而不同标签：
@@ -115,7 +118,8 @@ function ResultCard({ item, onOpen }: { item: BrainSearchItem; onOpen: (slug: st
     <button className="dsx-card brx-hit" onClick={() => onOpen(item.slug)}>
       <span className="brx-hit-hd">
         <Icon name="file" size={15} />
-        <span className="brx-hit-slug">{item.slug}</span>
+        {item.slug.startsWith("company.") && <Pill tone="brand">企业知识</Pill>}
+        <span className="brx-hit-slug">{item.title || item.slug}</span>
         <span className="brx-hit-score dsx-num" title="相关度">{Number(item.score || 0).toFixed(3)}</span>
       </span>
       <span className="brx-hit-snip">{item.snippet}</span>
@@ -150,6 +154,8 @@ export default function Brain() {
     setTabState(ALL_TABS.some((x) => x.key === t) ? (t as Tab) : "search");
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [overview, setOverview] = useState<BrainOverview | null>(null);
+  const [companyItem, setCompanyItem] = useState<CompanyItem>();
+  const [companyRefresh, setCompanyRefresh] = useState(0);
   const [files, setFiles] = useState<BrainFileItem[]>([]);
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [selectedPath, setSelectedPath] = useState<string>("");
@@ -267,6 +273,7 @@ export default function Brain() {
     setErr(null);
     try {
       const r = await brainFileRead(path);
+      setCompanyItem(r.company);
       setSelectedPath(r.path);
       setContent(r.content);
       setTab("pages");
@@ -299,6 +306,7 @@ export default function Brain() {
   };
 
   const openSlug = async (slug: string) => {
+    if (slug.startsWith("company.")) return openFile(slug);
     const path = safePathFromSlug(slug);
     setLoading(true);
     setErr(null);
@@ -459,6 +467,7 @@ const copyMessage = (m: ChatMsg) => {
     }
   };
 
+  const managed = selectedPath.startsWith("company.");
   const catCount = new Set(files.map((f) => String((f as any).category || "其他"))).size;
   return (
     <div className="brx dsx-enter">
@@ -474,7 +483,7 @@ const copyMessage = (m: ChatMsg) => {
           </MetaItem>
         </>}
         actions={<>
-          {tab !== "governance" && tab !== "memory" && <Button icon="regenerate" onClick={() => { loadOverview(); loadFiles(); loadUploads(); }}>刷新</Button>}
+          {tab !== "governance" && tab !== "memory" && <Button icon="regenerate" onClick={() => { loadOverview(); loadFiles(); loadUploads(); setCompanyRefresh(n => n + 1); }}>刷新</Button>}
           <Button kind="ghost" icon="settings" onClick={() => setTab("settings")} title="知识库设置">设置</Button>
         </>}
         tabs={PRIMARY_TABS} tab={PRIMARY_TABS.some((t) => t.key === tab) ? tab : undefined} onTab={setTab}
@@ -491,6 +500,18 @@ const copyMessage = (m: ChatMsg) => {
         <div className="brx-gap"><MiniAlert kind="info">{overview.ready.hint}</MiniAlert></div>
       )}
       {flash && tab !== "governance" && <div className="brx-gap"><MiniAlert kind="ok"><span className="brx-pre">{flash}</span></MiniAlert></div>}
+
+      {tab === "company" && <CompanyKnowledge key={companyRefresh} open={openFile} synced={() => {
+        setResults([]);
+        setRawResult("");
+        if (managed) {
+          setSelectedPath("");
+          setCompanyItem(undefined);
+          setContent("");
+        }
+        loadFiles();
+        loadOverview();
+      }} />}
 
       {tab === "governance" && <KnowledgeGovernancePanel />}
 
@@ -637,9 +658,9 @@ const copyMessage = (m: ChatMsg) => {
                                   <span className="brx-file-name">{f.name}</span>
                                   {f.summary && <span className="brx-file-sum">{f.summary}</span>}
                                 </button>
-                                <button className="ac-icon brx-file-del" title="删除" aria-label={`删除 ${f.name}`} onClick={async () => { if (!await confirm({ title: "删除文件", message: `确定删除 ${f.path}？\n此操作不可恢复。`, confirmText: "删除", danger: true })) return; try { await brainFileDelete(f.path); await loadFiles(); setFlash("已删除"); if (selectedFile?.path === f.path) { setContent(""); setSelectedPath(""); } } catch (e: any) { setErr(errText(e, "删除失败")); } }}>
+                                {!f.path.startsWith("company.") && <button className="ac-icon brx-file-del" title="删除" aria-label={`删除 ${f.name}`} onClick={async () => { if (!await confirm({ title: "删除文件", message: `确定删除 ${f.path}？\n此操作不可恢复。`, confirmText: "删除", danger: true })) return; try { await brainFileDelete(f.path); await loadFiles(); setFlash("已删除"); if (selectedFile?.path === f.path) { setContent(""); setSelectedPath(""); } } catch (e: any) { setErr(errText(e, "删除失败")); } }}>
                                   <Icon name="close" size={13} />
-                                </button>
+                                </button>}
                               </div>
                             ))}
                           </div>
@@ -653,19 +674,21 @@ const copyMessage = (m: ChatMsg) => {
             })()}
           </section>
           <section className="dsx-card brx-editor">
-            <div className="brx-editor-hd">
-              <span className="brx-editor-path">{selectedFile?.path ?? (selectedPath || "没有选中知识卡")}</span>
-              <Button onClick={() => save(false)} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
-              <Button kind="primary" onClick={() => save(true)} disabled={saving}>{saving ? "导入中…" : "保存并导入"}</Button>
-            </div>
-            <textarea className="brx-md" value={content} onChange={(e) => setContent(e.target.value)} placeholder="# 在左边选一张知识卡，或者直接写 Markdown" />
+            {managed ? (companyItem && <CompanySource item={companyItem} />) : <>
+              <div className="brx-editor-hd">
+                <span className="brx-editor-path">{selectedFile?.path ?? (selectedPath || "没有选中知识卡")}</span>
+                <Button onClick={() => save(false)} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+                <Button kind="primary" onClick={() => save(true)} disabled={saving}>{saving ? "导入中…" : "保存并导入"}</Button>
+              </div>
+              <textarea className="brx-md" value={content} onChange={(e) => setContent(e.target.value)} placeholder="# 在左边选一张知识卡，或者直接写 Markdown" />
+            </>}
             <div className="brx-prev">
-              <div className="brx-sub-hd">预览</div>
+              <div className="brx-sub-hd">{managed ? "知识正文" : "预览"}</div>
               {/* 预览要渲染出来：原样再显示一遍 Markdown 源码，和上面的编辑框一模一样，等于没有预览。
                   开头的 --- frontmatter 是给入库用的元数据，预览里不显示。 */}
               {content.trim()
                 ? <div className="brx-preview brx-preview-md">
-                    <BrainMarkdown>{content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")}</BrainMarkdown>
+                    <BrainMarkdown sourceUrl={managed ? companyItem?.url : undefined}>{content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")}</BrainMarkdown>
                   </div>
                 : <div className="brx-preview">暂无内容</div>}
             </div>
