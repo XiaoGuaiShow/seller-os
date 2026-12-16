@@ -1,4 +1,4 @@
-.bi-scope, .bi-coverage { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: var(--fs-13); color: var(--t2); }
+.bi-scope { display: grid; gap: 12px; min-width: 0; padding: 18px 20px; overflow-y: auto; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); font-size: var(--fs-13); color: var(--t2); }
 .bi-scope strong { color: var(--t); }
 .bi-scope-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bi-scope-actions .dsx-seg { flex-wrap: wrap; height: auto; }
@@ -6,5 +6,5 @@
 .bi-day-list .dsx-table { width: 100%; }
 .bi-day-list .dsx-table th, .bi-day-list .dsx-table td { text-align: left; white-space: nowrap; }
 .bi-day-list details { white-space: normal; min-width: 12em; overflow-wrap: anywhere; }
-.bi-coverage summary, .bi-day-list summary { cursor: pointer; color: var(--t2); }
+.bi-scope summary { cursor: pointer; color: var(--t2); }
 .bi-detail-coverage { padding: 0 16px 12px; }
