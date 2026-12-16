@@ -104,6 +104,9 @@ async function run() {
     const b4 = center(await evaluate(send, rect(".ivyea-agent-fab")));
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: b4.x, y: b4.y, button: "left", clickCount: 1 });
     await waitFor(send, `!!document.querySelector(".ivyea-agent-fab.is-hidden")`, "拖完再点球能打开");
+    await waitFor(send, `document.querySelector(".ivyea-agent-logo")?.naturalWidth > 0`, "智能体图标加载");
+    assert.equal(await evaluate(send, `document.querySelector(".ivyea-agent-title").innerText`), "SellerAgent");
+    assert.equal(await evaluate(send, `document.querySelector(".ivyea-agent-logo").getAttribute("src")`), "/selleros.svg");
     await evaluate(send, `document.querySelector(".ivyea-agent-panel [aria-label='收起']").click()`);
     await waitFor(send, `!document.querySelector(".ivyea-agent-fab.is-hidden")`, "收起对话面板");
 

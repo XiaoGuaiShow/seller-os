@@ -205,7 +205,7 @@ function SkillsTab({ canRunSkillHub }: { canRunSkillHub: boolean }) {
       .catch((e) => {
         if (!alive) return;
         setAgentErr(e?.response?.status === 503
-          ? "IvyeaAgent 服务未就绪，稍候刷新即可。"
+          ? "SellerAgent 服务未就绪，稍候刷新即可。"
           : errText(e, "读取 Agent 技能库失败。"));
       })
       .finally(() => { if (alive) setLoading(false); });
@@ -220,7 +220,7 @@ function SkillsTab({ canRunSkillHub }: { canRunSkillHub: boolean }) {
   const agentSection = (
     <Section
       title="Agent 内置技能"
-      sub={`${agentSkills.length} 个 · 随 IvyeaAgent 分发，在任务台说需求时自动匹配`}
+      sub={`${agentSkills.length} 个 · 随 SellerAgent 分发，在任务台说需求时自动匹配`}
     >
       {loading ? <div className="cap-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton line lg" />)}</div>
         : agentErr ? <Empty>{agentErr}</Empty>

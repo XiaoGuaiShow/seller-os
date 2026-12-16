@@ -213,14 +213,15 @@ mkdir -p data
 # IvyeaAgent replaces the old default Hermes + Ollama deployment path:
 # one Python package provides Agent, knowledge base, and local retrieval.
 echo ""
-info "检查服务器上的 IvyeaAgent（对话、知识库和本地检索）..."
+info "检查服务器上的 SellerAgent（对话、知识库和本地检索）..."
 IVYEA_AGENT_BIN="$VENV_DIR/bin/ivyea"
 if [ ! -x "$IVYEA_AGENT_BIN" ]; then
   IVYEA_AGENT_SOURCE="${IVYEA_AGENT_LOCAL:-}"
   if [ -n "$IVYEA_AGENT_SOURCE" ]; then
     [ -d "$IVYEA_AGENT_SOURCE" ] || die "找不到 IVYEA_AGENT_LOCAL 指向的目录"
     info "  从本地源码安装 IvyeaAgent：$IVYEA_AGENT_SOURCE"
-    "$VENV_PY" -m pip install -e "$IVYEA_AGENT_SOURCE" $PIP_MIRROR
+    # 使用独立的安装副本，兼容补丁不得指向本地上游源码树。
+    "$VENV_PY" -m pip install "$IVYEA_AGENT_SOURCE" $PIP_MIRROR
   else
     IVYEA_AGENT_REPO="${IVYEA_AGENT_REPO:-https://github.com/Hector-xue/ivyea-agent.git}"
     IVYEA_AGENT_REF="${IVYEA_AGENT_REF:-$(cat "$REPO_ROOT/deploy/ivyea-agent.ref")}"
@@ -231,14 +232,16 @@ if [ ! -x "$IVYEA_AGENT_BIN" ]; then
   fi
 fi
 if [ -x "$IVYEA_AGENT_BIN" ]; then
+  "$VENV_PY" -I -B "$REPO_ROOT/scripts/seller_agent_compat.py" --apply || \
+    die "SellerAgent 审批兼容检查未通过，请核对独立虚拟环境和依赖版本。"
   mkdir -p "$HOME/.ivyea/knowledge" "$HOME/.ivyea/models"
   "$IVYEA_AGENT_BIN" self doctor || warn "IvyeaAgent doctor 有警告，可在 SellerOS 右下角 Agent 状态里查看。"
   "$IVYEA_AGENT_BIN" retrieval sync --json >/dev/null 2>&1 || true
   "$IVYEA_AGENT_BIN" self service-start --host 127.0.0.1 --port 8765 || \
-    warn "IvyeaAgent 服务暂未启动；打开 SellerOS 后会自动重试拉起。"
-  info "  IvyeaAgent 已就绪：$IVYEA_AGENT_BIN"
+    warn "SellerAgent 服务暂未启动；打开 SellerOS 后会自动重试拉起。"
+  info "  SellerAgent 命令：$IVYEA_AGENT_BIN"
 else
-  warn "未检测到 ivyea 命令；SellerOS 仍可启动，但右下角 IvyeaAgent 会显示未连接。"
+  warn "未检测到 ivyea 命令；SellerOS 仍可启动，但右下角 SellerAgent 会显示未连接。"
 fi
 
 # ── 5.5 legacy optional components ────────────────────────────────────────────

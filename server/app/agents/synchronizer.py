@@ -38,7 +38,8 @@ _HERMES_PROJECT = str(Path.home() / ".hermes" / "sessions")
 _HERMES_PROJECT_NAME = "Hermes 会话"
 # IvyeaAgent sessions (~/.ivyea/sessions/*.json) likewise have no project cwd.
 _IVYEA_PROJECT = str(Path.home() / ".ivyea" / "sessions")
-_IVYEA_PROJECT_NAME = "Ivyea Agent"
+_IVYEA_PROJECT_NAME = "SellerAgent"
+_IVYEA_DEFAULT_NAMES = {"", "Ivyea Agent", "IvyeaAgent"}
 _UNTITLED = "Untitled Claude Session"
 
 
@@ -488,7 +489,7 @@ def synchronize_ivyea() -> int:
             repos.create_session(conn, sid, "ivyea", _IVYEA_PROJECT, name, created, updated, str(fp))
             processed += 1
         row = repos.get_project_by_path(conn, _IVYEA_PROJECT)
-        if row and (row["custom_project_name"] or "") != _IVYEA_PROJECT_NAME:
+        if row and (row["custom_project_name"] or "") in _IVYEA_DEFAULT_NAMES:
             repos.update_custom_project_name_by_id(conn, row["project_id"], _IVYEA_PROJECT_NAME)
     return processed
 
@@ -512,7 +513,7 @@ def index_ivyea_session(session_id: str, name: Optional[str] = None) -> bool:
             created = existing["created_at"] if existing and existing["created_at"] else now_iso
             repos.create_session(conn, sid, "ivyea", _IVYEA_PROJECT, final_name, created, now_iso, path_str)
             row = repos.get_project_by_path(conn, _IVYEA_PROJECT)
-            if row and (row["custom_project_name"] or "") != _IVYEA_PROJECT_NAME:
+            if row and (row["custom_project_name"] or "") in _IVYEA_DEFAULT_NAMES:
                 repos.update_custom_project_name_by_id(conn, row["project_id"], _IVYEA_PROJECT_NAME)
         return True
     except Exception:

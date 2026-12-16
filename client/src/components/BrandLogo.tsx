@@ -7,7 +7,7 @@ import { BRAND } from "../lib/brand";
  * 用主题给的颜色重新上色（styles/brand-logo.css，主题在 lib/themes 的 ThemeDef.logo 里声明），里面的
  * <img> 照常负责尺寸、无障碍文字和「品牌原色」时的显示 —— 所以各处原有的尺寸类名放在 img 上照旧生效。
  *
- * 不用于「这是哪一家智能体」的品牌标（agents/ 里的 IvyeaLogo 和 Claude / Codex 的 logo 并列，要保持原样）。
+ * 与其他厂商并列时，内置智能体直接使用 BRAND.logo 原色图标。
  */
 export default function BrandLogo({ className, alt = "", draggable = false }: {
   className?: string;

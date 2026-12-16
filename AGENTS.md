@@ -13,7 +13,7 @@
 自托管的 Amazon 运营工作台。由管理员在服务器部署，用户只通过浏览器访问。
 AGPL-3.0。前端 React + Vite + Tailwind（`client/`），后端 FastAPI（`server/`）。
 
-默认 AI 服务为 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent)，由服务器管理员维护。
+默认 AI 服务在网页中称为 **SellerAgent**，使用 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 运行时，由服务器管理员维护。
 保留连接检测、自动启动和可插拔智能体协议。网页和服务启动过程均不检查、下载或安装软件更新。
 
 ## 常用命令
@@ -79,6 +79,7 @@ systemctl restart seller-os     # 改后端后重启生效
 - 本机改 + 构建 + 重启自测 + 本地 commit 可以不问。
 - `main` 禁删、禁强推、禁止直推。通过开发分支提交 PR，遵守仓库当前的检查和审批要求。
 - 新部署的 IvyeaAgent 依赖默认由 `deploy/ivyea-agent.ref` 固定。变更依赖时核实兼容性，禁止自动回退到 main。
+- 内置 SellerAgent 只给独立安装副本加兼容补丁。发版前须用目标解释器执行 `python -I -B scripts/seller_agent_compat.py`，验证新旧名称和真实审批入口。自定义镜像也须集成该步骤，见 [ADR-0080](docs/decisions/0080-seller-agent.md)。
 
 ## 几条容易再犯的坑
 

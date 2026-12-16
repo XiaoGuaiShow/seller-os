@@ -195,7 +195,7 @@ async def _probe_ivyea_agent(url: str) -> Dict[str, Any]:
             data = r.json()
             version = data.get("version") or ""
             cards = (data.get("knowledge") or {}).get("cards")
-            return _ok(f"已连接 IvyeaAgent {version} · 知识卡 {cards}")
+            return _ok(f"已连接 SellerAgent {version} · 知识卡 {cards}")
         if r.status_code in (401, 403):
             return _err("Token 不正确或服务要求认证")
         return _err(f"HTTP {r.status_code}")
@@ -424,7 +424,7 @@ async def test_value(key: str, value: Optional[str]) -> Dict[str, Any]:
 # 一键自检：对每个已配置项跑真实在线测试，让管理员一眼看清"配了但用不了"的项。
 _SELF_CHECK_KEYS = [
     ("image_base_url", "生图接口"),
-    ("ivyea_agent_url", "IvyeaAgent 本地服务"),
+    ("ivyea_agent_url", "SellerAgent 本地服务"),
     ("sorftime_key", "Sorftime Key"),
     ("sif_key", "SIF Key"),
     ("sellersprite_key", "卖家精灵 Key"),

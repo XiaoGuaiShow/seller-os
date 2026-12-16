@@ -1,6 +1,7 @@
+import { BRAND } from "../../../lib/brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  connectShared, disconnectShared, getGlobalAgent, getSharedState, probeAgent, selectGlobalAgent, setAgentModel,
+  agentLogos, connectShared, disconnectShared, getGlobalAgent, getSharedState, probeAgent, selectGlobalAgent, setAgentModel,
   type AgentId, type AgentRow, type GlobalAgentOverview, type ProbeResult, type SharedState,
 } from "../../../api/globalAgent";
 import { errText } from "../../../lib/errText";
@@ -88,7 +89,7 @@ export default function AgentsSection({ onOverview }: {
     <div className="agx">
       <div className="agx-head">
         <div className="agx-now">
-          <span className="agx-kv"><span className="agx-now-k">全局</span><b>{current?.label || "IvyeaAgent"}</b></span>
+          <span className="agx-kv"><span className="agx-now-k">全局</span><b>{current?.label || BRAND.agentName}</b></span>
           <span className="agx-kv">
             <span className="agx-now-k">看图</span>
             <span className={data.vision.kind === "none" ? "agx-bad" : ""}>{data.vision.label}</span>
@@ -126,11 +127,13 @@ function AgentItem({ r, busy, shared, probe, onSelect, onProbe, onShared }: {
   onSelect: () => void; onProbe: () => void; onShared: (on: boolean) => void;
 }) {
   const meta = r.model || r.account;
+  const logo = agentLogos.get(r.id);
   return (
     <li className={"agx-row" + (r.selected ? " is-on" : "") + (r.installed ? "" : " is-missing")} data-agent={r.id}>
       <div className="agx-main">
         <div className="agx-name">
-          <b>{r.label}</b>
+          <b>{logo && <img src={logo} alt="" width={16} height={16}
+            style={{ display: "inline-block", verticalAlign: "text-bottom", marginRight: 6 }} />}{r.label}</b>
           {r.selected && <span className="agx-badge">全局</span>}
           {meta && <span className="agx-meta">{meta}</span>}
         </div>

@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from app.agents.claude_sessions import create_normalized_message, generate_message_id
+from app.services.agent_backends import locate
 
 logger = logging.getLogger("seller_os.agents.ivyea_driver")
 
@@ -51,7 +52,7 @@ def _ivyea_bin() -> str:
         os.path.expanduser("~/.local/bin"),
         os.environ.get("PATH", ""),
     ])
-    return shutil.which("ivyea", path=search) or "ivyea"
+    return locate.bundled_cli() or shutil.which("ivyea", path=search) or "ivyea"
 
 
 #: `ivyea chat` 支不支持 `--input-format stream-json`。探一次记住 —— 每轮都探一次
@@ -77,9 +78,7 @@ async def _supports_stdin_channel() -> bool:
     if pinned in ("1", "true", "on", "yes"):
         _SUPPORTS_STDIN = True
         return True
-    if not shutil.which("ivyea", path=os.pathsep.join([
-            os.path.expanduser("~/.ivyea/bin"), os.path.expanduser("~/.local/bin"),
-            os.environ.get("PATH", "")])):
+    if _ivyea_bin() == "ivyea":
         _SUPPORTS_STDIN = False        # 装都没装，别去 spawn 一个不存在的东西
         return False
     try:
@@ -396,7 +395,7 @@ async def query_ivyea(command: str, options: dict, writer) -> None:
             cwd=cwd, env=_proc_env(), **no_window_kwargs())
     except FileNotFoundError:
         await writer.send(create_normalized_message(
-            kind="error", content="IvyeaAgent CLI (ivyea) is not installed.",
+            kind="error", content="SellerAgent CLI (ivyea) is not installed.",
             sessionId=captured, provider=PROVIDER))
         return
     except Exception as e:

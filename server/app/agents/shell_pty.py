@@ -550,7 +550,7 @@ class ShellConnection:
         else:
             names = {"cursor": "Cursor", "codex": "Codex", "gemini": "Gemini",
                      "opencode": "OpenCode", "hermes": "Hermes", "agy": "Antigravity",
-                     "ivyea": "Ivyea Agent"}
+                     "ivyea": "SellerAgent"}
             pname = names.get(provider, "Claude")
             welcome = (f"\x1b[36mResuming {pname} session {session_id} in: {project_path}\x1b[0m\r\n"
                        if has_session else f"\x1b[36mStarting new {pname} session in: {project_path}\x1b[0m\r\n")

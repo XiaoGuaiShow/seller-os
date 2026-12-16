@@ -1,0 +1,121 @@
+"""SellerOS 内置依赖的安装期兼容处理。默认只校验，不接触运行中的服务。"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.metadata
+import importlib.util
+import os
+from pathlib import Path
+import stat
+import sys
+import sysconfig
+import tempfile
+from types import SimpleNamespace
+
+VERSION = "1.16.12"
+POLICY_SHA256 = "babeedd00005b7d919959dae3b05e3a48349442c4efa00894da57f6034649492"
+ANCHOR = rb"ivyea-ops\b|IVYEA_OPS|ivyea_ops|"
+# 沿用原有的不区分大小写规则。下划线允许接配置键后缀，普通英文单词不应误命中。
+EXTENDED = ANCHOR + rb"(?<![a-z0-9])(?:seller[-_]?(?:os|agent)|ivyeaops|ivyea[-_]?agent)(?![a-z0-9])|"
+
+
+def require(ok: bool, reason: str) -> None:
+    if not ok:
+        raise RuntimeError("SellerAgent 兼容检查失败：" + reason)
+
+
+def patched_policy(data: bytes) -> bytes:
+    original = data.replace(EXTENDED, ANCHOR)
+    digest = hashlib.sha256(original.replace(b"\r\n", b"\n")).hexdigest()
+    require(digest == POLICY_SHA256 and original.count(ANCHOR) == 1,
+            "policy.py 与审核版本不一致，请复核依赖后再构建")
+    return original.replace(ANCHOR, EXTENDED)
+
+
+def installed_policy() -> Path:
+    dist = importlib.metadata.distribution("ivyea-agent")
+    require(dist.version == VERSION, f"预期 {VERSION}，实际 {dist.version}")
+    path = Path(dist.locate_file("ivyea_agent/policy.py"))
+    root = Path(sysconfig.get_path("purelib")).resolve()
+    spec = importlib.util.find_spec("ivyea_agent")
+    require(path.is_file() and path.resolve() == root / "ivyea_agent/policy.py"
+            and spec is not None and bool(spec.origin)
+            and Path(spec.origin).resolve().parent == path.parent.resolve(),
+            "请使用 SellerOS 独立环境内的非 editable 安装副本")
+    return path
+
+
+def verify_gate(path: Path) -> None:
+    # 使用真实审批入口和本地回调。仅询问一个操作能否执行，不执行命令或写入业务文件。
+    from ivyea_agent import permission, policy, tools_general
+
+    require(Path(policy.__file__).resolve() == path.resolve(), "实际加载路径不匹配")
+    for name in ("ivyea-ops", "IVYEA_OPS_TASK", "IvyeaOps", "IvyeaAgent", "seller-os",
+                 "SELLER_OS_TASK", "SellerOS", "SellerAgent", "seller-agent", "seller_agent"):
+        require(policy.touches_workbench(command=name)
+                and policy.touches_workbench(paths=[f"/opt/{name}/config"]), name)
+
+    prompts = []
+
+    def deny(title, body, options, meta):
+        prompts.append(meta["op_type"])
+        require("session" not in dict(options), "不能整类放行工作台操作")
+        return "deny"
+
+    state = permission.PermissionState(accept_edits=True, prompt_fn=deny)
+    ctx = SimpleNamespace(ops_bridge=True, perm=state)
+    gate = tools_general._gate
+    for name in ("ivyea-ops", "seller-os", "SELLER_OS_HOST", "SellerAgent"):
+        ok, _ = gate(ctx, "run_command", name, {"command": name})
+        require(not ok and prompts == ["run_command"], "命令未要求单次确认")
+        prompts.clear()
+    detail = {"path": "/opt/seller_os/config"}
+    require(not gate(ctx, "write_file", "config", detail)[0] and prompts == ["write_file"],
+            "文件写入未要求单次确认")
+    state.prompt_fn = lambda *_: "approve"
+    require(gate(ctx, "write_file", "config", detail)[0], "单次批准未生效")
+    state.prompt_fn = None
+    require(not gate(ctx, "write_file", "config", detail)[0], "无人确认时应拒绝")
+    require(gate(ctx, "write_file", "report", {"path": "/reports/seller-orders.csv"})[0],
+            "普通报告被额外拦截")
+
+
+def replace_file(path: Path, content: bytes) -> None:
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        target = Path(tmp.name)
+        tmp.write(content)
+    try:
+        target.chmod(stat.S_IMODE(path.stat().st_mode))
+        target.replace(path)
+    finally:
+        target.unlink(missing_ok=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    flags = parser.add_mutually_exclusive_group()
+    flags.add_argument("--apply", action="store_true", help="仅修改项目专用虚拟环境")
+    flags.add_argument("--image-build", action="store_true", help="仅用于 SellerOS 镜像构建")
+    args = parser.parse_args()
+    path = installed_policy()
+    before = path.read_bytes()
+    after = patched_policy(before)
+    if before != after:
+        require((args.apply and sys.prefix != sys.base_prefix)
+                or (args.image_build and Path(__file__).resolve() == Path("/app/scripts/seller_agent_compat.py")),
+                "当前环境未应用补丁，请在项目独立虚拟环境或镜像构建时安装")
+        replace_file(path, after)
+    try:
+        with tempfile.TemporaryDirectory() as home:
+            os.environ.update(HOME=home, USERPROFILE=home, IVYEA_HOME=str(Path(home) / ".ivyea"))
+            verify_gate(path)
+    except BaseException:
+        if before != after:
+            replace_file(path, before)
+        raise
+    print(f"SellerAgent / IvyeaAgent {VERSION} 新旧名称和审批验证通过")
+
+
+if __name__ == "__main__":
+    main()

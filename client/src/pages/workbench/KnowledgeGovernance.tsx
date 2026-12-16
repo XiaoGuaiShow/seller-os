@@ -649,7 +649,7 @@ export default function KnowledgeGovernancePanel() {
               <div><h3><Database size={15} />授权账户证据导入</h3><small>粘贴 Seller Central 或官方报表中的必要文本；不要上传身份证、银行卡或完整原始文件。</small></div>
               {!isAdmin && <Badge status="review_due">管理员可写</Badge>}
             </div>
-            <div className="kg-alert kg-alert-info"><ShieldCheck size={14} />数据只发送到本机 IvyeaAgent。账户号、订单号、case、notification、结算和交易标识只保存哈希引用；邮箱、电话、地址、证件、银行和税号会专项脱敏。</div>
+            <div className="kg-alert kg-alert-info"><ShieldCheck size={14} />数据只发送到本机 SellerAgent。账户号、订单号、case、notification、结算和交易标识只保存哈希引用；邮箱、电话、地址、证件、银行和税号会专项脱敏。</div>
             <div className="kg-draft-fields kg-evidence-fields">
               <label>证据类型<select data-testid="evidence-kind" value={evidenceForm.kind} onChange={(event) => setEvidenceField("kind", event.target.value)}>
                 {EVIDENCE_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

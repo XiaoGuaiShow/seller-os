@@ -334,7 +334,7 @@ function ChatInterface({
                 : provider === 'agy'
                   ? t('messageTypes.agy', { defaultValue: 'Antigravity' })
                   : provider === 'ivyea'
-                    ? t('messageTypes.ivyea', { defaultValue: 'IvyeaAgent' })
+                    ? t('messageTypes.ivyea', { defaultValue: 'SellerAgent' })
             : t('messageTypes.claude');
 
     return (
@@ -478,7 +478,7 @@ function ChatInterface({
                         : provider === 'agy'
                           ? t('messageTypes.agy', { defaultValue: 'Antigravity' })
                           : provider === 'ivyea'
-                            ? t('messageTypes.ivyea', { defaultValue: 'IvyeaAgent' })
+                            ? t('messageTypes.ivyea', { defaultValue: 'SellerAgent' })
                     : t('messageTypes.claude'),
           })}
           isTextareaExpanded={isTextareaExpanded}

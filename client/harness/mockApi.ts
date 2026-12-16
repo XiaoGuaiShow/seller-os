@@ -316,8 +316,8 @@ const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx",
 
 const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 「自动」= 跟随全局智能体（audit_runner._auto_label）；后端的标签原样显示
-  ["/amazon/audit/runners", { runners: [{ name: "auto", label: "跟随全局（IvyeaAgent）", available: true, auto_resolved_to: "ivyea-agent" },
-                                       { name: "ivyea-agent", label: "IvyeaAgent", available: true }] }],
+  ["/amazon/audit/runners", { runners: [{ name: "auto", label: "跟随全局（SellerAgent）", available: true, auto_resolved_to: "ivyea-agent" },
+                                       { name: "ivyea-agent", label: "SellerAgent", available: true }] }],
   // 契约见 server/app/services/audit_sources.options()
   ["/amazon/audit/sources", { sources: [
     { id: "", label: "全部已接的", ready: true, note: "" },
@@ -356,7 +356,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     cross_sources: [{ id: "sorftime", label: "Sorftime" }, { id: "custom:helium10", label: "Helium 10" }, { id: "custom:xydc-mcp", label: "西柚" }],
     extra_sources: [{ id: "sif", label: "西柚", ready: true, note: "" },
                     { id: "sellersprite", label: "卖家精灵", ready: false, note: "没配 API Key（系统配置 → 数据源）" }],
-    agents: [{ id: "ivyea", label: "Ivyea Agent", ready: true, note: "", current: true },
+    agents: [{ id: "ivyea", label: "SellerAgent", ready: true, note: "", current: true },
              { id: "claude", label: "Claude Code", ready: true, note: "" },
              { id: "codex", label: "Codex", ready: false, note: "本机没装 codex 命令" }],
     current_agent: "ivyea",
@@ -731,7 +731,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ] }],
   ["/lingxing/review/providers", {
     available: [
-      { id: "ivyea-agent", label: "IvyeaAgent（内置）", ok: true },
+      { id: "ivyea-agent", label: "SellerAgent（内置）", ok: true },
       { id: "deepseek", label: "DeepSeek", ok: true },
       { id: "assistant", label: "全局兜底大模型", ok: true },
       { id: "hermes", label: "Hermes CLI", ok: false },
@@ -1393,7 +1393,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ] }],
   ["/brain/uploads", { uploads: [] }],
   // 与 brain_chat_service.chat_model_status 同形：home = 由知识库的家答，label 给人看
-  ["/brain/chat/status", { configured: true, home: true, label: "IvyeaAgent 内置知识库", provider: "ivyea-agent",
+  ["/brain/chat/status", { configured: true, home: true, label: "SellerAgent 内置知识库", provider: "ivyea-agent",
                            model: "deepseek-v4-pro", mode: "native" }],
   ["/brain/overview", { ready: { db_ready: true, embed_ready: true, actions: [], hint: "" }, counts: {} }],
   // 服务器监控 / 资讯 / 分析工具：字段名照抄各自的 response model。
@@ -2093,7 +2093,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     markdown: `# ${url.split("/").pop()}\n\n这是验证台里的示例文档正文。\n\n- 一条\n- 两条\n`,
   })],
   ["/settings/self-check", { ok: 5, err: 1, skip: 2, total: 8, results: [
-    { key: "ivyea_agent", label: "IvyeaAgent", status: "ok", detail: "127.0.0.1:8765 回复正常，用时 0.4 秒" },
+    { key: "ivyea_agent", label: "SellerAgent", status: "ok", detail: "127.0.0.1:8765 回复正常，用时 0.4 秒" },
     { key: "brain", label: "主脑", status: "ok", detail: "deepseek-flash 回复正常" },
     { key: "vision", label: "看图模型", status: "ok", detail: "Qwen3-VL 读图正常" },
     { key: "image", label: "生图", status: "ok", detail: "接口可达" },
@@ -2110,7 +2110,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       1: "主脑直读：主脑模型自带视觉，全部图片分析可用",
       2: "视觉旁路：主脑不支持图片，已由独立视觉模型代读，全部图片分析可用",
       3: "本地 CV 度量：未配置视觉模型，图片走本地量化——合规/比例/主体占比/配色/图上文字照常分析；版式逆向与审美判断需配置一个支持视觉的模型",
-      0: "不可用：IvyeaAgent 未连接且未配置视觉模型（影响 Listing 图片识别 / 视觉 Skill）",
+      0: "不可用：SellerAgent 未连接且未配置视觉模型（影响 Listing 图片识别 / 视觉 Skill）",
     }[tier];
     return {
       version: { ok: true, detail: "1.6.1" },
@@ -2244,7 +2244,7 @@ function GA_VIEW() {
     model_override: GA.models[id] || "", shared_layer: id === "ivyea" ? true : null, ...over,
   });
   const items = [
-    row("ivyea", "IvyeaAgent", { version: "1.16.12", model: "deepseek-flash", capabilities: caps(true, true) }),
+    row("ivyea", "SellerAgent", { version: "1.16.12", model: "deepseek-flash", capabilities: caps(true, true) }),
     row("claude", "Claude Code", { version: "2.1.337", account: "Claude 账号" }),
     row("codex", "Codex", { version: "0.142.5", logged_in: false, ready: false,
                             problem: "装好了，还没登录", fix: "在服务器终端运行 codex login" }),
@@ -2285,7 +2285,7 @@ function CONNS() {
     ] });
   Object.assign(items[4], { state: "ok", summary: "shop@qq.com · 2 封待回复", detail: "近 30 天亚马逊来信 41 封", checked_at: t });
   Object.assign(items[5], { state: "ok", summary: "已连接 · 服务器告警没配", checked_at: t - 86400,
-    detail: "飞书应用只配在 IvyeaAgent 那边：巡检卡片、审批、飞书对话正常；服务器 CPU 告警读的是这边，点开把同一个应用填进来。" });
+    detail: "飞书应用只配在 SellerAgent 那边：巡检卡片、审批、飞书对话正常；服务器 CPU 告警读的是这边，点开把同一个应用填进来。" });
   return items;
 }
 
@@ -2586,7 +2586,7 @@ export function installMockApi(): void {
   // 是打不开的。
   axios.defaults.adapter = async (config) => slowReply(config);
 
-  // ?agentdown=1 —— 装成 IvyeaAgent 没起来，用来验任务台的兜底通道。
+  // ?agentdown=1 —— 装成 SellerAgent 没起来，用来验任务台的兜底通道。
   // AI 问答那一页并进任务台后，"agent 掉线还能纯聊"这条退路就只剩这一个入口了，
   // 它坏没坏在真实页面上验不到就等于没验。
   const agentDown = new URLSearchParams(location.search).get("agentdown") === "1";

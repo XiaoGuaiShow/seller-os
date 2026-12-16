@@ -110,9 +110,9 @@ def _ia_doctor() -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
     avail = ia.availability()
     online = bool(avail.get("available"))
-    checks.append({"name": "IvyeaAgent 服务", "status": "ok" if online else "fail",
+    checks.append({"name": "SellerAgent 服务", "status": "ok" if online else "fail",
                    "detail": avail.get("base_url") or "",
-                   "fix": "" if online else "启动本地 IvyeaAgent 服务（systemctl start ivyea-agent）"})
+                   "fix": "" if online else "启动本地 SellerAgent 服务（systemctl start ivyea-agent）"})
     emb: dict[str, Any] = {}
     if online:
         try:
@@ -122,7 +122,7 @@ def _ia_doctor() -> dict[str, Any]:
     semantic = bool(emb.get("semantic_enabled"))
     checks.append({"name": "语义检索", "status": "ok" if semantic else "warn",
                    "detail": f"backend={emb.get('active_backend') or '-'}",
-                   "fix": "" if semantic else "检查 IvyeaAgent 的 retrieval embeddings 配置"})
+                   "fix": "" if semantic else "检查 SellerAgent 的 retrieval embeddings 配置"})
     cards = int(((avail.get("health") or {}).get("knowledge") or {}).get("cards") or 0)
     checks.append({"name": "知识卡片", "status": "ok" if cards else "warn",
                    "detail": f"{cards} 张", "fix": "" if cards else "上传文档或同步知识库"})
@@ -216,7 +216,7 @@ def _ia_upload_result(resp: dict[str, Any], preview: str = "") -> dict[str, Any]
     card = apply.get("card") or resp.get("card") or {}
     up = resp.get("upload") or {}
     card_id = card.get("id") or ""
-    saved = card.get("path") or card_id or up.get("extracted_path") or "已保存到 IvyeaAgent 知识库"
+    saved = card.get("path") or card_id or up.get("extracted_path") or "已保存到 SellerAgent 知识库"
     # The applied card only carries a body_hash, not the body, so fall back to the
     # source text the caller ingested for the preview/summary.
     body = str(card.get("body") or preview or "")
@@ -507,7 +507,7 @@ async def chat_stream_events(session_id: str, content: str, *, regenerate: bool 
 def overview() -> dict[str, Any]:
     online = _ivyea_front_door()
     ready = {"db_ready": online, "embed_ready": online, "version_compatible": True,
-             "actions": [], "hint": "" if online else "IvyeaAgent 未连接，知识库暂不可用。"}
+             "actions": [], "hint": "" if online else "SellerAgent 未连接，知识库暂不可用。"}
     if online:
         ov = _ia_overview()
         ov["ready"] = ready
@@ -527,12 +527,12 @@ def doctor() -> dict[str, Any]:
     if _ivyea_front_door():
         return _ia_doctor()
     return {"status": "unavailable", "checks": [],
-            "hint": "IvyeaAgent 未连接，知识库暂不可用。"}
+            "hint": "SellerAgent 未连接，知识库暂不可用。"}
 
 
 def search(body: SearchBody) -> dict[str, Any]:
     if not _ivyea_front_door():
-        raise ServiceError(status_code=503, detail="IvyeaAgent 未连接，知识库检索暂不可用。")
+        raise ServiceError(status_code=503, detail="SellerAgent 未连接，知识库检索暂不可用。")
     try:
         return _ia_search(body.query, body.mode)
     except Exception as e:  # noqa: BLE001
@@ -544,7 +544,7 @@ def search(body: SearchBody) -> dict[str, Any]:
 
 def get_page(slug: str) -> dict[str, Any]:
     if not _ivyea_front_door():
-        raise ServiceError(status_code=503, detail="IvyeaAgent 未连接，知识库暂不可用。")
+        raise ServiceError(status_code=503, detail="SellerAgent 未连接，知识库暂不可用。")
     try:
         return _ia_page(slug)
     except ia.IvyeaAgentNotFound as e:
@@ -558,7 +558,7 @@ def get_page(slug: str) -> dict[str, Any]:
 
 def get_page_post(body: PageBody) -> dict[str, Any]:
     if not _ivyea_front_door():
-        raise ServiceError(status_code=503, detail="IvyeaAgent 未连接，知识库暂不可用。")
+        raise ServiceError(status_code=503, detail="SellerAgent 未连接，知识库暂不可用。")
     try:
         return _ia_page(body.slug)
     except ia.IvyeaAgentNotFound as e:
@@ -596,7 +596,7 @@ def write_file(body: FileWriteBody, user: str) -> dict[str, Any]:
     if _ivyea_front_door() and "/" not in body.path:
         cid = body.path
         if not cid.startswith("user."):
-            raise ServiceError(status_code=400, detail="这是 IvyeaAgent 官方治理知识卡，请在「治理中心」走审核发布流程编辑，不能直接改写。")
+            raise ServiceError(status_code=400, detail="这是 SellerAgent 官方治理知识卡，请在「治理中心」走审核发布流程编辑，不能直接改写。")
         try:
             title = (ia.knowledge_card(cid).get("card") or {}).get("title") or cid
         except Exception:  # noqa: BLE001
@@ -604,7 +604,7 @@ def write_file(body: FileWriteBody, user: str) -> dict[str, Any]:
         try:
             resp = ia.knowledge_card_update(cid, title, _strip_source_header(body.content))
         except ia.IvyeaAgentError as e:
-            raise ServiceError(status_code=400, detail=f"保存到 IvyeaAgent 失败：{e}") from e
+            raise ServiceError(status_code=400, detail=f"保存到 SellerAgent 失败：{e}") from e
         if not resp.get("ok"):
             raise ServiceError(status_code=400, detail=f"保存失败：{resp.get('result') or resp}")
         return {"ok": True, "path": cid, "saved_path": cid, "source": "ivyea-agent"}
@@ -616,14 +616,14 @@ def delete_file(path: str, user: str) -> dict[str, Any]:
     if _ivyea_front_door() and "/" not in path:
         cid = path
         if not cid.startswith("user."):
-            raise ServiceError(status_code=400, detail="IvyeaAgent 官方治理知识卡不能在此删除，请到「治理中心」处理。")
+            raise ServiceError(status_code=400, detail="SellerAgent 官方治理知识卡不能在此删除，请到「治理中心」处理。")
         try:
             real = ia.knowledge_user_card_path(cid)
             if not real:
                 raise ServiceError(status_code=404, detail="未找到该用户知识卡对应的文件，无法删除。")
             resp = ia.knowledge_delete_file(real)
         except ia.IvyeaAgentError as e:
-            raise ServiceError(status_code=400, detail=f"从 IvyeaAgent 删除失败：{e}") from e
+            raise ServiceError(status_code=400, detail=f"从 SellerAgent 删除失败：{e}") from e
         if not resp.get("ok"):
             raise ServiceError(status_code=400, detail="删除失败。")
         return {"ok": True, "removed": [cid], "removed_card_ids": resp.get("removed_card_ids") or [cid], "source": "ivyea-agent"}
@@ -738,7 +738,7 @@ def chat_migrate_to_agent() -> dict[str, Any]:
     from datetime import datetime
 
     if not _ivyea_front_door():
-        return {"ok": False, "error": "IvyeaAgent 未连接，稍后重试", "migrated": 0, "skipped": 0, "total": 0}
+        return {"ok": False, "error": "SellerAgent 未连接，稍后重试", "migrated": 0, "skipped": 0, "total": 0}
 
     mapping = _load_migration_map()
     try:

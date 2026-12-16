@@ -310,7 +310,7 @@ async def call(name: str, args: dict) -> dict:
         return _text(str(exc), is_error=True)
     except IvyeaAgentError as exc:
         # 知识库和记忆存放在 IvyeaAgent 里：它没起来时说清楚是谁没起来，别让对面以为是自己调错了
-        return _text(f"知识库 / 记忆存放在 IvyeaAgent，它现在连不上：{exc}。"
+        return _text(f"知识库 / 记忆存放在 SellerAgent，它现在连不上：{exc}。"
                      "到 SellerOS 系统配置 → 智能体 启动它", is_error=True)
     except Exception as exc:  # noqa: BLE001 —— 对面要的是一句能看懂的错，不是断连
         logger.exception("共享层工具执行失败 %s", name)

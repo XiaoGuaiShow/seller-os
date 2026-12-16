@@ -1,3 +1,4 @@
+import { agentLabel } from "../../api/globalAgent";
 import Icon from "../../components/Icon";
 import { Card, MetaItem, PageHeader, Skeleton } from "../../components/ds";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -859,7 +860,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
         </div>
         <div className="met">
           <div className="ml">今日最高</div>
-          <div className="mv" style={{ color: "var(--amber)" }}>{todayTop?.agent || "-"}</div>
+          <div className="mv" style={{ color: "var(--amber)" }}>{agentLabel(todayTop?.agent) || "-"}</div>
           <div className="ms neu">{todayTop ? fmtTokens(todayTop.total_tokens) : "暂无"} Token</div>
         </div>
       </div>
@@ -971,7 +972,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
               return (
                 <div key={a.agent}>
                   <div className="gauge-row">
-                    <div className="gauge-label" style={{ width: 90 }}>{a.agent}</div>
+                    <div className="gauge-label" style={{ width: 90 }}>{agentLabel(a.agent)}</div>
                     <div className="gauge-bar">
                       <div className="gauge-fill" style={{ width: `${pct}%`, background: c }} />
                     </div>
@@ -1002,7 +1003,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
               return (
                 <div key={a.agent}>
                   <div className="gauge-row">
-                    <div className="gauge-label" style={{ width: 90 }}>{a.agent}</div>
+                    <div className="gauge-label" style={{ width: 90 }}>{agentLabel(a.agent)}</div>
                     <div className="gauge-bar">
                       <div className="gauge-fill" style={{ width: `${pct}%`, background: c }} />
                     </div>
@@ -1032,7 +1033,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
             <tbody>
               {data.coverage.map((row) => (
                 <tr key={`${row.source}-${row.path}`}>
-                  <td title={row.path}>{row.source}</td>
+                  <td title={row.path}>{agentLabel(row.source)}</td>
                   <td><CoverageStatus status={row.status} /></td>
                   <td className="num">{row.sessions}</td>
                   <td className="num" style={{ color: row.total_tokens ? "var(--x-good, var(--acc))" : "var(--t3)" }}>{fmtTokens(row.total_tokens || 0)}</td>

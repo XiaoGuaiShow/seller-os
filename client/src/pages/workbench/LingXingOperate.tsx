@@ -400,7 +400,7 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                             <Pill tone={r.approve ? "good" : "bad"}>{r.approve ? "批准" : "否决"}</Pill>
                           </div>
                           <div className="lxt-review-meta">
-                            {r.provider && <span>{r.provider === "none" ? "不可用" : r.provider === "fallback" ? "IvyeaAgent" : agentLabel(r.provider)}</span>}
+                            {r.provider && <span>{r.provider === "none" ? "不可用" : r.provider === "fallback" ? "SellerAgent" : agentLabel(r.provider)}</span>}
                             <span>风险 <b className={"dsx-num lxt-risk is-" + riskTone(r.risk_score)}>{Math.round((r.risk_score ?? 1) * 100)}%</b></span>
                           </div>
                           {r.reasons && <div className="lxt-review-why">{r.reasons}</div>}

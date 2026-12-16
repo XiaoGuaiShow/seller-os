@@ -6,7 +6,7 @@
 
 搜索顺序（每家一样）：
   1. 系统配置里显式填的路径（``<id>_bin``，也认 ``SELLER_OS_<ID>_BIN`` 环境变量）
-  2. PATH
+  2. 内置智能体优先使用当前 Python 环境内经过审批兼容检查的命令，再查 PATH
   3. systemd 的 PATH 很瘦，再补几处常见安装目录（hermes 自带 node、~/.local/bin、/usr/local/bin）
      Windows 上可执行文件带 .exe/.cmd/.bat 后缀，且 X_OK 不可靠，所以不看执行位。
 """
@@ -18,13 +18,14 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import threading
 from pathlib import Path
 from typing import Optional
 
 from app.core.proc import no_window_kwargs
 
-from .catalog import AGENTS
+from .catalog import AGENTS, builtin_id
 
 logger = logging.getLogger("seller_os.services.agent_backends.locate")
 
@@ -65,11 +66,22 @@ def _configured(setting_key: str) -> str:
     return value if value and Path(value).is_file() else ""
 
 
+def bundled_cli() -> Optional[str]:
+    """只找随 SellerOS 安装的命令。解析 python 符号链接会跳出虚拟环境。"""
+    exe = AGENTS[builtin_id()].executable
+    path = Path(sysconfig.get_path("scripts")) / (exe + ".exe" if sys.platform == "win32" else exe)
+    return str(path) if path.is_file() and os.access(path, os.X_OK) else None
+
+
 def find(agent_id: str) -> Optional[str]:
     """可执行文件的绝对路径；没装返回 None。"""
     info = AGENTS.get(agent_id)
     if info is None:
         return None
+    if info.builtin and not info.path_setting:
+        local = bundled_cli()
+        if local:
+            return local
     return find_executable(info.executable, info.path_setting)
 
 

@@ -101,6 +101,7 @@ export default function IvyeaAgentDock() {
    */
   const [brief, setBrief] = useState<ConsoleAgent | null>(null);
   const external = !!brief && !brief.per_turn_model;
+  const agentTitle = external ? BRAND.name : BRAND.agentName;
   const online = external ? brief!.ready : !!status?.available;
   const statusTone = external ? (brief!.ready ? "ok" : "bad")
     : status?.available ? "ok" : status?.ok === false ? "bad" : "idle";
@@ -115,7 +116,7 @@ export default function IvyeaAgentDock() {
 
   const loadStatus = async () => {
     setLoadingStatus(true);
-    getConsoleAgent().then(setBrief).catch(() => setBrief(null));   // 拿不到就按 IvyeaAgent 显示（老样子）
+    getConsoleAgent().then(setBrief).catch(() => setBrief(null));   // 拿不到就按内置智能体显示
     try {
       setStatus(await ivyeaAgentStatus());
     } catch (e: any) {
@@ -197,8 +198,8 @@ export default function IvyeaAgentDock() {
         ref={registerFabElement}
         {...fabDrag}
         onClick={onFabClick}
-        title={BRAND.name}
-        aria-label={BRAND.name}
+        title={agentTitle}
+        aria-label={agentTitle}
       >
         <BrandLogo className="ivyea-agent-fab-logo" />
         {/* 状态点只在异常时出现：在线是常态，常驻一个绿点只是噪音 */}
@@ -213,7 +214,7 @@ export default function IvyeaAgentDock() {
       {mounted && (
         <section
           className={"ivyea-agent-panel" + (wide ? " is-wide" : "")}
-          aria-label={BRAND.name}
+          aria-label={agentTitle}
           aria-hidden={!open}
           style={open ? undefined : { display: "none" }}
         >
@@ -222,7 +223,7 @@ export default function IvyeaAgentDock() {
             <div className="ivyea-agent-brand">
               <BrandLogo className="ivyea-agent-logo" />
               <div className="ivyea-agent-brand-tx">
-                <div className="ivyea-agent-title">{BRAND.name}</div>
+                <div className="ivyea-agent-title">{agentTitle}</div>
                 <div className={"ivyea-agent-sub " + statusTone}>
                   <i className="ivyea-agent-sub-dot" />
                   <span>{online ? currentModel : loadingStatus ? "正在连接…" : "未连接"}</span>

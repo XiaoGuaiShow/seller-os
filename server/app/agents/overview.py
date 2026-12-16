@@ -22,7 +22,7 @@ _META = {
     "claude": ("Claude Code", "Anthropic 的命令行智能体，写代码、改项目"),
     "codex": ("Codex", "OpenAI 的命令行智能体，写代码、改项目"),
     "hermes": ("Hermes", "开源命令行智能体，可接自己的模型"),
-    "ivyea": ("IvyeaAgent", "本机自带。运营类的事直接去任务台更顺手"),
+    "ivyea": ("SellerAgent", "本机自带。运营类的事直接去任务台更顺手"),
 }
 
 

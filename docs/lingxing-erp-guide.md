@@ -117,7 +117,7 @@
 ## 四、复核模型配置（配置 ⑤）
 
 三重复核的每一位可独立选模型：
-- **主脑**：IvyeaAgent（默认，三位都用它）
+- **主脑**：SellerAgent（默认，三位都用它）
 - **CLI 智能体**：hermes / claude / codex（走子进程，较慢）
 - **自定义模型**：OpenAI 兼容，自填 `base_url` / `model` / `api_key`，引用名 `custom:<id>`
 

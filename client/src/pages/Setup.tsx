@@ -23,6 +23,7 @@ import { lazyRetry } from "../lib/lazyRetry";
 import { useNavigate } from "react-router-dom";
 import { completeSetup, installAgentStreamUrl, type SetupChecks } from "../api/setup";
 import { patchSettings } from "../api/settings";
+import { BRAND } from "../lib/brand";
 import { ivyeaKnowledgeSearch } from "../api/ivyeaKnowledge";
 import { errText } from "../lib/errText";
 
@@ -279,12 +280,12 @@ function StepWelcome({ onNext }: { onNext: () => void }) {
           marginBottom: 24,
         }}
       >
-        {[
-          ["🤖", "AI Agent", "IvyeaAgent 服务"],
+        {([
+          [<img key="agent" src={BRAND.logo} width={20} height={20} alt="" />, BRAND.agentName, "对话、知识库和本地检索"],
           ["🔍", "市场调研", "Sorftime 数据 + AI 分析"],
           ["🖼", "Listing 生成", "图片 + 文案一体化"],
           ["🧠", "知识库", "上传文档 + 本地检索"],
-        ].map(([icon, name, desc]) => (
+        ] as const).map(([icon, name, desc]) => (
           <div
             key={name}
             style={{
@@ -324,8 +325,8 @@ function StepAgents({
     {
       name: "ivyea-agent",
       managed: true,
-      label: "IvyeaAgent（默认 · Agent + 知识库 + 本地检索）",
-      hint: "请联系管理员检查服务器上的 IvyeaAgent，或在系统设置中配置远程服务地址。",
+      label: "SellerAgent（默认 · Agent + 知识库 + 本地检索）",
+      hint: "请联系管理员检查服务器上的 SellerAgent，或在系统设置中配置远程服务地址。",
     },
     {
       name: "codex",
@@ -341,9 +342,9 @@ function StepAgents({
 
   return (
     <>
-      <div style={S.title}>IvyeaAgent 检测</div>
+      <div style={S.title}>SellerAgent 检测</div>
       <div style={S.sub}>
-        SellerOS 默认通过 IvyeaAgent 使用对话、知识库和本地检索。Codex 和 Claude 是可选的服务器工具。
+        SellerOS 默认通过 SellerAgent 使用对话、知识库和本地检索。Codex 和 Claude 是可选的服务器工具。
       </div>
       {agents.map((a) => (
         <AgentRow

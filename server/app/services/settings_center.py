@@ -183,7 +183,7 @@ async def feishu_setup_status(probe: bool = False):
         return ivyea_agent_service.feishu_status(probe=probe)
     except Exception as exc:  # noqa: BLE001 —— agent 没起来时给人话，别 500
         return {"ok": False, "error": str(exc),
-                "hint": "IvyeaAgent 本地服务（默认 127.0.0.1:8765）没连上。"
+                "hint": "SellerAgent 本地服务（默认 127.0.0.1:8765）没连上。"
                         "服务器告警那条链路不受影响，但巡检卡片和审批需要它。"}
 
 
@@ -210,7 +210,7 @@ def search_status():
     try:
         return ivyea_agent_service.search_status()
     except Exception as exc:  # noqa: BLE001 —— agent 没起来时给人话，别 500
-        return {"ok": False, "detail": f"IvyeaAgent 没连上：{exc}"}
+        return {"ok": False, "detail": f"SellerAgent 没连上：{exc}"}
 
 
 def search_configure(body: SearchConfig):
@@ -219,7 +219,7 @@ def search_configure(body: SearchConfig):
     try:
         return ivyea_agent_service.search_configure(body.model_dump())
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "detail": f"IvyeaAgent 没连上：{exc}"}
+        return {"ok": False, "detail": f"SellerAgent 没连上：{exc}"}
 
 
 async def amazon_status():
@@ -228,7 +228,7 @@ async def amazon_status():
         return ivyea_agent_service.amazon_status()
     except Exception as exc:  # noqa: BLE001 —— agent 没起来时给人话，别 500
         return {"ok": False, "error": str(exc),
-                "hint": "IvyeaAgent 本地服务（默认 127.0.0.1:8765）没连上。"
+                "hint": "SellerAgent 本地服务（默认 127.0.0.1:8765）没连上。"
                         "亚马逊凭据存在它那边，它不在就没法读写。"}
 
 
@@ -358,25 +358,17 @@ async def settings_health():
         return {"ok": False, "detail": "未安装"}
 
     def _check_ivyea_agent() -> Dict[str, Any]:
-        from app.core.config import settings as _cfg
         from app.services import ivyea_agent_service as _ivyea
-        import shutil
 
         status = _ivyea.ensure_available()
         if status.get("available"):
             return {"ok": True, "detail": f"服务已连接 · {status.get('base_url')}"}
 
-        candidates = [
-            shutil.which("ivyea") or "",
-            str(_cfg.root_dir / "server" / ".venv" / "bin" / "ivyea"),
-            str(_cfg.root_dir / "server" / ".venv" / "Scripts" / "ivyea.exe"),
-            str(Path.home() / ".local" / "bin" / "ivyea"),
-        ]
-        found = next((p for p in candidates if p and Path(p).exists()), "")
+        found = _ivyea._find_ivyea_cli()
         if found:
             detail = status.get("error") or "服务未启动"
             return {"ok": True, "detail": f"CLI 已安装 · {found}；{detail}"}
-        return {"ok": False, "detail": "未安装 IvyeaAgent"}
+        return {"ok": False, "detail": "未安装 SellerAgent"}
 
     brain_root = cfg.get("brain_root") or ""
     if not brain_root:
@@ -399,7 +391,7 @@ async def settings_health():
             return (f"{label}：未配置视觉模型，图片走本地量化——"
                     "合规/比例/主体占比/配色/图上文字照常分析；"
                     "版式逆向与审美判断需配置一个支持视觉的模型")
-        return "不可用：IvyeaAgent 未连接且未配置视觉模型（影响 Listing 图片识别 / 视觉 Skill）"
+        return "不可用：SellerAgent 未连接且未配置视觉模型（影响 Listing 图片识别 / 视觉 Skill）"
 
     # AI readiness: can the standard text chain / vision actually run? Gives a
     # fresh install an at-a-glance answer for "why is AI not working".

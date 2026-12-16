@@ -42,15 +42,22 @@ SellerOS 采用两层配置：
 
 ## AI 智能体
 
-默认的 IvyeaAgent 由管理员在服务器上配置。前往「系统配置 → 连接 → AI 模型 → IvyeaAgent 服务」可测试地址、设置本机自动启动或填写访问凭据。自动启动仅拉起已经安装的本机服务。无法连接时先检查服务状态、地址和认证。
+默认的 SellerAgent 由管理员在服务器上配置。前往「系统配置 → 连接 → AI 模型 → SellerAgent 服务」可测试地址、设置本机自动启动或填写访问凭据。自动启动仅拉起已经安装的本机服务。无法连接时先检查服务状态、地址和认证。
 
-Linux 安装脚本和 Docker 构建默认读取 [deploy/ivyea-agent.ref](../deploy/ivyea-agent.ref)。安装脚本检测到虚拟环境内已有 `ivyea` 时会保留它。管理员可在首次安装时显式指定 `IVYEA_AGENT_REF`，或为 Docker 构建传入同名构建参数。依赖变更前请独立验证工作台调用、工具权限和审批流程。
+SellerAgent 使用 [固定版本](../deploy/ivyea-agent.ref) 的 IvyeaAgent 运行时。Linux 安装脚本和仓库 Dockerfile 会验证版本及策略文件，再对独立安装副本应用名称补丁。已有的可编辑安装应换成项目专用虚拟环境里的普通安装。若版本或文件不匹配，停止切换，保留旧服务，先复核依赖和审批流程。
+
+**部署前检查**
+
+- 源码部署在仓库根目录运行 `server/.venv/bin/python -I -B scripts/seller_agent_compat.py --apply`。对已安装的候选环境去掉 `--apply` 可只读复查。不要操作共享解释器、上游源码或仍在使用的环境。
+- 自定义镜像在安装依赖后把脚本复制到 `/app/scripts/seller_agent_compat.py`，在构建时运行 `python -I -B /app/scripts/seller_agent_compat.py --image-build`。切换前用候选镜像执行 `docker run --rm --network none --entrypoint python "$IMAGE" -I -B /app/scripts/seller_agent_compat.py`。该检查无需模型密钥或生产数据卷。
+- 对已有部署，等任务完成后，在已获授权的发布窗口切换环境并重新启动对应的智能体服务。核实进程使用候选环境的 `ivyea`，在测试会话复核审批、拒绝和普通操作。刷新网页无法替换已运行的服务进程。
+- 单独配置的远程服务保持原样。由其管理员在实际服务端单独验证同等的审批行为。仅凭网页中的名称或健康检查无法确认远端已具备兼容能力。
 
 首启向导和系统状态中保留的安装按钮仅用于可选的服务器工具。
 
 | 智能体 / 组件 | 说明 |
 |---|---|
-| **IvyeaAgent** | 默认服务器依赖，提供对话、知识库、上传文档、本地检索和 SellerOS 桥接 API |
+| **SellerAgent** | 默认服务器依赖，提供对话、知识库、上传文档、本地检索和 SellerOS 桥接 API |
 | **Hermes Agent** | 旧兼容 / 可选增强，支持 MCP / 工具调用 / Skill |
 | **Ollama** | 可选本地模型运行环境；用于本地模型工作流 |
 | **Claude Code** | 「外部智能体」原生移植 claudecodeui，走 stream-json 结构化输出，支持会话 resume、工具调用可视化 |

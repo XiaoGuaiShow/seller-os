@@ -101,7 +101,7 @@ export const TOURS: Record<string, TourStep[]> = {
   // ── 分析工具 ───────────────────────────────────────────────────────────────
   "/tools": [
     { title: "分析工具", body: "三组工具：① ASIN 深度审计  ② 广告 search-term 审计  ③ 深入分析小工具（关键词竞争 / 竞品流量 / 流量诊断 / 评论聚类 / Listing 改写）。" },
-    { sel: '[data-tour="tools-asin"]', title: "ASIN 深度审计", body: "输入竞品 ASIN，由 IvyeaAgent 取数并生成 COSMO/Rufus 维度的审计报告。" },
+    { sel: '[data-tour="tools-asin"]', title: "ASIN 深度审计", body: "输入竞品 ASIN，由 SellerAgent 取数并生成 COSMO/Rufus 维度的审计报告。" },
     { title: "广告审计 & 深入分析", body: "往下还有「广告 search-term 审计」（上传 SP/SB/SD 搜索词 xlsx 做根因分析）和「深入分析小工具」。多数出报告后可一键带入「智能体会话」深挖。" },
   ],
 
@@ -125,8 +125,8 @@ export const TOURS: Record<string, TourStep[]> = {
   // ── 知识库工作台 ─────────────────────────────────────────────────────────────
   "/brain": [
     { title: "知识库工作台", body: "上传、粘贴、URL 入库、编辑、搜索，以及基于知识库的对话。" },
-    { sel: ".tabs", title: "功能标签", body: "对话 / 上传 / 搜索 / 页面 / 模板 / 概览 / 设置。右下角 IvyeaAgent 知识库页可把 ~/brain 迁移到 ~/.ivyea/knowledge。" },
-    { title: "配置", body: "不需要任何配置——知识库由内置的 IvyeaAgent 提供，装完即用，语义检索也是自带的。" },
+    { sel: ".tabs", title: "功能标签", body: "对话 / 上传 / 搜索 / 页面 / 模板 / 概览 / 设置。右下角 SellerAgent 知识库页可把 ~/brain 迁移到 ~/.ivyea/knowledge。" },
+    { title: "配置", body: "不需要任何配置——知识库由内置的 SellerAgent 提供，装完即用，语义检索也是自带的。" },
   ],
 
   // ── 服务器终端 ───────────────────────────────────────────────────────────────

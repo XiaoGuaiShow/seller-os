@@ -35,7 +35,7 @@ SellerOS 有两层配置。本文未列出的都是代码常量——没有其�
 UI 的结构（ADR-0043）：
 
 - **连接卡**（首屏）：
-  - **AI 模型** —— 主脑：厂商 + Key + 模型；卡内「IvyeaAgent 服务」「订阅登录」
+  - **AI 模型** —— 主脑：厂商 + Key + 模型；卡内「SellerAgent 服务」「订阅登录」
   - **领星** —— AppID + AppSecret；卡内「高级设置」是数据开关、执行档位、预热、优化参数、复核模型、规则文档；
     「更多领星账号」是另外的领星账号（`lingxing_accounts`，JSON 数组，AppSecret 加密落盘；删掉的编号记在
     `lingxing_accounts_retired`，不复用；主账号显示名 `lingxing_primary_name`），见 ADR-0057
@@ -74,12 +74,12 @@ UI 的结构（ADR-0043）：
 
 #### 视觉能力的三档降级
 
-视觉不是"配了才有、没配就没有"。IvyeaAgent 内部按三档自动降级，
+视觉不是"配了才有、没配就没有"。SellerAgent 内部按三档自动降级，
 「系统配置 → 运维 → 系统状态 → 看图」会直接显示当前在哪一档：
 
 | 档 | 触发条件 | Listing 能做什么 |
 |---|---|---|
-| **T1 主脑直读** | IvyeaAgent 主脑自带视觉（`gpt-4o` / `claude` / `gemini` / `*-VL` 等） | 全部 |
+| **T1 主脑直读** | SellerAgent 主脑自带视觉（`gpt-4o` / `claude` / `gemini` / `*-VL` 等） | 全部 |
 | **T2 视觉旁路** | 主脑不支持图片，但配了「看图模型」 | 全部 |
 | **T3 本地量化** | 两者都没配 | 合规/比例/主体占比/配色/图上文字**照常分析**；版式逆向与审美判断跳过并明确告知 |
 
@@ -89,21 +89,21 @@ UI 的结构（ADR-0043）：
 - **T3 查不了的**：这是什么产品、竞品套图版式逆向、审美好坏。这些会在方案里
   标注「本项已跳过」并说明原因，不会给你一个编出来的假结果。
 - 想从 T3 升到 T2：在「**看图模型**」区块配一个视觉模型即可（硅基流动免费档
-  的 `Qwen/Qwen3-VL-30B-A3B-Instruct` 就够）。**这个配置会自动下推给 IvyeaAgent**，
+  的 `Qwen/Qwen3-VL-30B-A3B-Instruct` 就够）。**这个配置会自动下推给 SellerAgent**，
   网页和命令行共用同一个视觉模型，不用配两遍。
-- 若 IvyeaAgent 服务未连接，视觉链退到 **OpenAI → 看图模型** 两档直连；
+- 若 SellerAgent 服务未连接，视觉链退到 **OpenAI → 看图模型** 两档直连；
   都没有时成图质检降级为人工复核（勾选「已核对」即可交付），不会卡死流程。
 - 文本和视觉可以用不同平台，互不影响。
 
-### IvyeaAgent 知识库
+### SellerAgent 知识库
 
-新知识库由 IvyeaAgent 管理，默认文件夹是 `~/.ivyea/knowledge`。右下角的 SellerOS 悬浮窗支持上传文档、预览导入草稿、确认入库、搜索知识卡和查看最近上传。安装脚本会创建目录并启动本地服务；如果服务暂时没起来，SellerOS 的状态检查会自动重试拉起。
+新知识库由 SellerAgent 管理，默认文件夹是 `~/.ivyea/knowledge`。右下角的 SellerAgent 悬浮窗支持上传文档、预览导入草稿、确认入库、搜索知识卡和查看最近上传。安装脚本会创建目录并启动本地服务；如果服务暂时没起来，SellerOS 的状态检查会自动重试拉起。
 
 ### 语义检索（embedding）
 
-知识库的语义检索归 IvyeaAgent 自己管，SellerOS 这边**不需要配置任何 embedding**。
+知识库的语义检索归 SellerAgent 自己管，SellerOS 这边**不需要配置任何 embedding**。
 以前这里有一组「知识库语义检索」的服务商/模型/Key 设置，它写的是 GBrain 的
-`~/.gbrain/config.json`，对 IvyeaAgent 毫无作用——配了也不生效，纯误导，已移除。
+`~/.gbrain/config.json`，对 SellerAgent 毫无作用——配了也不生效，纯误导，已移除。
 
 要查看或调整 agent 的检索后端，用它自己的命令：
 

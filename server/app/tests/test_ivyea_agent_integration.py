@@ -491,7 +491,7 @@ def test_unavailable_agent_maps_to_503(ctx, monkeypatch):
     with pytest.raises((HTTPException, ServiceError)) as exc:
         router.bootstrap()
     assert exc.value.status_code == 503
-    assert "IvyeaAgent 不可用" in exc.value.detail
+    assert "SellerAgent 不可用" in exc.value.detail
 
 
 def test_service_availability_handles_unreachable(ctx, monkeypatch):

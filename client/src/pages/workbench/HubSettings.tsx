@@ -191,7 +191,7 @@ function HealthPanel() {
   const anyMarket = !!(health?.sorftime?.ok || health?.sellersprite?.ok);
   const groups: { title: string; rows: { label: string; key: string; nested?: string; install?: InstallableComponent; need: Need }[] }[] = [
     { title: "核心服务", rows: [
-      { label: "IvyeaAgent 服务", key: "ivyea_agent", need: "must" },
+      { label: "SellerAgent 服务", key: "ivyea_agent", need: "must" },
       { label: "主脑", key: "ai_chain", nested: "text", need: "must" },
       { label: "看图", key: "ai_chain", nested: "vision", need: "should" },
       { label: "生图", key: "image", need: "should" },

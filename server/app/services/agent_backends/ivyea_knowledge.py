@@ -23,7 +23,7 @@ from .protocol import AgentError, KnowledgeFrame
 logger = logging.getLogger("seller_os.services.agent_backends.ivyea_knowledge")
 
 _ID = "ivyea"
-_LABEL = "IvyeaAgent"
+_LABEL = "SellerAgent"
 
 
 def online() -> bool:

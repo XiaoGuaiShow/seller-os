@@ -238,7 +238,7 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
 
     status = agent_svc.ensure_available()
     if not status.get("available"):
-        yield ("error", f"IvyeaAgent 不可用：{status.get('error') or '服务未连接'}")
+        yield ("error", f"SellerAgent 不可用：{status.get('error') or '服务未连接'}")
         return
 
     payload = {
@@ -278,7 +278,7 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
                     # 这里只在一个字都没吐出来时兜底（例如引证门把正文压到了收尾）。
                     loop.call_soon_threadsafe(queue.put_nowait, ("__final__", str((data or {}).get("text") or "")))
         except Exception as exc:  # noqa: BLE001
-            loop.call_soon_threadsafe(queue.put_nowait, ("error", f"IvyeaAgent 执行失败：{exc}"))
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", f"SellerAgent 执行失败：{exc}"))
         finally:
             loop.call_soon_threadsafe(queue.put_nowait, None)
 
