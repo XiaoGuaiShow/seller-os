@@ -182,15 +182,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("ad-audit stale sweep skipped: %s", e)
 
-    # Best-effort: when SellerOS boots on a new version, refresh the bundled
-    # IvyeaAgent once in the background so the two stay in sync (skipped for
-    # editable/source installs and when auto-start is off).
-    try:
-        from app.services.ivyea_agent_service import maybe_sync_agent_on_upgrade
-        maybe_sync_agent_on_upgrade()
-    except Exception as e:
-        logger.warning("agent auto-sync skipped: %s", e)
-
     # Market research history DB.
     try:
         from app.services.market_research import init_history_db as _init_market_hist

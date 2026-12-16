@@ -157,11 +157,13 @@ function AgentRow({
   label,
   found,
   installHint,
+  managed,
 }: {
   name: string;
   label: string;
   found: boolean;
   installHint?: string;
+  managed?: boolean;
 }) {
   const [state, setState] = useState<InstallState>(found ? "done" : "idle");
   const [log, setLog] = useState<string[]>([]);
@@ -169,7 +171,7 @@ function AgentRow({
   const esRef = useRef<EventSource | null>(null);
 
   const startInstall = () => {
-    if (state === "installing") return;
+    if (managed || state === "installing") return;
     setState("installing");
     setLog([]);
 
@@ -216,9 +218,9 @@ function AgentRow({
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <span style={{ flex: 1, fontSize: "var(--fs-12)", color: "var(--t)" }}>{label}</span>
         <span style={S.pill(isOk)}>
-          {isOk ? "✓ 已就绪" : state === "installing" ? "⏳ 安装中…" : state === "error" ? "✗ 失败" : "✗ 未安装"}
+          {isOk ? "✓ 已就绪" : state === "installing" ? "⏳ 安装中…" : state === "error" ? "✗ 失败" : managed ? "未检测到本机服务" : "✗ 未安装"}
         </span>
-        {!isOk && state !== "installing" && (
+        {!managed && !isOk && state === "idle" && (
           <button
             style={{ ...S.btnPrimary, padding: "4px 12px", fontSize: "var(--fs-11)" }}
             onClick={startInstall}
@@ -278,7 +280,7 @@ function StepWelcome({ onNext }: { onNext: () => void }) {
         }}
       >
         {[
-          ["🤖", "AI Agent", "IvyeaAgent 内置运行"],
+          ["🤖", "AI Agent", "IvyeaAgent 服务"],
           ["🔍", "市场调研", "Sorftime 数据 + AI 分析"],
           ["🖼", "Listing 生成", "图片 + 文案一体化"],
           ["🧠", "知识库", "上传文档 + 本地检索"],
@@ -318,11 +320,12 @@ function StepAgents({
   checks: SetupChecks;
   onNext: () => void;
 }) {
-  const agents: Array<{ name: string; label: string; hint?: string }> = [
+  const agents: Array<{ name: string; label: string; hint?: string; managed?: boolean }> = [
     {
       name: "ivyea-agent",
+      managed: true,
       label: "IvyeaAgent（默认 · Agent + 知识库 + 本地检索）",
-      hint: "安装到 SellerOS 的 server/.venv；这是新部署的默认 AI 主链。",
+      hint: "请联系管理员检查服务器上的 IvyeaAgent，或在系统设置中配置远程服务地址。",
     },
     {
       name: "codex",
@@ -340,8 +343,7 @@ function StepAgents({
     <>
       <div style={S.title}>IvyeaAgent 检测</div>
       <div style={S.sub}>
-        新版本默认使用内置 IvyeaAgent 驱动对话、知识库和本地检索。Codex / Claude
-        仍可作为代码任务增强项安装，但不再是部署 SellerOS 的必要条件。
+        SellerOS 默认通过 IvyeaAgent 使用对话、知识库和本地检索。Codex 和 Claude 是可选的服务器工具。
       </div>
       {agents.map((a) => (
         <AgentRow
@@ -350,6 +352,7 @@ function StepAgents({
           label={a.label}
           found={!!checks.agents[a.name]}
           installHint={a.hint}
+          managed={a.managed}
         />
       ))}
       <div style={{ ...S.hint, marginTop: 4 }}>

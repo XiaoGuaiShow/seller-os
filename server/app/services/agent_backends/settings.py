@@ -13,7 +13,7 @@ logger = logging.getLogger("seller_os.services.agent_backends.settings")
 
 from .catalog import builtin_id
 
-#: 没选过全局智能体 = 随 ops 打包的那一家（老用户升级后行为不变）
+#: 未选择全局智能体时沿用默认服务
 DEFAULT_AGENT = builtin_id()
 
 

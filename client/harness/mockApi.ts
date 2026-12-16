@@ -1036,24 +1036,6 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     health: { version: new URLSearchParams(location.search).get("oldagent") === "1" ? "1.15.1" : "1.15.4",
               model: { model: "deepseek-v4-pro" } },
   })],
-  // 版本卡片 + 一键更新。**默认装成 Windows 内置（frozen）且有新版** —— 这一档的
-  // 结果文案最长（"内置 IvyeaAgent 随 SellerOS 一起更新——请用左下角的「更新」…"），
-  // 版式一旦收不住，就是它把「版本与更新」这张卡撑得老高、连带拉高同排两张。
-  // ?agentfrozen=0 换成可独立升级的源码装（结果文案很短，验的是另一端）。
-  ["/ivyea-agent/version", () => {
-    const frozen = new URLSearchParams(location.search).get("agentfrozen") !== "0";
-    return { version: "1.16.3", installed: "1.16.3", latest: "1.16.4", latest_known: true,
-             frozen, update_available: true, available: true };
-  }],
-  ["/ivyea-agent/upgrade", { started: true }],
-  // 进度直接给终局（done）：要验的是"结果文案怎么排版"，不是进度条动画。
-  ["/ivyea-agent/upgrade/progress", () => {
-    const frozen = new URLSearchParams(location.search).get("agentfrozen") !== "0";
-    return frozen
-      ? { phase: "done", percent: 100, before: "1.16.3", after: "1.16.3", ok: true,
-          note: "内置 IvyeaAgent 随 SellerOS 一起更新——请用左下角的「更新」升级 SellerOS 即可。" }
-      : { phase: "done", percent: 100, before: "1.16.3", after: "1.16.4", ok: true, note: "" };
-  }],
   // 模型选择器的数据源。**必须有没配 key 的那几家**：面板把它们收进「未配置密钥」
   // 分组，那一段的样式只在这种数据下才渲染得出来。
   // 订阅登录：**三种流程各留一个**（device / paste / token），还要留"已登录"和

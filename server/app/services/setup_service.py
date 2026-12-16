@@ -24,7 +24,6 @@ from __future__ import annotations
 from app.core.proc import no_window_kwargs
 import asyncio
 import os
-import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -37,7 +36,7 @@ _INSTALLABLE: dict[str, str] = {
     "codex":  "@openai/codex",
     "claude": "@anthropic-ai/claude-code",
 }
-_COMPONENTS = {"ivyea-agent", "legacy", "hermes", "codex", "claude", "all"}
+_COMPONENTS = {"legacy", "hermes", *_INSTALLABLE}
 # ---------------------------------------------------------------------------
 # Agent install — SSE stream
 # ---------------------------------------------------------------------------
@@ -85,38 +84,6 @@ def _ivyea_bin(root: Path | None = None) -> str | None:
     return None
 
 
-def _ivyea_install_shell(root: Path) -> str:
-    local = os.environ.get("IVYEA_AGENT_LOCAL", "").strip()
-    sibling = root.parent / "ivyea-agent"
-    if not local and sibling.is_dir():
-        local = str(sibling)
-    # **带上 [feishu] extra**：飞书接收端（卡片按钮回调 + 飞书对话）要用官方 SDK。
-    # 不带的话，用户配完飞书、卡片也收到了，一点按钮什么都不发生——而他没有
-    # 任何线索，因为缺的东西根本不在他机器上。装了它，接收端就跟着 agent 的
-    # serve 自动跑起来，用户一个按钮都不用点。
-    if local and Path(local).expanduser().is_dir():
-        target = "-e " + shlex.quote(str(Path(local).expanduser()) + "[feishu]")
-    else:
-        repo = os.environ.get("IVYEA_AGENT_REPO", "https://github.com/Hector-xue/ivyea-agent.git")
-        ref = os.environ.get("IVYEA_AGENT_REF", "main")
-        target = shlex.quote(f"ivyea-agent[feishu] @ git+{repo}@{ref}")
-
-    py = shlex.quote(sys.executable)
-    ivyea = shlex.quote(_ivyea_bin(root) or str(Path(sys.executable).resolve().parent / "ivyea"))
-    return (
-        f"{py} -m pip install {target} && "
-        'mkdir -p "$HOME/.ivyea/knowledge" "$HOME/.ivyea/models" && '
-        f"({ivyea} self doctor || true) && "
-        f"({ivyea} retrieval sync --json >/dev/null 2>&1 || true) && "
-        f"({ivyea} self service-start --host 127.0.0.1 --port 8765 || true)"
-    )
-
-
-# GBrain 的安装脚本已移除。知识库现在由 IvyeaAgent 自带，GBrain 只剩尚未迁完的
-# 旧读路径。它必须 pin 在某个 commit（上游 v0.35+ 改了配置 schema、废掉
-# `init --pglite`），装的时候还要先拉 bun —— 对新用户是纯负担且经常装不上。
-
-
 async def _component_install_stream(component: str) -> AsyncGenerator[str, None]:
     if component not in _COMPONENTS:
         yield f"ERROR: unknown component '{component}'. Supported: {', '.join(sorted(_COMPONENTS))}"
@@ -136,10 +103,6 @@ async def _component_install_stream(component: str) -> AsyncGenerator[str, None]
             yield "__ERROR__"
             return
         cmd = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Component", component]
-    elif component in {"all", "ivyea-agent"}:
-        cmd = ["bash", "-lc", _ivyea_install_shell(root)]
-    elif component in {"legacy", "hermes"}:
-        cmd = ["bash", "-lc", "curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | bash"]
     elif component in _INSTALLABLE:
         async for event in _npm_install_stream(component, _INSTALLABLE[component]):
             yield event

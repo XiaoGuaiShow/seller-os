@@ -1,6 +1,10 @@
 data/
 .git
 *.md
+!docs/*.md
+!skills/**/*.md
+client/dist
+server/.venv
 deploy/systemd
 deploy/nginx
 deploy/cron.d

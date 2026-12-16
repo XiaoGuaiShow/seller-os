@@ -40,7 +40,6 @@ from app.services.agent_console import (
     OpsToolResultBody,
     _call,
     _payload,
-    _UPGRADE_STATE,
     _tee_session_events,
     _tee_files_only,
     _resolve_workspace,
@@ -125,27 +124,6 @@ bridge_router = APIRouter()
 @router.get("/status")
 def status() -> dict[str, Any]:
     return svc.ensure_available()
-
-
-@router.get("/version")
-def agent_version() -> dict[str, Any]:
-    """IvyeaAgent 版本卡片：当前版本 + GitHub 最新版 + 是否有更新（供系统配置显示/更新按钮）。
-    frozen=True 时 IvyeaAgent 是打包进 SellerOS.exe 的、随 SellerOS 一起更新（无法独立升级）。
-    latest_known=False 表示这次没能连上 GitHub 查到最新版（别当成"已是最新"，要提示无法检查）。"""
-    return _svc.agent_version()
-
-
-@router.post("/upgrade")
-def upgrade(_admin: str = Depends(require_admin)) -> dict[str, Any]:
-    """Start a background IvyeaAgent upgrade (pip -U from git + serve restart) and
-    return immediately. The UI polls /ivyea-agent/upgrade/progress for a progress
-    bar — no more blocking the request until a slow pip times out."""
-    return _svc.upgrade()
-
-
-@router.get("/upgrade/progress")
-def upgrade_progress(_admin: str = Depends(require_admin)) -> dict[str, Any]:
-    return dict(_UPGRADE_STATE)
 
 
 @router.get("/bootstrap")

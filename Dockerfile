@@ -26,11 +26,16 @@ RUN pip install --no-cache-dir -r server/requirements.txt
 
 # Built-in IvyeaAgent runtime (Agent + knowledge base + local retrieval).
 ARG IVYEA_AGENT_REPO=https://github.com/Hector-xue/ivyea-agent.git
-ARG IVYEA_AGENT_REF=main
-RUN pip install --no-cache-dir "git+${IVYEA_AGENT_REPO}@${IVYEA_AGENT_REF}"
+ARG IVYEA_AGENT_REF
+COPY deploy/ivyea-agent.ref ./deploy/ivyea-agent.ref
+RUN ref="${IVYEA_AGENT_REF:-$(cat ./deploy/ivyea-agent.ref)}" && test -n "$ref" && \
+    pip install --no-cache-dir "git+${IVYEA_AGENT_REPO}@${ref}"
 
 # Copy backend source
 COPY server/ ./server/
+COPY VERSION ./VERSION
+COPY skills/ ./skills/
+COPY docs/*.md ./docs/
 
 # Copy built frontend from stage 1
 COPY --from=frontend-build /build/dist /app/client/dist

@@ -1,8 +1,7 @@
 # SellerOS optional component installer (Windows / PowerShell 5.1+)
 #
 # Components:
-#   all         - IvyeaAgent runtime (default)
-#   ivyea-agent - IvyeaAgent runtime (Agent + knowledge base + retrieval)
+#   status      - show available tools (default)
 #   legacy      - old Hermes compatibility chain
 #   hermes      - official Hermes Agent installer
 #   ollama      - Ollama + nomic-embed-text (local models)
@@ -10,8 +9,8 @@
 #   claude      - Node.js + Claude Code CLI
 
 param(
-    [ValidateSet("all", "ivyea-agent", "legacy", "hermes", "ollama", "codex", "claude", "status")]
-    [string]$Component = "all"
+    [ValidateSet("legacy", "hermes", "ollama", "codex", "claude", "status")]
+    [string]$Component = "status"
 )
 
 Set-StrictMode -Version Latest
@@ -130,87 +129,6 @@ function Install-NpmPackage($commandName, $packageName) {
     }
 }
 
-function Install-IvyeaAgent {
-    Refresh-Path
-    # Windows x64 免-Python package: IvyeaAgent is bundled INTO SellerOS.exe —
-    # nothing to install, SellerOS starts it from the exe. Skip entirely.
-    if (Test-Path (Join-Path $RepoRoot "SellerOS.exe")) {
-        Write-Info "IvyeaAgent is bundled into SellerOS.exe — no separate install needed."
-        return
-    }
-    if (Test-Cmd "ivyea") {
-        Write-Info "IvyeaAgent already installed: $((Get-Command ivyea).Source)"
-    } else {
-        $VenvPy = Join-Path $RepoRoot "server\.venv\Scripts\python.exe"
-        if (-not (Test-Path $VenvPy)) {
-            $python = Get-Command python -ErrorAction SilentlyContinue
-            if (-not $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
-            if (-not $python) { throw "Python not found. Run scripts\install.ps1 first or install Python 3.9+." }
-            Write-Info "Creating server virtualenv for IvyeaAgent..."
-            & $python.Source -m venv (Join-Path $RepoRoot "server\.venv")
-        }
-        if (-not (Test-Path $VenvPy)) { throw "server virtualenv was not created: $VenvPy" }
-
-        $IvyeaAgentSource = $env:IVYEA_AGENT_LOCAL
-        # Agent source shipped inside the prebuilt bundle → install OFFLINE.
-        $BundledAgent = Join-Path $RepoRoot "agent"
-        if ([string]::IsNullOrWhiteSpace($IvyeaAgentSource) -and (Test-Path (Join-Path $BundledAgent "pyproject.toml"))) {
-            $IvyeaAgentSource = $BundledAgent
-        }
-        $SiblingAgent = Join-Path (Split-Path -Parent $RepoRoot) "ivyea-agent"
-        if ([string]::IsNullOrWhiteSpace($IvyeaAgentSource) -and (Test-Path $SiblingAgent)) {
-            $IvyeaAgentSource = (Resolve-Path $SiblingAgent).Path
-        }
-        if (-not [string]::IsNullOrWhiteSpace($IvyeaAgentSource) -and (Test-Path $IvyeaAgentSource)) {
-            Write-Info "Installing IvyeaAgent from local source: $IvyeaAgentSource"
-            & $VenvPy -m pip install -e $IvyeaAgentSource
-        } else {
-            $IvyeaAgentRepo = if ($env:IVYEA_AGENT_REPO) { $env:IVYEA_AGENT_REPO } else { "https://github.com/Hector-xue/ivyea-agent.git" }
-            # Default to the latest *release tag*, not main: installing main ships
-            # unreleased code and disagrees with the "update available" prompt,
-            # which compares against the release tag. Falling back to main is
-            # allowed here (a fresh install shouldn't be blocked by a flaky
-            # network) but must be said out loud, never silently.
-            $IvyeaAgentRef = $env:IVYEA_AGENT_REF
-            if ([string]::IsNullOrWhiteSpace($IvyeaAgentRef)) {
-                try {
-                    $rel = Invoke-RestMethod -TimeoutSec 8 -Headers @{ "User-Agent" = "SellerOS" } `
-                        -Uri "https://api.github.com/repos/Hector-xue/ivyea-agent/releases/latest"
-                    $IvyeaAgentRef = $rel.tag_name
-                } catch { $IvyeaAgentRef = $null }
-            }
-            if ([string]::IsNullOrWhiteSpace($IvyeaAgentRef)) {
-                $IvyeaAgentRef = "main"
-                Write-Warn "Could not resolve the latest IvyeaAgent release; falling back to main (UNRELEASED code)."
-                Write-Warn "Once the network is back, reinstall a release: `$env:IVYEA_AGENT_REF='vX.Y.Z'"
-            }
-            Write-Info "Installing IvyeaAgent from Git: $IvyeaAgentRepo@$IvyeaAgentRef"
-            & $VenvPy -m pip install "git+$IvyeaAgentRepo@$IvyeaAgentRef"
-        }
-        if ($LASTEXITCODE -ne 0) { throw "IvyeaAgent pip install failed." }
-        Refresh-Path
-    }
-
-    $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { [Environment]::GetFolderPath("UserProfile") }
-    $IvyeaHome = Join-Path $UserHome ".ivyea"
-    New-Item -ItemType Directory -Force -Path (Join-Path $IvyeaHome "knowledge") | Out-Null
-    New-Item -ItemType Directory -Force -Path (Join-Path $IvyeaHome "models") | Out-Null
-
-    $ivyea = Get-Command ivyea -ErrorAction SilentlyContinue
-    if (-not $ivyea) {
-        $fallback = Join-Path $RepoRoot "server\.venv\Scripts\ivyea.exe"
-        if (Test-Path $fallback) { $ivyea = [pscustomobject]@{ Source = $fallback } }
-    }
-    if (-not $ivyea) { throw "ivyea command not found after installation." }
-    try { & $ivyea.Source self doctor | Out-Host } catch { Write-Warn "IvyeaAgent doctor reported warnings: $_" }
-    try { & $ivyea.Source retrieval sync --json | Out-Null } catch {}
-    try { & $ivyea.Source self service-start --host 127.0.0.1 --port 8765 | Out-Host } catch {
-        Write-Warn "IvyeaAgent service did not start now; SellerOS will retry automatically when opened."
-    }
-    Write-Info "IvyeaAgent ready: $($ivyea.Source)"
-    Write-Info "Knowledge root: $IvyeaHome\knowledge"
-}
-
 function Install-Hermes {
     Refresh-Path
     if (Test-Cmd "hermes") {
@@ -275,7 +193,6 @@ function Install-Ollama {
 }
 
 if ($Component -eq "status") { Show-Status; exit 0 }
-if ($Component -eq "all" -or $Component -eq "ivyea-agent") { Install-IvyeaAgent }
 if ($Component -eq "legacy") { Install-Hermes }
 if ($Component -eq "hermes") { Install-Hermes }
 if ($Component -eq "ollama") { Install-Ollama }

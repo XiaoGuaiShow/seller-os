@@ -277,7 +277,7 @@ async def _spawn_windows(key: str, command: str, cwd: str, cols: int, rows: int)
         import winpty  # pywinpty; only installed/bundled on Windows
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(
-            "Windows 终端组件 (pywinpty) 未能加载，请更新 SellerOS 到含该组件的版本。") from e
+            "Windows 终端组件 (pywinpty) 未能加载，请联系管理员检查服务器上的 pywinpty 依赖。") from e
     env = _win_proc_env()
     cmd = (command or "").strip()
     comspec = os.environ.get("COMSPEC") or "cmd.exe"

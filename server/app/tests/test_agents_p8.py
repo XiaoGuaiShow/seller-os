@@ -107,6 +107,9 @@ def test_web_deployment_has_no_self_update_routes(ctx):
     paths = {route.path for route in c.app.routes}
     removed = {
         "/api/agents/system/update",
+        "/api/ivyea-agent/version",
+        "/api/ivyea-agent/upgrade",
+        "/api/ivyea-agent/upgrade/progress",
         "/api/setup/update-info",
         "/api/setup/update",
         "/api/setup/update/download",
@@ -114,6 +117,10 @@ def test_web_deployment_has_no_self_update_routes(ctx):
         "/api/setup/update/install",
     }
     assert not paths.intersection(removed)
+    assert {"/api/ivyea-agent/status", "/api/ivyea-agent/chat/stream",
+            "/api/ivyea-agent/chat/permission", "/api/ivyea-agent/service/status"} <= paths
+    assert c.get("/api/ivyea-agent/version").status_code == 404
+    assert c.post("/api/ivyea-agent/upgrade", headers=_HDR).status_code in (404, 405)
     assert c.get("/api/setup/update-info").status_code == 404
     assert c.post("/api/setup/update/install", headers=_HDR).status_code in (404, 405)
     assert c.get("/api/health").json()["version"]

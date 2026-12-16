@@ -131,7 +131,7 @@ function AutodetectPanel({ onApply }: {
  * 状态分三种颜色：没就绪且影响使用的红 / 橙，**可选项没装没配是灰色**（外部 Agent、
  * 第二家市场数据源）——以前一律红叉，看着像系统坏了一半。
  */
-type InstallableComponent = "ivyea-agent" | "legacy" | "hermes" | "codex" | "claude" | "all";
+type InstallableComponent = "hermes" | "codex" | "claude";
 type Need = "must" | "should" | "optional";
 
 function HealthPanel() {
@@ -191,7 +191,7 @@ function HealthPanel() {
   const anyMarket = !!(health?.sorftime?.ok || health?.sellersprite?.ok);
   const groups: { title: string; rows: { label: string; key: string; nested?: string; install?: InstallableComponent; need: Need }[] }[] = [
     { title: "核心服务", rows: [
-      { label: "IvyeaAgent 内置服务", key: "ivyea_agent", install: "ivyea-agent", need: "must" },
+      { label: "IvyeaAgent 服务", key: "ivyea_agent", need: "must" },
       { label: "主脑", key: "ai_chain", nested: "text", need: "must" },
       { label: "看图", key: "ai_chain", nested: "vision", need: "should" },
       { label: "生图", key: "image", need: "should" },

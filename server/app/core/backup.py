@@ -234,7 +234,7 @@ def inspect(path: Path) -> dict:
             if int(manifest.get("format", 0)) > FORMAT_VERSION:
                 report["problems"].append(
                     f"备份格式版本 {manifest.get('format')} 比当前程序（{FORMAT_VERSION}）新，"
-                    "请先升级 SellerOS 再恢复")
+                    "请联系管理员确认服务器支持该备份格式后再恢复")
 
             corrupted = []
             for entry in manifest.get("entries", []):

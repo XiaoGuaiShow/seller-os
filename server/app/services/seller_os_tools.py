@@ -1250,7 +1250,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None,
         if not allowed and not grants.consume(grant, ctx.jti, name, args):
             return {"ok": False, "error": "approval_required", "tool": name, "risk": risk,
                     "detail": "这一步要用户在审批卡上批准，且批准后参数不能再改。"
-                              "如果界面没有弹卡，说明 IvyeaAgent 版本过旧，请先更新。"}
+                              "如果界面没有弹出审批卡，请联系管理员检查 AI 服务。"}
 
     async def _go() -> dict[str, Any]:
         res = await _execute(name, args, principal)

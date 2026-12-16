@@ -21,3 +21,18 @@ def test_service_start_does_not_capture_through_pipes():
     assert "capture_output=True" not in src, "启动命令不能用 capture_output（Windows 会挂死）"
     assert "subprocess.PIPE" not in src, "启动命令不能接管道（Windows 会挂死）"
     assert "tempfile" in src or "TemporaryFile" in src, "输出应落临时文件"
+
+
+def test_start_only_launches_installed_service(monkeypatch):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return svc.subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(svc, "_service_bind", lambda: ("127.0.0.1", 18765))
+    monkeypatch.setattr(svc, "_find_ivyea_cli", lambda: "/test/ivyea")
+    monkeypatch.setattr(svc, "_token", lambda: "")
+    monkeypatch.setattr(svc.subprocess, "run", run)
+    assert svc.start_local_service()["ok"]
+    assert calls == [["/test/ivyea", "self", "service-start", "--host", "127.0.0.1", "--port", "18765"]]

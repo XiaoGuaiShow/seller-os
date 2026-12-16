@@ -430,7 +430,7 @@ export default function KnowledgeGovernancePanel() {
         <EmptyState icon="brain" title={transient ? "知识治理数据加载失败" : "知识治理能力不可用"}
           desc={transient
             ? `连接失败（${error}），可能是网络瞬断或服务正在重启，重试即可。`
-            : error || "当前 IvyeaAgent 版本没有治理接口。请先升级并重启本地服务。"}
+            : error || "当前 AI 服务不支持知识治理，请联系管理员。"}
           action={<>
             <Button kind="primary" onClick={() => refresh()} disabled={loading}>{loading ? "重试中…" : "重试"}</Button>
             {!transient && <a className="dsx-btn" href="/hub-settings">前往系统配置</a>}

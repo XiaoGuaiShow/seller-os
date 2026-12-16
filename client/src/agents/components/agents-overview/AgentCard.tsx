@@ -62,7 +62,7 @@ export function StatusDot({ agent }: { agent: AgentStatus }) {
 }
 
 export function agentFacts(a: AgentStatus): string {
-  return [a.version && `v${a.version}`, a.model, a.account].filter(Boolean).join(' · ');
+  return [a.model, a.account].filter(Boolean).join(' · ');
 }
 
 /** 一家一张：能不能用、什么版本、差什么。可用时整张可点。 */

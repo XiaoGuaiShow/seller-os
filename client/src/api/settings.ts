@@ -263,38 +263,6 @@ export async function selfCheckSettings(): Promise<SelfCheckResp> {
   return data;
 }
 
-export interface AgentVersionResp {
-  version: string; available: boolean;
-  installed?: string; latest?: string; update_available?: boolean;
-  latest_known?: boolean; frozen?: boolean;
-}
-
-export async function getAgentVersion(): Promise<AgentVersionResp> {
-  const { data } = await api.get<AgentVersionResp>("/ivyea-agent/version", { timeout: 8000 });
-  return data;
-}
-
-export interface AgentUpgradeProgress {
-  phase: "idle" | "preparing" | "downloading" | "restarting" | "done" | "error";
-  percent: number;
-  before: string;
-  after: string;
-  ok: boolean | null;
-  note?: string;
-  error?: string;
-}
-
-export async function startAgentUpgrade(): Promise<{ started: boolean; already_running?: boolean }> {
-  const { data } = await api.post("/ivyea-agent/upgrade", {}, { timeout: 10000 });
-  return data;
-}
-
-export async function getAgentUpgradeProgress(): Promise<AgentUpgradeProgress> {
-  const { data } = await api.get<AgentUpgradeProgress>("/ivyea-agent/upgrade/progress", { timeout: 8000 });
-  return data;
-}
-
-
 // ── 飞书 / Lark 配置向导 ────────────────────────────────────────────────────
 // 凭据本身存在 hub settings（上面的 alert_* 那一组），保存时由后端下推给
 // IvyeaAgent。这里的接口拿的是**只有 agent 知道的那部分**：连通性、白名单、

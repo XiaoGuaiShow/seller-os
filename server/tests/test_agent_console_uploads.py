@@ -19,13 +19,13 @@ def test_session_file_limits():
     assert e.value.status_code == 400
 
 
-def test_old_agent_without_extract_says_upgrade_instead_of_ingesting(monkeypatch):
+def test_missing_extract_refers_to_admin_instead_of_ingesting(monkeypatch):
     def old_agent(fn, payload):
         raise ServiceError(502, "IvyeaAgent HTTP 404: not_found /v1/files/extract")
     monkeypatch.setattr(ac, "_call", old_agent)
     with pytest.raises(ServiceError) as e:
         ac.extract_session_file("a.pdf", b"%PDF")
-    assert e.value.status_code == 501 and "升级" in e.value.detail
+    assert e.value.status_code == 501 and "联系管理员" in e.value.detail
 
 
 def test_unreadable_file_names_the_most_specific_reason(monkeypatch):

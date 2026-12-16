@@ -68,7 +68,7 @@ export default function ModelPicker({
   onSetDefault,
   openSignal = 0,
   disabled,
-  lockedHint = "当前 IvyeaAgent 版本不支持按会话切换",
+  lockedHint = "当前 AI 服务不支持按会话切换模型",
 }: {
   /** 当前**实际生效**的模型显示名（来自 /health 或本轮 start 事件）。 */
   currentLabel: string;

@@ -33,7 +33,7 @@ from .settings import DEFAULT_AGENT, selected
 
 logger = logging.getLogger("seller_os.services.agent_backends.registry")
 
-#: 顺序 = 界面上的顺序。IvyeaAgent 排第一：它随 ops 打包，也是知识库和记忆的家。
+#: 顺序 = 界面上的顺序。IvyeaAgent 排第一：它是默认服务，也提供知识库和记忆。
 _BACKENDS: dict[str, AgentBackend] = {
     b.id: b for b in (IvyeaBackend(), ClaudeBackend(), CodexBackend(), AntigravityBackend(), HermesBackend())
 }

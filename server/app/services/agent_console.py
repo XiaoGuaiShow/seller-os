@@ -306,24 +306,6 @@ def _host_capabilities() -> list[str]:
     return caps
 
 
-_UPGRADE_LOCK = _threading.Lock()
-_UPGRADE_STATE: dict[str, Any] = {"phase": "idle", "percent": 0, "before": "", "after": "",
-                                  "ok": None, "note": "", "error": ""}
-
-
-def _upgrade_worker() -> None:
-    def _progress(phase: str, pct: int) -> None:
-        _UPGRADE_STATE.update(phase=phase, percent=pct)
-    try:
-        res = svc.upgrade_agent(progress=_progress)
-        _UPGRADE_STATE.update(phase="done" if res.get("ok") else "error", percent=100,
-                              before=res.get("before", ""), after=res.get("after", ""),
-                              ok=res.get("ok"), note=res.get("note", ""),
-                              error=res.get("error", ""))
-    except Exception as exc:  # noqa: BLE001
-        _UPGRADE_STATE.update(phase="error", percent=100, ok=False, error=str(exc))
-
-
 # 新增的可选字段：取这些"等于没传"的值时直接从 payload 剔除，让 daemon 走它自己
 # 的默认分支。这样一次普通对话发出去的 payload 与加字段之前完全一样，不会因为多
 # 塞了几个 ""/False 改变 serve 的行为。
@@ -884,37 +866,6 @@ def _bridge_ctx(authorization: str) -> seller_os_tools.BridgeContext:
 
 
 # ── 路由用的业务入口（路由函数体原样下沉）──────────────────────────────
-
-def agent_version() -> dict[str, Any]:
-    """IvyeaAgent 版本卡片：当前版本 + GitHub 最新版 + 是否有更新（供系统配置显示/更新按钮）。
-    frozen=True 时 IvyeaAgent 是打包进 SellerOS.exe 的、随 SellerOS 一起更新（无法独立升级）。
-    latest_known=False 表示这次没能连上 GitHub 查到最新版（别当成"已是最新"，要提示无法检查）。"""
-    import sys as _sys
-    installed = svc._installed_agent_version("") or svc.agent_version()
-    latest = svc.latest_agent_version()
-    return {
-        "version": svc.agent_version(),
-        "installed": installed,
-        "latest": latest,
-        "latest_known": bool(latest),
-        "frozen": bool(getattr(_sys, "frozen", False)),
-        "update_available": svc.agent_update_available(installed, latest),
-        "available": svc.availability().get("available", False),
-    }
-
-
-def upgrade() -> dict[str, Any]:
-    """Start a background IvyeaAgent upgrade (pip -U from git + serve restart) and
-    return immediately. The UI polls /ivyea-agent/upgrade/progress for a progress
-    bar — no more blocking the request until a slow pip times out."""
-    with _UPGRADE_LOCK:
-        if _UPGRADE_STATE["phase"] in ("preparing", "downloading", "restarting"):
-            return {"started": True, "already_running": True}
-        _UPGRADE_STATE.update(phase="preparing", percent=0, before="", after="",
-                              ok=None, note="", error="")
-        _threading.Thread(target=_upgrade_worker, daemon=True, name="ivyea-agent-upgrade").start()
-    return {"started": True}
-
 
 def chat_permission(body: ChatPermissionBody, user: str) -> dict[str, Any]:
     """回送一次写操作审批决策，解开 agent 侧阻塞的那一步。"""
@@ -1572,8 +1523,7 @@ def extract_session_file(filename: str | None, data: bytes) -> dict[str, Any]:
         if "not_found" in str(exc.detail or "") or "/v1/files/extract" in str(exc.detail or ""):
             raise ServiceError(
                 status_code=501,
-                detail="当前 IvyeaAgent 版本还不支持会话附件（需要升级）。"
-                       "升级前，文件只能走「收进知识库」那条路。") from exc
+                detail="当前 AI 服务不支持会话附件，请联系管理员。也可选择「收进知识库」。") from exc
         raise
     text = str(out.get("text") or "").strip()
     if not text:
