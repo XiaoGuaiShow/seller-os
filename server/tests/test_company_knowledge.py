@@ -465,3 +465,74 @@ def test_manual_background_reads_question_without_task_template(evidence_library
     assert payload["message"] == q + automation_steps.TASK_FORMAT
     assert "K093" in payload["system"] and "K071" not in payload["system"]
     assert not schedules.get_task(task["id"])["enabled"]
+
+
+@pytest.mark.parametrize(("skill", "task", "titles"), [
+    ("keyword-research", "按产品分词位", ["搜索词与内容相关性"]),
+    ("listing-audit", "帮我审核标题", ["型号与规格证据"]),
+    ("listing-audit", "帮我审核标题中的 UL Listed", ["型号与规格证据", "认证范围与市场准入"]),
+    ("listing-audit", "核对单一型号缺少的证明", ["型号与规格证据"]),
+])
+def test_marketing_skill_delivers_current_sources(repo, agent, tmp_path, monkeypatch, skill, task, titles):
+    import asyncio
+    from app.services import skill_repo, skill_tools as st
+
+    repo.rows = [row(f"K08{i}", title=t) for i, t in enumerate(
+        ["搜索词与内容相关性", "型号与规格证据", "认证范围与市场准入"])]
+    repo.files = {r["path"]: r["title"] + "\n\n" + "已校验的正文。" * 12 for r in repo.rows}
+    apply()
+    monkeypatch.setattr(skill_repo, "SKILLS_ROOT", tmp_path)
+    root = tmp_path / "company/amazon-marketing"
+    for rel in ("references/product-evidence.md", "templates/keyword-map.md"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("原文 " + rel, encoding="utf-8")
+    received = []
+    monkeypatch.setattr(kb.ia, "ensure_available", lambda: {"available": True})
+
+    def stream(payload):
+        received.append(payload)
+        yield "final", {"text": "已核对"}
+
+    monkeypatch.setattr(kb.ia, "chat_stream_events", stream)
+
+    async def run(name):
+        return [part async for part in st._run_skill_agent(name, {"task": task}, "技能正文")]
+
+    assert asyncio.run(run("company/amazon-marketing/skills/" + skill))[-1][1] == "已核对"
+    request = received.pop()
+    assert request["plan_mode"] and not request["persist"] and request["approval"] == "none"
+    assert request["use_tools"] is False and task in request["message"]
+    prompt = request["system"]
+    assert "技能正文" in prompt and "原文 references/product-evidence.md" in prompt
+    assert ("原文 templates/keyword-map.md" in prompt) == (skill == "keyword-research")
+    docs = json.loads(prompt.splitlines()[-1])
+    assert [doc["正文"].splitlines()[0] for doc in docs] == titles
+    assert all(repo.sha in doc["出处"] and "已校验的正文" in doc["正文"] for doc in docs)
+
+    # 同名的自建技能不借用本公司的资料或执行设置。
+    asyncio.run(run("custom/" + skill))
+    other = received.pop()
+    assert "use_tools" not in other and "已校验的正文" not in other["system"]
+    assert "原文 references" not in other["system"]
+
+
+@pytest.mark.parametrize("problem", ["missing", "empty", "oversize", "escaped"])
+def test_missing_marketing_template_stops_before_model(tmp_path, monkeypatch, problem):
+    from app.services import skill_repo, skill_tools as st
+
+    monkeypatch.setattr(skill_repo, "SKILLS_ROOT", tmp_path)
+    root = tmp_path / "company/amazon-marketing"
+    (root / "references").mkdir(parents=True)
+    (root / "references/product-evidence.md").write_text("evidence")
+    template = root / "templates/keyword-map.md"
+    template.parent.mkdir()
+    if problem == "empty":
+        template.write_text("  ")
+    elif problem == "oversize":
+        template.write_text("x" * 65537)
+    elif problem == "escaped":
+        outside = tmp_path / "outside.md"
+        outside.write_text("wrong package")
+        template.symlink_to(outside)
+    with pytest.raises(ServiceError, match="keyword-map.md"):
+        st._prepare_marketing_task({}, st._KEYWORDS, "说明", "分析词位")

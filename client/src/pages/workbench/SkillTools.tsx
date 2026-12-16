@@ -810,9 +810,13 @@ function renderMarkdown(md: string): string {
     esc(s)
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/\*(.+?)\*/g, "<em>$1</em>")
-      .replace(/`([^`]+)`/g, '<code style="background:var(--bg3);padding:1px 5px;border-radius:2px;font-size:10px">$1</code>');
+      .replace(/`([^`]+)`/g, '<code style="background:var(--bg3);padding:1px 5px;border-radius:2px;font-size:10px">$1</code>')
+      // 只把固定提交的 GitHub 原文转成链接，其他地址保留为文字。
+      .replace(/\[([^\]\n]+)\]\((https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w./%~-]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">$1</a>');
 
-  const lines = md.split("\n");
+  // 有些流式响应会把进度说明的末句和下一条消息的标题拼成一行。
+  const lines = md.replace(/([。！？])(?=#{1,3} )/g, "$1\n\n").split("\n");
   const out: string[] = [];
   let inTable = false;
 
