@@ -325,12 +325,12 @@ export default function MainLayout() {
   const startUpdate = async () => {
     if (updating) return;
     if (updateInfo && !updateInfo.update_available) {
-      alert("当前已经是最新版本。");
+      alert(updateInfo.detail || "当前没有可用的 SellerOS 发布包。");
       return;
     }
     if (updateInfo && !updateInfo.platform_update_supported) {
       alert(updateInfo.detail || "当前平台暂不支持应用内自动更新，将打开 Release 页面。");
-      window.open(updateInfo.release_url || BRAND.releases, "_blank");
+      window.open(BRAND.releases, "_blank", "noopener,noreferrer");
       return;
     }
     // In-app modal drives the whole flow: download w/ progress → install → poll

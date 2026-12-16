@@ -23,7 +23,8 @@ export const PREFS_KEY = "seller-os.console.prefs";
  * 而用户以为自己已经说过了。这是"说出去的话必须有着落"这条承诺的最后一段缺口
  * （agent 侧的收件箱只在活轮期间有效，也不该替浏览器记这个）。
  */
-export const QUEUE_KEY = "seller-os.console.queue";
+// 两个版本共用同一个待发队列，切换或回退时不能复制这批指令。
+export const QUEUE_KEY = "ivyea-ops.console.queue";
 
 /**
  * `have >= want` 吗（纯数字点分版本）。取不到版本一律当成"老的"，宁可走兼容分支。
