@@ -8,6 +8,9 @@
 
 ## [Unreleased]
 
+- 工作台更名为 **SellerOS · 卖家操作系统**。登录页、任务台、报告、安装包和桌面图标使用新品牌。内置 IvyeaAgent 继续使用自己的名称。
+- 更新渠道切换到 `XiaoGuaiShow/seller-os`。尚无可用发布包时会提示，旧版登录、偏好和已有数据的处理见[升级指南](docs/SELLEROS-UPGRADE.md)。
+
 ## [v1.13.23] - 2026-12-15
 
 发版包自带 IvyeaAgent v1.16.12。

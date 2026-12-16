@@ -1,4 +1,6 @@
-# IvyeaOps 协作规约
+# SellerOS 协作规约
+
+工作台命名、发布渠道和旧版兼容边界见 [ADR-0075](docs/decisions/0075-selleros.md)。
 
 面向在这个仓库里干活的**任何** AI 编码助手（Claude Code / Codex / Hermes / Cursor / Kiro …），
 以及未来的自己。
@@ -20,7 +22,7 @@ AI 能力统一由 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 提�
 cd client && npm run build      # 前端构建（改前端后必须跑，生产直接吃 dist）
 cd client && npm run typecheck  # 类型检查
 cd server && python3 -m pytest  # 后端测试
-systemctl restart ivyea-ops     # 改后端后重启生效
+systemctl restart seller-os     # 改后端后重启生效
 ```
 
 改前端**只需要 build**，改后端**必须重启服务**。
@@ -84,7 +86,7 @@ systemctl restart ivyea-ops     # 改后端后重启生效
 - **同一个参数不要在前后端各写一份默认值**，实际生效的是小的那个。
 - `package-lock.json` 的 `resolved` 必须指向公共 registry，不能是内网镜像
   （[ADR-0008](./docs/decisions/0008-lockfile-public-registry.md)）。
-- 环境变量前缀是 `IVYEA_OPS_*`，迁移老部署时 `SECRET` 和 `PASSWORD_HASH` 的值要原样保留。
+- 环境变量前缀是 `SELLER_OS_*`，迁移老部署时 `SECRET` 和 `PASSWORD_HASH` 的值要原样保留。
 - 生产机上**严禁宽泛的 `pkill -f`**，只杀精确 PID。
 - 新加的服务绑 `127.0.0.1`，通过主入口鉴权后代理。
 - **不按「是哪一家智能体」分叉**：全局智能体可插拔，调用方只问 `capabilities()` 上的旗子或可选协议
@@ -126,7 +128,7 @@ systemctl restart ivyea-ops     # 改后端后重启生效
   测试必须用临时 HOME，见 [ADR-0073](./docs/decisions/0073-cli-subscription-accounts-switch.md)。
   **`codex login` 一启动就删掉所在 CODEX_HOME 的现有登录**：想看它输出什么也只能在隔离的 CODEX_HOME 里跑（开发时踩过，把维护者登出了）。
 - **撞上限（`kind="limit"`）只在适配器里认、在 `agent_backends/limits.py` 里处理**：新调用方用 `limits.run_task`，
-  别在调用方自己 catch 后按「是哪一家」重试；ops 起的 Claude 带 `IVYEA_OPS_TASK=1`，用户装的终端钩子据此不重复处理（ADR-0074）。
+  别在调用方自己 catch 后按「是哪一家」重试；ops 起的 Claude 带 `SELLER_OS_TASK=1`，用户装的终端钩子据此不重复处理（ADR-0074）。
 - **说某家「没有某项数据」之前先实调**：选品曾把 Helium 10 / 西柚灰掉写「没有这几项」，其实缺的是适配器（ADR-0070）。
   选品新增数据源 = `selection/source_<id>.py` + `sources.REGISTRY` 一行；类目报告从 Top100 用 `selection/topn` 算，别另写一份。
   Helium 10 销量取 `child_monthly_sales`（父体 `monthly_sales` 会重复计）、价格是美分；西柚一次评估约 150 积分，

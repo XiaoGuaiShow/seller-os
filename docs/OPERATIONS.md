@@ -18,7 +18,9 @@
 
 每天凌晨 3 点会自动备份一次（本地保留 7 份）。自动备份不带口令 —— 它保的是"数据还在"，换机器完整还原仍需手动做一次带口令的备份。
 
-## 更新升级（不影响你的数据）
+## 更新升级
+
+首次从旧项目切换请先查阅[迁移和回退步骤](SELLEROS-UPGRADE.md)。源码安装更新前用 `git remote get-url origin` 核对仓库为 `XiaoGuaiShow/seller-os`，来源不一致时先停止。
 
 代码与数据是分离的：你的配置和数据**全部被 `.gitignore` 保护、不在版本控制里**，更新时不会被动到——
 - `server/.env`（密钥/密码/API Key）
@@ -30,39 +32,39 @@
 bash scripts/update.sh
 ```
 > 等价于 `git pull` + 刷新依赖 + 重建前端；`.env`/`data/` 原样保留。完成后按提示重启服务
-> （systemd：`sudo systemctl restart ivyea-ops`；脚本启动：Ctrl+C 后 `bash scripts/start.sh`）。
+> （systemd：`sudo systemctl restart seller-os`；脚本启动：Ctrl+C 后 `bash scripts/start.sh`）。
 
 **Windows x64 免 Python 包** —— 优先在网页侧边栏更新：
 
-打开 IvyeaOps 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
+打开 SellerOS 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
 
 如果网页打不开，也可以直接双击：
 
 ```text
-更新 IvyeaOps Windows x64.bat
+更新 SellerOS Windows x64.bat
 ```
 
-它会自动停止后台服务、下载最新版 `IvyeaOps-Windows-x64.zip`、覆盖程序文件、保留
+它会先下载并检查 `SellerOS-Windows-x64.zip`，再停止本目录的后台服务、覆盖程序文件，保留
 `data\` / `logs\` / `server\.env`，最后重新启动。用户不需要手动备份或搬目录。
 
 **Windows 源码 / 普通包（git clone 安装）** —— 在仓库目录里：
 ```powershell
-git pull
+git pull --ff-only origin main
 ```
-然后重新双击「安装 IvyeaOps.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 IvyeaOps.bat」。
+然后重新双击「安装 SellerOS.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 SellerOS.bat」。
 
 ---
 
 ## 配置模型（两层）
 
-IvyeaOps 采用两层配置：
+SellerOS 采用两层配置：
 
 **第一层 · 启动配置（`server/.env`）**：仅启动时读取一次。
-必填：`IVYEA_OPS_SECRET`、`IVYEA_OPS_PASSWORD_HASH`、`IVYEA_OPS_ALLOWED_ORIGINS`。
+必填：`SELLER_OS_SECRET`、`SELLER_OS_PASSWORD_HASH`、`SELLER_OS_ALLOWED_ORIGINS`。
 由 `install.sh` / `install.ps1` 自动生成。
 
 **第二层 · 运行时配置（`data/hub_settings.json`）**：在网页「系统配置」里编辑。
-存放各类 API 密钥、集成路径、告警阈值等。留空时自动回退到对应的 `IVYEA_OPS_*` 环境变量，
+存放各类 API 密钥、集成路径、告警阈值等。留空时自动回退到对应的 `SELLER_OS_*` 环境变量，
 再回退到内置默认值。该文件已 gitignore，不入代码库。
 
 > 完整配置项参考 [`docs/CONFIG.md`](CONFIG.md)。
@@ -71,17 +73,17 @@ IvyeaOps 采用两层配置：
 
 ## AI 智能体
 
-IvyeaOps 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
+SellerOS 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
 
 | 智能体 / 组件 | 说明 |
 |---|---|
-| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 IvyeaOps 桥接 API |
+| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 SellerOS 桥接 API |
 | **Hermes Agent** | 旧兼容 / 可选增强，支持 MCP / 工具调用 / Skill |
 | **Ollama** | 可选本地模型运行环境；用于本地模型工作流 |
 | **Claude Code** | 「外部智能体」原生移植 claudecodeui，走 stream-json 结构化输出，支持会话 resume、工具调用可视化 |
 | **Codex** *(可选)* | OpenAI Codex CLI；如不使用可忽略 |
 
-安装后 IvyeaOps 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
+安装后 SellerOS 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
 
 ---
 
@@ -112,7 +114,7 @@ bash scripts/render-deploy.sh
 # 按打印出的 sudo cp 指引落地 nginx / systemd 配置
 ```
 
-服务以 systemd 单元 `ivyea-ops` 运行（监听 :8001，托管 `client/dist`）。
+服务以 systemd 单元 `seller-os` 运行（监听 :8001，托管 `client/dist`）。
 完整指南见 [`docs/INSTALL.md`](INSTALL.md)，可选集成见 [`docs/INTEGRATIONS.md`](INTEGRATIONS.md)。
 
 ---
@@ -120,7 +122,7 @@ bash scripts/render-deploy.sh
 ## 项目结构
 
 ```
-IvyeaOps/
+SellerOS/
 ├── server/                FastAPI 后端（Python）
 │   ├── app/
 │   │   ├── core/          配置、设置、安全、集成

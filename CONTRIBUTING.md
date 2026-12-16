@@ -11,8 +11,8 @@
 ## 起开发环境
 
 ```bash
-git clone https://github.com/Hector-xue/IvyeaOps.git
-cd IvyeaOps
+git clone https://github.com/XiaoGuaiShow/seller-os.git
+cd seller-os
 
 # 后端
 pip install -r server/requirements.txt
