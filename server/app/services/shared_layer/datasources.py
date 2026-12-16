@@ -14,7 +14,7 @@ import json
 import logging
 from typing import Any, Optional
 
-logger = logging.getLogger("ivyea.services.shared_layer.datasources")
+logger = logging.getLogger("seller_os.services.shared_layer.datasources")
 
 #: 交回给 Agent 的单次结果上限。Sorftime 的类目报告能有几百 KB，整包塞进上下文只会挤掉正事
 _RESULT_MAX = 60_000
@@ -101,6 +101,6 @@ def tool_name_hint() -> str:
     """写给非 IvyeaAgent 的提示：老提示词里的 ``mcp_<源>_<工具>`` 该怎么调。"""
     names = "、".join(s["id"] for s in sources()) or "（暂无）"
     return ("数据源工具调用方式：提示词里写的 `mcp_sorftime_<工具名>` / `mcp_sellersprite_<工具名>` 这类名字，"
-            "在你这里统一用 ivyea-ops 的 `ivyea_datasource_call` 调用，参数 source=数据源 id（如 sorftime）、"
+            "在你这里统一用 seller-os 的 `ivyea_datasource_call` 调用，参数 source=数据源 id（如 sorftime）、"
             "tool=<工具名>（去掉前缀）、arguments=原参数。不确定参数时先用 `ivyea_datasource_tools` 看工具清单。"
             f"当前可用数据源：{names}。")

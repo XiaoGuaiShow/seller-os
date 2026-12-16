@@ -64,7 +64,7 @@ _DEFAULTS: Dict[str, Any] = {
     "ai_budget_monthly_usd": 0,
     "ai_budget_alerted_month": "",
     # 飞书 / Lark：**一处填写，两处落地**。
-    # 这一组既喂 IvyeaOps 自己的服务器告警（scripts/cpu_alert.py），
+    # 这一组既喂 SellerOS 自己的服务器告警（scripts/cpu_alert.py），
     # 也在保存时下推给 IvyeaAgent，供店铺巡检卡片 / 审批回调 / 飞书对话使用
     # （见 services/ivyea_agent_service.sync_feishu_settings）。
     # 键名保留 alert_ 前缀是为了不动存量安装的配置文件和环境变量。
@@ -80,7 +80,7 @@ _DEFAULTS: Dict[str, Any] = {
     "alert_cooldown": 30,
     # Embedded service URLs (frontend iframes)
     "terminal_url": "",
-    # Account — stores new password hash set via UI (overrides IVYEA_OPS_PASSWORD_HASH)
+    # Account — stores new password hash set via UI (overrides SELLER_OS_PASSWORD_HASH)
     "password_hash": "",
     # First-run setup wizard completion flag.
     # False/absent = wizard has not been completed; True = skip wizard on next login.
@@ -105,7 +105,7 @@ _DEFAULTS: Dict[str, Any] = {
     # — when off the frontend interceptor and backend engine never fire.
     "autofix_enabled": False,
     # --- 领星 (LingXing) ERP -----------------------------------------------
-    # All LingXing traffic funnels through the IvyeaOps gateway; agents never
+    # All LingXing traffic funnels through the SellerOS gateway; agents never
     # see these credentials. Two backends: OpenAPI (data + ad-write) and the
     # optional MCP (AI-native tools for the analysis agent).
     # OpenAPI backbone (data reads + ad-write operations). Credentials from
@@ -260,7 +260,7 @@ _DEFAULTS: Dict[str, Any] = {
     # （它有节流去重、卡片版式、审批按钮和定时器）。这边再放一套阈值只会变成
     # 两处配置打架、或者一个根本不生效的开关。阈值在「系统配置 → 飞书」那一屏。
     # --- External-integration paths ----------------------------------------
-    # Optional: IvyeaOps works standalone without any of these, but the
+    # Optional: SellerOS works standalone without any of these, but the
     # monitor page and agent picker light up when you point at the right
     # binaries / databases.  Leave empty to fall back to PATH lookup or
     # disable the corresponding feature.
@@ -294,7 +294,7 @@ _DEFAULTS: Dict[str, Any] = {
 _ENV_MAP: Dict[str, str] = {
     # 下线的键：只有 settings_migrate 第一次启动时读
     "apimart_key": "APIMART_KEY",
-    "text_ai_providers": "IVYEA_OPS_TEXT_AI_PROVIDERS",
+    "text_ai_providers": "SELLER_OS_TEXT_AI_PROVIDERS",
     "ivyea_agent_url": "IVYEA_AGENT_URL",
     "ivyea_agent_token": "IVYEA_AGENT_TOKEN",
     "ivyea_agent_auto_start": "IVYEA_AGENT_AUTO_START",
@@ -305,31 +305,31 @@ _ENV_MAP: Dict[str, str] = {
     "deepseek_api_key": "DEEPSEEK_API_KEY",
     "sorftime_key": "SORFTIME_KEY",
     "openai_api_key": "OPENAI_API_KEY",
-    "brain_root": "IVYEA_OPS_BRAIN_ROOT",
-    "alert_webhook": "IVYEA_OPS_ALERT_WEBHOOK",
-    "alert_app_id": "IVYEA_OPS_ALERT_APP_ID",
-    "alert_app_secret": "IVYEA_OPS_ALERT_APP_SECRET",
-    "alert_chat_id": "IVYEA_OPS_ALERT_CHAT_ID",
-    "alert_feishu_domain": "IVYEA_OPS_ALERT_FEISHU_DOMAIN",
-    "alert_threshold": "IVYEA_OPS_ALERT_THRESHOLD",
-    "alert_sustain": "IVYEA_OPS_ALERT_SUSTAIN",
-    "alert_cooldown": "IVYEA_OPS_ALERT_COOLDOWN",
+    "brain_root": "SELLER_OS_BRAIN_ROOT",
+    "alert_webhook": "SELLER_OS_ALERT_WEBHOOK",
+    "alert_app_id": "SELLER_OS_ALERT_APP_ID",
+    "alert_app_secret": "SELLER_OS_ALERT_APP_SECRET",
+    "alert_chat_id": "SELLER_OS_ALERT_CHAT_ID",
+    "alert_feishu_domain": "SELLER_OS_ALERT_FEISHU_DOMAIN",
+    "alert_threshold": "SELLER_OS_ALERT_THRESHOLD",
+    "alert_sustain": "SELLER_OS_ALERT_SUSTAIN",
+    "alert_cooldown": "SELLER_OS_ALERT_COOLDOWN",
     # External integrations
-    "hermes_bin": "IVYEA_OPS_HERMES_BIN",
-    "codex_bin": "IVYEA_OPS_CODEX_BIN",
-    "claude_bin": "IVYEA_OPS_CLAUDE_BIN",
-    "kiro_cli_bin": "IVYEA_OPS_KIRO_CLI_BIN",
-    "hermes_db": "IVYEA_OPS_HERMES_DB",
-    "codex_db": "IVYEA_OPS_CODEX_DB",
-    "feishu_codex_db": "IVYEA_OPS_FEISHU_CODEX_DB",
-    "kiro_gateway_db": "IVYEA_OPS_KIRO_GATEWAY_DB",
-    "kiro_cli_db": "IVYEA_OPS_KIRO_CLI_DB",
-    "kiro_cli_sessions_dir": "IVYEA_OPS_KIRO_CLI_SESSIONS_DIR",
-    "claude_projects_dir": "IVYEA_OPS_CLAUDE_PROJECTS_DIR",
-    "ivyea_sessions_dir": "IVYEA_OPS_IVYEA_SESSIONS_DIR",
-    "dsh_sessions_dir": "IVYEA_OPS_DSH_SESSIONS_DIR",
-    "hermes_node_bin": "IVYEA_OPS_HERMES_NODE_BIN",
-    "bun_bin": "IVYEA_OPS_BUN_BIN",
+    "hermes_bin": "SELLER_OS_HERMES_BIN",
+    "codex_bin": "SELLER_OS_CODEX_BIN",
+    "claude_bin": "SELLER_OS_CLAUDE_BIN",
+    "kiro_cli_bin": "SELLER_OS_KIRO_CLI_BIN",
+    "hermes_db": "SELLER_OS_HERMES_DB",
+    "codex_db": "SELLER_OS_CODEX_DB",
+    "feishu_codex_db": "SELLER_OS_FEISHU_CODEX_DB",
+    "kiro_gateway_db": "SELLER_OS_KIRO_GATEWAY_DB",
+    "kiro_cli_db": "SELLER_OS_KIRO_CLI_DB",
+    "kiro_cli_sessions_dir": "SELLER_OS_KIRO_CLI_SESSIONS_DIR",
+    "claude_projects_dir": "SELLER_OS_CLAUDE_PROJECTS_DIR",
+    "ivyea_sessions_dir": "SELLER_OS_IVYEA_SESSIONS_DIR",
+    "dsh_sessions_dir": "SELLER_OS_DSH_SESSIONS_DIR",
+    "hermes_node_bin": "SELLER_OS_HERMES_NODE_BIN",
+    "bun_bin": "SELLER_OS_BUN_BIN",
 }
 
 

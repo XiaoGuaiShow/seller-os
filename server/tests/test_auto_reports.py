@@ -298,7 +298,7 @@ def _task_with_report(actions, name="我的任务"):
 
 
 def test_action_runs_the_stored_call_once(monkeypatch):
-    from app.services import ivyea_ops_tools as tools
+    from app.services import seller_os_tools as tools
     got = []
 
     async def call(name, args, principal, **kw):

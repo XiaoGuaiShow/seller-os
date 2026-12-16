@@ -16,8 +16,8 @@ import { Button, Card, EmptyState, FilterTiles, Meter, Notice, Pill, ProductCell
 type Filter = "all" | InventoryStatus | "restock";
 
 const STATUS_ZH: Record<InventoryStatus, string> = { out: "断货", low: "快断货", excess: "冗余", ok: "正常" };
-const TARGET_KEY = "ivyea-ops.inventory.target-days";
-const WARN_KEY = "ivyea-ops.inventory.warn-days";
+const TARGET_KEY = "seller-os.inventory.target-days";
+const WARN_KEY = "seller-os.inventory.warn-days";
 
 function readInt(key: string, dflt: number): number {
   const v = Number(localStorage.getItem(key));

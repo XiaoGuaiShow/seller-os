@@ -103,7 +103,7 @@ export default function CodeEditor({
       extensions={extensions}
       // 这里原本是无条件 oneDark —— 浅色主题下整个编辑器是一块深色补丁。
       // CodeMirror 的 theme={undefined} 就是它自带的浅色，够用。
-      theme={themeMode(localStorage.getItem("ivyea-ops.theme")) === "dark" ? oneDark : undefined}
+      theme={themeMode(localStorage.getItem("seller-os.theme")) === "dark" ? oneDark : undefined}
       editable={!readonly}
       readOnly={readonly}
       basicSetup={{

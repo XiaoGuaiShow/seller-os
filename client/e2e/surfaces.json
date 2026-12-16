@@ -72,13 +72,13 @@
     { "path": "/capabilities?tab=agents",    "name": "能力·智能体", "enter": "url" },
 
     { "path": "/dashboard", "name": "首页·关键词",   "enter": "local",
-      "storage": { "ivyea-ops.home.tab": "keywords" } },
+      "storage": { "seller-os.home.tab": "keywords" } },
     { "path": "/dashboard", "name": "首页·竞品监控", "enter": "local",
-      "storage": { "ivyea-ops.home.tab": "asins" } },
+      "storage": { "seller-os.home.tab": "asins" } },
     { "path": "/dashboard", "name": "首页·自有ASIN", "enter": "local",
-      "storage": { "ivyea-ops.home.tab": "own" } },
+      "storage": { "seller-os.home.tab": "own" } },
     { "path": "/dashboard", "name": "首页·类目大盘", "enter": "local",
-      "storage": { "ivyea-ops.home.tab": "category" } },
+      "storage": { "seller-os.home.tab": "category" } },
 
     { "path": "/deep-analysis", "name": "分析·第2项", "enter": "click", "nth": 1 },
     { "path": "/deep-analysis", "name": "分析·第3项", "enter": "click", "nth": 2 },

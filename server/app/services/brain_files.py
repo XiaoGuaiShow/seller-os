@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("ivyea.services.brain_files")
+logger = logging.getLogger("seller_os.services.brain_files")
 
 MAX_QUERY_CHARS = 500
 MAX_FILE_BYTES = 512 * 1024
@@ -43,7 +43,7 @@ def _brain_root() -> Path:
     val = hub_settings.get("brain_root")
     if val:
         return Path(str(val)).resolve()
-    fallback = os.environ.get("IVYEA_OPS_BRAIN_ROOT") or str(Path.home() / "brain")
+    fallback = os.environ.get("SELLER_OS_BRAIN_ROOT") or str(Path.home() / "brain")
     return Path(fallback).resolve()
 
 

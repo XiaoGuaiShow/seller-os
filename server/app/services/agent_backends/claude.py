@@ -5,7 +5,7 @@
   ``--system-prompt`` + ``--no-session-persistence``。不关工具时一次两个字的回答要 0.11 美元
   （默认系统提示和工具清单就两万多 token），关掉后 0.005 美元。
 - 看图：``--input-format stream-json``，stdin 一行 user 消息，content 里放 base64 图片块。
-- 带工具任务：``--mcp-config`` 只挂 ops 共享层，``--allowedTools mcp__ivyea-ops`` 放行这一个
+- 带工具任务：``--mcp-config`` 只挂 ops 共享层，``--allowedTools mcp__seller-os`` 放行这一个
   服务的全部工具，``--permission-mode dontAsk``（没放行的一律拒，不会卡在等审批上）。
 - 提示词走 stdin 不走命令行参数：Linux 单个参数上限 128KB、Windows 整条命令行 32KB，
   带数据的报告提示词常常超。
@@ -39,7 +39,7 @@ from .protocol import (
     report_progress,
 )
 
-logger = logging.getLogger("ivyea.services.agent_backends.claude")
+logger = logging.getLogger("seller_os.services.agent_backends.claude")
 
 # 只声明 ops 里**真的接通了**的：续聊（--resume）、逐步审批 / 提问卡（stdin 控制协议）、
 # 跑着时插话都接上了（claude_control）。按轮回退没有：Claude 不记文件快照。
@@ -53,7 +53,7 @@ _ALLOW_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 
 _TOOL_RESULT_KEEP = 2000
 #: 任务台只读档追加的说明
-READONLY_NOTE = ("\n\n这一轮是只读模式：你只能用 ivyea-ops 的工具（取数、知识库、技能），没有读写文件、"
+READONLY_NOTE = ("\n\n这一轮是只读模式：你只能用 seller-os 的工具（取数、知识库、技能），没有读写文件、"
                  "执行命令的工具。用户要你改文件或跑命令时，不要写出工具调用的样子，直接告诉用户："
                  "需要在任务台把权限切到「完全放行」再发一次。")
 
@@ -290,8 +290,8 @@ class ClaudeBackend:
 
     def _env(self, binary: str, extra: Optional[dict] = None) -> dict:
         # 以 root 跑 bypassPermissions 时 claude 要求 IS_SANDBOX=1
-        # IVYEA_OPS_TASK：告诉用户装的「终端撞上限自动续」钩子这一轮由 ops 自己管（limits.py），别重复处理
-        return build_env(binary, allow=_ALLOW_ENV, extra={"IS_SANDBOX": "1", "IVYEA_OPS_TASK": "1", **(extra or {})})
+        # SELLER_OS_TASK：告诉用户装的「终端撞上限自动续」钩子这一轮由 ops 自己管（limits.py），别重复处理
+        return build_env(binary, allow=_ALLOW_ENV, extra={"IS_SANDBOX": "1", "SELLER_OS_TASK": "1", "IVYEA_OPS_TASK": "1", **(extra or {})})
 
     def _binary(self) -> str:
         binary = locate.find("claude")
@@ -345,7 +345,7 @@ class ClaudeBackend:
                     yield final
 
     @staticmethod
-    def chat_mode_args(req: ChatRequest, shared: str = "mcp__ivyea-ops") -> tuple[list[str], bool]:
+    def chat_mode_args(req: ChatRequest, shared: str = "mcp__seller-os") -> tuple[list[str], bool]:
         """任务台三档 → (权限参数, 要不要走 stdin 控制协议)。纯函数，可单测。
 
         - 只读：只开共享层（取数/知识库/技能），碰不到本机文件；开了提问卡就额外留

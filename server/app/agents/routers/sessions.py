@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from app.agents import claude_sessions, hermes_driver, repos, search
 from app.agents.db import db_conn
 
-logger = logging.getLogger("ivyea.agents.routers.sessions")
+logger = logging.getLogger("seller_os.agents.routers.sessions")
 
 router = APIRouter()
 

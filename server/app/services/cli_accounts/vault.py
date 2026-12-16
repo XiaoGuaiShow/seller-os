@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 from .model import Account
 
-logger = logging.getLogger("ivyea.services.cli_accounts")
+logger = logging.getLogger("seller_os.services.cli_accounts")
 
 _lock = threading.RLock()
 

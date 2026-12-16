@@ -18,7 +18,7 @@ from app.core.errors import ServiceError
 from app.services.agent_backends import registry, vision_router
 from app.services.agent_backends.protocol import AgentError, Detection, TextRequest, VisionRequest
 
-logger = logging.getLogger("ivyea.services.global_agent")
+logger = logging.getLogger("seller_os.services.global_agent")
 
 
 def overview(*, fresh: bool = False) -> dict[str, Any]:

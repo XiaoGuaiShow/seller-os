@@ -10,7 +10,7 @@ from app.core.security import require_admin
 from app.services import lingxing_service as _gw
 from app.services import store_insights_service as _svc
 
-logger = logging.getLogger("ivyea.routers.store_insights")
+logger = logging.getLogger("seller_os.routers.store_insights")
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 

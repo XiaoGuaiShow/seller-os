@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.sellersprite_service")
+logger = logging.getLogger("seller_os.services.sellersprite_service")
 
 _BASE = "https://mcp.sellersprite.com/mcp"
 _HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
@@ -68,7 +68,7 @@ async def _initialize(client: httpx.AsyncClient) -> None:
         await client.post(_url(), headers=_HEADERS, json={
             "jsonrpc": "2.0", "id": 0, "method": "initialize",
             "params": {"protocolVersion": "2024-11-05", "capabilities": {},
-                       "clientInfo": {"name": "IvyeaOps", "version": "1.0"}},
+                       "clientInfo": {"name": "SellerOS", "version": "1.0"}},
         })
     except Exception:
         logger.debug("client.post 失败（旁路，已忽略）", exc_info=True)

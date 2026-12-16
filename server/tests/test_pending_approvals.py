@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture()
 def cs(tmp_path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SELLER_OS_DATA_DIR", str(tmp_path))
     from app.core import config
     importlib.reload(config)
     from app.services import console_sessions

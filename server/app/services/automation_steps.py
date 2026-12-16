@@ -26,7 +26,7 @@ LANES: List[Dict[str, str]] = [
 
 
 def _t(name: str, cron: str, when: str) -> Dict[str, str]:
-    return {"name": name, "cron": cron, "when": when, "prompt": f"（内置环节：{name}，由 IvyeaOps 取数计算，不用提示词）"}
+    return {"name": name, "cron": cron, "when": when, "prompt": f"（内置环节：{name}，由 SellerOS 取数计算，不用提示词）"}
 
 
 # kind: schedule（定时跑的引擎）/ flag（内置开关）/ watch（常驻监控，只展示）/ neg（否词周清理）
@@ -167,7 +167,7 @@ def _headline(text: str) -> str:
 def task_report(text: str, prev: Optional[Dict[str, Any]]) -> tuple[str, Dict[str, Any]]:
     """Agent 写的任务结果 → (正文, 结构化结论)。动作段只认真实存在、允许点的能力。"""
     import re
-    from app.services import ivyea_ops_tools as tools
+    from app.services import seller_os_tools as tools
     from app.services.auto_reports import model
     acts: List[Dict[str, Any]] = []
     for raw in re.findall(r"```ivyea-actions\s*(.*?)```", text, re.S):

@@ -22,7 +22,7 @@ from .common import (
     update_project,
 )
 
-logger = logging.getLogger("ivyea.services.listing.projects")
+logger = logging.getLogger("seller_os.services.listing.projects")
 
 
 class CreateProjectReq(BaseModel):

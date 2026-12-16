@@ -22,7 +22,7 @@ from app.agents.actor import actor_is_admin
 from app.core import system_paths
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.agents.project_service")
+logger = logging.getLogger("seller_os.agents.project_service")
 
 _DEFAULT_PAGE = 20
 _MAX_PAGE = 200

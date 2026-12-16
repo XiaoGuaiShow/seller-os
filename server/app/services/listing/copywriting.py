@@ -3,7 +3,7 @@
 一条管线两个入口：
 - 新入口 `POST /projects/{id}/copy`：项目级后台 job，产品信息/素材图/竞品 ASIN
   全部由服务端从项目里取，结果落到项目上（刷新不丢）。
-- 旧入口 `/copy-jobs*`：保留给 agent 桥接（ivyea_ops_tools）和历史调用，管线同源。
+- 旧入口 `/copy-jobs*`：保留给 agent 桥接（seller_os_tools）和历史调用，管线同源。
 
 整改点：生成阶段走统一降级链 run_text_chain；视觉识别走统一视觉链
 stream_vision —— 老实现直连 apimart /messages（该端点恒 403）导致这两步长期
@@ -41,7 +41,7 @@ from .common import (
 )
 from .jobs import JobHandle, start_job
 
-logger = logging.getLogger("ivyea.services.listing.copywriting")
+logger = logging.getLogger("seller_os.services.listing.copywriting")
 
 COPY_JOB_DB = settings.data_dir / "listing_copy_jobs.sqlite3"
 COPY_IMAGES_DIR = settings.data_dir / "listing_copy_images"

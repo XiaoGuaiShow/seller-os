@@ -11,7 +11,7 @@ from .. import proc
 from ..model import Snapshot, Window, failure, mask_account
 
 STEPS = [
-    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "ivyea-ops", "version": "1"}}},
+    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "seller-os", "version": "1"}}},
     {"jsonrpc": "2.0", "method": "initialized"},
     {"jsonrpc": "2.0", "id": 2, "method": "account/read", "params": {"refreshToken": False}},
     {"jsonrpc": "2.0", "id": 3, "method": "account/rateLimits/read", "params": None},

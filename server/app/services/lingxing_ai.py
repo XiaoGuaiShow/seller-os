@@ -15,7 +15,7 @@ import httpx
 from app.core import hub_settings as _hs
 from app.services import ai_synthesis_service as _ai
 
-logger = logging.getLogger("ivyea.services.lingxing_ai")
+logger = logging.getLogger("seller_os.services.lingxing_ai")
 
 
 async def send_alert(text: str) -> None:

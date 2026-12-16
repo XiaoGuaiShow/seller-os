@@ -1,3 +1,4 @@
+import { BRAND } from "../lib/brand";
 import { CSSProperties, FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { login, me, register } from "../api/client";
@@ -62,10 +63,10 @@ export default function Login() {
       {/* 品牌区：只有常春藤主题、宽屏才显示（refine.css §v4.1f）。纯装饰，读屏跳过。
           右下那组浮卡是「工作台长什么样」的示意图，数字是示意，不对应任何真实店铺。 */}
       <aside className="login-art" aria-hidden>
-        <div className="login-art-brand"><BrandLogo />IvyeaOps</div>
+        <div className="login-art-brand"><BrandLogo />{BRAND.name}</div>
         <div className="login-art-copy">
           <div className="login-art-title">意念所至，<em>行动随行</em></div>
-          <div className="login-art-sub">亚马逊运营工作台</div>
+          <div className="login-art-sub">{BRAND.tagline}</div>
           <ul className="login-art-chips">
             {ART_CHIPS.map((c) => (
               <li key={c.label} style={{ "--tone": c.tone } as CSSProperties}><Icon name={c.icon} size={14} />{c.label}</li>
@@ -98,10 +99,10 @@ export default function Login() {
       <form className="login-box" onSubmit={onSubmit}>
         <div className="login-brand">
           <BrandLogo className="login-logo" />
-          <span>IvyeaOps</span>
+          <span>{BRAND.name}</span>
         </div>
         <h1>{isReg ? "注册账号" : "欢迎回来"}</h1>
-        <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : "亚马逊运营工作台"}</p>
+        <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : BRAND.tagline}</p>
 
         {/* 字段这一组：只有朱墨的手机版把它排成贴底的白色面板；其他主题 display: contents，等于没有这层 */}
         <div className="login-fields">

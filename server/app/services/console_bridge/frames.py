@@ -20,7 +20,7 @@ def frame(event: str, data: dict) -> Frame:
 
 
 def split_tool_name(name: str) -> tuple[str, str, str]:
-    """``mcp__ivyea-ops__ivyea_datasource_call`` → ("mcp", "ivyea-ops", "ivyea_datasource_call")；
+    """``mcp__seller-os__ivyea_datasource_call`` → ("mcp", "seller-os", "ivyea_datasource_call")；
     内置工具（Bash / Read / Edit …）→ ("tool", "", name)。"""
     if name.startswith("mcp__"):
         parts = name.split("__", 2)

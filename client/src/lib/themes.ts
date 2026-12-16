@@ -3,7 +3,7 @@
  *  在这个文件出现之前，同一份主题清单**手抄了三份**：
  *    · `styles/workbench.css`      16 个 `[data-theme=x]` 变量块（真正生效的那份）
  *    · `layouts/MainLayout.tsx`    THEMES + LABELS + ICONS + NAMES + ACCENTS 五张表
- *    · `agents/utils/ivyeaOpsTheme.ts`  RAW：16 套调色板的 hex 副本，给 agents 子树用
+ *    · `agents/utils/sellerOsTheme.ts`  RAW：16 套调色板的 hex 副本，给 agents 子树用
  *
  *  三份必然漂，而且已经漂了：deep-space / smoke-gold / catppuccin / hermes
  *  这四套的强调色，CSS 里和 TS 里是两个值（hermes 甚至一个是橙 #e8a84a、
@@ -15,6 +15,8 @@
  *  明暗、选择器上的圆点色）。两者靠 `server/tests/test_theme_registry.py`
  *  钉死——加主题只改这两处，对不上就红。
  */
+
+import { SHELL_KEY, SIDEBAR_COLLAPSED_KEY, TOOLS_OPEN_KEY } from "./navRegistry";
 
 export type ThemeMode = "light" | "dark";
 
@@ -41,7 +43,7 @@ export type ThemeDef = {
    */
   family?: ThemeFamily;
   /**
-   * Logo 怎么配色（2026-12-10）。Logo 是一张绿色渐变的图（public/ivyea-logo.png），放在蓝 / 紫 / 橙 / 红 / 金
+   * Logo 怎么配色（2026-12-10）。Logo 是一张蓝紫渐变的图（public/selleros.svg），放在蓝 / 紫 / 橙 / 红 / 金
    * 这些主题和朱墨里很跳。不给 = brand（原图）。
    *   · brand  原图，品牌绿 —— 本身就是绿色系的主题
    *   · accent 按 Logo 的形状用这套主题的强调色（--acc）重新上色
@@ -66,15 +68,9 @@ export type ThemeFamily = "ivy" | "zhumo";
 const FAMILY_SKIN: Record<ThemeFamily, "lucent"> = { ivy: "lucent", zhumo: "lucent" };
 
 export const THEMES: readonly ThemeDef[] = [
-  // 静谧两套排在最前 —— 它们是默认，选择器里第一眼要看到的就是它们。
-  // 调色板继承门道（同一份 --md-c-*，只偏移了表面与线的几档），所以 accent
-  // 和门道是同一个值：浅色 #4078f2、深色 #61afef。静谧与门道的区别不在颜色，
-  // 在形状 —— 见 styles/quiet-skin.css。
-  // 常春藤两套：形状层与琉璃共用（见 lucent-tokens.css 末尾），精装规则（refine.css）两套共用。
-  // 「白」2026-12-03 起是默认：内容区和侧栏都是纯白，层次只靠发丝线和选中态的浅绿；
-  // 「绿」是之前的默认：浅薄荷侧栏 + 近白冷灰底 + 板块顶部色调。两套只差底色令牌。
-  { id: "ivy-white",     name: "常春藤·白", icon: "❧", accent: "#3d5a2a", mode: "light", family: "ivy" },
+  // 常春藤两套共用形状层与精装规则。绿为默认，白使用纯白背景。
   { id: "ivy-light",     name: "常春藤·绿", icon: "❦", accent: "#3d5a2a", mode: "light", family: "ivy" },
+  { id: "ivy-white",     name: "常春藤·白", icon: "❧", accent: "#3d5a2a", mode: "light", family: "ivy" },
   // 朱墨：独立的一家（参照 VibeBar：浮起的白卡侧栏、墨色胶囊选中、朱红只给数据、等宽小标签、斜纹槽）。
   // 浅色。调色板 zhumo-tokens.css，全站外观 zhumo-skin.css。
   { id: "zhumo-light",   name: "朱墨",     icon: "◓", accent: "#ff4522", mode: "light", family: "zhumo", logo: "theme" },
@@ -108,61 +104,26 @@ export const THEMES: readonly ThemeDef[] = [
   { id: "bordeaux",      name: "波尔红", icon: "⊗",  accent: "#b03280", mode: "dark", logo: "accent" },
 ];
 
-/**
- * 新用户（这台浏览器没存过主题）看到的第一套皮肤。
- *
- * **只影响没存过主题的浏览器。** 已经存过的人不受影响 —— 换默认值不会去改
- * 别人已经选好的东西，那是下面 migrateTheme 的职责。2026-12-03 换成常春藤·白时推了
- * 迁移版本（v5）：只把停在上一个默认（常春藤·绿）上的浏览器换过来，并提示可以换回去。
- * 2026-12-10 换成朱墨（维护者要求），迁移 v6：只换走停在常春藤·白（v5 之后的默认）上的浏览器。
- */
-export const DEFAULT_THEME = "zhumo-light";
+export const DEFAULT_THEME = "ivy-light";
+export const THEME_KEY = "seller-os.theme";
+export const MIGRATION_KEY = "seller-os.theme.v";
+export const MIGRATION = "7";
 
-/** localStorage 键。写在这里，免得四个启动路径各拼一遍字符串。 */
-export const THEME_KEY = "ivyea-ops.theme";
-/**
- * 迁移版本号。**只有它缺席时才动用户已存的主题**，所以这次迁移一辈子只跑一次；
- * 用户之后手动选的任何主题都不会再被覆盖。
- */
-export const MIGRATION_KEY = "ivyea-ops.theme.v";
-export const MIGRATION = "6";
-/**
- * 每一版迁移要换走的「上一个默认」。手动挑过别的主题的一律不动。
- *   v4（常春藤·绿）换走琉璃·浅；v5（常春藤·白）换走常春藤·绿；v6（朱墨）换走常春藤·白。
- * 一台跳过了几版的浏览器（存着更早的默认、没跑过中间的迁移）也一并换到新默认。
- */
-const PREVIOUS_DEFAULTS = ["ivy-white", "ivy-light", "lucent-light"];
-
-/**
- * 历次换默认主题时，不粗暴对待存量用户。
- * （v2 换成门道，v3 换成静谧，同一套机制，只是把版本号往上推。）
- *
- * **v4 没有做。** 后来默认值改成了琉璃·浅，但只改 DEFAULT_THEME、没推版本号 ——
- * 也就是只有新用户吃到，已经在用的人手上是什么还是什么。这是刻意的：静谧和琉璃
- * 形状层本来就是同一套（见 ADR-0017），把人从静谧硬换到琉璃换不来多少东西，
- * 却要动他已经习惯的界面。
- *
- * 直接改 DEFAULT_THEME 是不够的：老用户的 localStorage 里已经存着 `dark`，
- * 他们永远不会知道有新主题。而无条件改写又太横 —— 那等于把手动选过主题的人
- * 也一起改了。
- *
- * 折中：只在**这台浏览器从没跑过这次迁移**时切一次，并返回 true 让调用方
- * 提示一句"可以换回去"。
- *
- * @returns 换走的那套主题 id（调用方据此提示「可以换回某某」）；没迁移返回 null
- */
-export function migrateTheme(): string | null {
+/** v7 在每个浏览器统一一次初始外观。保留字号、侧栏宽度、会话和其他偏好。 */
+export function migrateWorkbenchDefaults() {
   try {
     if (localStorage.getItem(MIGRATION_KEY) === MIGRATION) return null;
-    localStorage.setItem(MIGRATION_KEY, MIGRATION);
     const current = localStorage.getItem(THEME_KEY);
-    // 没存过 = 新用户，直接吃默认值，不必提示
-    if (!isThemeId(current)) return null;
-    if (!PREVIOUS_DEFAULTS.includes(current)) return null;
+    const wasClassic = localStorage.getItem(SHELL_KEY) === "classic";
+    // 先记下已经执行，避免写入中途失败导致每次刷新都覆盖手动选择。
+    localStorage.setItem(MIGRATION_KEY, MIGRATION);
     localStorage.setItem(THEME_KEY, DEFAULT_THEME);
-    return current;
+    localStorage.setItem(SHELL_KEY, "console");
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "0");
+    localStorage.setItem(TOOLS_OPEN_KEY, "1");
+    return { wasClassic, previousTheme: isThemeId(current) && current !== DEFAULT_THEME ? current : null };
   } catch {
-    return null;   // 隐私模式下 localStorage 会抛，静默放弃即可
+    return null;
   }
 }
 

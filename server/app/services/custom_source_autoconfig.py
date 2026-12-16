@@ -23,7 +23,7 @@ from app.services import custom_source_mcp as _mcp
 from app.services import custom_source_presets as _presets
 from app.services import custom_source_provider as _provider
 
-logger = logging.getLogger("ivyea.services.custom_source_autoconfig")
+logger = logging.getLogger("seller_os.services.custom_source_autoconfig")
 
 _MAX_PIPELINE_STEPS = 5
 

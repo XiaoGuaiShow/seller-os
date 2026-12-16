@@ -36,11 +36,11 @@ from app.core.config import settings
 from app.services import lingxing_openapi as _openapi
 from app.services import store_accounts as _accts
 
-logger = logging.getLogger("ivyea.services.lingxing_service")
+logger = logging.getLogger("seller_os.services.lingxing_service")
 
 # --- MCP protocol constants -------------------------------------------------
 _PROTOCOL_VERSION = "2025-06-18"
-_CLIENT_INFO = {"name": "ivyea-ops-lingxing-gateway", "version": "0.1.0"}
+_CLIENT_INFO = {"name": "seller-os-lingxing-gateway", "version": "0.1.0"}
 _REQUEST_TIMEOUT_S = 60.0
 _RATE_MIN_INTERVAL_S = 1.05  # >= 1/s with a small safety margin
 

@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
-logger = logging.getLogger("ivyea.services.insight.jobs")
+logger = logging.getLogger("seller_os.services.insight.jobs")
 
 MAX_CONCURRENT = 2
 HISTORY_MAX = 120

@@ -19,7 +19,7 @@ import httpx
 
 from app.services import sorftime_service as st
 
-_log = logging.getLogger("ivyea.services.insight.fetch")
+_log = logging.getLogger("seller_os.services.insight.fetch")
 
 #: 每次成功调用扣的点（2026-12-02 实测）。失败不扣。
 COST: Dict[str, int] = {

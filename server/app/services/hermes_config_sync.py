@@ -1,4 +1,4 @@
-"""Sync IvyeaOps settings into the runner config files.
+"""Sync SellerOS settings into the runner config files.
 
 Called whenever hub_settings are saved, and once per boot with the full
 settings dict. Idempotent — safe to call repeatedly.
@@ -24,9 +24,9 @@ import re
 from pathlib import Path
 from typing import Any, Dict
 
-import yaml  # PyYAML — available in the IvyeaOps venv
+import yaml  # PyYAML — available in the SellerOS venv
 
-logger = logging.getLogger("ivyea.services.hermes_config_sync")
+logger = logging.getLogger("seller_os.services.hermes_config_sync")
 
 
 _HERMES_CFG  = Path.home() / ".hermes" / "config.yaml"
@@ -121,7 +121,7 @@ def sync_sellersprite(key: str) -> None:
 def sync_agent_mcp(updates: Dict[str, Any]) -> None:
     """Mirror the data-source keys into ~/.ivyea/mcp.json for IvyeaAgent.
 
-    Only writes: a server is registered/refreshed when IvyeaOps holds a key for
+    Only writes: a server is registered/refreshed when SellerOS holds a key for
     it, and otherwise left exactly as it is. Nothing is ever removed — boot
     replays this with the *full* settings dict, so an unset key there is
     indistinguishable from a cleared one, and a user who ran ``ivyea mcp add``
@@ -186,7 +186,7 @@ def sync_agent_mcp(updates: Dict[str, Any]) -> None:
 
 
 def _python_bin() -> str:
-    return os.environ.get("IVYEA_OPS_PYTHON", "python3")
+    return os.environ.get("SELLER_OS_PYTHON", "python3")
 
 
 def _read_env_file() -> Dict[str, str]:

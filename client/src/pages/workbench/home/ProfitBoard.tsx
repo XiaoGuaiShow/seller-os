@@ -22,7 +22,7 @@ const eats = (tacos: number | null | undefined, margin: number | null | undefine
 const EATS_TIP = "广告花费占比高于毛利率：广告在吃利润";
 
 export default function ProfitBoard() {
-  const [days, setDays] = useState<Days>(() => (localStorage.getItem("ivyea-ops.profit.days") as Days) || "7");
+  const [days, setDays] = useState<Days>(() => (localStorage.getItem("seller-os.profit.days") as Days) || "7");
   const [data, setData] = useState<ProfitResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -44,7 +44,7 @@ export default function ProfitBoard() {
     }
   }, [days]);
 
-  useEffect(() => { localStorage.setItem("ivyea-ops.profit.days", days); void load(false); }, [days, load]);
+  useEffect(() => { localStorage.setItem("seller-os.profit.days", days); void load(false); }, [days, load]);
 
   const rows = useMemo(() => (data?.rows || []).filter((r) =>
     (filter === "all" || (r.profit ?? 0) < 0) && (!store || String(r.sid) === store)), [data, filter, store]);

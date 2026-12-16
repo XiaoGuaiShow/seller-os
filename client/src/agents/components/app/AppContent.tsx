@@ -111,12 +111,12 @@ function AppContentInner() {
     handoffConsumedRef.current = true;
     let raw: string | null = null;
     try {
-      raw = sessionStorage.getItem('ivyea-ops-agent-handoff');
+      raw = sessionStorage.getItem('seller-os-agent-handoff');
     } catch {
       return;
     }
     if (!raw) return;
-    sessionStorage.removeItem('ivyea-ops-agent-handoff');
+    sessionStorage.removeItem('seller-os-agent-handoff');
     try {
       const payload = JSON.parse(raw) as {
         provider?: string;
@@ -127,14 +127,14 @@ function AppContentInner() {
         localStorage.setItem('selected-provider', payload.provider);
       }
       if (typeof payload.prompt === 'string' && payload.prompt) {
-        localStorage.setItem('ivyea-ops-agent-initial-input', payload.prompt);
+        localStorage.setItem('seller-os-agent-initial-input', payload.prompt);
       }
       // The full report travels as a document; the composer uploads it into the
       // selected working dir once a project is selected (see useChatComposerState).
       if (payload.doc && typeof payload.doc.content === 'string') {
-        localStorage.setItem('ivyea-ops-agent-handoff-doc', JSON.stringify(payload.doc));
+        localStorage.setItem('seller-os-agent-handoff-doc', JSON.stringify(payload.doc));
       } else {
-        localStorage.removeItem('ivyea-ops-agent-handoff-doc');
+        localStorage.removeItem('seller-os-agent-handoff-doc');
       }
     } catch {
       return;
@@ -224,7 +224,7 @@ function AppContentInner() {
               event.stopPropagation();
               setSidebarOpen(false);
             }}
-            aria-label={t('versionUpdate.ariaLabels.closeSidebar')}
+            aria-label={t('sidebarActions.closeSidebar')}
           />
           <div
             className={`relative h-full w-[85vw] max-w-sm transform border-r border-border/40 bg-card transition-transform duration-150 ease-out sm:w-80 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'

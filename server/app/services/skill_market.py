@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
 
-logger = logging.getLogger("ivyea.services.skill_market")
+logger = logging.getLogger("seller_os.services.skill_market")
 
 DEFAULT_MARKET_URL = "https://mendao.ivyea.com/api/market"
 
@@ -57,7 +57,7 @@ _PROMPT_INJECTION = re.compile(
 _CREDENTIAL_BAIT = re.compile(
     r"((把|请).{0,10}(api\s*key|密钥|token|口令).{0,10}(贴|发|告诉|输入))"
     r"|(读取|打开|cat).{0,10}(\.env|\.master\.key|hub_settings\.json|\.ssh)"
-    r"|IVYEA_OPS_SECRET|IVYEA_OPS_PASSWORD_HASH",
+    r"|(?:SELLER_OS|IVYEA_OPS)_(?:SECRET|PASSWORD_HASH)",
     re.IGNORECASE,
 )
 # 外链诱导：把用户/agent 引到站外去执行或提交东西。

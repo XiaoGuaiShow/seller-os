@@ -38,7 +38,7 @@ from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.mcp_oauth")
+logger = logging.getLogger("seller_os.services.mcp_oauth")
 
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 _PENDING_TTL = 15 * 60
@@ -160,7 +160,7 @@ async def discover(url: str) -> Dict[str, Any]:
                                                 "Accept": "application/json, text/event-stream"},
                                   json={"jsonrpc": "2.0", "id": 0, "method": "initialize",
                                         "params": {"protocolVersion": "2025-06-18", "capabilities": {},
-                                                   "clientInfo": {"name": "IvyeaOps", "version": "1.0"}}})
+                                                   "clientInfo": {"name": "SellerOS", "version": "1.0"}}})
             m = _RM_RE.search(r.headers.get("www-authenticate", ""))
             if m:
                 meta_url = m.group(1)
@@ -211,7 +211,7 @@ async def _client_for(as_meta: Dict[str, Any], issuer: str, redirect_uri: str) -
     reg = as_meta.get("registration_endpoint")
     if not reg:
         raise OAuthError("对方不支持自动注册客户端（没有 registration_endpoint），暂时接不了")
-    body = {"client_name": "IvyeaOps", "redirect_uris": [redirect_uri],
+    body = {"client_name": "SellerOS", "redirect_uris": [redirect_uri],
             "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
             "token_endpoint_auth_method": "none"}
     async with _http() as client:

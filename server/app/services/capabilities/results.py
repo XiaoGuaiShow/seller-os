@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("ivyea.services.capabilities")
+logger = logging.getLogger("seller_os.services.capabilities")
 
 INLINE_CHARS = 16000
 PAGE_CHARS = 16000

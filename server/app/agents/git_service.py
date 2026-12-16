@@ -18,7 +18,7 @@ from app.agents import repos
 from app.core.errors import ContractError
 from app.agents.db import db_conn
 
-logger = logging.getLogger("ivyea.agents.git_service")
+logger = logging.getLogger("seller_os.agents.git_service")
 
 _COMMIT_DIFF_CHAR_LIMIT = 500_000
 

@@ -19,8 +19,9 @@ from fastapi import Cookie, Depends, HTTPException, status
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from app.core.config import settings
+from app.core.brand import LEGACY_COOKIE
 
-_serializer = URLSafeTimedSerializer(settings.secret_key, salt="ivyea-ops.session")
+_serializer = URLSafeTimedSerializer(settings.secret_key, salt="seller-os.session")
 
 ADMIN_ID = "admin"
 
@@ -83,7 +84,12 @@ def issue_session(user_id: Any, role: str) -> str:
 
 def _decode(token: str) -> Optional[Dict[str, Any]]:
     try:
-        data = _serializer.loads(token, max_age=settings.session_max_age_seconds)
+        try:
+            data = _serializer.loads(token, max_age=settings.session_max_age_seconds)
+        except SignatureExpired:
+            return None
+        except BadSignature:
+            data = _serializer.loads(token, salt="ivyea-ops.session", max_age=settings.session_max_age_seconds)
     except (SignatureExpired, BadSignature):
         return None
     return data if isinstance(data, dict) else None
@@ -129,8 +135,15 @@ def user_data_dir():
     return settings.data_dir
 
 
+def _session_cookie(
+    current: Optional[str] = Cookie(default=None, alias=settings.session_cookie_name),
+    legacy: Optional[str] = Cookie(default=None, alias=LEGACY_COOKIE),
+) -> Optional[str]:
+    return current if current is not None else legacy
+
+
 def require_user(
-    session: Optional[str] = Cookie(default=None, alias=settings.session_cookie_name),
+    session: Optional[str] = Depends(_session_cookie),
 ) -> str:
     """FastAPI dependency: validate session, set current_user contextvar, return
     the identity string (email/admin user). 401 if unauthenticated/invalid,
@@ -141,7 +154,7 @@ def require_user(
 
 
 def require_user_info(
-    session: Optional[str] = Cookie(default=None, alias=settings.session_cookie_name),
+    session: Optional[str] = Depends(_session_cookie),
 ) -> Dict[str, Any]:
     """Like require_user, but returns the normalized principal dict directly."""
     cu = _resolve_session_principal(session or "")
@@ -151,7 +164,7 @@ def require_user_info(
 
 def require_admin(
     _user: str = Depends(require_user),
-    session: Optional[str] = Cookie(default=None, alias=settings.session_cookie_name),
+    session: Optional[str] = Depends(_session_cookie),
 ) -> str:
     """Dependency for admin-only routes/routers.
 
@@ -179,7 +192,7 @@ def require_module(module_key: str):
 
     def _dep(
         _user: str = Depends(require_user),
-        session: Optional[str] = Cookie(default=None, alias=settings.session_cookie_name),
+        session: Optional[str] = Depends(_session_cookie),
     ) -> str:
         # No cookie → trust an upstream require_user override (test fixtures),
         # matching require_admin's behavior.

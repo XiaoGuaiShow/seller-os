@@ -17,15 +17,6 @@ async def health() -> dict:
     }
 
 
-@router.post("/system/update")
-async def system_update() -> dict:
-    # Updates are managed by the ops deployment, not from inside agents.
-    return {
-        "success": False,
-        "message": "Updates are managed by the IvyeaOps deployment; in-app update is disabled.",
-    }
-
-
 # Provider ids the native agents UI can actually open a chat with (mirrors the
 # hardcoded set in ProviderSelectionEmptyState.tsx / providers.py _PROVIDER_BIN).
 # We intersect the registry catalog with this so the deep-analysis picker never

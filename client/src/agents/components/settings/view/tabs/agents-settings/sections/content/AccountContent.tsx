@@ -16,7 +16,7 @@ export default function AccountContent({ agent: id }: { agent: AgentProvider }) 
   if (error) return <p className="text-sm text-destructive">{error}</p>;
   if (!a) return <div className="h-40 animate-pulse rounded-xl bg-muted/60" />;
 
-  const rows = [['版本', a.version && `v${a.version}`], ['账号', a.account], ['模型', a.model]].filter(([, v]) => v);
+  const rows = [['账号', a.account], ['模型', a.model]].filter(([, v]) => v);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">

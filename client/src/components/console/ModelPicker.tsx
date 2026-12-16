@@ -2,7 +2,7 @@
  * 任务台输入框上那枚模型芯片 —— 点一下就换主脑。
  *
  * ── 为什么是"本会话"而不是"全局" ──────────────────────────────────────────
- * agent 的主脑本来是一个全局设置。要是点一下芯片就去改它，IvyeaOps 的其他用户、
+ * agent 的主脑本来是一个全局设置。要是点一下芯片就去改它，SellerOS 的其他用户、
  * 正在跑的定时任务会跟着一起换掉模型 —— 一个人在输入框里随手试个模型不该有这种
  * 连带。所以这里选的模型是**逐轮下发**的（chat payload 的 model 字段），只影响
  * 这台浏览器的这条会话。想真的改全局有另一条明路：面板底部的「设为默认」。
@@ -68,7 +68,7 @@ export default function ModelPicker({
   onSetDefault,
   openSignal = 0,
   disabled,
-  lockedHint = "当前 IvyeaAgent 版本不支持按会话切换",
+  lockedHint = "当前 AI 服务不支持按会话切换模型",
 }: {
   /** 当前**实际生效**的模型显示名（来自 /health 或本轮 start 事件）。 */
   currentLabel: string;

@@ -46,9 +46,9 @@ def _auth_deps(app, names=("require_admin", "require_user")):
 
 @pytest.fixture
 def app_mod(monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_DEV_MODE", "1")
-    monkeypatch.setenv("IVYEA_OPS_ALLOWED_ORIGINS", "https://test.example.com")
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_DEV_MODE", "1")
+    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", "https://test.example.com")
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
     from app.core import config as cfg_mod
     importlib.reload(cfg_mod)
     from app import main as main_mod

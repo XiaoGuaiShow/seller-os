@@ -13,7 +13,7 @@ import {
   notifyConsoleSessionsChanged,
   type ConsolePreset,
 } from "../../../api/consoleSessions";
-import { ivyeaOpsTools, ivyeaSkills, type IvyeaSkillInfo } from "../../../api/ivyeaAgentAdmin";
+import { sellerOsTools, ivyeaSkills, type IvyeaSkillInfo } from "../../../api/ivyeaAgentAdmin";
 import { ivyeaKnowledgeFiles } from "../../../api/ivyeaKnowledge";
 import type { ComposerRef } from "../../../components/console/Composer";
 import { primeOpsToolLabels } from "../../../lib/stepLabels";
@@ -32,7 +32,7 @@ export function useConsoleCatalog(notify: Notify) {
 
   useEffect(() => {
     let alive = true;
-    ivyeaOpsTools()
+    sellerOsTools()
       .then((d) => { if (alive && d?.tools) primeOpsToolLabels(d.tools); })
       .catch(() => void 0);   // 目录拿不到只是芯片显示英文名，不影响对话
     ivyeaSkills()

@@ -1,4 +1,6 @@
-# IvyeaOps 协作规约
+# SellerOS 协作规约
+
+工作台命名和旧版兼容边界见 [ADR-0075](docs/decisions/0075-selleros.md)，网页交付方式见 [ADR-0076](docs/decisions/0076-web-only.md)。
 
 面向在这个仓库里干活的**任何** AI 编码助手（Claude Code / Codex / Hermes / Cursor / Kiro …），
 以及未来的自己。
@@ -8,11 +10,11 @@
 
 ## 这是什么
 
-自托管的 Amazon 运营工作台。用户在自己的服务器 / Windows / macOS 上部署，浏览器访问。
+自托管的 Amazon 运营工作台。由管理员在服务器部署，用户只通过浏览器访问。
 AGPL-3.0。前端 React + Vite + Tailwind（`client/`），后端 FastAPI（`server/`）。
 
-AI 能力统一由 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 提供，它随本项目一起
-打包分发。
+默认 AI 服务为 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent)，由服务器管理员维护。
+保留连接检测、自动启动和可插拔智能体协议。网页和服务启动过程均不检查、下载或安装软件更新。
 
 ## 常用命令
 
@@ -20,7 +22,7 @@ AI 能力统一由 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 提�
 cd client && npm run build      # 前端构建（改前端后必须跑，生产直接吃 dist）
 cd client && npm run typecheck  # 类型检查
 cd server && python3 -m pytest  # 后端测试
-systemctl restart ivyea-ops     # 改后端后重启生效
+systemctl restart seller-os     # 改后端后重启生效
 ```
 
 改前端**只需要 build**，改后端**必须重启服务**。
@@ -71,12 +73,12 @@ systemctl restart ivyea-ops     # 改后端后重启生效
 
 ## 发布纪律
 
-- **未经明确批准不要 push / 开 PR / 合并 / 打 tag 发版。** 改完本地 commit 后停下汇报，
-  问「要推 / 发版吗」。
+- **正式发版一律先提交、合并到 `main`，再从 `main` 发版。** 用户要求发版时，按此顺序完成本次范围内的提交、推送、PR 合并和发布，见 [ADR-0078](docs/decisions/0078-release-from-main.md)。
+- 核对远端 `main` 已包含目标提交，锁定合并后的完整 SHA，用该提交构建并部署网页版。核对线上实际运行的版本与页面，记录结果。禁止直接从开发分支或未提交的工作区发版。
+- 只要求提交、推送或合并时，做到指定步骤即止。合并本身不触发上线。仅在明确要求时创建标签或 GitHub Release。
 - 本机改 + 构建 + 重启自测 + 本地 commit 可以不问。
-- `main` 受 ruleset 保护：禁删、禁 force push、须走 PR（审批数 0，可自合）。自动化一律
-  建分支 + PR，不要直推。
-- 发版要带上 IvyeaAgent 的 release tag，解析不到就让构建失败，不能悄悄回退 main。
+- `main` 禁删、禁强推、禁止直推。通过开发分支提交 PR，遵守仓库当前的检查和审批要求。
+- 新部署的 IvyeaAgent 依赖默认由 `deploy/ivyea-agent.ref` 固定。变更依赖时核实兼容性，禁止自动回退到 main。
 
 ## 几条容易再犯的坑
 
@@ -84,7 +86,7 @@ systemctl restart ivyea-ops     # 改后端后重启生效
 - **同一个参数不要在前后端各写一份默认值**，实际生效的是小的那个。
 - `package-lock.json` 的 `resolved` 必须指向公共 registry，不能是内网镜像
   （[ADR-0008](./docs/decisions/0008-lockfile-public-registry.md)）。
-- 环境变量前缀是 `IVYEA_OPS_*`，迁移老部署时 `SECRET` 和 `PASSWORD_HASH` 的值要原样保留。
+- 环境变量前缀是 `SELLER_OS_*`，迁移老部署时 `SECRET` 和 `PASSWORD_HASH` 的值要原样保留。
 - 生产机上**严禁宽泛的 `pkill -f`**，只杀精确 PID。
 - 新加的服务绑 `127.0.0.1`，通过主入口鉴权后代理。
 - **不按「是哪一家智能体」分叉**：全局智能体可插拔，调用方只问 `capabilities()` 上的旗子或可选协议
@@ -126,7 +128,7 @@ systemctl restart ivyea-ops     # 改后端后重启生效
   测试必须用临时 HOME，见 [ADR-0073](./docs/decisions/0073-cli-subscription-accounts-switch.md)。
   **`codex login` 一启动就删掉所在 CODEX_HOME 的现有登录**：想看它输出什么也只能在隔离的 CODEX_HOME 里跑（开发时踩过，把维护者登出了）。
 - **撞上限（`kind="limit"`）只在适配器里认、在 `agent_backends/limits.py` 里处理**：新调用方用 `limits.run_task`，
-  别在调用方自己 catch 后按「是哪一家」重试；ops 起的 Claude 带 `IVYEA_OPS_TASK=1`，用户装的终端钩子据此不重复处理（ADR-0074）。
+  别在调用方自己 catch 后按「是哪一家」重试；ops 起的 Claude 带 `SELLER_OS_TASK=1`，用户装的终端钩子据此不重复处理（ADR-0074）。
 - **说某家「没有某项数据」之前先实调**：选品曾把 Helium 10 / 西柚灰掉写「没有这几项」，其实缺的是适配器（ADR-0070）。
   选品新增数据源 = `selection/source_<id>.py` + `sources.REGISTRY` 一行；类目报告从 Top100 用 `selection/topn` 算，别另写一份。
   Helium 10 销量取 `child_monthly_sales`（父体 `monthly_sales` 会重复计）、价格是美分；西柚一次评估约 150 积分，

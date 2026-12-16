@@ -16,8 +16,8 @@ def sandbox_skills(tmp_path: Path, monkeypatch):
     studio = tmp_path / "skill-studio"
     skills.mkdir()
     studio.mkdir()
-    monkeypatch.setenv("IVYEA_OPS_SKILLS_ROOT", str(skills))
-    monkeypatch.setenv("IVYEA_OPS_STUDIO_ROOT", str(studio))
+    monkeypatch.setenv("SELLER_OS_SKILLS_ROOT", str(skills))
+    monkeypatch.setenv("SELLER_OS_STUDIO_ROOT", str(studio))
 
     # Reload modules so they pick up the new env.
     import importlib

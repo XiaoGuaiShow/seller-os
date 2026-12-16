@@ -5,7 +5,7 @@
 `client/src/lib/themes.ts` 里。两份分处两种语言，没法靠类型系统对齐。
 
 不钉住的后果已经发生过一次：在 `lib/themes.ts` 出现之前，同一份清单手抄了三份
-（workbench.css / MainLayout.tsx / agents/utils/ivyeaOpsTheme.ts），其中
+（workbench.css / MainLayout.tsx / agents/utils/sellerOsTheme.ts），其中
 deep-space、smoke-gold、catppuccin、hermes 四套的强调色 CSS 和 TS 是两个值 ——
 hermes 一个是橙 `#e8a84a`、一个是绿 `#34d399`。表现为主题选择器上的小圆点
 和点进去之后的界面根本不是一个颜色，而且没有任何报错。
@@ -213,26 +213,17 @@ def test_default_theme_exists_in_css():
     assert m.group(1) in _css_themes()
 
 
-def test_migration_only_runs_once():
-    """迁移必须先写版本号、且只在版本号缺席时改用户已存的主题。
-
-    顺序写反（先改主题后写版本号）在写 localStorage 抛异常时会变成每次刷新
-    都强改一遍 —— 用户手动选的主题永远存不住，而且没有任何报错。
-    """
+def test_ivy_workbench_defaults_are_applied_once():
+    """v7 首次载入统一外观，后续保留用户选择。真实交互另见 e2e/workbench-defaults.mjs。"""
     src = _ts_source()
-    body = src[src.index("export function migrateTheme"):]
-    body = body[: body.index("\n}")]
-    set_v = body.index("MIGRATION_KEY, MIGRATION")
-    set_theme = body.index("THEME_KEY, DEFAULT_THEME")
-    assert set_v < set_theme, "必须先写迁移版本号，再改主题"
-    # 只迁停在历届默认值上的人（PREVIOUS_DEFAULTS 白名单）；手动挑过别的主题的不碰。
-    assert "PREVIOUS_DEFAULTS.includes(current)" in body, "只该迁移停在上一个默认主题上的用户"
-    prev = re.search(r"const PREVIOUS_DEFAULTS = \[([^\]]*)\]", src)
-    assert prev, "缺 PREVIOUS_DEFAULTS"
-    ids = re.findall(r'"([^"]+)"', prev.group(1))
-    default = re.search(r'export const DEFAULT_THEME = "([^"]+)"', src).group(1)
-    assert default not in ids, "新默认不能在「要换走的旧默认」里"
-    assert "ivy-white" in ids, "上一个默认（常春藤·白）要在白名单里"
+    assert 'export const DEFAULT_THEME = "ivy-light"' in src
+    assert 'export const MIGRATION = "7"' in src
+    body = src.split("export function migrateWorkbenchDefaults()", 1)[1].split("\n}", 1)[0]
+    guard = body.index("if (localStorage.getItem(MIGRATION_KEY) === MIGRATION) return null")
+    mark = body.index("localStorage.setItem(MIGRATION_KEY, MIGRATION)")
+    for args in ("THEME_KEY, DEFAULT_THEME", 'SHELL_KEY, "console"',
+                 'SIDEBAR_COLLAPSED_KEY, "0"', 'TOOLS_OPEN_KEY, "1"'):
+        assert guard < mark < body.index(f"localStorage.setItem({args})")
 
 
 def test_family_rules_do_not_name_member_themes():

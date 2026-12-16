@@ -128,7 +128,7 @@ export async function consoleWorkspaceDelete(name: string) {
 }
 
 /** 左栏需要刷新会话列表时广播它（发完一轮、改名、删除…）。 */
-export const CONSOLE_SESSIONS_CHANGED = "ivyea-ops:console-sessions-changed";
+export const CONSOLE_SESSIONS_CHANGED = "seller-os:console-sessions-changed";
 
 /**
  * @param expectId 期望这一次刷新之后能在列表里看到的会话 id。会话是 agent 侧落库的，
@@ -177,7 +177,7 @@ export async function consolePresetDelete(name: string) {
 }
 
 /** 预设变了 → 任务台的下拉要跟着变。和会话列表用同一套广播机制。 */
-export const CONSOLE_PRESETS_CHANGED = "ivyea-ops:console-presets-changed";
+export const CONSOLE_PRESETS_CHANGED = "seller-os:console-presets-changed";
 
 export function notifyConsolePresetsChanged() {
   window.dispatchEvent(new Event(CONSOLE_PRESETS_CHANGED));

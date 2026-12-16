@@ -29,7 +29,7 @@ from app.core.config import settings
 
 DB_PATH = Path(
     os.environ.get(
-        "IVYEA_OPS_AGENT_SESSIONS_DB",
+        "SELLER_OS_AGENT_SESSIONS_DB",
         str(settings.data_dir / "agent_sessions.sqlite3"),
     )
 )

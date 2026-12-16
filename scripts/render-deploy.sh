@@ -20,7 +20,10 @@ fi
 # shellcheck disable=SC1090
 set -a; . "$CONF"; set +a
 
-EXPECTED=(SERVER_NAME INSTALL_DIR IVYEA_OPS_USER IVYEA_OPS_PORT PYTHON_BIN
+export SELLER_OS_USER="${SELLER_OS_USER:-${IVYEA_OPS_USER:-}}"
+export SELLER_OS_PORT="${SELLER_OS_PORT:-${IVYEA_OPS_PORT:-}}"
+
+EXPECTED=(SERVER_NAME INSTALL_DIR SELLER_OS_USER SELLER_OS_PORT PYTHON_BIN
           CPU_ALERT_LOG CLAUDECODEUI_PORT SKILL_STUDIO_DIST)
 for v in "${EXPECTED[@]}"; do
   if [ -z "${!v:-}" ]; then
@@ -46,25 +49,25 @@ render() {
   echo "  rendered: $dst"
 }
 
-render deploy/nginx/ivyea-ops.conf.template      "$DIST/nginx/ivyea-ops.conf"
-render deploy/systemd/ivyea-ops.service.template "$DIST/systemd/ivyea-ops.service"
-render deploy/cron.d/ivyea-ops-cpu-alert.template "$DIST/cron.d/ivyea-ops-cpu-alert"
+render deploy/nginx/seller-os.conf.template      "$DIST/nginx/seller-os.conf"
+render deploy/systemd/seller-os.service.template "$DIST/systemd/seller-os.service"
+render deploy/cron.d/seller-os-cpu-alert.template "$DIST/cron.d/seller-os-cpu-alert"
 
 cat <<EOF
 
 Done. Next steps:
 
   # 1. nginx (after certbot has issued the cert)
-  sudo cp $DIST/nginx/ivyea-ops.conf /etc/nginx/conf.d/
+  sudo cp $DIST/nginx/seller-os.conf /etc/nginx/conf.d/
   sudo nginx -t && sudo systemctl reload nginx
 
   # 2. systemd
-  sudo cp $DIST/systemd/ivyea-ops.service /etc/systemd/system/
+  sudo cp $DIST/systemd/seller-os.service /etc/systemd/system/
   sudo systemctl daemon-reload
-  sudo systemctl enable --now ivyea-ops.service
+  sudo systemctl enable --now seller-os.service
 
   # 3. CPU alert cron
   sudo mkdir -p \$(dirname $CPU_ALERT_LOG)
-  sudo cp $DIST/cron.d/ivyea-ops-cpu-alert /etc/cron.d/
+  sudo cp $DIST/cron.d/seller-os-cpu-alert /etc/cron.d/
 
 EOF

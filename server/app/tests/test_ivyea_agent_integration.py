@@ -1,4 +1,4 @@
-"""IvyeaAgent bridge routes inside IvyeaOps."""
+"""IvyeaAgent bridge routes inside SellerOS."""
 from __future__ import annotations
 
 import importlib
@@ -16,8 +16,8 @@ from app.core.errors import ServiceError
 _ORIGIN = "https://test.example.com"
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
-    monkeypatch.setenv("IVYEA_OPS_ALLOWED_ORIGINS", _ORIGIN)
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", _ORIGIN)
     monkeypatch.setenv("AGENTS_DB_PATH", str(tmp_path / "agents.db"))
     monkeypatch.setenv("IVYEA_AGENT_URL", "127.0.0.1:9876")
     monkeypatch.setenv("IVYEA_AGENT_TOKEN", "secret-token")
@@ -557,17 +557,17 @@ def test_model_config_sync_forwards_settings(ctx, monkeypatch):
 def test_ops_tools_permission_filter_and_bridge_token(ctx):
     _svc, router = ctx
     from app.core.security import current_user
-    from app.services import ivyea_ops_tools
+    from app.services import seller_os_tools
 
     current_user.set({"id": 7, "role": "user", "email": "u@example.com", "permissions": ["listing"]})
-    tools = ivyea_ops_tools.list_tools()
+    tools = seller_os_tools.list_tools()
     mods = set(tools["modules"])
     names = {row["name"] for row in tools["tools"]}
     # 能力注册表就绪时目录列接口名，没就绪时列老工具名 —— 认板块，不认名字
     assert {"listing", "market"} <= mods  # market 是 base module
     assert "servmon" not in mods and "monitor" not in mods and "monitor_snapshot" not in names
 
-    token = ivyea_ops_tools.issue_bridge_token()
+    token = seller_os_tools.issue_bridge_token()
     current_user.set(None)
     listed = router.bridge_tools(router.OpsToolsListBody(module="listing"), authorization=f"Bearer {token}")
     assert listed["principal"]["email"] == "u@example.com"

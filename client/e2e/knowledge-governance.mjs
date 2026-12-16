@@ -64,9 +64,6 @@ function apiPayload(url, method) {
   if (pathname === "/api/auth/me") return { username: "e2e-admin", role: "admin", permissions: [] };
   if (pathname === "/api/setup/status") return { needs_setup: false, setup_done: true, checks: {} };
   if (pathname === "/api/health") return { ok: true, version: "e2e" };
-  if (pathname === "/api/setup/update-info") {
-    return { current: "e2e", latest: "e2e", update_available: false, platform_update_supported: false };
-  }
   if (pathname === "/api/skill-tools/pinned") return [];
   if (pathname === "/api/autofix/status") return { enabled: false, job: null };
   if (pathname === "/api/ivyea-agent/knowledge/governance") return governance;
@@ -147,6 +144,7 @@ async function run() {
     const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
     const send = (method, params = {}) => cdp.send(method, params, sessionId);
     const browserErrors = [];
+    const updateRequests = [];
     cdp.on("Runtime.exceptionThrown", (params, eventSession) => {
       if (eventSession === sessionId) browserErrors.push(params.exceptionDetails?.text || "browser exception");
     });
@@ -169,6 +167,10 @@ async function run() {
           : name.endsWith(".js") ? "text/javascript; charset=utf-8"
           : "application/octet-stream";
       } else {
+        const apiPath = new URL(request.url).pathname;
+        if (/^\/api\/(?:setup\/update|ivyea-agent\/(?:version|upgrade)|agents\/system\/update)/.test(apiPath)) {
+          updateRequests.push(apiPath);
+        }
         body = JSON.stringify(apiPayload(request.url, request.method));
         contentType = "application/json; charset=utf-8";
       }
@@ -195,7 +197,7 @@ async function run() {
     // **要先等文档本身出现**：navigate 返回只代表请求发出去了，这一刻 document.body
     // 还可能是 null，而 waitFor 里的表达式一抛异常就直接失败、不会重试。
     await waitFor(send, `!!document.body`, "文档就绪", 20_000);
-    await waitFor(send, `document.body.innerText.includes("IvyeaAgent 知识治理中心")`, "governance center", 20_000);
+    await waitFor(send, `!!document.querySelector('[data-testid="knowledge-view-overview"][aria-selected="true"]')`, "governance center", 20_000);
     assert.equal(await evaluate(send, `document.body.innerText.includes("41/41")`), true);
 
     await evaluate(send, `document.querySelector('[data-testid="knowledge-view-evidence"]').click()`);
@@ -215,6 +217,7 @@ async function run() {
     await waitFor(send, `!!document.querySelector('.confirm-ok-normal')`, "confirmation dialog", 20_000);
     await evaluate(send, `document.querySelector('.confirm-ok-normal').click()`);
     await waitFor(send, `document.body.innerText.includes("user.evidence.settlement.e2e")`, "applied evidence row", 20_000);
+    assert.deepEqual(updateRequests, [], "网页不应调用软件更新接口");
     assert.deepEqual(browserErrors, []);
     process.stdout.write("knowledge governance browser E2E passed\n");
   } finally {

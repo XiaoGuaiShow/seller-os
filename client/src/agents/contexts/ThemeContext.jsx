@@ -17,21 +17,21 @@ export const ThemeProvider = ({ children }) => {
   // `theme !== 'light'`** —— 那个写法把"除了月岩以外都是深色"焊死了，
   // 再加任何一套浅色主题都会被误判成深色。
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    try { return themeMode(localStorage.getItem('ivyea-ops.theme')) === 'dark'; }
+    try { return themeMode(localStorage.getItem('seller-os.theme')) === 'dark'; }
     catch { return true; }
   });
 
   // 监听 ops 主题切换,实时更新明暗
   useEffect(() => {
     const onTheme = (e) => {
-      const t = (e && e.detail) || localStorage.getItem('ivyea-ops.theme');
+      const t = (e && e.detail) || localStorage.getItem('seller-os.theme');
       setIsDarkMode(themeMode(t) === 'dark');
     };
-    window.addEventListener('ivyea-ops:theme-changed', onTheme);
-    return () => window.removeEventListener('ivyea-ops:theme-changed', onTheme);
+    window.addEventListener('seller-os:theme-changed', onTheme);
+    return () => window.removeEventListener('seller-os:theme-changed', onTheme);
   }, []);
 
-  // **`.dark` 的写入交给 utils/ivyeaOpsTheme.applyIvyeaOpsTheme 独占。**
+  // **`.dark` 的写入交给 utils/sellerOsTheme.applySellerOSTheme 独占。**
   // 这里以前也写一份，两个写入者算出不同结果时（比如新增浅色主题只改了一处）
   // 会出现「HSL 变量已经是浅色、.dark 还挂着」的撕裂，而且看不出是谁写的。
   // 这个 context 现在只**读**明暗，供代码高亮/编辑器主题这类 JS 侧消费。

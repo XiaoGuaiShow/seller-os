@@ -32,7 +32,7 @@ HOST = "mcp.xydc.com"
 TOP_N = 100
 DISCOVER_PAGE = 20
 WEEK_TO_MONTH = 52 / 12
-_AUDIT = {"intent_summary": "IvyeaOps 选品评估取数", "user_task": "评估亚马逊细分类目能不能做"}
+_AUDIT = {"intent_summary": "SellerOS 选品评估取数", "user_task": "评估亚马逊细分类目能不能做"}
 
 #: 补 FBA 费的竞品数（商品库不带 FBA 费，商品信息里有，每个 ASIN 2 积分；取销量最高的这几个够算中位数）
 FBA_TOP = 20

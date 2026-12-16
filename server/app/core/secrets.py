@@ -1,6 +1,6 @@
 """配置里的凭据静态加密。
 
-**为什么开源产品更需要这个**：闭源软件把密钥明文存盘只是"不够好"；IvyeaOps 的
+**为什么开源产品更需要这个**：闭源软件把密钥明文存盘只是"不够好"；SellerOS 的
 代码是公开的，等于把**存放位置、字段名、文件格式**也一并公开了 —— 拿到用户
 ``data/`` 目录的人不需要逆向就知道去 ``hub_settings.json`` 里捞
 ``deepseek_api_key``。所以这不是加分项，是因为开源才必须做的一条。
@@ -28,7 +28,7 @@ import secrets as _stdlib_secrets
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("ivyea.core.secrets")
+logger = logging.getLogger("seller_os.core.secrets")
 
 _PREFIX = "enc:v1:"
 _KEY_BYTES = 32          # AES-256

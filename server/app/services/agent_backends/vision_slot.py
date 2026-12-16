@@ -15,7 +15,7 @@ import httpx
 from .media import MAX_IMAGES
 from .protocol import AgentError
 
-logger = logging.getLogger("ivyea.services.agent_backends.vision_slot")
+logger = logging.getLogger("seller_os.services.agent_backends.vision_slot")
 
 
 def config() -> Optional[dict]:

@@ -25,7 +25,7 @@ from . import login, policy, registry, switcher, terminal_hook, vault
 from .adapters.base import AccountAdapter
 from .model import Account
 
-logger = logging.getLogger("ivyea.services.cli_accounts")
+logger = logging.getLogger("seller_os.services.cli_accounts")
 
 PER_ACCOUNT_TIMEOUT_S = 60
 AUTO_INTERVAL_S = 5 * 60

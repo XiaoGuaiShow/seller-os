@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.lingxing_data")
+logger = logging.getLogger("seller_os.services.lingxing_data")
 
 # Default cache freshness (seconds). Panels can force-refresh.
 _DEFAULT_TTL_S = 1800

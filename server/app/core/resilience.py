@@ -2,7 +2,7 @@
 
 为什么需要它
 ------------
-IvyeaOps 的每一条业务链路都要跨出去：模型 API、领星 OpenAPI、Sorftime、卖家精灵、
+SellerOS 的每一条业务链路都要跨出去：模型 API、领星 OpenAPI、Sorftime、卖家精灵、
 本地 agent。这些调用的失败**性质完全不同**，但代码里现在一律是
 ``except Exception: pass`` 或者 ``except Exception as e: return {"error": str(e)}``
 —— 于是"网络抖了一下"和"密钥过期了"对用户来说长得一模一样，而前者重试一次就好，
@@ -35,7 +35,7 @@ import time
 from enum import Enum
 from typing import Any, Callable, Optional, Tuple
 
-logger = logging.getLogger("ivyea.resilience")
+logger = logging.getLogger("seller_os.resilience")
 
 
 class Failure(str, Enum):

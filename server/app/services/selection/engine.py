@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from app.services.selection import category_insight, fx, sop, sources
 
-logger = logging.getLogger("ivyea.services.selection.engine")
+logger = logging.getLogger("seller_os.services.selection.engine")
 
 MAX_CONCURRENT = 2
 HISTORY_MAX = 60

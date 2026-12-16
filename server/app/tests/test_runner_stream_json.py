@@ -74,7 +74,7 @@ def test_parser_incremental_progress():
 
 def test_permission_args_per_write_and_cli_version(monkeypatch):
     """只读 → default 档（写工具一出现就终止）；许写 → approve-all；老版本不认 --permission-mode 时退回。"""
-    monkeypatch.delenv("IVYEA_OPS_IVYEA_PERMISSION_MODE", raising=False)
+    monkeypatch.delenv("SELLER_OS_IVYEA_PERMISSION_MODE", raising=False)
     monkeypatch.setattr(ivyea_cli, "chat_help", lambda b: "--output-format {text,stream-json} --permission-mode")
     assert ivyea_cli.permission_args("/usr/bin/ivyea", write=False) == ["--permission-mode", "default"]
     assert ivyea_cli.permission_args("/usr/bin/ivyea", write=True) == ["--approve-all"]
@@ -88,5 +88,5 @@ def test_permission_args_per_write_and_cli_version(monkeypatch):
 def test_permission_args_policy_mode_env(monkeypatch):
     monkeypatch.setattr(ivyea_cli, "chat_help",
                         lambda b: "--output-format --permission-mode {default,policy,approve-all}")
-    monkeypatch.setenv("IVYEA_OPS_IVYEA_PERMISSION_MODE", "policy")
+    monkeypatch.setenv("SELLER_OS_IVYEA_PERMISSION_MODE", "policy")
     assert ivyea_cli.permission_args("/usr/bin/ivyea", write=True) == ["--permission-mode", "policy"]

@@ -35,16 +35,16 @@ def test_payload_shape_per_channel():
     assert set(sl) == {"text"}
 
     gen = notify.build_payload("https://example.com/x", "标题", "正文", "error")
-    assert gen["source"] == "ivyea-ops" and gen["level"] == "error"
+    assert gen["source"] == "seller-os" and gen["level"] == "error"
     assert gen["title"] == "标题"      # 自建接收端拿结构化字段，不用扒文本
 
 
 def test_dingtalk_keyword_is_always_present():
     """钉钉机器人若开了"自定义关键词"，关键词不在正文里就会被拒。
-    正文固定带 IvyeaOps，用户把关键词填成它即可 —— 不必再开一个配置项。"""
+    正文固定带 SellerOS，用户把关键词填成它即可 —— 不必再开一个配置项。"""
     for url in ("https://oapi.dingtalk.com/x", "https://open.feishu.cn/x"):
         blob = str(notify.build_payload(url, "任务失败", "原因"))
-        assert "IvyeaOps" in blob
+        assert "SellerOS" in blob
 
 
 def test_secrets_are_scrubbed_before_leaving_the_machine():

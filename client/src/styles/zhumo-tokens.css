@@ -104,7 +104,7 @@
   /* 「正在思考 / 正在跑」的状态色（任务台、/agents 用这个名字） */
   --ivy: #d9381a;
 
-  /* /agents（Tailwind 子树）：主按钮是墨（agents/utils/ivyeaOpsTheme.ts 读 --ag-primary），中性阶冷灰 */
+  /* /agents（Tailwind 子树）：主按钮是墨（agents/utils/sellerOsTheme.ts 读 --ag-primary），中性阶冷灰 */
   --ag-primary: #141518;
   --ag-n50: 255 255 255; --ag-n100: 244 245 247; --ag-n200: 229 231 235; --ag-n300: 212 215 221;
   --ag-n400: 150 155 165; --ag-n500: 98 104 114; --ag-n600: 64 68 77; --ag-n700: 48 52 60;

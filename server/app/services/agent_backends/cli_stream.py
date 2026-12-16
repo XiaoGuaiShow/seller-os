@@ -33,7 +33,7 @@ from app.core.proc import child_env, no_window_kwargs
 from .locate import path_env
 from .protocol import AgentError
 
-logger = logging.getLogger("ivyea.services.agent_backends.cli_stream")
+logger = logging.getLogger("seller_os.services.agent_backends.cli_stream")
 
 _LINE_LIMIT = 32 * 1024 * 1024
 _STDERR_KEEP = 4000

@@ -18,7 +18,7 @@ import logging
 import statistics
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-logger = logging.getLogger("ivyea.services.cross_source")
+logger = logging.getLogger("seller_os.services.cross_source")
 
 BUILTIN = {"sorftime": "Sorftime", "sellersprite": "卖家精灵"}
 _KEYS = {"sorftime": "sorftime_key", "sellersprite": "sellersprite_key"}

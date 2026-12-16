@@ -10,7 +10,7 @@ import logging
 
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.services.listing.ai")
+logger = logging.getLogger("seller_os.services.listing.ai")
 
 
 def text_chain_label() -> str:

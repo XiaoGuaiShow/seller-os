@@ -22,7 +22,7 @@ from app.core.errors import ServiceError
 from .common import project_row, update_project
 from .jobs import JobHandle, start_job
 
-logger = logging.getLogger("ivyea.services.listing.scrape")
+logger = logging.getLogger("seller_os.services.listing.scrape")
 
 
 # ─── Native Amazon scrape (no Docker) ──────────────────────────────────────────

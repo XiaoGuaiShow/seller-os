@@ -95,7 +95,7 @@ export default function CommunityMarket({ embedded = false }: { embedded?: boole
         <div className="mk-empty">
           <b>门道社区市场还没开启</b>
           <p>
-            它会向门道社区发起请求，而 IvyeaOps 的默认立场是<b>数据不出你的机器</b>，
+            它会向门道社区发起请求，而 SellerOS 的默认立场是<b>数据不出你的机器</b>，
             所以不替你打开。开启后也只在你主动浏览或安装时联网 —— 请求匿名、
             不带机器标识、不回传任何使用统计。
           </p>

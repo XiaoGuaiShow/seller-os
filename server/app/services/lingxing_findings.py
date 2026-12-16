@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-logger = logging.getLogger("ivyea.services.lingxing_findings")
+logger = logging.getLogger("seller_os.services.lingxing_findings")
 
 # 杠杆 → (动作类型, 是否可回滚)。回滚性以"能不能改回原来的一个值"为准。
 _LEVER: Dict[str, tuple] = {

@@ -23,7 +23,7 @@ from app.core.errors import ServiceError
 from app.services.listing.common import _fetch_image_bytes, project_row
 from app.services.listing.images import _load_plan
 
-logger = logging.getLogger("ivyea.services.listing.export")
+logger = logging.getLogger("seller_os.services.listing.export")
 
 _PSD_MIME = "image/vnd.adobe.photoshop"
 

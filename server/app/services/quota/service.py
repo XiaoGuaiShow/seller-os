@@ -21,7 +21,7 @@ from app.core.errors import ServiceError
 from . import registry
 from .model import failure
 
-logger = logging.getLogger("ivyea.services.quota")
+logger = logging.getLogger("seller_os.services.quota")
 
 PER_PROVIDER_TIMEOUT_S = 60
 COOLDOWN_S = 10

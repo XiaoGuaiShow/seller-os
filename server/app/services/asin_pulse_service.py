@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from app.services.sorftime_service import _make_client, _safe_call, record, rows
 
-logger = logging.getLogger("ivyea.services.asin_pulse")
+logger = logging.getLogger("seller_os.services.asin_pulse")
 
 _NOT_FOUND = ("未查询到", "请检查")
 

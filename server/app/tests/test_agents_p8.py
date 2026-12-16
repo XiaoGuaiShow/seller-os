@@ -1,5 +1,5 @@
 """P8 tests: slash commands (list/execute), settings (credentials / prefs /
-push stubs / api-keys), mcp-utils, and system/update."""
+push stubs / api-keys), mcp-utils and web-only routing."""
 from __future__ import annotations
 
 import importlib
@@ -14,8 +14,8 @@ _HDR = {"Origin": _ORIGIN}
 
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
-    monkeypatch.setenv("IVYEA_OPS_ALLOWED_ORIGINS", _ORIGIN)
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", _ORIGIN)
     monkeypatch.setenv("AGENTS_DB_PATH", str(tmp_path / "agents.db"))
     home = tmp_path / "home"
     cmds = home / ".claude" / "commands"
@@ -97,7 +97,31 @@ def test_push_stubs(ctx):
     assert c.post("/api/agents/settings/push/subscribe", json={}, headers=_HDR).json()["success"] is True
 
 
-def test_mcp_utils_and_system(ctx):
+def test_mcp_utils(ctx):
     c, _ = ctx
     assert c.get("/api/agents/mcp-utils/taskmaster-server").json()["hasMCPServer"] is False
-    assert c.post("/api/agents/system/update", headers=_HDR).json()["success"] is False
+
+
+def test_web_deployment_has_no_self_update_routes(ctx):
+    c, _ = ctx
+    paths = {route.path for route in c.app.routes}
+    removed = {
+        "/api/agents/system/update",
+        "/api/ivyea-agent/version",
+        "/api/ivyea-agent/upgrade",
+        "/api/ivyea-agent/upgrade/progress",
+        "/api/setup/update-info",
+        "/api/setup/update",
+        "/api/setup/update/download",
+        "/api/setup/update/progress",
+        "/api/setup/update/install",
+    }
+    assert not paths.intersection(removed)
+    assert {"/api/ivyea-agent/status", "/api/ivyea-agent/chat/stream",
+            "/api/ivyea-agent/chat/permission", "/api/ivyea-agent/service/status"} <= paths
+    assert c.get("/api/ivyea-agent/version").status_code == 404
+    assert c.post("/api/ivyea-agent/upgrade", headers=_HDR).status_code in (404, 405)
+    assert c.get("/api/setup/update-info").status_code == 404
+    assert c.post("/api/setup/update/install", headers=_HDR).status_code in (404, 405)
+    assert c.get("/api/health").json()["version"]
+    assert c.get("/api/setup/status").status_code == 200

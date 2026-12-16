@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-logger = logging.getLogger("ivyea.agents.overview")
+logger = logging.getLogger("seller_os.agents.overview")
 
 #: 有后端驱动的四家。前端的清单（client/src/agents/constants/providers.ts）和它对齐。
 DRIVEN = ("claude", "codex", "hermes", "ivyea")

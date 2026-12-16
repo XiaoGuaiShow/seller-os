@@ -17,7 +17,7 @@ from app.core.security import require_admin
 from app.services.bi import query as _q
 from app.services.bi import sync as _sync
 
-logger = logging.getLogger("ivyea.routers.bi")
+logger = logging.getLogger("seller_os.routers.bi")
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 _bg: "asyncio.Task | None" = None

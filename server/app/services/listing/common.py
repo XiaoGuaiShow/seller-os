@@ -20,7 +20,7 @@ import httpx
 
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.services.listing.common")
+logger = logging.getLogger("seller_os.services.listing.common")
 
 DB_PATH = settings.data_dir / "listing.sqlite3"
 IMAGES_DIR = settings.data_dir / "listing_images"

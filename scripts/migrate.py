@@ -88,13 +88,13 @@ def cmd_import(args: argparse.Namespace) -> int:
         return 0
 
     print(f"✓ 已恢复 {report['restored']} 个文件到 {report['data_dir']}")
-    print("  重启 IvyeaOps 后生效。")
+    print("  重启 SellerOS 后生效。")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="IvyeaOps 换机器搬家",
+        description="SellerOS 换机器搬家",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)

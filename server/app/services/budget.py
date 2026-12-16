@@ -19,7 +19,7 @@ import time
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-logger = logging.getLogger("ivyea.services.budget")
+logger = logging.getLogger("seller_os.services.budget")
 
 # 花费聚合要扫遍所有用量来源，本机实测 **8.8 秒**。顶栏要常驻显示这个数，
 # 绝不能每次都现算 —— 那等于让用户每开一个页面就给自己的机器来一次全盘扫描。

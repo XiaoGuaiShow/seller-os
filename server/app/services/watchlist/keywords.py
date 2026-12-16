@@ -14,7 +14,7 @@ from app.services import sellersprite_service
 from app.services.watchlist import store
 from app.services.watchlist.sources import custom, data_source
 
-logger = logging.getLogger("ivyea.services.watchlist.keywords")
+logger = logging.getLogger("seller_os.services.watchlist.keywords")
 
 
 # ── Keyword watchlist (server-side, synced across devices, cache-first) ───────

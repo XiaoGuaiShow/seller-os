@@ -69,7 +69,7 @@ function IconBox({ children, size = 28 }: { children: React.ReactNode; size?: nu
   );
 }
 
-const SCOPE_KEY = "ivyea-ops.skill-tools.scope";
+const SCOPE_KEY = "seller-os.skill-tools.scope";
 
 /** 跟运营有关的技能：亚马逊分类、用户自己建的（custom）、固定到侧栏的。 */
 const OPS_CATEGORIES = new Set(["amazon", "custom", "ecommerce", "marketing"]);
@@ -135,7 +135,7 @@ export default function SkillTools({ embedded }: { embedded?: boolean } = {}) {
     try {
       if (tool.pinned) { try { await pinTool(tool.name, false); } catch { /**/ } }
       await deleteSkill(tool.name);
-      window.dispatchEvent(new CustomEvent("ivyea-ops:pinned-changed"));
+      window.dispatchEvent(new CustomEvent("seller-os:pinned-changed"));
       if (activeTool?.name === tool.name) setActiveTool(null);
       await loadTools();
     } catch { /**/ }
@@ -525,7 +525,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       const next = !pinned;
       await pinTool(tool.name, next);
       setPinned(next);
-      window.dispatchEvent(new CustomEvent("ivyea-ops:pinned-changed"));
+      window.dispatchEvent(new CustomEvent("seller-os:pinned-changed"));
     } catch { /**/ } finally { setPinning(false); }
   }, [pinned, tool.name]);
 

@@ -20,7 +20,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 from .protocol import AgentError, TaskResult, report_progress
 
-logger = logging.getLogger("ivyea.agent_backends.limits")
+logger = logging.getLogger("seller_os.agent_backends.limits")
 
 #: 一次活最多因为撞上限换几次账号（每个号都见底时别无限转圈）
 MAX_SWITCHES = 3

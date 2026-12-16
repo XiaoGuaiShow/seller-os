@@ -264,7 +264,7 @@ def _synchronize_hermes_from_files() -> int:
     sessions_dir = Path.home() / ".hermes" / "sessions"
     if not sessions_dir.is_dir():
         return 0
-    # Without the CLI's --source filter we can't tell user sessions from IvyeaOps'
+    # Without the CLI's --source filter we can't tell user sessions from SellerOS'
     # own internal hermes calls (brain chat / analysis / PONG health checks), so
     # bound the scan to recently-active files + a hard cap. Recent user sessions
     # (the thing that vanished on refresh) show up; the years-long backlog doesn't.
@@ -272,8 +272,8 @@ def _synchronize_hermes_from_files() -> int:
     recent = sorted(
         (p for p in sessions_dir.glob("session_*.json") if p.stat().st_mtime >= cutoff),
         key=lambda p: p.stat().st_mtime, reverse=True)[:200]
-    # Skip IvyeaOps' own engine sessions by their known system-prompt / probe text.
-    _INTERNAL = ("IvyeaOps Web 知识库", "Reply with exactly: PONG", "你是亚马逊跨境电商市场分析专家")
+    # Skip SellerOS' own engine sessions by their known system-prompt / probe text.
+    _INTERNAL = ("SellerOS Web 知识库", "Reply with exactly: PONG", "你是亚马逊跨境电商市场分析专家")
     processed = 0
     with db_conn() as conn:
         for fp in recent:
@@ -424,7 +424,7 @@ def synchronize_ivyea() -> int:
 
     IvyeaAgent stores one JSON per session: {id, created, updated, model,
     messages:[{role,content}...], usage}. It has no project cwd, so group all
-    under one synthetic project (mirrors hermes). Filter out IvyeaOps' own
+    under one synthetic project (mirrors hermes). Filter out SellerOS' own
     internal ivyea calls (e.g. ASIN 审计 via HTTP with persist=True) by their
     system-prompt marker so only real interactive chats show in the sidebar.
     """
@@ -435,14 +435,14 @@ def synchronize_ivyea() -> int:
     recent = sorted(
         (p for p in sessions_dir.glob("*.json") if p.stat().st_mtime >= cutoff),
         key=lambda p: p.stat().st_mtime, reverse=True)[:200]
-    # IvyeaOps-internal ivyea calls (audit / news / deep-analysis / bridge tools)
+    # SellerOS-internal ivyea calls (audit / news / deep-analysis / bridge tools)
     # are automated, not user chats. Some set an internal system prompt (HTTP path);
     # others invoke via `ivyea chat -p` where the internal instruction lands in the
     # first USER message. Match either, so only real interactive chats show.
     _INTERNAL = (
-        "IvyeaOps 内置", "ASIN 深度审计", "亚马逊跨境电商市场分析专家",
+        "SellerOS 内置", "ASIN 深度审计", "亚马逊跨境电商市场分析专家",
         "amazon-asin-cosmo-rufus-audit", "资讯主编", "深度市场诊断",
-        "市场调研报告，请基于内容", "IvyeaOps Web 知识库",
+        "市场调研报告，请基于内容", "SellerOS Web 知识库",
     )
 
     def _text(m: dict) -> str:

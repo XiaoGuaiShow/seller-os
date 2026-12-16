@@ -1,4 +1,4 @@
-# 运维手册：备份、升级、配置与部署
+# 运维手册 · 备份、配置与部署
 
 > 从 README 拆出来的进阶内容。安装入门见 [README](../README.md#快速开始)，排障见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md)。
 
@@ -18,51 +18,22 @@
 
 每天凌晨 3 点会自动备份一次（本地保留 7 份）。自动备份不带口令 —— 它保的是"数据还在"，换机器完整还原仍需手动做一次带口令的备份。
 
-## 更新升级（不影响你的数据）
+## 网页部署
 
-代码与数据是分离的：你的配置和数据**全部被 `.gitignore` 保护、不在版本控制里**，更新时不会被动到——
-- `server/.env`（密钥/密码/API Key）
-- `data/`（所有 `*.sqlite3` 数据库、`hub_settings.json` 设置、上传文件）
-- `~/.hermes/skill-studio/`（Skill、快照）
+管理员统一维护服务。发布前记录所用的 Git 提交、部署参数和备份位置，按[部署指南](INSTALL.md#部署变更与回退)替换静态文件或重启后端。团队成员保存编辑内容后刷新网页即可。刷新不会改变服务器上的程序或依赖。
 
-**Linux / macOS** —— 一条命令：
-```bash
-bash scripts/update.sh
-```
-> 等价于 `git pull` + 刷新依赖 + 重建前端；`.env`/`data/` 原样保留。完成后按提示重启服务
-> （systemd：`sudo systemctl restart ivyea-ops`；脚本启动：Ctrl+C 后 `bash scripts/start.sh`）。
-
-**Windows x64 免 Python 包** —— 优先在网页侧边栏更新：
-
-打开 IvyeaOps 后，侧边栏左下角会显示当前版本。检测到新版本时，版本号旁会出现红点，点击旁边的 **更新** 即可自动下载最新版、保留数据并重启。
-
-如果网页打不开，也可以直接双击：
-
-```text
-更新 IvyeaOps Windows x64.bat
-```
-
-它会自动停止后台服务、下载最新版 `IvyeaOps-Windows-x64.zip`、覆盖程序文件、保留
-`data\` / `logs\` / `server\.env`，最后重新启动。用户不需要手动备份或搬目录。
-
-**Windows 源码 / 普通包（git clone 安装）** —— 在仓库目录里：
-```powershell
-git pull
-```
-然后重新双击「安装 IvyeaOps.bat」（可选安装项一路回车/选 N 即可；`.env` 已存在会自动跳过、不覆盖），完成后重新双击「启动 IvyeaOps.bat」。
-
----
+健康检查和诊断包仍保留构建标识，用于排障和核对备份。需要确认精确部署内容时，以实际部署的 Git 提交或镜像标识为准。
 
 ## 配置模型（两层）
 
-IvyeaOps 采用两层配置：
+SellerOS 采用两层配置：
 
 **第一层 · 启动配置（`server/.env`）**：仅启动时读取一次。
-必填：`IVYEA_OPS_SECRET`、`IVYEA_OPS_PASSWORD_HASH`、`IVYEA_OPS_ALLOWED_ORIGINS`。
-由 `install.sh` / `install.ps1` 自动生成。
+必填：`SELLER_OS_SECRET`、`SELLER_OS_PASSWORD_HASH`、`SELLER_OS_ALLOWED_ORIGINS`。
+首次通过 `scripts/install.sh` 部署时可自动生成。Docker 使用仓库根目录的 `.env`。
 
 **第二层 · 运行时配置（`data/hub_settings.json`）**：在网页「系统配置」里编辑。
-存放各类 API 密钥、集成路径、告警阈值等。留空时自动回退到对应的 `IVYEA_OPS_*` 环境变量，
+存放各类 API 密钥、集成路径、告警阈值等。留空时自动回退到对应的 `SELLER_OS_*` 环境变量，
 再回退到内置默认值。该文件已 gitignore，不入代码库。
 
 > 完整配置项参考 [`docs/CONFIG.md`](CONFIG.md)。
@@ -71,17 +42,21 @@ IvyeaOps 采用两层配置：
 
 ## AI 智能体
 
-IvyeaOps 默认内置 IvyeaAgent：右下角常驻图标提供会话、知识库上传、搜索和本地检索。外部 CLI 是**可选增强项**，没装也不影响，AI 功能走内置的 IvyeaAgent。首启向导和「系统配置 → 运维 → 系统状态」都提供安装 / 修复入口：
+默认的 IvyeaAgent 由管理员在服务器上配置。前往「系统配置 → 连接 → AI 模型 → IvyeaAgent 服务」可测试地址、设置本机自动启动或填写访问凭据。自动启动仅拉起已经安装的本机服务。无法连接时先检查服务状态、地址和认证。
+
+Linux 安装脚本和 Docker 构建默认读取 [deploy/ivyea-agent.ref](../deploy/ivyea-agent.ref)。安装脚本检测到虚拟环境内已有 `ivyea` 时会保留它。管理员可在首次安装时显式指定 `IVYEA_AGENT_REF`，或为 Docker 构建传入同名构建参数。依赖变更前请独立验证工作台调用、工具权限和审批流程。
+
+首启向导和系统状态中保留的安装按钮仅用于可选的服务器工具。
 
 | 智能体 / 组件 | 说明 |
 |---|---|
-| **IvyeaAgent** | 默认内置主链，提供 Agent、知识库、上传文档、本地检索和 IvyeaOps 桥接 API |
+| **IvyeaAgent** | 默认服务器依赖，提供对话、知识库、上传文档、本地检索和 SellerOS 桥接 API |
 | **Hermes Agent** | 旧兼容 / 可选增强，支持 MCP / 工具调用 / Skill |
 | **Ollama** | 可选本地模型运行环境；用于本地模型工作流 |
 | **Claude Code** | 「外部智能体」原生移植 claudecodeui，走 stream-json 结构化输出，支持会话 resume、工具调用可视化 |
 | **Codex** *(可选)* | OpenAI Codex CLI；如不使用可忽略 |
 
-安装后 IvyeaOps 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
+安装后 SellerOS 会从 `$PATH` 自动探测，多数情况下无需手动配置路径。
 
 ---
 
@@ -112,7 +87,7 @@ bash scripts/render-deploy.sh
 # 按打印出的 sudo cp 指引落地 nginx / systemd 配置
 ```
 
-服务以 systemd 单元 `ivyea-ops` 运行（监听 :8001，托管 `client/dist`）。
+服务以 systemd 单元 `seller-os` 运行（监听 :8001，托管 `client/dist`）。
 完整指南见 [`docs/INSTALL.md`](INSTALL.md)，可选集成见 [`docs/INTEGRATIONS.md`](INTEGRATIONS.md)。
 
 ---
@@ -120,7 +95,7 @@ bash scripts/render-deploy.sh
 ## 项目结构
 
 ```
-IvyeaOps/
+SellerOS/
 ├── server/                FastAPI 后端（Python）
 │   ├── app/
 │   │   ├── core/          配置、设置、安全、集成
@@ -139,18 +114,15 @@ IvyeaOps/
 ├── data/                  运行时数据（SQLite、hub_settings.json）— gitignore
 ├── deploy/                nginx / systemd / cron / docker 模板
 ├── scripts/
-│   ├── install.sh         Linux / macOS 一键安装
-│   ├── install.ps1        Windows 普通包一键安装
-│   ├── install-components.ps1  Windows 安装 / 修复 IvyeaAgent 与可选外部组件
-│   ├── update-exe.ps1     Windows x64 免 Python 包一键更新
-│   ├── windows-action-gui.ps1  Windows x64 更新 / 停止图形窗口
-│   ├── start.sh           Linux / macOS 启动
+│   ├── install.sh         安装服务器依赖并构建网页
+│   ├── install-components.ps1  Windows 服务器上的可选工具
+│   ├── start.sh           启动 Web 服务
 │   └── render-deploy.sh   渲染生产部署配置
 └── docs/
     ├── CONFIG.md          完整配置参考
     ├── INSTALL.md         生产部署指南
     ├── INTEGRATIONS.md    可选集成
-    ├── OPERATIONS.md      运维手册（备份 / 升级 / 配置 / 部署）
+    ├── OPERATIONS.md      运维手册（备份 / 配置 / 部署）
     ├── TROUBLESHOOTING.md 常见问题排查
     └── lingxing-erp-guide.md  领星 ERP 使用文档
 ```

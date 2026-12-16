@@ -25,12 +25,12 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 import httpx
 from app.core import secret_env as _secret_env
 
-logger = logging.getLogger("ivyea.services.sorftime_service")
+logger = logging.getLogger("seller_os.services.sorftime_service")
 
 _log = logging.getLogger(__name__)
 
 # 环境变量只给评测/内网代理用：指到一台说同样协议的服务
-_SORFTIME_BASE = os.getenv("IVYEA_OPS_SORFTIME_BASE", "https://mcp.sorftime.com").rstrip("/")
+_SORFTIME_BASE = os.getenv("SELLER_OS_SORFTIME_BASE", "https://mcp.sorftime.com").rstrip("/")
 
 _HEADERS = {
     "Content-Type": "application/json",
@@ -56,7 +56,7 @@ def _url() -> str:
 
 _CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
 
-# 站点参数：IvyeaOps 全仓库把英国写成 UK（领星、界面都是），Sorftime 只认 GB ——
+# 站点参数：SellerOS 全仓库把英国写成 UK（领星、界面都是），Sorftime 只认 GB ——
 # 传 UK 直接报 "An error occurred invoking …"（2026-12-02 实测），英国站的市场调研一直取不到数。
 _SITE_KEYS = ("amz_site", "keyword_support_site", "site", "amz_seller_site")
 _SITE_ALIASES = {"UK": "GB"}
@@ -346,7 +346,7 @@ async def _make_client():
                 "params": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": {"name": "IvyeaOps", "version": "1.0"},
+                    "clientInfo": {"name": "SellerOS", "version": "1.0"},
                 },
             }
             resp = await asyncio.wait_for(

@@ -46,7 +46,7 @@ const PROFILE_FIELDS: { key: keyof Profile; label: string; unit?: string; step?:
   { key: "red_min_margin", label: "红线：毛利率 <", unit: "%", step: 1 },
   { key: "red_return_rate", label: "红线：退货率 >", unit: "%", step: 0.5 },
 ];
-const PROFILE_KEY = "ivyea-ops.selection.profile";
+const PROFILE_KEY = "seller-os.selection.profile";
 
 function loadProfile(): Partial<Profile> {
   try {

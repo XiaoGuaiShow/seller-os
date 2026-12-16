@@ -1,6 +1,6 @@
 import {
   Menu,
-  Activity, ArrowUpCircle, BarChart3, Blocks, BookOpen, Bot, CirclePlus, ClipboardCheck,
+  Activity, BarChart3, Blocks, BookOpen, Bot, CirclePlus, ClipboardCheck,
   Database, FileDiff, FileText, FolderOpen, Globe, HelpCircle, Image as ImageIcon,
   Languages, LayoutGrid, LayoutPanelLeft, LayoutTemplate, ListChecks, LogOut,
   MessageCircleQuestion, Palette, PanelLeftClose, PanelLeftOpen, Plus,
@@ -87,7 +87,6 @@ const ICONS: Record<string, IconComponent> = {
   layout: LayoutPanelLeft,
   manual: BookOpen,
   help: HelpCircle,
-  version: ArrowUpCircle,
   logout: LogOut,
   // ── 右侧产物栏 ──
   report: FileText,

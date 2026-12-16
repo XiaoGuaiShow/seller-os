@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict
 
-logger = logging.getLogger("ivyea.core.settings_migrate")
+logger = logging.getLogger("seller_os.core.settings_migrate")
 
 FLAG = "models_migrated"
 

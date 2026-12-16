@@ -50,4 +50,12 @@ def test_status_shape(monkeypatch):
     out = R.setup_status("u")
     assert set(out) == {"needs_setup", "setup_done", "checks"}
     assert out["checks"]["agents"]["ivyea-agent"] is True and out["checks"]["any_agent_found"] is True
-    assert S.update_progress() == dict(S._UPDATE_STATE)
+
+
+def test_setup_cannot_reinstall_managed_agent(monkeypatch):
+    def unexpected_install(component):
+        raise AssertionError(f"Unexpected install: {component}")
+    monkeypatch.setattr(S, "_component_install_stream", unexpected_install)
+    for component in ("ivyea-agent", "all"):
+        body = _body(asyncio.run(R.install_stream(component, "u")))
+        assert body.startswith(f"data: ERROR: unknown agent/component '{component}'.")

@@ -125,7 +125,7 @@ function AgentItem({ r, busy, shared, probe, onSelect, onProbe, onShared }: {
   r: AgentRow; busy: string; shared: SharedState | "checking" | undefined; probe: ProbeResult | string | undefined;
   onSelect: () => void; onProbe: () => void; onShared: (on: boolean) => void;
 }) {
-  const meta = [r.version && `v${r.version}`, r.model || r.account].filter(Boolean).join(" · ");
+  const meta = r.model || r.account;
   return (
     <li className={"agx-row" + (r.selected ? " is-on" : "") + (r.installed ? "" : " is-missing")} data-agent={r.id}>
       <div className="agx-main">

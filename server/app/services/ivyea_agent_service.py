@@ -1,4 +1,4 @@
-"""Client bridge from IvyeaOps to the local IvyeaAgent HTTP API."""
+"""Client bridge from SellerOS to the local IvyeaAgent HTTP API."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,6 @@ import socket
 import subprocess
 import tempfile
 import sys
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -27,7 +26,7 @@ from app.core.proc import no_window_kwargs
 from app.core import secret_env as _secret_env
 from app.services import company_knowledge_source as company
 
-logger = logging.getLogger("ivyea.services.ivyea_agent")
+logger = logging.getLogger("seller_os.services.ivyea_agent")
 
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8765"
@@ -150,14 +149,14 @@ def request_json(
 ) -> dict[str, Any]:
     """Call IvyeaAgent and return a JSON object.
 
-    This wrapper intentionally uses stdlib urllib so IvyeaOps does not need a
+    This wrapper intentionally uses stdlib urllib so SellerOS does not need a
     new runtime dependency just to talk to the local agent.
     """
     method = method.upper().strip()
     data = None
     headers = {
         "Accept": "application/json",
-        "User-Agent": "IvyeaOps-IvyeaAgent-Bridge/1",
+        "User-Agent": "SellerOS-IvyeaAgent-Bridge/1",
     }
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -204,7 +203,7 @@ def request_stream(
     data = None
     headers = {
         "Accept": "text/event-stream",
-        "User-Agent": "IvyeaOps-IvyeaAgent-Bridge/1",
+        "User-Agent": "SellerOS-IvyeaAgent-Bridge/1",
     }
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -271,36 +270,13 @@ def start_local_service() -> dict[str, Any]:
         return {"ok": False, "error": "auto_start_only_supports_localhost", "base_url": base_url()}
     host, port = bind
 
-    # Frozen build (Windows x64 exe / macOS .app): the agent is bundled into this
-    # exe — there is no `ivyea` binary or python. Run the serve from the exe itself
-    # via `<exe> agent-serve …`, spawned detached. No pip/Python/git needed.
-    if getattr(sys, "frozen", False):
-        cmd = [sys.executable, "agent-serve", "--host", host, "--port", str(port)]
-        from app.core.proc import child_env as _scrubbed_env
-        env = _scrubbed_env()   # agent 只需要下面显式塞的 IVYEA_API_TOKEN
-        token = _token()
-        if token:
-            env["IVYEA_API_TOKEN"] = token   # serve reads the token from env
-        # 下面 stdout 接的是 DEVNULL —— 不是控制台，Windows 就会按系统代码页(GBK)
-        # 编码，agent 的中文开场白直接编不出来、serve 崩在第一行输出上。
-        env.setdefault("PYTHONUTF8", "1")
-        try:
-            proc = subprocess.Popen(
-                cmd, cwd=str(ops_settings.root_dir), env=env,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                close_fds=(os.name != "nt"), **no_window_kwargs(),
-            )
-        except Exception as exc:  # noqa: BLE001
-            return {"ok": False, "error": str(exc), "command": " ".join(cmd[:3])}
-        return {"ok": True, "frozen": True, "pid": proc.pid, "command": "agent-serve"}
-
     cli = _find_ivyea_cli()
     if not cli:
         return {"ok": False, "error": "ivyea_cli_not_found"}
     cmd = [cli, "self", "service-start", "--host", host, "--port", str(port)]
     token = _token()
     from app.core.proc import child_env as _scrubbed_env
-    env = _scrubbed_env()   # 同上：其余凭据不往下传
+    env = _scrubbed_env()   # 其余凭据不往下传
     if token:
         env["IVYEA_API_TOKEN"] = token
         cmd.extend(["--api-token", token])
@@ -334,230 +310,6 @@ def start_local_service() -> dict[str, Any]:
         "stdout": stdout[-2000:],
         "stderr": stderr[-2000:],
     }
-
-
-def _venv_python(cli: str) -> str:
-    """The python next to the ivyea CLI (its install env), for pip upgrades."""
-    parent = Path(cli).resolve().parent
-    for name in ("python", "python3", "python.exe"):
-        cand = parent / name
-        if cand.is_file():
-            return str(cand)
-    return sys.executable
-
-
-def agent_version() -> str:
-    try:
-        h = request_json("GET", "/health", timeout=2.0)
-        return str(h.get("version") or "") if isinstance(h, dict) else ""
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-_AGENT_REPO = "Hector-xue/ivyea-agent"
-_agent_latest_cache: dict[str, Any] = {"tag": "", "at": 0.0}
-
-
-def latest_agent_version() -> str:
-    """GitHub 上 IvyeaAgent 最新 release 的 tag（缓存 6h；离线/失败返回缓存或 ''）。
-    供系统配置卡片显示"最新 vX / 有更新"。"""
-    import time
-    now = time.time()
-    if _agent_latest_cache["tag"] and now - float(_agent_latest_cache["at"]) < 6 * 3600:
-        return str(_agent_latest_cache["tag"])
-    try:
-        import urllib.request
-        import json as _json
-        req = urllib.request.Request(
-            f"https://api.github.com/repos/{_AGENT_REPO}/releases/latest",
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "IvyeaOps"})
-        with urllib.request.urlopen(req, timeout=4) as r:
-            tag = str(_json.loads(r.read().decode("utf-8", "replace")).get("tag_name") or "")
-        if tag:
-            _agent_latest_cache.update(tag=tag, at=now)
-        return tag
-    except Exception:  # noqa: BLE001
-        return str(_agent_latest_cache["tag"] or "")
-
-
-def _ver_tuple(v: str) -> tuple:
-    parts = []
-    for p in (v or "").strip().lstrip("vV").split("."):
-        num = "".join(ch for ch in p if ch.isdigit())
-        parts.append(int(num) if num else 0)
-    return tuple(parts) or (0,)
-
-
-def agent_update_available(current: str = "", latest: str = "") -> bool:
-    current = current or _installed_agent_version("") or agent_version()
-    latest = latest or latest_agent_version()
-    if not current or not latest:
-        return False   # 版本测不出（如源码机 serve 未起）→ 不误报"有更新"
-    return _ver_tuple(latest) > _ver_tuple(current)
-
-
-def _installed_agent_version(py: str) -> str:
-    """Version of the *installed* ivyea_agent package (reflects files on disk),
-    independent of whether the serve has restarted to load them."""
-    if getattr(sys, "frozen", False):
-        # Bundled into this exe — import it directly (sys.executable isn't python).
-        try:
-            import ivyea_agent
-            return str(getattr(ivyea_agent, "__version__", "") or "")
-        except Exception:  # noqa: BLE001
-            return ""
-    # `ivyea --version` 对**源码 launcher / pip / venv 都可靠**（源码机没 pip 装、site-packages
-    # 被移除时 `py -c import ivyea_agent` 会失败返回空 → 误判"有更新"）。优先用它。
-    try:
-        cli = _find_ivyea_cli()
-        if cli:
-            p = subprocess.run([cli, "--version"], text=True, capture_output=True,
-                               timeout=15, **no_window_kwargs())
-            out = (p.stdout or "").strip()   # "ivyea-agent 1.1.3" → "1.1.3"
-            if out:
-                return out.split()[-1]
-    except Exception:  # noqa: BLE001
-        logger.debug("_find_ivyea_cli 失败（旁路，已忽略）", exc_info=True)
-    try:
-        p = subprocess.run([py, "-c", "import ivyea_agent, sys; sys.stdout.write(ivyea_agent.__version__)"],
-                           text=True, capture_output=True, timeout=15, **no_window_kwargs())
-        return (p.stdout or "").strip()
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-def _run_step(cmd: list[str], timeout: float = 300.0) -> dict[str, Any]:
-    try:
-        p = subprocess.run(cmd, cwd=str(ops_settings.root_dir), text=True,
-                           capture_output=True, timeout=timeout, **no_window_kwargs())
-        return {"cmd": " ".join(cmd[:4]), "returncode": p.returncode,
-                "stdout": (p.stdout or "")[-1500:], "stderr": (p.stderr or "")[-1500:]}
-    except Exception as exc:  # noqa: BLE001
-        return {"cmd": " ".join(cmd[:4]), "returncode": -1, "error": str(exc)}
-
-
-def upgrade_agent(progress=None) -> dict[str, Any]:
-    """Update the bundled IvyeaAgent (pip -U from git into its venv) and restart
-    the local serve so the new code loads. Returns before/after version + logs.
-
-    progress(phase: str, percent: int) is called at each step so a UI can show a
-    progress bar instead of blocking silently."""
-    def _p(phase: str, pct: int) -> None:
-        if progress:
-            try:
-                progress(phase, pct)
-            except Exception:  # noqa: BLE001
-                logger.debug("progress 失败（旁路，已忽略）", exc_info=True)
-
-    _p("preparing", 5)
-    # Frozen build: the agent is bundled into this exe, so it updates *with*
-    # IvyeaOps — there's nothing to pip-upgrade. Tell the user to update IvyeaOps.
-    if getattr(sys, "frozen", False):
-        v = _installed_agent_version("") or agent_version()
-        _p("done", 100)
-        return {"ok": True, "bundled": True, "before": v, "after": v,
-                "note": "内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」升级 IvyeaOps 即可。"}
-    cli = _find_ivyea_cli()
-    if not cli:
-        return {"ok": False, "error": "ivyea CLI 未找到（IvyeaAgent 可能未安装）"}
-    py = _venv_python(cli)
-    repo = (os.getenv("IVYEA_AGENT_REPO") or "https://github.com/Hector-xue/ivyea-agent.git").strip()
-    # 装 release tag，**不装 main**。「有新版本」的提示比的就是 release tag
-    # （agent_update_available → latest_agent_version），装 main 会让提示和实际
-    # 装到的东西对不上，还会把未发布代码推给用户。release.yml 同一策略。
-    ref = (os.getenv("IVYEA_AGENT_REF") or "").strip() or latest_agent_version()
-    if not ref:
-        return {"ok": False, "error": "agent_release_unresolved",
-                "note": "取不到 IvyeaAgent 的最新 release，已中止更新。"
-                        "这里**故意不回退到 main** —— 那会装上未发布代码，而且和"
-                        "「有新版本」的提示对不上（提示比的是 release tag）。"
-                        "请检查网络后重试，或设置 IVYEA_AGENT_REF 指定版本。"}
-    before = _installed_agent_version(py) or agent_version()
-    _p("downloading", 25)
-    # 优先用 IvyeaAgent 自己的 updater：`ivyea self update` 会按安装方式选对更新方式——
-    # 源码/launcher 安装 → git pull（这台 dev 机就是，pip 装了也不影响运行的源码）；
-    # pip/pipx 安装 → 升级包。老版本(无 self update / 未知选项)回退到 pip 装。
-    upd = _run_step([cli, "self", "update"], timeout=300.0)
-    _out = (upd.get("stdout") or "") + (upd.get("stderr") or "")
-    if upd.get("returncode") == 0 or "已是最新" in _out or "更新完成" in _out:
-        install = upd
-    else:
-        # --no-cache-dir + --force-reinstall: pip caches VCS builds → 强制新拉。
-        #
-        # **不再加 --no-deps**（原来是为了快）：版本之间会新增依赖——v1.13.0 就加了
-        # Pillow 和 rapidocr-onnxruntime。跳过依赖的话，升级"成功"了但新功能
-        # 装完即坏，而且坏得很安静（本地视觉探测到缺 Pillow 就直接判不可用）。
-        # 带 [feishu] extra：飞书接收端的 SDK。少了它，用户配完飞书、卡片也收到了，
-        # 一点按钮什么都不发生 —— 而且不报错。装了它，接收端跟着 serve 自动起来。
-        install = _run_step([py, "-m", "pip", "install", "--no-cache-dir",
-                             "--force-reinstall",
-                             f"ivyea-agent[feishu] @ git+{repo}@{ref}"], timeout=900.0)
-    _p("restarting", 80)
-    _run_step([cli, "self", "service-stop"], timeout=20.0)   # stop old serve
-    restart = start_local_service()                          # start fresh (new code)
-    # Read the *installed* version (reflects the files pip just wrote), not the
-    # serve's /health — the serve restart can lag on Windows and report the old
-    # version, which previously made a real update look like "已是最新".
-    after = _installed_agent_version(py) or agent_version()
-    ok = install.get("returncode") == 0
-    _p("done" if ok else "error", 100)
-    return {"ok": ok, "before": before, "after": after, "install": install,
-            "restart": restart,
-            "note": "" if ok else "升级失败，请查看 install.stderr 或在终端手动 pip 升级。"}
-
-
-def _agent_is_editable() -> bool:
-    """True when IvyeaAgent runs from a source checkout (pip install -e / dev),
-    where auto-upgrading would clobber the developer's working tree."""
-    try:
-        import ivyea_agent
-        p = str(Path(ivyea_agent.__file__).resolve())
-        return "site-packages" not in p and "dist-packages" not in p
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def maybe_sync_agent_on_upgrade() -> None:
-    """When IvyeaOps boots on a NEW version, refresh the bundled IvyeaAgent once
-    (best-effort, background). The agent is pip-installed @main at IvyeaOps
-    install time and otherwise never moves with IvyeaOps updates; this keeps them
-    in sync. Skipped for editable/source installs and when auto-start is off."""
-    from app.core import hub_settings
-    from app.core.version import app_version
-    configured = hub_settings.get("ivyea_agent_auto_start")
-    auto = configured if isinstance(configured, bool) else \
-        os.getenv("IVYEA_AGENT_AUTO_START", "1").lower() not in {"0", "false", "no"}
-    # Frozen build: the agent is bundled and updates with IvyeaOps — nothing to pip.
-    if not auto or _agent_is_editable() or getattr(sys, "frozen", False):
-        return
-    cur = app_version()
-    if cur in ("", "dev"):
-        return
-    marker = ops_settings.data_dir / "agent_sync.json"
-    try:
-        last = json.loads(marker.read_text(encoding="utf-8")).get("ops_version", "") if marker.exists() else ""
-    except Exception:  # noqa: BLE001
-        last = ""
-    if cur == last:
-        return  # already synced for this IvyeaOps version
-
-    def _bg() -> None:
-        try:
-            res = upgrade_agent()
-            # 原子落盘：write_text 是"先截断再写"，中间那一瞬文件已经存在但内容是空的。
-            # 并发的读方（另一次启动、或紧接着的一次调用）此时读到空串会当作"没同步过"
-            # 而重跑一遍 pip 安装。先写临时文件再 rename，读方要么看到旧的、要么看到
-            # 完整的新的。（agent 侧 sessions.py 早就是这么写的。）
-            tmp = marker.with_suffix(marker.suffix + ".tmp")
-            tmp.write_text(json.dumps({"ops_version": cur, "agent": res.get("after", "")}),
-                           encoding="utf-8")
-            os.replace(tmp, marker)
-            logger.info("agent auto-sync on %s: %s->%s ok=%s",
-                        cur, res.get("before"), res.get("after"), res.get("ok"))
-        except Exception as e:  # noqa: BLE001
-            logger.warning("agent auto-sync failed: %s", e)
-
-    threading.Thread(target=_bg, daemon=True).start()
 
 
 def adopt_legacy_brain(status: dict[str, Any]) -> bool:
@@ -806,7 +558,7 @@ def pending_permissions() -> list[str] | None:
 def skills() -> dict[str, Any]:
     """agent 侧技能库（内置 skills_builtin + ~/.ivyea/skills）。
 
-    与 IvyeaOps 自己的 Skill 中心（~/.hermes/skills，走 services/skill_repo.py）是
+    与 SellerOS 自己的 Skill 中心（~/.hermes/skills，走 services/skill_repo.py）是
     两个库：这个是 agent 跑一轮时真正能加载进 system prompt 的那套，任务台的
     「技能」选择器要的就是它。
     """
@@ -965,7 +717,7 @@ def _agent_vision_payload(settings: dict[str, Any]) -> dict[str, Any]:
     """把 Hub Settings 的独立视觉槽组成 agent 的 /v1/config/vision 入参。
 
     这是 agent 视觉三档里 T2（旁路代读）的模型来源。下推而不是让 agent 自己配，
-    是为了让用户在 IvyeaOps 界面配一次就同时对网页和 CLI 生效——两边各配一份
+    是为了让用户在 SellerOS 界面配一次就同时对网页和 CLI 生效——两边各配一份
     必然长期不一致。
 
     槽位为空时返回 {"model": ""}，agent 端把空 model 当作**清除**。但要不要真把这个
@@ -1273,7 +1025,7 @@ def _legacy_brain_root() -> str:
     configured = str(hub_settings.get("brain_root") or "").strip()
     if configured:
         return configured
-    return os.environ.get("IVYEA_OPS_BRAIN_ROOT") or str(Path.home() / "brain")
+    return os.environ.get("SELLER_OS_BRAIN_ROOT") or str(Path.home() / "brain")
 
 
 def knowledge_import_directory(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1326,7 +1078,7 @@ def service_autostart(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 # ── 飞书：一处配置，四条链路 ────────────────────────────────────────────────
-# IvyeaOps 的系统配置页是**唯一的填写入口**，写完两边各存一份：
+# SellerOS 的系统配置页是**唯一的填写入口**，写完两边各存一份：
 #   · hub_settings.json  → CPU/服务器告警（scripts/cpu_alert.py，cron 里跑）
 #   · agent ~/.ivyea     → 巡检卡片 / 审批回调 / 飞书对话 / relay 白名单
 # 故意不让前者去读后者：cpu_alert 是**看门狗**，agent 挂了、8765 不通了它还得

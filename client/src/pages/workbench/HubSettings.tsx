@@ -131,7 +131,7 @@ function AutodetectPanel({ onApply }: {
  * 状态分三种颜色：没就绪且影响使用的红 / 橙，**可选项没装没配是灰色**（外部 Agent、
  * 第二家市场数据源）——以前一律红叉，看着像系统坏了一半。
  */
-type InstallableComponent = "ivyea-agent" | "legacy" | "hermes" | "codex" | "claude" | "all";
+type InstallableComponent = "hermes" | "codex" | "claude";
 type Need = "must" | "should" | "optional";
 
 function HealthPanel() {
@@ -191,7 +191,7 @@ function HealthPanel() {
   const anyMarket = !!(health?.sorftime?.ok || health?.sellersprite?.ok);
   const groups: { title: string; rows: { label: string; key: string; nested?: string; install?: InstallableComponent; need: Need }[] }[] = [
     { title: "核心服务", rows: [
-      { label: "IvyeaAgent 内置服务", key: "ivyea_agent", install: "ivyea-agent", need: "must" },
+      { label: "IvyeaAgent 服务", key: "ivyea_agent", need: "must" },
       { label: "主脑", key: "ai_chain", nested: "text", need: "must" },
       { label: "看图", key: "ai_chain", nested: "vision", need: "should" },
       { label: "生图", key: "image", need: "should" },
@@ -591,9 +591,9 @@ function McpSection() {
 
   const snippet = JSON.stringify({
     mcpServers: {
-      "ivyea-ops": {
+      "seller-os": {
         type: "http",
-        url: endpoint || "http://<你的 IvyeaOps 地址>/api/mcp",
+        url: endpoint || "http://<你的 SellerOS 地址>/api/mcp",
         headers: { Authorization: `Bearer ${fresh?.token || "<粘贴你的令牌>"}` },
       },
     },
@@ -845,7 +845,7 @@ function AppearanceSection() {
           <div className="hs-agent-card" style={{ gridColumn: "1 / -1" }}>
             <div className="hs-agent-card-title">预览</div>
             <div style={{ marginTop: 6, fontSize: "var(--fs-14)", lineHeight: 1.8, color: "var(--t)" }}>
-              IvyeaOps 广告优化 · Listing 诊断 · 知识库检索 — The quick brown fox 0123456789
+              SellerOS 广告优化 · Listing 诊断 · 知识库检索 — The quick brown fox 0123456789
             </div>
           </div>
         </div>
@@ -861,7 +861,7 @@ function AppearanceSection() {
  *  → 账户设置 → API」「留空 = 不带 Token」「保存后自动注册为 MCP 数据源」。默认藏
  *  起来，第一次配置的人打开就是一排空输入框，不知道 key 从哪儿来。所以只记住
  *  "用户主动关过"这件事：嫌烦的人点一次永久清爽，新用户第一次进来照样有指引。 */
-const HS_HELP_KEY = "ivyea-ops.hs.help";
+const HS_HELP_KEY = "seller-os.hs.help";
 
 function useHelpVisible(): [boolean, (v: boolean) => void] {
   const [on, setOn] = useState<boolean>(() => {
@@ -1061,7 +1061,7 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
           <div className="hs-agent-card hs-agent-card-wide">
             <div className="hs-agent-card-title"><Tag kind="opt">功能</Tag>能力市场（门道社区）</div>
             <div className="hs-agent-card-desc">
-              从门道社区浏览并安装 Skill。<b>默认关闭</b>：它会向社区发起请求，而 IvyeaOps 的默认立场是数据不出你的机器。
+              从门道社区浏览并安装 Skill。<b>默认关闭</b>：它会向社区发起请求，而 SellerOS 的默认立场是数据不出你的机器。
               开启后也只在你主动浏览或安装时联网 —— 请求匿名、不带机器标识、不回传任何使用统计；装过的 Skill 落在本地，断网照常用。
               安装前会先给你看这个 Skill 的能力清单，确认后才落盘。
             </div>

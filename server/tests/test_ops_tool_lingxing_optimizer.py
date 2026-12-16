@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
-from app.services import ivyea_ops_tools as tools
+from app.services import seller_os_tools as tools
 
 
 def _patch(monkeypatch, states):

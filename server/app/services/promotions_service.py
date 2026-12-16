@@ -31,7 +31,7 @@ from app.core import marketplaces as _mkt
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.promotions")
+logger = logging.getLogger("seller_os.services.promotions")
 
 #: 促销数据变化不快（插件同步周期以小时计），但倒计时要跟手 —— 10 分钟。
 PROMO_TTL_S = 600

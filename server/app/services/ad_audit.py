@@ -53,7 +53,7 @@ from app.services.agent_backends.protocol import AgentError
 
 # 任务目录在 {data_dir}/ad-audits；旧位置 ~/.hermes/ivyea-ops-data 里的历史首次启动时复制过来
 # （旧目录保留），见 app/core/audit_paths.py。
-AD_AUDIT_ROOT = audit_root("ad-audits", "IVYEA_OPS_AD_AUDIT_ROOT")
+AD_AUDIT_ROOT = audit_root("ad-audits", "SELLER_OS_AD_AUDIT_ROOT")
 AD_AUDIT_ROOT.mkdir(parents=True, exist_ok=True)
 
 logger = logging.getLogger(__name__)

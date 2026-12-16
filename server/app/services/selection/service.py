@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app.services.selection import engine, fx, source_choice, sop, sources
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.services.selection.service")
+logger = logging.getLogger("seller_os.services.selection.service")
 
 SITES = ["US", "UK", "DE", "FR", "IT", "ES", "CA", "JP", "MX", "AU", "AE", "BR", "SA", "IN"]
 _ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")

@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from app.services import skill_market as sm
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.services.skill_market_remote")
+logger = logging.getLogger("seller_os.services.skill_market_remote")
 
 _TIMEOUT = 15.0
 _MAX_DOWNLOAD = 4 * 1024 * 1024

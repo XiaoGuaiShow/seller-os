@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-logger = logging.getLogger("ivyea.services.inbox")
+logger = logging.getLogger("seller_os.services.inbox")
 
 #: 已读 id 最多记这么多条（最旧的先丢）。收件箱条目本身都有时效，记太多没意义。
 _READ_CAP = 3000

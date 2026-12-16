@@ -426,7 +426,7 @@ def _parse(text: str) -> dict[tuple[str, str], Note]:
 
 NOTES: dict[tuple[str, str], Note] = _parse(_TABLE)
 
-#: 老工具（ivyea_ops_tools.TOOLS）的风险级别。它们的 ``destructive`` 标记太粗：
+#: 老工具（seller_os_tools.TOOLS）的风险级别。它们的 ``destructive`` 标记太粗：
 #: 启动一次审计和改广告预算同属"破坏性"，审批弹多了人就不看了。
 LEGACY_RISK: dict[str, str] = {
     "home_list_watch": "R0", "home_add_watch": "R2", "home_pulse": "R1",

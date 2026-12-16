@@ -18,7 +18,7 @@ _WINDOWS = sys.platform.startswith("win")
 import psutil
 from pydantic import BaseModel
 
-logger = logging.getLogger("ivyea.services.system_monitor")
+logger = logging.getLogger("seller_os.services.system_monitor")
 
 # Cached last net IO sample for rate calculation.
 _net_state = {"ts": 0.0, "sent": 0, "recv": 0}
@@ -200,15 +200,15 @@ def snapshot() -> Snapshot:
 #
 # 以前这里是一张写死的名单，而且是维护者自己那台服务器的名单（xray、hysteria、
 # warp…）。开源出去别人装上，满屏都是红的「inactive」；品牌改名时又把
-# `ops-hub` 批量替换成了 `IvyeaOps` —— systemd 里根本没有这个单元，于是监控页
-# 一直说 IvyeaOps 自己「没在运行」，旁边还挂着一个会去启动不存在服务的按钮。
+# `ops-hub` 批量替换成了 `SellerOS` —— systemd 里根本没有这个单元，于是监控页
+# 一直说 SellerOS 自己「没在运行」，旁边还挂着一个会去启动不存在服务的按钮。
 #
 # 现在：候选名单 = 本项目自己的服务 + 常见的周边服务 + 用户用环境变量追加的，
 # **只展示这台机器上真实存在（LoadState=loaded）的单元**，一次 systemctl 调用
 # 查完。不存在的不显示，存在但停着的照实显示。
 
 # 本项目自己的服务：永远排在最前面。
-_CORE_SERVICES = ["ivyea-ops", "ivyea-agent", "nginx", "ttyd"]
+_CORE_SERVICES = ["seller-os", "ivyea-agent", "nginx", "ttyd"]
 
 # 常见的周边服务：机器上装了才会出现。
 _OPTIONAL_SERVICES = [
@@ -224,12 +224,12 @@ _OPTIONAL_SERVICES = [
 _SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9@_.:-]{1,128}$")
 
 _SERVICE_CATALOG: dict[str, tuple[str, str, str]] = {
-    "ivyea-ops": ("IvyeaOps 后端与网页（就是你正在用的这个控制台）", "critical", "停止后本控制台不可用"),
+    "seller-os": ("SellerOS 后端与网页（就是你正在用的这个控制台）", "critical", "停止后本控制台不可用"),
     "ivyea-agent": ("IvyeaAgent 服务：任务台、知识库和各板块的 AI 能力", "critical", "停止后所有 AI 功能不可用"),
     "nginx": ("公网入口与 HTTPS 反向代理", "critical", "停止后所有网页与接口都无法访问"),
     "ttyd": ("网页终端服务（/terminal 页面）", "on-demand", "网页终端不可用，SSH 不受影响"),
-    "xray": ("Xray 代理服务", "optional", "对应代理不可用，不影响 IvyeaOps"),
-    "hysteria-server": ("Hysteria 代理服务（UDP）", "optional", "对应代理不可用，不影响 IvyeaOps"),
+    "xray": ("Xray 代理服务", "optional", "对应代理不可用，不影响 SellerOS"),
+    "hysteria-server": ("Hysteria 代理服务（UDP）", "optional", "对应代理不可用，不影响 SellerOS"),
     "feishu-codex-relay": ("飞书消息与 AI 会话中继", "on-demand", "飞书侧 AI 对话和转发停止"),
     "warp-svc": ("Cloudflare WARP 出站代理", "optional", "WARP 出站链路不可用，通常不影响核心服务"),
     "pm2-root": ("PM2 托管的 Node 应用", "on-demand", "PM2 托管的应用可能停止"),
@@ -239,8 +239,8 @@ _SERVICE_CATALOG: dict[str, tuple[str, str, str]] = {
 
 
 def _candidate_services() -> list[str]:
-    """候选服务名，去重保序。``IVYEA_OPS_MONITOR_SERVICES`` 用逗号追加。"""
-    extra = [x.strip() for x in os.environ.get("IVYEA_OPS_MONITOR_SERVICES", "").split(",")]
+    """候选服务名，去重保序。``SELLER_OS_MONITOR_SERVICES`` 用逗号追加。"""
+    extra = [x.strip() for x in os.environ.get("SELLER_OS_MONITOR_SERVICES", "").split(",")]
     out: list[str] = []
     for name in _CORE_SERVICES + _OPTIONAL_SERVICES + extra:
         if name and _SERVICE_NAME_RE.match(name) and name not in out:
@@ -339,11 +339,11 @@ _PROC_CATALOG: dict[str, tuple[str, str, str]] = {
     "agetty": ("终端登录管理", "critical", "控制台无法登录"),
     "chronyd": ("NTP时间同步", "critical", "系统时间不准确"),
     "iscsid": ("iSCSI存储服务", "critical", "云盘可能断开"),
-    "IvyeaOps": ("运维控制台后端", "critical", "当前管理面板不可用"),
+    "SellerOS": ("运维控制台后端", "critical", "当前管理面板不可用"),
     # ── 按需运行 ──
     "hermes": ("Hermes AI助手主进程", "on-demand", "AI对话/飞书机器人停止，不影响网站"),
     "agy": ("Antigravity AI终端", "on-demand", "Antigravity CLI 操作停止"),
-    "python": ("Hermes/IvyeaOps Python进程", "on-demand", "对应服务停止"),
+    "python": ("Hermes/SellerOS Python进程", "on-demand", "对应服务停止"),
     "tsserver": ("TypeScript语言服务器", "on-demand", "代码补全/检查停止，省~150MB/个"),
     "pyright": ("Python语言服务器", "on-demand", "Python代码检查停止，省~60MB"),
     "lark-cli": ("飞书CLI(消息转发)", "on-demand", "飞书消息转发停止"),
@@ -410,7 +410,7 @@ _CMDLINE_IDENTIFY: list[tuple[str, str, str, str, str]] = [
     ("lark-cli", "飞书CLI", "飞书命令行工具", "on-demand", "飞书消息转发停止"),
     ("web-terminal/server.cjs", "Web终端插件", "Claude Code UI终端", "on-demand", "Web终端不可用"),
     ("main.py --port", "Kiro Gateway", "本地AI API代理", "on-demand", "AI API代理不可用"),
-    ("uvicorn", "IvyeaOps后端", "运维面板API服务", "critical", "当前管理面板不可用"),
+    ("uvicorn", "SellerOS后端", "运维面板API服务", "critical", "当前管理面板不可用"),
     ("kiro-cli-chat acp", "Kiro(AI引擎)", "Kiro CLI AI推理进程", "optional", "当前AI会话结束"),
     ("kiro-cli-chat chat", "Kiro(会话)", "Kiro CLI 会话管理", "optional", "当前AI会话结束"),
     ("kiro-cli/bun", "Kiro(TUI)", "Kiro CLI 终端界面", "optional", "Kiro界面关闭"),

@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from app.services.ivyea_ops_tools import list_tools
+from app.services.seller_os_tools import list_tools
 
 ADMIN = {"role": "admin", "email": "admin", "permissions": []}
 USER = {"role": "user", "email": "u", "permissions": ["listing", "tools", "skill-hub"]}

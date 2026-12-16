@@ -90,11 +90,11 @@ export function xtermAnsi(): Record<string, string> | null {
 /**
  * 订阅主题切换，回调里拿到新配色。返回退订函数。
  *
- * 用 ops 自己那条 `ivyea-ops:theme-changed` 事件（MainLayout.selectTheme 发的），
+ * 用 ops 自己那条 `seller-os:theme-changed` 事件（MainLayout.selectTheme 发的），
  * 不用 MutationObserver 盯 data-theme —— 事件是明确的契约，属性变化不是。
  */
 export function onThemeChange(cb: (theme: XtermTheme) => void): () => void {
   const handler = () => cb(xtermTheme());
-  window.addEventListener("ivyea-ops:theme-changed", handler);
-  return () => window.removeEventListener("ivyea-ops:theme-changed", handler);
+  window.addEventListener("seller-os:theme-changed", handler);
+  return () => window.removeEventListener("seller-os:theme-changed", handler);
 }

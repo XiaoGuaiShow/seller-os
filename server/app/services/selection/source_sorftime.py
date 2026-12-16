@@ -13,7 +13,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from app.services import sorftime_service as st
 from app.services.selection import parse
 
-logger = logging.getLogger("ivyea.services.selection.source_sorftime")
+logger = logging.getLogger("seller_os.services.selection.source_sorftime")
 
 #: 每次调用扣的点数（2026-12-02 用 common_usage_query 前后对比实测）
 COST = {

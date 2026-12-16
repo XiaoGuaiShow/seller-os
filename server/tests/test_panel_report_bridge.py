@@ -8,7 +8,7 @@ from app.services import market_research
 from app.services import playbook_report
 import pytest
 
-from app.services import (ai_synthesis_service, ivyea_ops_tools,
+from app.services import (ai_synthesis_service, seller_os_tools,
                           playbook_synthesis_service, sorftime_service)
 from app.services.insight import bridge as insight_bridge
 
@@ -35,7 +35,7 @@ def test_market_generate_report_persists_to_history(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ai_synthesis_service, "synthesize", fake_synth)
 
-    res = asyncio.run(ivyea_ops_tools.call_tool("market_generate_report", {"query": "yoga mat"}))
+    res = asyncio.run(seller_os_tools.call_tool("market_generate_report", {"query": "yoga mat"}))
     assert res["ok"] is True
     assert res["result"]["saved_to"] == "market_history"
     hist = market_research.list_history()
@@ -57,7 +57,7 @@ def test_playbook_generate_report_persists_to_history(tmp_path, monkeypatch):
 
     monkeypatch.setattr(playbook_synthesis_service, "synthesize", fake_synth)
 
-    res = asyncio.run(ivyea_ops_tools.call_tool("playbook_generate_report", {"query": "yoga mat"}))
+    res = asyncio.run(seller_os_tools.call_tool("playbook_generate_report", {"query": "yoga mat"}))
     assert res["ok"] is True
     assert res["result"]["saved_to"] == "playbook_history"
     hist = playbook_report.list_history()
@@ -80,7 +80,7 @@ def test_deep_generate_report_persists_to_history(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ai_synthesis_service, "generate_text", fake_gen)
 
-    res = asyncio.run(ivyea_ops_tools.call_tool(
+    res = asyncio.run(seller_os_tools.call_tool(
         "deep_generate_report", {"tool": "keyword", "query": "yoga mat"}))
     assert res["ok"] is True
     assert res["result"]["saved_to"] == "deep_analysis_history"
@@ -279,7 +279,7 @@ def test_market_ui_uses_server_side_sorftime_key_even_when_hermes_is_first(monke
 
 
 def test_new_generate_tools_registered_and_listed():
-    names = {t.name for t in ivyea_ops_tools.TOOLS}
+    names = {t.name for t in seller_os_tools.TOOLS}
     assert {"market_generate_report", "playbook_generate_report"} <= names
-    listed = {t["name"] for t in ivyea_ops_tools.list_tools(module="market")["tools"]}
+    listed = {t["name"] for t in seller_os_tools.list_tools(module="market")["tools"]}
     assert "market_generate_report" in listed
