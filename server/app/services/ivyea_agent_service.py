@@ -6,6 +6,7 @@ import logging
 import hashlib
 import hmac
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -18,9 +19,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from app.core.config import settings as ops_settings
 from app.core.proc import no_window_kwargs
 from app.core import secret_env as _secret_env
+from app.services import company_knowledge_source as company
 
 logger = logging.getLogger("seller_os.services.ivyea_agent")
 
@@ -571,10 +575,70 @@ def model_providers() -> dict[str, Any]:
     return request_json("GET", "/v1/model/providers")
 
 
+def _codex_models(payload: Any) -> list[str]:
+    """只返回 Codex 选择器公开的 slug。隐藏的内部模型不能当作可选项。"""
+    rows = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return []
+    visible = [
+        row for row in rows if isinstance(row, dict) and row.get("visibility") == "list"
+        and isinstance(row.get("slug"), str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", row["slug"])
+    ]
+    visible.sort(key=lambda row: row["priority"] if isinstance(row.get("priority"), int) else float("inf"))
+    return list(dict.fromkeys(row["slug"] for row in visible))
+
+
+def _live_codex_models() -> list[str]:
+    # IvyeaAgent 1.16.12 已在 provider_models 请求中处理 OAuth 续期，但只返回内置型号。
+    # 只复用同一实例的 SDK 登录，不从环境变量、CLI 或其他工作台借用账号。
+    if not is_loopback():
+        raise IvyeaAgentError("远程 IvyeaAgent 暂不支持刷新 Codex 清单")
+    try:
+        from ivyea_agent import config, oauth_auth
+        from ivyea_agent.providers.codex_provider import CodexProvider
+
+        data_dir = request_json("GET", "/health", timeout=2.0).get("data_dir")
+        if not data_dir or Path(data_dir).resolve() != Path(config.IVYEA_DIR).resolve():
+            raise IvyeaAgentError("无法确认工作台的 Codex 登录目录")
+        token = oauth_auth.get_token("openai-codex")
+        if not token:
+            raise IvyeaAgentError("请先在工作台登录 OpenAI Codex OAuth")
+        provider = CodexProvider(token, "", "https://chatgpt.com/backend-api/codex")
+        # Codex 的 models 端点按客户端协议版本返回清单。固定官方地址，不跟随重定向。
+        response = httpx.get(
+            "https://chatgpt.com/backend-api/codex/models",
+            headers=provider._headers(), params={"client_version": "0.177.3"},
+            follow_redirects=False, timeout=8.0,
+        )
+        if response.status_code in (401, 403):
+            raise IvyeaAgentError("Codex 拒绝访问，请检查工作台登录状态和账号权限")
+        if response.status_code != 200:
+            raise IvyeaAgentError(f"Codex 清单请求失败（HTTP {response.status_code}）")
+        models = _codex_models(response.json())
+        if not models:
+            raise IvyeaAgentError("Codex 没有返回可选模型")
+        return models
+    except IvyeaAgentError:
+        raise
+    except httpx.HTTPError:
+        raise IvyeaAgentError("连接 Codex 失败，请稍后再试") from None
+    except Exception:
+        # SDK 异常和上游响应可能含有账号信息，不转发给页面或日志。
+        raise IvyeaAgentError("无法读取 Codex 清单，请检查 IvyeaAgent 版本和登录状态") from None
+
+
 def provider_models(provider_id: str, refresh: bool = False) -> dict[str, Any]:
     suffix = "?refresh=1" if refresh else ""
     safe_id = urllib.parse.quote(provider_id.strip(), safe="")
-    return request_json("GET", f"/v1/model/providers/{safe_id}/models{suffix}")
+    result = request_json("GET", f"/v1/model/providers/{safe_id}/models{suffix}")
+    catalog = result.get("catalog") or {}
+    if (refresh and safe_id == "openai-codex" and result.get("ok")
+            and catalog.get("source") == "builtin"
+            and catalog.get("error") == "provider has no supported live model catalog endpoint"):
+        models = _live_codex_models()
+        catalog.update(models=models, ok=True, source="live", error="")
+    return result
 
 
 # ── 订阅制 provider 的登录（agent ≥ v1.15.5）────────────────────────────────
@@ -786,6 +850,7 @@ def knowledge_versions(card_id: str = "", limit: int = 100) -> dict[str, Any]:
 
 
 def knowledge_version_rollback(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/versions/rollback", payload)
 
 
@@ -837,6 +902,7 @@ def knowledge_change_draft(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def knowledge_change_apply(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/changes/apply", payload, timeout=max(_timeout(), 120.0))
 
 
@@ -932,10 +998,12 @@ def knowledge_update_draft(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def knowledge_update_apply(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/update/apply", payload)
 
 
 def knowledge_upload(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/upload", payload, timeout=max(_timeout(), 60.0))
 
 

@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import importlib
 import asyncio
+import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
@@ -68,6 +71,93 @@ def test_bootstrap_manifest_and_provider_routes_proxy(ctx, monkeypatch):
     assert router.provider_models("openai", refresh=True)["catalog"]["refresh"] is True
     assert router.provider_probe("openai", router.ProviderProbeBody(model="m", timeout=3))["ok"] is True
     assert seen["probe"] == ("openai", {"model": "m", "timeout": 3.0})
+
+
+@pytest.fixture
+def codex_catalog(ctx, monkeypatch, tmp_path):
+    """不依赖已安装的 SDK，绝不使用开发机的登录或网络。"""
+    svc, _ = ctx
+    sdk = SimpleNamespace(config=SimpleNamespace(IVYEA_DIR=tmp_path),
+                          oauth_auth=SimpleNamespace(get_token=Mock(return_value="test-only")))
+    provider = Mock()
+    provider.return_value._headers.return_value = {"X-Test": "test-only"}
+    monkeypatch.setitem(sys.modules, "ivyea_agent", sdk)
+    monkeypatch.setitem(sys.modules, "ivyea_agent.providers.codex_provider",
+                        SimpleNamespace(CodexProvider=provider))
+    def agent(method, path, **kwargs):
+        if path == "/health":
+            return {"data_dir": str(tmp_path)}
+        return {"ok": True, "catalog": {
+            "ok": True, "models": ["old"], "source": "builtin", "default_model": "old",
+            "error": "provider has no supported live model catalog endpoint",
+        }}
+    monkeypatch.setattr(svc, "request_json", agent)
+    get = Mock()
+    monkeypatch.setattr(svc.httpx, "get", get)
+    return sdk, get
+
+
+def test_explicit_codex_refresh_filters_visible_models(ctx, codex_catalog):
+    svc, router = ctx
+    sdk, get = codex_catalog
+    assert router.provider_models("openai-codex")["catalog"]["models"] == ["old"]
+    assert router.provider_models("openai", True)["catalog"]["models"] == ["old"]
+    sdk.oauth_auth.get_token.assert_not_called()
+    get.return_value = svc.httpx.Response(200, json={"models": [
+        {"slug": "second", "visibility": "list", "priority": 5},
+        {"slug": "internal", "visibility": "hide"},
+        {"slug": "unknown"}, None, {"slug": "bad:name", "visibility": "list"},
+        {"slug": "first", "visibility": "list", "priority": 1},
+        {"slug": "first", "visibility": "list"},
+    ]})
+    catalog = router.provider_models("openai-codex", True)["catalog"]
+    assert catalog["models"] == ["first", "second"]
+    assert catalog["source"] == "live" and catalog["default_model"] == "old"
+    assert not catalog["error"] and "test-only" not in str(catalog)
+    sdk.oauth_auth.get_token.assert_called_once_with("openai-codex")
+    get.assert_called_once()
+    assert get.call_args.args == ("https://chatgpt.com/backend-api/codex/models",)
+    assert get.call_args.kwargs["headers"] == {"X-Test": "test-only"}
+    assert get.call_args.kwargs["follow_redirects"] is False
+
+
+def test_codex_refresh_requires_same_agent_and_login(ctx, codex_catalog, monkeypatch, tmp_path):
+    svc, router = ctx
+    sdk, get = codex_catalog
+    monkeypatch.setenv("IVYEA_AGENT_URL", "https://remote.example.com")
+    with pytest.raises(ServiceError):
+        router.provider_models("openai-codex", True)
+    monkeypatch.setenv("IVYEA_AGENT_URL", "http://127.0.0.1:9876")
+    sdk.config.IVYEA_DIR = tmp_path / "other"
+    with pytest.raises(ServiceError):
+        router.provider_models("openai-codex", True)
+    sdk.oauth_auth.get_token.assert_not_called()
+    sdk.config.IVYEA_DIR = tmp_path
+    sdk.oauth_auth.get_token.return_value = ""
+    with pytest.raises(ServiceError):
+        router.provider_models("openai-codex", True)
+    get.assert_not_called()
+
+
+@pytest.mark.parametrize("status", [200, 302, 401, 403, 429, 500])
+def test_codex_refresh_does_not_pass_through_failure_or_empty_list(ctx, codex_catalog, status):
+    svc, router = ctx
+    _, get = codex_catalog
+    get.return_value = svc.httpx.Response(status, json={"models": [], "error": "test-only"})
+    with pytest.raises(ServiceError) as caught:
+        router.provider_models("openai-codex", True)
+    assert "test-only" not in str(caught.value.detail)
+    get.assert_called_once()
+
+
+def test_codex_native_live_catalog_wins(ctx, codex_catalog, monkeypatch):
+    svc, router = ctx
+    sdk, get = codex_catalog
+    native = {"ok": True, "catalog": {"source": "live", "models": ["native"]}}
+    monkeypatch.setattr(svc, "request_json", lambda *a, **kw: native)
+    assert router.provider_models("openai-codex", True) == native
+    sdk.oauth_auth.get_token.assert_not_called()
+    get.assert_not_called()
 
 
 def test_chat_routes_forward_payload(ctx, monkeypatch):

@@ -2506,6 +2506,10 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .pop-hd button { appearance: none; border: 0; background: none; cursor: pointer; color: var(--x-ink-3); padding: 4px; border-radius: 6px; display: inline-flex; opacity: 0; transition: opacity .14s; }
 .pop-group:hover .pop-hd button, .pop-hd button:focus-visible, .pop-hd button.spin { opacity: 1; }
 .pop-hd button.spin svg { animation: auto-spin .8s linear infinite; }
+.pop-model .pop-hd button { opacity: 1; gap: 4px; align-items: center; color: var(--x-ink-2); font-size: 12px; padding: 6px 8px; }
+.pop-model .pop-hd button:hover:not(:disabled) { background: var(--x-hover); color: var(--x-ink); }
+.pop-model .pop-hd button:disabled { cursor: wait; }
+.pop-model .pop-hd + .pop-note { padding-block: 4px 8px; }
 .pop-note { padding: 14px 12px; font-size: 13px; color: var(--x-ink-3); }
 .pop-note.bad { color: var(--x-bad); }
 @supports not selector(::-webkit-scrollbar) { .pop-list, .dir-list { scrollbar-width: thin; scrollbar-color: var(--x-line-2) transparent; } }
