@@ -31,7 +31,7 @@ from .catalog import builtin_id
 from .protocol import AgentBackend, AgentError, Detection, KnowledgeHome
 from .settings import DEFAULT_AGENT, selected
 
-logger = logging.getLogger("ivyea.services.agent_backends.registry")
+logger = logging.getLogger("seller_os.services.agent_backends.registry")
 
 #: 顺序 = 界面上的顺序。IvyeaAgent 排第一：它随 ops 打包，也是知识库和记忆的家。
 _BACKENDS: dict[str, AgentBackend] = {

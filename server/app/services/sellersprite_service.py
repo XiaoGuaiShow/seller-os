@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.sellersprite_service")
+logger = logging.getLogger("seller_os.services.sellersprite_service")
 
 _BASE = "https://mcp.sellersprite.com/mcp"
 _HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}

@@ -33,7 +33,7 @@ from app.services.lingxing_ai import _review_generate, resolve, send_alert
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.lingxing_operate")
+logger = logging.getLogger("seller_os.services.lingxing_operate")
 
 PUT_SP_CAMPAIGN_ROUTE = "/basicOpen/adReport/manage/putSpCampaign"
 _RISK_THRESHOLD = 0.5

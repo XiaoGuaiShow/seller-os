@@ -45,7 +45,7 @@ from .visual_vocab import (
     _TEXT_ZONES,
 )
 
-logger = logging.getLogger("ivyea.services.listing.visuals")
+logger = logging.getLogger("seller_os.services.listing.visuals")
 
 
 # ─── 策略质检 ─────────────────────────────────────────────────────────────────

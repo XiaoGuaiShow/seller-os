@@ -86,7 +86,7 @@ def boom_route():
 
 def test_unhandled_exception_returns_contract_and_logs_stack(client, boom_route, caplog):
     """未捕获异常 → 500 + 可追溯 id + 完整堆栈落日志。"""
-    with caplog.at_level(logging.ERROR, logger="ivyea.main"):
+    with caplog.at_level(logging.ERROR, logger="seller_os.main"):
         r = client.get("/api/__boom__")
 
     assert r.status_code == 500
@@ -117,7 +117,7 @@ def test_log_file_written_and_tailable(tmp_path, monkeypatch):
         obs.configure_logging(tmp_path)
         token = obs.REQUEST_ID.set("deadbeef")
         try:
-            logging.getLogger("ivyea.test").warning("落盘校验用的一行中文日志")
+            logging.getLogger("seller_os.test").warning("落盘校验用的一行中文日志")
         finally:
             obs.REQUEST_ID.reset(token)
         for h in root.handlers:
@@ -139,7 +139,7 @@ def test_log_file_written_and_tailable(tmp_path, monkeypatch):
 def test_access_line_carries_request_id(client, caplog):
     """uvicorn 自带的访问日志在 ASGI 应用之外发出，contextvar 已被 reset，
     那行永远是 [-]。所以必须自己记一条 —— 否则"贴个 id 查全链路"只在报错时成立。"""
-    with caplog.at_level(logging.DEBUG, logger="ivyea.main"):
+    with caplog.at_level(logging.DEBUG, logger="seller_os.main"):
         r = client.get("/api/health", headers={"X-Request-Id": "trace-xyz"})
 
     line = next((rec for rec in caplog.records if "/api/health" in rec.getMessage()), None)
@@ -151,13 +151,13 @@ def test_access_line_carries_request_id(client, caplog):
 def test_failed_requests_log_at_info_not_debug(client, caplog):
     """出错的请求正是用户会来报的那些 —— 它们必须在默认级别（INFO）就能看到，
     不能因为降噪把它们藏进 DEBUG。"""
-    with caplog.at_level(logging.INFO, logger="ivyea.main"):
+    with caplog.at_level(logging.INFO, logger="seller_os.main"):
         # 用不存在的接口：登录态会被别的测试改掉，404 不会
         r = client.get("/api/no-such-endpoint")
 
     assert r.status_code == 404
     # 只认被测的 logger：TestClient 底下的 httpx 也会记一行同样的 URL，曾让这条一直假通过
-    assert any(rec.name == "ivyea.main" and "/api/no-such-endpoint" in rec.getMessage()
+    assert any(rec.name == "seller_os.main" and "/api/no-such-endpoint" in rec.getMessage()
                and rec.levelno >= logging.INFO for rec in caplog.records), "4xx 必须记在 INFO"
 
 

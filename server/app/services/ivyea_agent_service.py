@@ -23,7 +23,7 @@ from app.core.config import settings as ops_settings
 from app.core.proc import no_window_kwargs
 from app.core import secret_env as _secret_env
 
-logger = logging.getLogger("ivyea.services.ivyea_agent")
+logger = logging.getLogger("seller_os.services.ivyea_agent")
 
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8765"

@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.services import source_health as _health
 
-logger = logging.getLogger("ivyea.services.source_canary")
+logger = logging.getLogger("seller_os.services.source_canary")
 
 
 async def _tools_list(source: str) -> List[Dict[str, Any]]:

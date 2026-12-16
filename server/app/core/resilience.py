@@ -35,7 +35,7 @@ import time
 from enum import Enum
 from typing import Any, Callable, Optional, Tuple
 
-logger = logging.getLogger("ivyea.resilience")
+logger = logging.getLogger("seller_os.resilience")
 
 
 class Failure(str, Enum):

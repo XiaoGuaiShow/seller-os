@@ -17,7 +17,7 @@ from app.core.errors import ServiceError
 
 from .common import _db
 
-logger = logging.getLogger("ivyea.services.listing.jobs")
+logger = logging.getLogger("seller_os.services.listing.jobs")
 
 # 每个 job 一组订阅队列；进程内即可（SSE 断线由前端轮询兜底）。
 _SUBSCRIBERS: dict[str, set[asyncio.Queue]] = {}

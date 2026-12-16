@@ -33,7 +33,7 @@ from app.services import lingxing_data as _data
 from app.services import lingxing_openapi as _openapi
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.store_insights")
+logger = logging.getLogger("seller_os.services.store_insights")
 
 #: 库存 / 利润都不是秒级变化的数据；30 分钟缓存足够，也护住领星的限流（~340ms/次）。
 _TTL_S = 1800

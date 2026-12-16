@@ -42,7 +42,7 @@ from typing import AsyncGenerator
 from app.core import hub_settings as _hs
 from app.core.version import app_version
 
-logger = logging.getLogger("ivyea.services.setup_service")
+logger = logging.getLogger("seller_os.services.setup_service")
 
 # Mapping from the agent name the frontend sends to the npm package to install.
 _INSTALLABLE: dict[str, str] = {

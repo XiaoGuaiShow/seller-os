@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-logger = logging.getLogger("ivyea.services.agent_backends.ivyea_cli")
+logger = logging.getLogger("seller_os.services.agent_backends.ivyea_cli")
 
 # ── `ivyea chat --help`：判断新版（支持 --output-format stream-json）还是旧版 ──────
 

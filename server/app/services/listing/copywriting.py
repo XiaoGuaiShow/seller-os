@@ -41,7 +41,7 @@ from .common import (
 )
 from .jobs import JobHandle, start_job
 
-logger = logging.getLogger("ivyea.services.listing.copywriting")
+logger = logging.getLogger("seller_os.services.listing.copywriting")
 
 COPY_JOB_DB = settings.data_dir / "listing_copy_jobs.sqlite3"
 COPY_IMAGES_DIR = settings.data_dir / "listing_copy_images"

@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-logger = logging.getLogger("ivyea.services.deliverable")
+logger = logging.getLogger("seller_os.services.deliverable")
 
 # 配色跟广告审计报表保持一致，同一个产品出来的东西该像一家的。
 _HEADER_BG = "1F3864"

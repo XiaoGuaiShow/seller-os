@@ -32,7 +32,7 @@ from typing import Dict
 
 from app.core.brand import LEGACY_PREFIX, PREFIX
 
-logger = logging.getLogger("ivyea.core.secret_env")
+logger = logging.getLogger("seller_os.core.secret_env")
 
 # 摘走的名字。刻意写成显式清单而不是正则：这是一份"哪些东西是秘密"的声明，
 # 应该看得见、可审查，而不是靠一条正则去猜。

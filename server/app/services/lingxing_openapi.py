@@ -32,7 +32,7 @@ from cryptography.hazmat.primitives import padding as _pad
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 
-logger = logging.getLogger("ivyea.services.lingxing_openapi")
+logger = logging.getLogger("seller_os.services.lingxing_openapi")
 
 _TOKEN_PATH_GET = "/api/auth-server/oauth/access-token"
 _TOKEN_PATH_REFRESH = "/api/auth-server/oauth/refresh"

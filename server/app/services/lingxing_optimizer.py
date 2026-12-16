@@ -28,7 +28,7 @@ from app.core import hub_settings as _hs
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.lingxing_optimizer")
+logger = logging.getLogger("seller_os.services.lingxing_optimizer")
 
 _REPORT_TTL_S = 7 * 86400
 

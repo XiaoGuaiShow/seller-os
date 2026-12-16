@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-logger = logging.getLogger("ivyea.agents.shell_pty")
+logger = logging.getLogger("seller_os.agents.shell_pty")
 
 _WINDOWS = sys.platform == "win32"
 if not _WINDOWS:

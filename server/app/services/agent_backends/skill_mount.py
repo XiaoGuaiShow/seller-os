@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .protocol import SkillMount
 
-logger = logging.getLogger("ivyea.services.agent_backends.skill_mount")
+logger = logging.getLogger("seller_os.services.agent_backends.skill_mount")
 
 MARK = ".seller-os-mounted"
 

@@ -23,7 +23,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.settings_test")
+logger = logging.getLogger("seller_os.services.settings_test")
 
 _WINDOWS = sys.platform == "win32"
 

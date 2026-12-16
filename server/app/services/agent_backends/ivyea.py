@@ -31,7 +31,7 @@ from .protocol import (
     report_progress,
 )
 
-logger = logging.getLogger("ivyea.services.agent_backends.ivyea")
+logger = logging.getLogger("seller_os.services.agent_backends.ivyea")
 
 _TEXT_SYSTEM = ("你正在作为 SellerOS 的内置文本生成引擎。"
                 "直接基于输入数据生成最终成品，不要输出查数据/找工具一类的过程叙述。")

@@ -26,7 +26,7 @@ from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.custom_source_mcp")
+logger = logging.getLogger("seller_os.services.custom_source_mcp")
 
 _CONN_TIMEOUT = 10.0
 

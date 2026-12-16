@@ -26,7 +26,7 @@ from typing import Any, Dict
 
 import yaml  # PyYAML — available in the SellerOS venv
 
-logger = logging.getLogger("ivyea.services.hermes_config_sync")
+logger = logging.getLogger("seller_os.services.hermes_config_sync")
 
 
 _HERMES_CFG  = Path.home() / ".hermes" / "config.yaml"

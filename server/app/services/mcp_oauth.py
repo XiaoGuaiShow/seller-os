@@ -38,7 +38,7 @@ from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.mcp_oauth")
+logger = logging.getLogger("seller_os.services.mcp_oauth")
 
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 _PENDING_TTL = 15 * 60

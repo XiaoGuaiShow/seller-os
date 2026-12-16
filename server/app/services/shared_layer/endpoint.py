@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-logger = logging.getLogger("ivyea.services.shared_layer.endpoint")
+logger = logging.getLogger("seller_os.services.shared_layer.endpoint")
 
 _LOCK = threading.Lock()
 SERVER_NAME = "seller-os"

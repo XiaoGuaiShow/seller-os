@@ -43,7 +43,7 @@ from app.services import compactor
 from app.services.pty_manager import manager as pty_manager
 
 
-logger = logging.getLogger("ivyea.routers.agent_hub")
+logger = logging.getLogger("seller_os.routers.agent_hub")
 
 router = APIRouter()
 

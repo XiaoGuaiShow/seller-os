@@ -21,7 +21,7 @@ from app.services import custom_source_registry as _registry
 from app.services import mcp_oauth as _oauth
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.services.data_source_config")
+logger = logging.getLogger("seller_os.services.data_source_config")
 
 
 class SourceBody(BaseModel):

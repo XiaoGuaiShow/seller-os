@@ -75,7 +75,7 @@ from app.services import agent_console as _svc
 from app.services.console_bridge import store as _ext_store
 from app.services.console_bridge import turns as _bridge
 
-logger = logging.getLogger("ivyea.routers.ivyea_agent")
+logger = logging.getLogger("seller_os.routers.ivyea_agent")
 
 
 def _bridge_base_url(request: Request) -> str:

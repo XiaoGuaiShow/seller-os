@@ -10,7 +10,7 @@ from app.core import hub_settings as _hs
 from app.services.image_model import ready as _image_ready
 from app.core.version import app_version
 
-logger = logging.getLogger("ivyea.services.settings_center")
+logger = logging.getLogger("seller_os.services.settings_center")
 
 _SECRET_KEYS: List[str] = [
     "sorftime_key", "sif_key", "sellersprite_key", "image_api_key",

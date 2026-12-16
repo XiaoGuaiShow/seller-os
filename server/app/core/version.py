@@ -7,7 +7,7 @@ import sys
 import os
 from pathlib import Path
 
-logger = logging.getLogger("ivyea.core.version")
+logger = logging.getLogger("seller_os.core.version")
 
 
 def runtime_root() -> Path:

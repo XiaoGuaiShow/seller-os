@@ -12,7 +12,7 @@ from app.core.security import require_admin
 from app.core.version import app_version
 from app.services import diagnostics
 
-logger = logging.getLogger("ivyea.client")
+logger = logging.getLogger("seller_os.client")
 
 router = APIRouter()
 

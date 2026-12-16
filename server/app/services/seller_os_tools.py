@@ -26,7 +26,7 @@ from app.services.agent_context import bound_workspace_roots as _show_image_root
 from app.services.agent_context import current_principal as _principal
 from app.services.capabilities.invoke import InvokeError, invoke
 
-logger = logging.getLogger("ivyea.services.ops_tools")
+logger = logging.getLogger("seller_os.services.ops_tools")
 
 _BRIDGE_SALT = "seller-os.ivyea-agent.bridge"
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt=_BRIDGE_SALT)

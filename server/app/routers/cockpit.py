@@ -23,7 +23,7 @@ from app.services import lingxing_operate as _op
 from app.services import lingxing_service as _gw
 from app.services import promotions_service as _promo
 
-logger = logging.getLogger("ivyea.routers.cockpit")
+logger = logging.getLogger("seller_os.routers.cockpit")
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 

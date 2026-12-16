@@ -14,7 +14,7 @@ import asyncio
 import logging
 from typing import Any, Dict, Optional
 
-logger = logging.getLogger("ivyea.services.auto_wire_sources")
+logger = logging.getLogger("seller_os.services.auto_wire_sources")
 
 SIF = {"id": "sif-mcp", "name": "SIF", "url": "https://mcp.sif.com/mcp", "transport": "http"}
 _SAMPLE = {"sample_keyword": "yoga mat", "sample_asin": "B0BDHWDR12", "marketplace": "US"}

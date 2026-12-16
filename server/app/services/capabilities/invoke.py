@@ -16,7 +16,7 @@ from typing import Any, Optional
 
 from app.services.capabilities.registry import Capability, get_app
 
-logger = logging.getLogger("ivyea.services.capabilities")
+logger = logging.getLogger("seller_os.services.capabilities")
 
 _MAX_UPLOAD = 50 * 1024 * 1024
 _MAX_UPLOAD_FILES = 20

@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional
 from app.services import audit_runner, audit_sources
 from app.services.agent_backends.protocol import AgentError
 
-logger = logging.getLogger("ivyea.services.asin_audit")
+logger = logging.getLogger("seller_os.services.asin_audit")
 
 # 任务目录在 {data_dir}/amazon-audits；旧位置 ~/.hermes/ivyea-ops-data 里的历史首次启动时复制过来
 # （旧目录保留），见 app/core/audit_paths.py。

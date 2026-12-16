@@ -39,7 +39,7 @@ from .protocol import (
     report_progress,
 )
 
-logger = logging.getLogger("ivyea.services.agent_backends.claude")
+logger = logging.getLogger("seller_os.services.agent_backends.claude")
 
 # 只声明 ops 里**真的接通了**的：续聊（--resume）、逐步审批 / 提问卡（stdin 控制协议）、
 # 跑着时插话都接上了（claude_control）。按轮回退没有：Claude 不记文件快照。

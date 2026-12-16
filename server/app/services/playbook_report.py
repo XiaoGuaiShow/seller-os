@@ -21,7 +21,7 @@ from app.services.report_sources import (  # noqa: F401 —— 对外接口
     stream_synthesis,
 )
 
-logger = logging.getLogger("ivyea.services.playbook_report")
+logger = logging.getLogger("seller_os.services.playbook_report")
 
 _SURFACE = "playbook"
 

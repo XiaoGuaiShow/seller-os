@@ -34,7 +34,7 @@ from typing import Optional
 
 from app.agents.claude_sessions import create_normalized_message, generate_message_id
 
-logger = logging.getLogger("ivyea.agents.ivyea_driver")
+logger = logging.getLogger("seller_os.agents.ivyea_driver")
 
 PROVIDER = "ivyea"
 _active_sessions: dict[str, dict] = {}

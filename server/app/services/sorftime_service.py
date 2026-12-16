@@ -25,7 +25,7 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 import httpx
 from app.core import secret_env as _secret_env
 
-logger = logging.getLogger("ivyea.services.sorftime_service")
+logger = logging.getLogger("seller_os.services.sorftime_service")
 
 _log = logging.getLogger(__name__)
 

@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.selection.fx")
+logger = logging.getLogger("seller_os.services.selection.fx")
 
 _URL = "https://open.er-api.com/v6/latest/USD"
 _TTL_S = 12 * 3600

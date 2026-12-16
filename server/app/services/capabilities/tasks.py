@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Optional
 
-logger = logging.getLogger("ivyea.services.capabilities")
+logger = logging.getLogger("seller_os.services.capabilities")
 
 _TTL = 2 * 3600
 _tasks: dict[str, "Entry"] = {}

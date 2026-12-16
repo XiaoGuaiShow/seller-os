@@ -27,7 +27,7 @@ from app.core import hub_settings as _hs
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.lingxing_automation")
+logger = logging.getLogger("seller_os.services.lingxing_automation")
 
 _run_lock = asyncio.Lock()
 

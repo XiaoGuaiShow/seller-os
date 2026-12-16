@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import time
 
-logger = logging.getLogger("ivyea.services.token_usage")
+logger = logging.getLogger("seller_os.services.token_usage")
 
 # ─── Token Usage Statistics ───────────────────────────────────────────────────
 

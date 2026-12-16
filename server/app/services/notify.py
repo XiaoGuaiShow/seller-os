@@ -23,7 +23,7 @@ import re
 from typing import Any, Dict, List
 from urllib.parse import urlparse
 
-logger = logging.getLogger("ivyea.services.notify")
+logger = logging.getLogger("seller_os.services.notify")
 
 # 事件类型 → 说明。设置页直接拿这个渲染勾选框，别在前端再抄一份。
 EVENTS: Dict[str, str] = {

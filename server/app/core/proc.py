@@ -39,7 +39,7 @@ import subprocess
 import sys
 from typing import Iterable, Mapping, Optional
 
-logger = logging.getLogger("ivyea.core.proc")
+logger = logging.getLogger("seller_os.core.proc")
 
 # subprocess.CREATE_NO_WINDOW exists only on the Windows build of the stdlib.
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)

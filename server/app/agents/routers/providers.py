@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from app.agents import overview as _ov
 
-logger = logging.getLogger("ivyea.agents.routers.providers")
+logger = logging.getLogger("seller_os.agents.routers.providers")
 
 router = APIRouter()
 

@@ -42,7 +42,7 @@ if not _WINDOWS:
 from app.services import agent_registry as registry
 from app.services import agent_session_service as svc
 
-logger = logging.getLogger("ivyea.services.pty_manager")
+logger = logging.getLogger("seller_os.services.pty_manager")
 
 # ---------------------------------------------------------------------------
 # Tunables

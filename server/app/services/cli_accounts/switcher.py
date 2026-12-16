@@ -22,7 +22,7 @@ from . import vault
 from .adapters.base import AccountAdapter
 from .model import Account, Identity
 
-logger = logging.getLogger("ivyea.services.cli_accounts")
+logger = logging.getLogger("seller_os.services.cli_accounts")
 
 
 def adopt_live(adapter: AccountAdapter) -> Optional[Account]:

@@ -32,7 +32,7 @@ from pathlib import Path
 
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.core.skill_paths")
+logger = logging.getLogger("seller_os.core.skill_paths")
 
 
 # --- Roots -----------------------------------------------------------------

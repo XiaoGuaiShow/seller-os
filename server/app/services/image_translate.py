@@ -31,7 +31,7 @@ from app.core.config import settings
 from app.core.errors import ServiceError
 from app.services import image_model as _im
 
-logger = logging.getLogger("ivyea.services.image_translate")
+logger = logging.getLogger("seller_os.services.image_translate")
 
 
 def _img_base() -> str:

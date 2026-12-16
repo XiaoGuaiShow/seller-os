@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("ivyea.services.brain_files")
+logger = logging.getLogger("seller_os.services.brain_files")
 
 MAX_QUERY_CHARS = 500
 MAX_FILE_BYTES = 512 * 1024

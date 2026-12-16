@@ -22,7 +22,7 @@ from .common import (
 )
 from .jobs import JobHandle, start_job
 
-logger = logging.getLogger("ivyea.services.listing.analyze")
+logger = logging.getLogger("seller_os.services.listing.analyze")
 
 # The vision providers cap each call at 4 images, so we batch and aggregate.
 _VISION_BATCH = 4

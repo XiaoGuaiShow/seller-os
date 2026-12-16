@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-logger = logging.getLogger("ivyea.services.autofix_service")
+logger = logging.getLogger("seller_os.services.autofix_service")
 
 # repo root: server/app/services/autofix_service.py -> parents[3] == SellerOS/
 REPO_ROOT = Path(__file__).resolve().parents[3]

@@ -24,7 +24,7 @@ from app.services.report_sources import (  # noqa: F401 —— 对外接口，Ag
 )
 from app.services import report_sources
 
-logger = logging.getLogger("ivyea.services.market_research")
+logger = logging.getLogger("seller_os.services.market_research")
 
 _SURFACE = "market"
 

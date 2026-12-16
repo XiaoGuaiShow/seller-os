@@ -26,7 +26,7 @@ import pyte
 
 from app.services import terminal_live_service as svc
 
-logger = logging.getLogger("ivyea.services.terminal_live_manager")
+logger = logging.getLogger("seller_os.services.terminal_live_manager")
 
 MAX_LIVE_TERMINALS = int(os.environ.get("SELLER_OS_MAX_TERMINALS", "8"))
 IDLE_RECYCLE_SECS = int(os.environ.get("SELLER_OS_TERMINAL_IDLE_SECS", str(12 * 60 * 60)))

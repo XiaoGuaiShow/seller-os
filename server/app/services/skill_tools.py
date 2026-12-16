@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app.core.errors import ServiceError
 from app.services import agent_skills, skill_repo
 
-logger = logging.getLogger("ivyea.services.skill_tools")
+logger = logging.getLogger("seller_os.services.skill_tools")
 
 
 # ── Models ────────────────────────────────────────────────────────────────

@@ -129,7 +129,7 @@ class TrashRestoreBody(BaseModel):
         None, description="optional new name if original is taken"
     )
 
-logger = logging.getLogger("ivyea.services.skill_studio")
+logger = logging.getLogger("seller_os.services.skill_studio")
 
 
 _DEFAULT_SETTINGS: dict[str, Any] = {

@@ -18,7 +18,7 @@ from typing import Optional, Protocol
 
 from .protocol import SharedServer
 
-logger = logging.getLogger("ivyea.services.agent_backends.ops_port")
+logger = logging.getLogger("seller_os.services.agent_backends.ops_port")
 
 
 class OpsPort(Protocol):

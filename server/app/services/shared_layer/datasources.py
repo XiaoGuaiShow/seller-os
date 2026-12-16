@@ -14,7 +14,7 @@ import json
 import logging
 from typing import Any, Optional
 
-logger = logging.getLogger("ivyea.services.shared_layer.datasources")
+logger = logging.getLogger("seller_os.services.shared_layer.datasources")
 
 #: 交回给 Agent 的单次结果上限。Sorftime 的类目报告能有几百 KB，整包塞进上下文只会挤掉正事
 _RESULT_MAX = 60_000

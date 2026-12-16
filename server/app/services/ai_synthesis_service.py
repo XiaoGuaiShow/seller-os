@@ -18,7 +18,7 @@ from typing import Any, AsyncGenerator, Dict
 import httpx
 
 
-logger = logging.getLogger("ivyea.services.ai_synthesis_service")
+logger = logging.getLogger("seller_os.services.ai_synthesis_service")
 
 _log = logging.getLogger(__name__)
 

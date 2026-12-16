@@ -30,7 +30,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-logger = logging.getLogger("ivyea.core.jobs")
+logger = logging.getLogger("seller_os.core.jobs")
 
 # 任务状态。沿用各子系统已有的词汇，只多一个 orphaned。
 QUEUED = "queued"

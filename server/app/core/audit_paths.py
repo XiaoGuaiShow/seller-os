@@ -21,7 +21,7 @@ from pathlib import Path
 from app.core import skill_paths
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.core.audit_paths")
+logger = logging.getLogger("seller_os.core.audit_paths")
 
 LEGACY_DATA_ROOT: Path = skill_paths._LEGACY_HOME / "ivyea-ops-data"
 

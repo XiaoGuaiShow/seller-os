@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 
-logger = logging.getLogger("ivyea.services.agent_backends.settings")
+logger = logging.getLogger("seller_os.services.agent_backends.settings")
 
 from .catalog import builtin_id
 

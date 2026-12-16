@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.services.source_health")
+logger = logging.getLogger("seller_os.services.source_health")
 
 #: 同一个问题多久内只推一次通知
 _NOTIFY_GAP_S = 24 * 3600

@@ -18,7 +18,7 @@ from typing import Any
 
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.services.terminal_live_service")
+logger = logging.getLogger("seller_os.services.terminal_live_service")
 
 DB_PATH = Path(
     os.environ.get(

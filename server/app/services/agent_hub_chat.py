@@ -23,7 +23,7 @@ from app.services import compactor
 from app.services.pty_manager import manager as pty_manager
 from app.services.pty_manager import split_ansi_safe, strip_ansi
 
-logger = logging.getLogger("ivyea.services.agent_hub_chat")
+logger = logging.getLogger("seller_os.services.agent_hub_chat")
 
 
 # Conservative end-of-turn detection. We watch for the agent's interactive

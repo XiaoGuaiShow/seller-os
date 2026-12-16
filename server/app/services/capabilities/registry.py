@@ -12,7 +12,7 @@ from fastapi.routing import APIRoute
 
 from app.services.capabilities import table
 
-logger = logging.getLogger("ivyea.services.capabilities")
+logger = logging.getLogger("seller_os.services.capabilities")
 
 _PREFIX = "app.routers."
 

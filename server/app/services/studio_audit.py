@@ -30,7 +30,7 @@ from typing import Any
 
 from app.core.skill_paths import AUDIT_LOG_FILE as AUDIT_LOG
 
-logger = logging.getLogger("ivyea.services.studio_audit")
+logger = logging.getLogger("seller_os.services.studio_audit")
 
 
 _WRITE_LOCK = threading.Lock()

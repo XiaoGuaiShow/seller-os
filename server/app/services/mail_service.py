@@ -38,7 +38,7 @@ from app.core import hub_settings as _hs
 from app.core.config import settings
 from app.services import mail_providers
 
-logger = logging.getLogger("ivyea.services.mail")
+logger = logging.getLogger("seller_os.services.mail")
 
 CATEGORIES = ("退换货", "物流", "产品问题", "差评风险", "发票", "其他")
 NOTICE = "平台通知"

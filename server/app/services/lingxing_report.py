@@ -18,7 +18,7 @@ from app.services import lingxing_data as _data
 from app.services import lingxing_operate as _op
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.lingxing_report")
+logger = logging.getLogger("seller_os.services.lingxing_report")
 
 # minimal store-country → currency code (for labelling amounts in the report)
 _CCY = {

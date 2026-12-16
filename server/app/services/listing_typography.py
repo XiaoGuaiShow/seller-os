@@ -15,7 +15,7 @@ from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageStat
 
-logger = logging.getLogger("ivyea.services.listing_typography")
+logger = logging.getLogger("seller_os.services.listing_typography")
 
 _POS = {
     "top-left": (0.07, 0.08, "left", "top"),

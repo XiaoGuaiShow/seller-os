@@ -28,7 +28,7 @@ from . import later, store
 from .asks import TurnAsks
 from .frames import TurnFrames, frame, history_prompt
 
-logger = logging.getLogger("ivyea.services.console_bridge.turns")
+logger = logging.getLogger("seller_os.services.console_bridge.turns")
 
 _HEARTBEAT_S = 15.0
 _DONE = object()

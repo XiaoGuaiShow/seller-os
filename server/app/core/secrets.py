@@ -28,7 +28,7 @@ import secrets as _stdlib_secrets
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("ivyea.core.secrets")
+logger = logging.getLogger("seller_os.core.secrets")
 
 _PREFIX = "enc:v1:"
 _KEY_BYTES = 32          # AES-256

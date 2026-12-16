@@ -17,7 +17,7 @@ from typing import Any, AsyncIterator
 from app.core.config import settings
 from app.services import brain_files as bf
 
-logger = logging.getLogger("ivyea.services.brain_chat_service")
+logger = logging.getLogger("seller_os.services.brain_chat_service")
 
 DB_PATH = Path(os.environ.get("SELLER_OS_BRAIN_CHAT_DB", str(settings.data_dir / "brain_chat.sqlite3")))
 MAX_UPLOAD_BYTES = int(os.environ.get("BRAIN_UPLOAD_MAX_BYTES", str(10 * 1024 * 1024)))

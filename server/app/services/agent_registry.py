@@ -42,7 +42,7 @@ from app.services import agent_session_service as svc
 KIRO_GATEWAY_URL = os.environ.get("SELLER_OS_KIRO_GATEWAY", "").strip()
 from app.core import secret_env as _secret_env
 
-logger = logging.getLogger("ivyea.services.agent_registry")
+logger = logging.getLogger("seller_os.services.agent_registry")
 
 KIRO_GATEWAY_KEY = _secret_env.get("SELLER_OS_KIRO_GATEWAY_KEY", "hermes2024")
 

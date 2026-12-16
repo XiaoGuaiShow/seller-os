@@ -21,7 +21,7 @@ from app.services.agent_backends import limits
 from . import registry, service, vault
 from .terminal_hook import HOOK_FILE, hits_dir, hook_command
 
-logger = logging.getLogger("ivyea.services.cli_accounts.resume")
+logger = logging.getLogger("seller_os.services.cli_accounts.resume")
 
 HOOK_TICK_S = 2.0
 #: 钩子写了请求多久没被处理就算作废（ops 当时没在跑）

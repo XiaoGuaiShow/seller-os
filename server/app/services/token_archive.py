@@ -23,7 +23,7 @@ from app.core.config import settings
 
 from app.services.token_usage import iter_all_records
 
-logger = logging.getLogger("ivyea.services.token_archive")
+logger = logging.getLogger("seller_os.services.token_archive")
 
 _LOCAL_TZ = timezone(timedelta(hours=8))
 DB_PATH = Path(settings.data_dir / "token_archive.sqlite3")

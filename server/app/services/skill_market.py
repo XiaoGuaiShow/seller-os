@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
 
-logger = logging.getLogger("ivyea.services.skill_market")
+logger = logging.getLogger("seller_os.services.skill_market")
 
 DEFAULT_MARKET_URL = "https://mendao.ivyea.com/api/market"
 

@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from app.services import mcp_tokens
 from app.services.shared_layer import tools as shared_tools
 
-logger = logging.getLogger("ivyea.routers.mcp_server")
+logger = logging.getLogger("seller_os.routers.mcp_server")
 router = APIRouter()
 
 PROTOCOL_VERSION = "2025-06-18"

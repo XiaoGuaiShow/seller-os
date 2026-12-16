@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
-logger = logging.getLogger("ivyea.agents.repos")
+logger = logging.getLogger("seller_os.agents.repos")
 
 
 # --- path / display-name helpers (shared/utils.ts) --------------------------

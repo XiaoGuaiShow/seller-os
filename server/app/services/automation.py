@@ -42,7 +42,7 @@ from app.services.automation_steps import (
     params_of,
 )
 
-logger = logging.getLogger("ivyea.services.automation")
+logger = logging.getLogger("seller_os.services.automation")
 
 STATE_WORD = {"normal": "正常", "trial": "试运行", "off": "未启用", "stopped": "已停用", "error": "异常"}
 _WINDOW_S = 7 * 86400

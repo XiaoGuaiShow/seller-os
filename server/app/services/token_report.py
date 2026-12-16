@@ -13,7 +13,7 @@ from datetime import datetime as _datetime
 from app.services import token_archive
 from app.services import token_usage as usage
 
-logger = logging.getLogger("ivyea.services.token_report")
+logger = logging.getLogger("seller_os.services.token_report")
 
 
 def summary() -> dict:

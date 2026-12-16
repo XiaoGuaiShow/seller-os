@@ -34,7 +34,7 @@ import_legacy_env()
 # 读到的仍是正确的值。详见 core/secret_env。
 from app.core import secret_env as _secret_env  # noqa: E402
 
-logger = logging.getLogger("ivyea.core.config")
+logger = logging.getLogger("seller_os.core.config")
 
 
 def _inherit_system_proxy() -> None:

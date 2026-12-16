@@ -26,7 +26,7 @@ from app.core.proc import no_window_kwargs
 
 from .catalog import AGENTS
 
-logger = logging.getLogger("ivyea.services.agent_backends.locate")
+logger = logging.getLogger("seller_os.services.agent_backends.locate")
 
 
 

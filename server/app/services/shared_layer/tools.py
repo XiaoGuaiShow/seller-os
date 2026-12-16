@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
-logger = logging.getLogger("ivyea.services.shared_layer.tools")
+logger = logging.getLogger("seller_os.services.shared_layer.tools")
 
 Handler = Callable[[dict], Awaitable[Any]]
 

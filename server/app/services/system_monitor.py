@@ -18,7 +18,7 @@ _WINDOWS = sys.platform.startswith("win")
 import psutil
 from pydantic import BaseModel
 
-logger = logging.getLogger("ivyea.services.system_monitor")
+logger = logging.getLogger("seller_os.services.system_monitor")
 
 # Cached last net IO sample for rate calculation.
 _net_state = {"ts": 0.0, "sent": 0, "recv": 0}

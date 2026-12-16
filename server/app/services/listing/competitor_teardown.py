@@ -20,7 +20,7 @@ import re
 from collections import Counter
 from typing import Any, Optional
 
-logger = logging.getLogger("ivyea.services.listing.competitor_teardown")
+logger = logging.getLogger("seller_os.services.listing.competitor_teardown")
 
 TITLE_MAX = 75
 _STOP = {

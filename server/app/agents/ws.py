@@ -25,7 +25,7 @@ from app.core.security import verify_session
 from app.agents import claude_driver, codex_driver, hermes_driver, ivyea_driver
 from app.agents.claude_sessions import create_normalized_message
 
-logger = logging.getLogger("ivyea.agents.ws")
+logger = logging.getLogger("seller_os.agents.ws")
 
 router = APIRouter()
 

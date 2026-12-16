@@ -65,7 +65,7 @@ from app.routers import mcp_server as mcp_server_router
 from app.routers import mcp_tokens as mcp_tokens_router
 from app.agents.router import api_router as agents_api_router, ws_router as agents_ws_router
 
-logger = logging.getLogger("ivyea.main")
+logger = logging.getLogger("seller_os.main")
 
 
 # Methods that can mutate state; anything not in this set is exempt from the

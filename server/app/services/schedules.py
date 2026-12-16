@@ -33,7 +33,7 @@ from typing import Any, Iterator
 from app.core.config import settings
 from app.core.db_migrations import apply_migrations
 
-logger = logging.getLogger("ivyea.services.schedules")
+logger = logging.getLogger("seller_os.services.schedules")
 
 TICK_SECONDS = 30.0
 MAX_RUNS_KEPT = 50          # 每个任务保留多少条历史

@@ -24,7 +24,7 @@ from app.services import ivyea_agent_service as svc
 from app.services import seller_os_tools
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.services.agent_console")
+logger = logging.getLogger("seller_os.services.agent_console")
 
 
 class CodeBundleBody(BaseModel):

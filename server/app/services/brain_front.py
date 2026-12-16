@@ -16,7 +16,7 @@ from app.services import console_sessions
 from app.services import ivyea_agent_service as ia
 from app.core.errors import ServiceError
 
-logger = logging.getLogger("ivyea.services.brain_front")
+logger = logging.getLogger("seller_os.services.brain_front")
 
 
 class SearchBody(BaseModel):

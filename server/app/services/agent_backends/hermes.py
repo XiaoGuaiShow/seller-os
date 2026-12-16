@@ -30,7 +30,7 @@ from .protocol import (
     report_progress,
 )
 
-logger = logging.getLogger("ivyea.services.agent_backends.hermes")
+logger = logging.getLogger("seller_os.services.agent_backends.hermes")
 
 _CAPS = Capabilities(text=True, vision=False, tools=True, sessions=False, permissions=False,
                      questions=False, rewind=False, inject=False, native_skills=True)

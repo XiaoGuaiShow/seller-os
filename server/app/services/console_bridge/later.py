@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.services.console_bridge.later")
+logger = logging.getLogger("seller_os.services.console_bridge.later")
 
 #: 重置后多等一会儿再跑（重置时间是那一家估的，卡点跑常常还没恢复）
 SLACK_S = 90

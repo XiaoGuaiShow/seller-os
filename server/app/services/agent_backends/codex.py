@@ -34,7 +34,7 @@ from .protocol import (
     report_progress,
 )
 
-logger = logging.getLogger("ivyea.services.agent_backends.codex")
+logger = logging.getLogger("seller_os.services.agent_backends.codex")
 
 _CAPS = Capabilities(text=True, vision=True, tools=True, sessions=True, permissions=False,
                      questions=False, rewind=False, inject=False, native_skills=False)

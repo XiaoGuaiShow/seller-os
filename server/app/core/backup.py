@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-logger = logging.getLogger("ivyea.core.backup")
+logger = logging.getLogger("seller_os.core.backup")
 
 MANIFEST = "manifest.json"
 FORMAT_VERSION = 1

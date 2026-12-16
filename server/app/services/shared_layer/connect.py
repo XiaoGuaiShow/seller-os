@@ -27,7 +27,7 @@ from app.services.agent_backends.protocol import AgentBackend, SharedConfigurabl
 
 from . import endpoint
 
-logger = logging.getLogger("ivyea.services.shared_layer.connect")
+logger = logging.getLogger("seller_os.services.shared_layer.connect")
 
 
 def _backend(agent_id: str) -> AgentBackend:

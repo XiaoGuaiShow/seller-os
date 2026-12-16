@@ -36,7 +36,7 @@ from app.core.config import settings
 from app.services import lingxing_openapi as _openapi
 from app.services import store_accounts as _accts
 
-logger = logging.getLogger("ivyea.services.lingxing_service")
+logger = logging.getLogger("seller_os.services.lingxing_service")
 
 # --- MCP protocol constants -------------------------------------------------
 _PROTOCOL_VERSION = "2025-06-18"

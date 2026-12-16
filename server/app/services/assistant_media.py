@@ -22,7 +22,7 @@ from app.core.errors import ServiceError
 from app.core.skill_paths import STUDIO_ROOT
 from app.services import image_model as _im
 
-logger = logging.getLogger("ivyea.services.assistant_media")
+logger = logging.getLogger("seller_os.services.assistant_media")
 
 
 # ── Image-to-image editing via /images/edits ────────────────────────────────
