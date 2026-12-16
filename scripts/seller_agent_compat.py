@@ -15,6 +15,9 @@ from types import SimpleNamespace
 
 VERSION = "1.16.12"
 POLICY_SHA256 = "babeedd00005b7d919959dae3b05e3a48349442c4efa00894da57f6034649492"
+LOOP_SHA256 = "a82495a0f9157da88dd63b980f20e352a478aeb5fe5570a162d59f09ed99ca71"
+UPSTREAM_IDENTITY = 'SYSTEM_PROMPT = """你是 Ivyea Agent：'.encode()
+SELLER_IDENTITY = 'SYSTEM_PROMPT = """你是 SellerAgent，SellerOS 的内置助手：'.encode()
 ANCHOR = rb"ivyea-ops\b|IVYEA_OPS|ivyea_ops|"
 # 沿用原有的不区分大小写规则。下划线允许接配置键后缀，普通英文单词不应误命中。
 EXTENDED = ANCHOR + rb"(?<![a-z0-9])(?:seller[-_]?(?:os|agent)|ivyeaops|ivyea[-_]?agent)(?![a-z0-9])|"
@@ -33,6 +36,15 @@ def patched_policy(data: bytes) -> bytes:
     return original.replace(ANCHOR, EXTENDED)
 
 
+def patched_identity(data: bytes) -> bytes:
+    # 仅替换系统提示开头的自我介绍。保留其他提示、上游署名和工具协议。
+    original = data.replace(SELLER_IDENTITY, UPSTREAM_IDENTITY)
+    digest = hashlib.sha256(original.replace(b"\r\n", b"\n")).hexdigest()
+    require(digest == LOOP_SHA256 and original.count(UPSTREAM_IDENTITY) == 1,
+            "agent_loop.py 与审核版本不一致，请复核依赖后再构建")
+    return original.replace(UPSTREAM_IDENTITY, SELLER_IDENTITY)
+
+
 def installed_policy() -> Path:
     dist = importlib.metadata.distribution("ivyea-agent")
     require(dist.version == VERSION, f"预期 {VERSION}，实际 {dist.version}")
@@ -48,9 +60,12 @@ def installed_policy() -> Path:
 
 def verify_gate(path: Path) -> None:
     # 使用真实审批入口和本地回调。仅询问一个操作能否执行，不执行命令或写入业务文件。
-    from ivyea_agent import permission, policy, tools_general
+    from ivyea_agent import agent_loop, permission, policy, tools_general
 
     require(Path(policy.__file__).resolve() == path.resolve(), "实际加载路径不匹配")
+    require(Path(agent_loop.__file__).resolve() == path.with_name("agent_loop.py").resolve()
+            and agent_loop.SYSTEM_PROMPT.startswith("你是 SellerAgent，SellerOS 的内置助手："),
+            "内置智能体的实际身份提示不匹配")
     for name in ("ivyea-ops", "IVYEA_OPS_TASK", "IvyeaOps", "IvyeaAgent", "seller-os",
                  "SELLER_OS_TASK", "SellerOS", "SellerAgent", "seller-agent", "seller_agent"):
         require(policy.touches_workbench(command=name)
@@ -99,22 +114,32 @@ def main() -> None:
     flags.add_argument("--image-build", action="store_true", help="仅用于 SellerOS 镜像构建")
     args = parser.parse_args()
     path = installed_policy()
-    before = path.read_bytes()
-    after = patched_policy(before)
-    if before != after:
+    loop = path.with_name("agent_loop.py")
+    require(loop.is_file() and not loop.is_symlink(), "请检查 agent_loop.py 的安装路径")
+    changes = {}
+    # 两份原件均核验通过后才开始写，兼容已安装旧版名称补丁的环境。
+    for file, patch in ((path, patched_policy), (loop, patched_identity)):
+        before = file.read_bytes()
+        after = patch(before)
+        if before != after:
+            changes[file] = before, after
+    if changes:
         require((args.apply and sys.prefix != sys.base_prefix)
                 or (args.image_build and Path(__file__).resolve() == Path("/app/scripts/seller_agent_compat.py")),
                 "当前环境未应用补丁，请在项目独立虚拟环境或镜像构建时安装")
-        replace_file(path, after)
+    written = []
     try:
+        for file, (_, after) in changes.items():
+            replace_file(file, after)
+            written.append(file)
         with tempfile.TemporaryDirectory() as home:
             os.environ.update(HOME=home, USERPROFILE=home, IVYEA_HOME=str(Path(home) / ".ivyea"))
             verify_gate(path)
     except BaseException:
-        if before != after:
-            replace_file(path, before)
+        for file in reversed(written):
+            replace_file(file, changes[file][0])
         raise
-    print(f"SellerAgent / IvyeaAgent {VERSION} 新旧名称和审批验证通过")
+    print(f"SellerAgent / IvyeaAgent {VERSION} 身份提示、新旧名称和审批验证通过")
 
 
 if __name__ == "__main__":

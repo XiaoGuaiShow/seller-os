@@ -28,3 +28,41 @@ def test_installer_rejects_drift_and_is_idempotent(monkeypatch):
         assert changed != source and patch(changed) == changed
         with pytest.raises(RuntimeError, match="policy.py"):
             patch(changed + b"# other build")
+
+
+def test_identity_only_changes_the_intro(monkeypatch):
+    patch = runpy.run_path(str(SCRIPT))["patched_identity"]
+    original = 'SYSTEM_PROMPT = """你是 Ivyea Agent：保留文档 Ivyea Agent 与 ivyea_ops"""\n'.encode()
+    monkeypatch.setitem(patch.__globals__, "LOOP_SHA256", hashlib.sha256(original).hexdigest())
+    for data in (original, original.replace(b"\n", b"\r\n")):
+        changed = patch(data)
+        assert changed == data.replace(b"Ivyea Agent", "SellerAgent，SellerOS 的内置助手".encode(), 1)
+        assert patch(changed) == changed
+        with pytest.raises(RuntimeError, match="agent_loop.py"):
+            patch(changed + b"# unknown version")
+
+
+def test_failed_check_restores_both_files(tmp_path, monkeypatch):
+    main = runpy.run_path(str(SCRIPT))["main"]
+    env = main.__globals__
+    policy = tmp_path / "policy.py"
+    loop = tmp_path / "agent_loop.py"
+    policy.write_bytes(b"policy")
+    loop.write_bytes(b"loop")
+    monkeypatch.setitem(env, "installed_policy", lambda: policy)
+    for fn in ("patched_policy", "patched_identity"):
+        monkeypatch.setitem(env, fn, lambda data: data + b"-patched")
+    monkeypatch.setattr(env["sys"], "argv", [str(SCRIPT), "--apply"])
+    monkeypatch.setattr(env["sys"], "prefix", str(tmp_path))
+    for key in ("HOME", "USERPROFILE", "IVYEA_HOME"):
+        monkeypatch.setenv(key, str(tmp_path))
+
+    def reject(path):
+        assert path.read_bytes() == b"policy-patched"
+        assert loop.read_bytes() == b"loop-patched"
+        raise RuntimeError("verification failed")
+
+    monkeypatch.setitem(env, "verify_gate", reject)
+    with pytest.raises(RuntimeError, match="verification failed"):
+        main()
+    assert policy.read_bytes() == b"policy" and loop.read_bytes() == b"loop"

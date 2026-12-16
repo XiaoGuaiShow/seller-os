@@ -327,3 +327,141 @@ def test_no_credential_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(source, "configuration", lambda: (REPO, ""))
     with pytest.raises(ServiceError, match="指纹"), source.connect():
         pytest.fail()
+
+
+@pytest.fixture
+def evidence_library(repo, agent):
+    # Deliberately use other IDs and a source revision different from the local version.
+    repo.rows = [
+        row("K071", title="补货需求窗口与交期", scope="按库存池", revision=7),
+        row("K093", title="搜索词报表怎样按广告组核对", scope="仅商品推广", revision=5),
+        row("K094", title="费用怎么分摊", scope="财务"),
+    ]
+    repo.files = {r["path"]: r["title"] + "\n\n" + ("正文。" * 130) + "适用条件见末尾。" for r in repo.rows}
+    apply()
+    return agent
+
+
+def _ask(q, **kw):
+    from app.services import agent_console as console
+    body = console.ChatBody(message=q, system="保留原有设定", ops_context={"board": "console"}, **kw)
+    data, _ = console._resolve_workspace(body, "tester")
+    assert data["message"] == q and data["system"].startswith(body.system)
+    return data["system"]
+
+
+@pytest.mark.parametrize(("q", "num", "revision"), [
+    ("公司统一按 60 天备货吗", "K071", 7),
+    ("所有产品都得备两个月的货吗", "K071", 7),
+    ("同词跨广告组能直接否词吗", "K093", 5),
+    ("同一个词两个组都出了单，要一起否吗", "K093", 5),
+])
+def test_business_questions_use_full_current_body(repo, evidence_library, q, num, revision):
+    prompt = _ask(q)
+    path = f"rules/operations/{num}.md"
+    doc, = json.loads(prompt.splitlines()[-1])
+    assert doc["正文"] == repo.files[path] + "\n"
+    assert doc["出处"].startswith(f"[{num} ")
+    assert doc["出处"].endswith(f" · 修订 {revision}](https://github.com/{REPO}/blob/{repo.sha}/{path})")
+    assert doc["适用范围"] == ("按库存池" if num == "K071" else "仅商品推广")
+
+
+def test_only_fill_missing_topic_once(evidence_library, monkeypatch):
+    k = evidence_library
+    calls = []
+
+    def search(q, limit):
+        calls.append(q)
+        if q == "搜索词 广告组":
+            return [{"id": "company.K093"}]
+        return [{"id": "playbook.example"}, {"id": "company.K071"}]
+
+    monkeypatch.setattr(k, "search", search)
+    q = "备货多少天？同词跨广告组怎么算？"
+    docs = json.loads(_ask(q).splitlines()[-1])
+    assert calls == [q, "搜索词 广告组"]
+    assert [d["适用范围"] for d in docs] == ["按库存池", "仅商品推广"]
+
+
+def test_company_evidence_respects_scope(evidence_library, monkeypatch):
+    k = evidence_library
+    for q, options in [("你好", {}), ("K071", {"inject_retrieval": False}), ("K071", {"persist": False})]:
+        assert _ask(q, **options) == "保留原有设定"
+    for q in ("查 K71", "请查 K0710", "公司怎样请年假", "库存池怎么分"):
+        prompt = _ask(q)
+        assert "未取得" in prompt and "github.com/" not in prompt
+    monkeypatch.setattr(kb.ia, "is_loopback", lambda: False)
+    assert _ask("K071") == "保留原有设定"
+
+
+@pytest.mark.parametrize("problem", ["missing", "tampered", "url", "version", "changed", "offline", "oversize"])
+def test_company_evidence_fails_closed(evidence_library, monkeypatch, problem):
+    k = evidence_library
+    card = k.get_card("company.K071")
+    if problem == "missing":
+        (k._user_base() / card["path"]).unlink()
+    elif problem == "offline":
+        monkeypatch.setattr(kb.ia, "availability", lambda: {})
+    else:
+        if problem == "tampered":
+            card["body"] += "假资料"
+        elif problem == "url":
+            card["source_url"] = "https://example.org/"
+        elif problem == "version":
+            card["current_version_id"] = "other"
+        elif problem == "oversize":
+            card["body"] = "长" * 9000
+            card["body_hash"] = k._hash(card["body"])
+            rows = [json.loads(line) for line in k._sources_file().read_text().splitlines()]
+            rows[0]["body_hash"] = card["body_hash"]
+            k._sources_file().write_text("\n".join(map(json.dumps, rows)))
+
+        def read(cid):
+            if problem == "changed":
+                with k._sources_file().open("a") as f:
+                    f.write("\n")
+            return card
+
+        monkeypatch.setattr(k, "get_card", read)
+    prompt = _ask("查 K071")
+    assert "未取得" in prompt and "github.com/" not in prompt and "假资料" not in prompt
+
+
+def test_retired_and_personal_cards_never_become_company_evidence(repo, evidence_library):
+    k = evidence_library
+    assert "修订 7" in _ask("K071")
+    repo.sha = "b" * 40
+    repo.rows[0]["revision"] = 8
+    repo.files[repo.rows[0]["path"]] = "新的一版正文"
+    apply()
+    current = _ask("K071")
+    assert "修订 8" in current and "新的一版正文" in current and "修订 7" not in current
+    repo.sha = "c" * 40
+    del repo.files[repo.rows.pop(0)["path"]]
+    apply()
+    k.import_text("补货需求窗口与交期", "历史案例 K071，统一备货 60 天。")
+    for q in ["请查 K071", "公司统一按 60 天备货吗"]:
+        prompt = _ask(q)
+        assert "未取得" in prompt and "github.com/" not in prompt and "60 天" not in prompt
+
+
+def test_manual_background_reads_question_without_task_template(evidence_library, tmp_path, monkeypatch):
+    from app.services import automation_steps, schedules
+    monkeypatch.setattr(schedules, "_db_path", lambda: tmp_path / "schedules.db")
+    schedules.init_db()
+    q = "同一个词两个组都出了单，要一起否吗"
+    task = schedules.create_task(name="test", cron="0 0 1 1 *", prompt=q, principal="tester", role="user", enabled=False)
+    seen = []
+    monkeypatch.setattr(kb.ia, "ensure_available", lambda: {"available": True})
+
+    def stream(payload):
+        seen.append(payload)
+        return iter([b'event: final\ndata: {"text":"ok"}\n\n'])
+
+    monkeypatch.setattr(kb.ia, "chat_stream", stream)
+    assert schedules.run_task_now(task, "manual")["status"] == "done"
+    payload, = seen
+    assert payload["approval"] == "none" and payload["plan_mode"] is True
+    assert payload["message"] == q + automation_steps.TASK_FORMAT
+    assert "K093" in payload["system"] and "K071" not in payload["system"]
+    assert not schedules.get_task(task["id"])["enabled"]
