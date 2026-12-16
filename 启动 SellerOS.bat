@@ -1,5 +1,5 @@
 @echo off
-title IvyeaOps
+title SellerOS
 rem Force Python UTF-8 mode so reading UTF-8/中文 config & log files never hits a
 rem GBK decode error on 中文 Windows (default code page cp936).
 set PYTHONUTF8=1
@@ -9,17 +9,17 @@ if not exist ".venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-echo Checking whether IvyeaOps is already running ...
+echo Checking whether SellerOS is already running ...
 powershell -NoProfile -Command "try{ $r=Invoke-WebRequest 'http://127.0.0.1:8001/api/health' -TimeoutSec 2 -UseBasicParsing; if($r.StatusCode -eq 200){exit 0} }catch{}; exit 1"
 if %errorlevel% equ 0 (
-  echo IvyeaOps is ALREADY running. Opening browser ...
+  echo SellerOS is ALREADY running. Opening browser ...
   start "" http://127.0.0.1:8001
   echo You can close this window.
   timeout /t 3 >/dev/null
   exit /b 0
 )
 echo ============================================
-echo   Starting IvyeaOps ...
+echo   Starting SellerOS ...
 echo   Browser will open: http://127.0.0.1:8001
 echo   Keep this window open = server running. Close it = stop.
 echo ============================================

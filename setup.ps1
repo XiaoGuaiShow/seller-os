@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════
-# IvyeaOps — Smart Installer for Windows
+# SellerOS — Smart Installer for Windows
 # Auto-detects & installs all dependencies
 # ═══════════════════════════════════════════════════
 
@@ -15,7 +15,7 @@ function Test-Command($cmd) {
 
 Write-Host ""
 Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "  ║     IvyeaOps — Smart Installer         ║" -ForegroundColor Cyan
+Write-Host "  ║     SellerOS — Smart Installer         ║" -ForegroundColor Cyan
 Write-Host "  ╚═══════════════════════════════════════╝" -ForegroundColor Cyan
 Write-Host ""
 
@@ -101,18 +101,19 @@ if (Test-Command "hermes") {
 Write-Host ""
 
 # ── Step 4: Clone repo ──
-Write-Status "Step 4/5 — Getting IvyeaOps..." "info"
+Write-Status "Step 4/5 — Getting SellerOS..." "info"
 Write-Host ""
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir = $scriptDir
 
 if (Test-Path "$repoDir\docker-compose.yml") {
-    Write-Status "Already in IvyeaOps directory" "ok"
+    Write-Status "Already in SellerOS directory" "ok"
 } else {
-    Write-Status "Cloning IvyeaOps..." "info"
-    $repoDir = "$env:USERPROFILE\ivyea-ops"
-    git clone https://github.com/Hector-xue/IvyeaOps.git $repoDir
+    Write-Status "Cloning SellerOS..." "info"
+    $repoDir = "$env:USERPROFILE\seller-os"
+    git clone https://github.com/XiaoGuaiShow/seller-os.git $repoDir
+    if ($LASTEXITCODE -ne 0) { throw "Unable to clone SellerOS. Check repository availability." }
     Set-Location $repoDir
     Write-Status "Cloned to $repoDir" "ok"
 }
@@ -128,9 +129,9 @@ Set-Location $repoDir
 if (!(Test-Path ".env")) {
     $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
     $pass = -join (1..12 | ForEach-Object { $chars[(Get-Random -Maximum $chars.Length)] })
-    # 两行写进 .env：ADMIN_PASSWORD 由 config 自动 bcrypt 成 hash；
+    # 写进 .env：ADMIN_PASSWORD 由 config 自动 bcrypt 成 hash；
     # PORT 给 docker-compose 用（"${PORT:-8080}:80"），不是给应用读的。
-    "ADMIN_PASSWORD=$pass", "PORT=8080" | Set-Content .env
+    "ADMIN_PASSWORD=$pass", "PORT=8080", "SELLER_OS_VOLUME_SUFFIX=seller-os-data", "SELLER_OS_EXTERNAL_VOLUME=false" | Set-Content .env
     Write-Status "Created .env" "ok"
     Write-Host ""
     Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Yellow
@@ -167,7 +168,7 @@ for ($i = 0; $i -lt 30; $i++) {
 Write-Host ""
 Write-Host "  ╔═══════════════════════════════════════╗" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green
-Write-Host "  ║   IvyeaOps is ready!                   ║" -ForegroundColor Green
+Write-Host "  ║   SellerOS is ready!                   ║" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green
 Write-Host "  ║   Open: http://localhost:$port           ║" -ForegroundColor Green
 Write-Host "  ║                                       ║" -ForegroundColor Green

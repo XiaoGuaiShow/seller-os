@@ -1,14 +1,14 @@
-﻿# IvyeaOps Windows x64 one-click updater.
+﻿# SellerOS Windows x64 one-click updater.
 #
 # Safe update for GitHub Release ZIP installs:
-#   1. stop the background server
-#   2. download the latest IvyeaOps-Windows-x64.zip
+#   1. download and verify the latest SellerOS-Windows-x64.zip
+#   2. stop the background server
 #   3. copy new program files over the current folder
 #   4. keep user data/config: data\, logs\, server\.env
-#   5. restart IvyeaOpsServer.exe
+#   5. restart SellerOS.exe
 
 param(
-    [string]$DownloadUrl = "https://github.com/Hector-xue/IvyeaOps/releases/latest/download/IvyeaOps-Windows-x64.zip",
+    [string]$DownloadUrl = "https://github.com/XiaoGuaiShow/seller-os/releases/latest/download/SellerOS-Windows-x64.zip",
     # Pre-downloaded bundle (the in-app updater downloads with live progress and
     # hands the file here) -- skips the Invoke-WebRequest step entirely.
     [string]$ZipPath = "",
@@ -35,42 +35,39 @@ try {
     Start-Transcript -Path (Join-Path $LogDir "update.log") -Append -Force | Out-Null
 } catch {}
 
-function Write-Info($msg) { Write-Host "[IvyeaOps] $msg" -ForegroundColor Green }
-function Write-Warn($msg) { Write-Host "[IvyeaOps] WARN: $msg" -ForegroundColor Yellow }
+function Write-Info($msg) { Write-Host "[SellerOS] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[SellerOS] WARN: $msg" -ForegroundColor Yellow }
 function Write-Fail($msg) {
-    Write-Host "[IvyeaOps] ERROR: $msg" -ForegroundColor Red
-    if (-not $NonInteractive -and $env:IVYEAOPS_NONINTERACTIVE -ne "1") {
+    Write-Host "[SellerOS] ERROR: $msg" -ForegroundColor Red
+    if (-not $NonInteractive -and $env:SELLER_OS_NONINTERACTIVE -ne "1") {
         Read-Host "Press Enter to exit"
     }
     exit 1
 }
 
-function Stop-IvyeaOps {
+function Stop-SellerOS {
     $StopScript = Join-Path $RepoRoot "scripts\stop-hidden.ps1"
     if (Test-Path $StopScript) {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $StopScript
         return
     }
-    try {
-        $conn = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($conn) { Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue }
-    } catch {}
+    Write-Fail "Missing scripts/stop-hidden.ps1. Update cancelled."
 }
 
 function Find-PackageRoot($ExtractDir) {
-    $directExe = Join-Path $ExtractDir "IvyeaOpsServer.exe"
+    $directExe = Join-Path $ExtractDir "SellerOS.exe"
     if (Test-Path $directExe) { return $ExtractDir }
 
     $dirs = Get-ChildItem $ExtractDir -Directory
     foreach ($d in $dirs) {
-        if (Test-Path (Join-Path $d.FullName "IvyeaOpsServer.exe")) { return $d.FullName }
+        if (Test-Path (Join-Path $d.FullName "SellerOS.exe")) { return $d.FullName }
     }
     return $null
 }
 
 Write-Host ""
 Write-Host "=======================================================" -ForegroundColor Green
-Write-Host "  IvyeaOps Windows x64 updater" -ForegroundColor Green
+Write-Host "  SellerOS Windows x64 updater" -ForegroundColor Green
 Write-Host "=======================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Keeps:   data\, logs\, server\.env"
@@ -81,46 +78,14 @@ $EnvFile = Join-Path $RepoRoot "server\.env"
 $DataDir = Join-Path $RepoRoot "data"
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null }
 
-$TempRoot = Join-Path $env:TEMP ("IvyeaOpsUpdate-" + [Guid]::NewGuid().ToString("N"))
-$ZipPath = Join-Path $TempRoot "IvyeaOps-Windows-x64.zip"
+$TempRoot = Join-Path $env:TEMP ("SellerOSUpdate-" + [Guid]::NewGuid().ToString("N"))
+$ZipPath = Join-Path $TempRoot "SellerOS-Windows-x64.zip"
 $ExtractDir = Join-Path $TempRoot "extract"
 $EnvBackup = Join-Path $TempRoot "server.env.backup"
 
 try {
     New-Item -ItemType Directory -Force -Path $TempRoot, $ExtractDir | Out-Null
     if (Test-Path $EnvFile) { Copy-Item $EnvFile $EnvBackup -Force }
-
-    Write-Info "Stopping background service..."
-    Stop-IvyeaOps
-
-    # Wait for the old server to FULLY exit AND release IvyeaOpsServer.exe. Two
-    # process types must die: the main one (port 8001) AND `IvyeaOpsServer.exe
-    # agent-serve` (:8765). The agent-serve does NOT hold port 8001 and does NOT
-    # lock the main exe -- it only locks _internal\*.pyd. If we broke out as soon as
-    # "port free + main exe unlocked", we'd exit BEFORE killing agent-serve, leaving
-    # it alive to lock a DLL -> robocopy fails (error 32) -> update fails and the
-    # user has to kill it by hand. So each iteration force-kills ALL IvyeaOpsServer
-    # processes by image name FIRST (taskkill /F /IM, WITHOUT /T -- /T would tree-kill
-    # this updater script itself), THEN checks the exit condition, which also
-    # requires zero remaining IvyeaOpsServer processes. NEVER abort on a leftover
-    # (that abort was the v1.1.79 regression: it killed the backend without
-    # restarting -> "waiting for restart timed out"). After 15s we copy+restart
-    # regardless, exactly like the proven v1.1.78 flow.
-    $ServerExePath = Join-Path $RepoRoot "IvyeaOpsServer.exe"
-    for ($i = 0; $i -lt 30; $i++) {
-        try { & taskkill /F /IM IvyeaOpsServer.exe 2>$null | Out-Null } catch {}
-        $portBusy = $null
-        try { $portBusy = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue } catch {}
-        $procLeft = $null
-        try { $procLeft = Get-Process -Name IvyeaOpsServer -ErrorAction SilentlyContinue } catch {}
-        $locked = $false
-        if (Test-Path $ServerExePath) {
-            try { $fs = [System.IO.File]::Open($ServerExePath, 'Open', 'ReadWrite', 'None'); $fs.Close() }
-            catch { $locked = $true }
-        }
-        if (-not $portBusy -and -not $procLeft -and -not $locked) { break }
-        Start-Sleep -Milliseconds 500
-    }
 
     if ($ZipPathParam) {
         Write-Info "Using pre-downloaded package: $ZipPathParam"
@@ -137,7 +102,31 @@ try {
     # DLLs at launch. Best-effort -- never let it abort the update.
     try { Get-ChildItem $ExtractDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue } catch {}
     $PackageRoot = Find-PackageRoot $ExtractDir
-    if (-not $PackageRoot) { Write-Fail "Invalid update package: IvyeaOpsServer.exe not found." }
+    if (-not $PackageRoot) { Write-Fail "Invalid update package: SellerOS.exe not found." }
+
+    Write-Info "Stopping background service..."
+    Stop-SellerOS
+
+    # Wait for this installation and its agent-serve to release the package.
+    $ServerExePath = Join-Path $RepoRoot "SellerOS.exe"
+    for ($i = 0; $i -lt 30; $i++) {
+        Get-Process -Name SellerOS -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $ServerExePath } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        $portBusy = $null
+        try { $portBusy = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue } catch {}
+        $procLeft = $null
+        try { $procLeft = Get-Process -Name SellerOS -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $ServerExePath } } catch {}
+        $locked = $false
+        if (Test-Path $ServerExePath) {
+            try { $fs = [System.IO.File]::Open($ServerExePath, 'Open', 'ReadWrite', 'None'); $fs.Close() }
+            catch { $locked = $true }
+        }
+        if (-not $portBusy -and -not $procLeft -and -not $locked) { break }
+        Start-Sleep -Milliseconds 500
+    }
+
+    if ($locked -or $procLeft -or $portBusy) { Write-Fail "SellerOS or port 8001 is still busy. Program files were not changed." }
 
     Write-Info "Copying program files while keeping data and config..."
     $robocopyArgs = @(
@@ -161,10 +150,10 @@ try {
         Copy-Item $EnvBackup $EnvFile -Force
     }
 
-    $ServerExe = Join-Path $RepoRoot "IvyeaOpsServer.exe"
-    if (-not (Test-Path $ServerExe)) { Write-Fail "IvyeaOpsServer.exe not found after update." }
+    $ServerExe = Join-Path $RepoRoot "SellerOS.exe"
+    if (-not (Test-Path $ServerExe)) { Write-Fail "SellerOS.exe not found after update." }
 
-    Write-Info "Starting IvyeaOps..."
+    Write-Info "Starting SellerOS..."
     Start-Process -FilePath $ServerExe -WorkingDirectory $RepoRoot | Out-Null
     Write-Host ""
     Write-Info "Update complete. Data and config were preserved."

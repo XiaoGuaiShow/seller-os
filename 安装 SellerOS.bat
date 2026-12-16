@@ -1,8 +1,8 @@
 @echo off
-title IvyeaOps Installer
+title SellerOS Installer
 cd /d "%~dp0"
 echo ============================================
-echo   IvyeaOps Installer
+echo   SellerOS Installer
 echo ============================================
 echo.
 echo This will: detect/install Python and Node, install deps,

@@ -1,6 +1,6 @@
 name: CI
 
-# 为什么要有这个：在此之前 IvyeaOps **没有任何跑测试的 CI**（只有 release.yml），
+# 为什么要有这个：在此之前 SellerOS **没有任何跑测试的 CI**（只有 release.yml），
 # 而同步到 GitHub 之后 Windows 用户占多数 —— 也就是说，主要用户所在的平台恰恰是
 # 唯一没被验证过的平台。release.yml 里那个 windows 作业只打包 exe、只冒烟测
 # bundled agent-serve 的 /health，服务本身和各板块一个都没碰过。
@@ -169,7 +169,7 @@ jobs:
 
   powershell-syntax:
     # Windows 安装脚本此前**没有任何门禁** —— 改坏了只有用户装的时候才会发现，
-    # 而那时候他连 IvyeaOps 都还没跑起来，报错也回不到我们这里。
+    # 而那时候他连 SellerOS 都还没跑起来，报错也回不到我们这里。
     # 这里只做解析（不执行），足够挡住语法错、引号/花括号不配平、
     # 反引号续行后带了尾随空格这类静默断行。
     name: PowerShell 脚本语法门禁

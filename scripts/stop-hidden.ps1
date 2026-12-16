@@ -1,43 +1,47 @@
-﻿# Stop the hidden/background IvyeaOps Windows backend.
+﻿# Stop the hidden/background SellerOS Windows backend.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "SilentlyContinue"
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$PidFile = Join-Path $RepoRoot "data\ivyeaops.pid"
+$PidFile = Join-Path $RepoRoot "data\selleros.pid"
 $Stopped = $false
 
+# Never stop another installation just because its port or executable name matches.
+$ServerExe = Join-Path $RepoRoot "SellerOS.exe"
+$VenvPy = Join-Path $RepoRoot "server\.venv\Scripts\python.exe"
 if (Test-Path $PidFile) {
-    try {
-        $pidText = (Get-Content $PidFile -Raw).Trim()
-        if ($pidText -match '^\d+$') {
-            $proc = Get-Process -Id ([int]$pidText) -ErrorAction SilentlyContinue
-            if ($proc) {
-                Stop-Process -Id $proc.Id -Force
-                $Stopped = $true
-            }
+    $pidText = (Get-Content $PidFile -Raw).Trim()
+    if ($pidText -match '^\d+$') {
+        $proc = Get-Process -Id ([int]$pidText) -ErrorAction SilentlyContinue
+        if ($proc -and ($proc.Path -eq $ServerExe -or $proc.Path -eq $VenvPy)) {
+            Stop-Process -Id $proc.Id -Force
+            $Stopped = $true
         }
-    } finally {
-        Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
     }
+    Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
 }
 
-if (-not $Stopped) {
-    $conn = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($conn) {
-        Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue
+# A foreground Python launch does not have a PID file.
+$listener = Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($listener) {
+    $proc = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
+    if ($proc -and $proc.Path -eq $VenvPy) {
+        Stop-Process -Id $proc.Id -Force
         $Stopped = $true
     }
 }
 
-# Also kill `IvyeaOpsServer.exe agent-serve` (:8765) -- it is an IvyeaOpsServer.exe
-# too, so a PID/port-8001-only stop misses it, leaving one IvyeaOpsServer.exe behind
-# after "stop and exit". Kill every instance by image name (/IM, WITHOUT /T so we
-# don't tree-kill this stop script itself).
-try { & taskkill /F /IM IvyeaOpsServer.exe 2>$null | Out-Null; $Stopped = $true } catch {}
+# The packaged agent-serve runs from the same absolute path as the backend.
+foreach ($proc in (Get-Process -Name SellerOS -ErrorAction SilentlyContinue)) {
+    if ($proc.Path -eq $ServerExe) {
+        Stop-Process -Id $proc.Id -Force
+        $Stopped = $true
+    }
+}
 
 if ($Stopped) {
-    Write-Host "[IvyeaOps] Background service stopped." -ForegroundColor Green
+    Write-Host "[SellerOS] Background service stopped." -ForegroundColor Green
 } else {
-    Write-Host "[IvyeaOps] No running background service found." -ForegroundColor Yellow
+    Write-Host "[SellerOS] No running background service found." -ForegroundColor Yellow
 }

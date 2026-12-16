@@ -1,6 +1,6 @@
 # Rendered by scripts/render-deploy.sh from deploy/install.conf.
 # Install:
-#   sudo cp deploy/dist/nginx/ivyea-ops.conf /etc/nginx/conf.d/
+#   sudo cp deploy/dist/nginx/seller-os.conf /etc/nginx/conf.d/
 #   sudo nginx -t && sudo systemctl reload nginx
 #
 # Certbot:
@@ -9,7 +9,7 @@
 # Rate-limit zone for the login endpoint. 10 r/m per client IP is well above
 # any legitimate human retry rate but low enough to blunt credential-stuffing.
 # 10m of shared memory tracks ~160k unique IPs, more than enough.
-limit_req_zone $binary_remote_addr zone=ivyeaops_login:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=selleros_login:10m rate=10r/m;
 
 # --- HTTP → HTTPS redirect ---
 server {
@@ -54,7 +54,7 @@ server {
     # Internal auth check for protected subresources on this same origin.
     location = /_auth {
         internal;
-        proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT}/api/auth/verify;
+        proxy_pass http://127.0.0.1:${SELLER_OS_PORT}/api/auth/verify;
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
         proxy_set_header Host $host;
@@ -66,9 +66,9 @@ server {
     # burst=5 nodelay allows a small flurry (form resubmit, double-click)
     # before returning 429.
     location = /api/auth/login {
-        limit_req zone=ivyeaops_login burst=5 nodelay;
+        limit_req zone=selleros_login burst=5 nodelay;
         limit_req_status 429;
-        proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};
+        proxy_pass http://127.0.0.1:${SELLER_OS_PORT};
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -79,9 +79,9 @@ server {
     # Force download with correct MIME so mobile browsers install the apk
     # instead of displaying gibberish.
     location ~* \.apk$ {
-        proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};
+        proxy_pass http://127.0.0.1:${SELLER_OS_PORT};
         default_type application/vnd.android.package-archive;
-        add_header Content-Disposition 'attachment; filename="ivyea-ops.apk"';
+        add_header Content-Disposition 'attachment; filename="seller-os.apk"';
     }
 
     # --- Long-running AI endpoints ---
@@ -91,7 +91,7 @@ server {
     # browser shows "Network Error". Give them a 900s window (matches the agent
     # CLI caps) and disable buffering.
     location ~ ^/api/(skill-tools/run|market/|playbook/|ad-audit/.*/run|amazon/audit/.*/run|deep-analysis/|assistant/chat|skill/generate-from-idea|listing/projects/[^/]+/generate-) {
-        proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};
+        proxy_pass http://127.0.0.1:${SELLER_OS_PORT};
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -103,10 +103,10 @@ server {
         send_timeout 900s;
     }
 
-    # --- IvyeaOps: everything by default ---
-    # FastAPI serves both /api/* and the built React SPA on 127.0.0.1:${IVYEA_OPS_PORT}.
+    # --- SellerOS: everything by default ---
+    # FastAPI serves both /api/* and the built React SPA on 127.0.0.1:${SELLER_OS_PORT}.
     location / {
-        proxy_pass http://127.0.0.1:${IVYEA_OPS_PORT};
+        proxy_pass http://127.0.0.1:${SELLER_OS_PORT};
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

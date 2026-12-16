@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""IvyeaOps CPU watchdog — alerts on sustained high CPU.
+"""SellerOS CPU watchdog — alerts on sustained high CPU.
 
 Runs out-of-process (cron, every minute) so it can detect the very thing
-that would prevent IvyeaOps from monitoring itself: a CPU-bound runaway
+that would prevent SellerOS from monitoring itself: a CPU-bound runaway
 inside the uvicorn event loop. The systemd watchdog catches the worst
 case (process is unresponsive); this catches the slower kind where the
 process is "alive" but burning CPU on a tight loop.
 
 Logic:
-  1. Resolve the IvyeaOps MainPID via systemd
+  1. Resolve the SellerOS MainPID via systemd
   2. Sample %CPU using two /proc/<pid>/stat reads ~3s apart
-  3. Append the sample (timestamp, %cpu) to /tmp/IvyeaOps-cpu-history.json
+  3. Append the sample (timestamp, %cpu) to /tmp/SellerOS-cpu-history.json
      keeping only the last SUSTAIN_MIN minutes of samples
   4. If every sample in the window is above THRESHOLD_PCT, push an alert
   5. After alerting, wait COOLDOWN_MIN before the next push
@@ -19,7 +19,7 @@ Two delivery channels, tried in order:
   A) Custom-bot webhook   (simple but needs keyword/signature setup)
   B) Feishu App API       (uses self-built app credentials)
 
-Configuration source (single source of truth = IvyeaOps hub_settings.json,
+Configuration source (single source of truth = SellerOS hub_settings.json,
 written via the web UI's 系统配置 page). Keys consulted:
 
   alert_webhook       Custom-bot webhook URL (channel A)
@@ -31,13 +31,13 @@ written via the web UI's 系统配置 page). Keys consulted:
   alert_cooldown      Minutes between alerts (default 30)
 
 If a key is empty in hub_settings.json we fall back to the corresponding
-env var (IVYEA_OPS_ALERT_*), then to an optional Hermes .env file for the
+env var (SELLER_OS_ALERT_*), then to an optional Hermes .env file for the
 Feishu trio (FEISHU_APP_ID/FEISHU_APP_SECRET/FEISHU_HOME_CHANNEL) — that
 fallback is purely a convenience for installs that co-host Hermes and
 can be ignored everywhere else.
 
 Cron entry (one minute interval):
-  * * * * * /usr/bin/python3 /opt/ivyeaops/scripts/cpu_alert.py
+  * * * * * /usr/bin/python3 /opt/seller-os/scripts/cpu_alert.py
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "server"))
 
-STATE_PATH = Path("/tmp/IvyeaOps-cpu-history.json")
+STATE_PATH = Path("/tmp/SellerOS-cpu-history.json")
 HERMES_ENV_PATH = Path(os.environ.get("HERMES_ENV", "/root/.hermes/.env"))
 SAMPLE_GAP_S = 3.0  # how far apart the two /proc/stat snapshots are
 
@@ -123,7 +123,7 @@ COOLDOWN_MIN = int(_hub_setting("alert_cooldown") or "30")
 def _systemd_main_pid() -> int | None:
     try:
         out = subprocess.check_output(
-            ["systemctl", "show", "-p", "MainPID", "--value", "ivyea-ops.service"],
+            ["systemctl", "show", "-p", "MainPID", "--value", "seller-os.service"],
             text=True,
             timeout=5,
         ).strip()
@@ -295,7 +295,7 @@ def _hostname() -> str:
 
 # ── 系统级孤儿进程巡检 ──────────────────────────────────────────────────────
 #
-# 上面那套只盯 IvyeaOps 自己的 MainPID —— 它是给"uvicorn 陷进死循环"设计的自监控。
+# 上面那套只盯 SellerOS 自己的 MainPID —— 它是给"uvicorn 陷进死循环"设计的自监控。
 # 代价是**机器上其它任何东西它都看不见**：2026-08-16 在生产机上抓到一个
 # `bun … gbrain config set …`，本该几毫秒退出的一次性命令卡死空转了 8 天半，
 # 一直吃满一个核（2 核机器负载 3.3），全程零告警。同一天还捞出跑了 6 天的测试
@@ -416,7 +416,7 @@ def main() -> int:
             print("\nNo channel is fully configured — aborting.")
             return 2
         msg = (
-            f"✅ IvyeaOps 告警通道测试\n"
+            f"✅ SellerOS 告警通道测试\n"
             f"主机: {_hostname()}\n"
             f"时间: {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
             f"如果你看到这条消息，说明告警链路通畅。"
@@ -463,12 +463,12 @@ def main() -> int:
         peak = max(s["cpu"] for s in in_window)
         avg = sum(s["cpu"] for s in in_window) / len(in_window)
         msg = (
-            f"⚠️ IvyeaOps CPU 持续高位\n"
+            f"⚠️ SellerOS CPU 持续高位\n"
             f"主机: {_hostname()}\n"
             f"PID:  {pid}\n"
             f"窗口: 最近 {SUSTAIN_MIN} 分钟\n"
             f"CPU%: avg={avg:.1f}%, peak={peak:.1f}% (阈值 {THRESHOLD_PCT:.0f}%)\n"
-            f"建议: 立即检查 journalctl -u ivyea-ops --since '10 min ago'"
+            f"建议: 立即检查 journalctl -u seller-os --since '10 min ago'"
         )
         ok, _channel = _push(msg)
         if ok:
@@ -481,7 +481,7 @@ def main() -> int:
 
 def _report_orphans(state: dict) -> None:
     """孤儿巡检的告警分支。用**独立**的冷却计时：和主告警共用一个的话，
-    IvyeaOps 自己那条一响就会把孤儿这条压住半小时，而这两件事毫无关系。"""
+    SellerOS 自己那条一响就会把孤儿这条压住半小时，而这两件事毫无关系。"""
     try:
         hits = scan_orphans(state)
     except Exception:  # noqa: BLE001 — 巡检永远不许影响主告警

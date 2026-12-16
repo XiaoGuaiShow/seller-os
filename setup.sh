@@ -2,7 +2,7 @@
 set -e
 
 # ═══════════════════════════════════════════════════
-# IvyeaOps — Smart Setup Script
+# SellerOS — Smart Setup Script
 # Auto-detects & installs all dependencies
 # ═══════════════════════════════════════════════════
 
@@ -19,7 +19,7 @@ err()  { echo -e "${RED}  ✗ $1${NC}"; }
 
 echo ""
 echo "  ╔═══════════════════════════════════════╗"
-echo "  ║     IvyeaOps — Smart Installer         ║"
+echo "  ║     SellerOS — Smart Installer         ║"
 echo "  ╚═══════════════════════════════════════╝"
 echo ""
 
@@ -239,21 +239,21 @@ echo ""
 echo ""
 
 # ── Step 3: Clone repo ────────────────────────────
-log "Step 3/5 — Getting IvyeaOps..."
+log "Step 3/5 — Getting SellerOS..."
 echo ""
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 
 if [[ -f "$REPO_DIR/docker-compose.yml" ]]; then
-    ok "Already in IvyeaOps directory"
+    ok "Already in SellerOS directory"
 else
-    log "Cloning IvyeaOps..."
-    git clone https://github.com/Hector-xue/IvyeaOps.git "$HOME/ivyea-ops" 2>/dev/null || {
-        err "Failed to clone IvyeaOps."
+    log "Cloning SellerOS..."
+    git clone https://github.com/XiaoGuaiShow/seller-os.git "$HOME/seller-os" 2>/dev/null || {
+        err "Failed to clone SellerOS."
         exit 1
     }
-    REPO_DIR="$HOME/ivyea-ops"
+    REPO_DIR="$HOME/seller-os"
     cd "$REPO_DIR"
     ok "Cloned to $REPO_DIR"
 fi
@@ -272,6 +272,8 @@ if [[ ! -f .env ]]; then
     cat > .env << EOF
 ADMIN_PASSWORD=${PASS}
 PORT=8080
+SELLER_OS_VOLUME_SUFFIX=seller-os-data
+SELLER_OS_EXTERNAL_VOLUME=false
 EOF
     ok "Created .env with random password"
     echo ""
@@ -311,7 +313,7 @@ done
 echo ""
 echo "  ╔═══════════════════════════════════════╗"
 echo "  ║                                       ║"
-echo "  ║   IvyeaOps is ready!                   ║"
+echo "  ║   SellerOS is ready!                   ║"
 echo "  ║                                       ║"
 echo "  ║   Open: http://localhost:${PORT:-8080}           ║"
 echo "  ║                                       ║"

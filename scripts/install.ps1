@@ -1,4 +1,4 @@
-﻿# IvyeaOps 一键安装（Windows / PowerShell 5.1+）
+﻿# SellerOS 一键安装（Windows / PowerShell 5.1+）
 #
 # 做的事：
 #   1. 自动检测 Python 3.9+ 和 Node 18+；缺失则用 winget 自动安装
@@ -8,7 +8,7 @@
 #   5. 创建桌面快捷方式（默认后台启动，不常驻终端窗口）
 #   6. 可选：立即启动
 #
-# 用法：双击根目录的「安装 IvyeaOps.bat」，或：
+# 用法：双击根目录的「安装 SellerOS.bat」，或：
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 
 Set-StrictMode -Version Latest
@@ -17,9 +17,9 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $RepoRoot
 
-function Write-Info($msg) { Write-Host "[IvyeaOps] $msg" -ForegroundColor Green }
-function Write-Warn($msg) { Write-Host "[IvyeaOps] 注意: $msg" -ForegroundColor Yellow }
-function Write-Fail($msg) { Write-Host "[IvyeaOps] 错误: $msg" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
+function Write-Info($msg) { Write-Host "[SellerOS] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[SellerOS] 注意: $msg" -ForegroundColor Yellow }
+function Write-Fail($msg) { Write-Host "[SellerOS] 错误: $msg" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
 
 function Test-Cmd($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
@@ -183,17 +183,17 @@ if (Test-Path $EnvFile) {
     @"
 # 由 scripts\install.ps1 生成，可按需修改。完整说明见 docs\CONFIG.md。
 
-IVYEA_OPS_HOST=127.0.0.1
-IVYEA_OPS_PORT=8001
-IVYEA_OPS_DEV=0
+SELLER_OS_HOST=127.0.0.1
+SELLER_OS_PORT=8001
+SELLER_OS_DEV=0
 
 # 会话签名密钥（保密，设好后不要改，否则所有人退出登录）
-IVYEA_OPS_SECRET=$Secret
+SELLER_OS_SECRET=$Secret
 
-IVYEA_OPS_USER=admin
-IVYEA_OPS_PASSWORD_HASH=$PwHash
+SELLER_OS_USER=admin
+SELLER_OS_PASSWORD_HASH=$PwHash
 
-IVYEA_OPS_ALLOWED_ORIGINS=http://127.0.0.1:8001
+SELLER_OS_ALLOWED_ORIGINS=http://127.0.0.1:8001
 "@ | Out-File -FilePath $EnvFile -Encoding utf8
     Write-Info "  server\.env 已创建。"
     if ($Generated) {
@@ -207,7 +207,7 @@ if (-not (Test-Path "$RepoRoot\data")) { New-Item -ItemType Directory -Path "$Re
 
 # ── 4.5 内置 IvyeaAgent ─────────────────────────────────────────────────────
 # 新部署默认使用 IvyeaAgent 承担 Agent、知识库与本地检索；Hermes/Ollama
-# 只作为旧部署兼容组件，需要显式设置 IVYEA_OPS_INSTALL_LEGACY_AI=1 才安装。
+# 只作为旧部署兼容组件，需要显式设置 SELLER_OS_INSTALL_LEGACY_AI=1 才安装。
 Write-Host ""
 Write-Info "安装内置 IvyeaAgent（Agent + 知识库 + 本地检索）..."
 try {
@@ -230,7 +230,7 @@ try {
             $IvyeaAgentRef = $env:IVYEA_AGENT_REF
             if ([string]::IsNullOrWhiteSpace($IvyeaAgentRef)) {
                 try {
-                    $rel = Invoke-RestMethod -TimeoutSec 8 -Headers @{ "User-Agent" = "IvyeaOps" } `
+                    $rel = Invoke-RestMethod -TimeoutSec 8 -Headers @{ "User-Agent" = "SellerOS" } `
                         -Uri "https://api.github.com/repos/Hector-xue/ivyea-agent/releases/latest"
                     $IvyeaAgentRef = $rel.tag_name
                 } catch { $IvyeaAgentRef = $null }
@@ -252,32 +252,32 @@ try {
         & $IvyeaBin self doctor
         try { & $IvyeaBin retrieval sync --json | Out-Null } catch {}
         try { & $IvyeaBin self service-start --host 127.0.0.1 --port 8765 | Out-Host } catch {
-            Write-Warn "IvyeaAgent 服务暂未启动；打开 IvyeaOps 后会自动重试拉起。"
+            Write-Warn "IvyeaAgent 服务暂未启动；打开 SellerOS 后会自动重试拉起。"
         }
         Write-Info "  IvyeaAgent 已就绪：$IvyeaBin"
     } else {
-        Write-Warn "未检测到 ivyea.exe；IvyeaOps 仍可启动，但右下角 IvyeaAgent 会显示未连接。"
+        Write-Warn "未检测到 ivyea.exe；SellerOS 仍可启动，但右下角 IvyeaAgent 会显示未连接。"
     }
 } catch {
-    Write-Warn "IvyeaAgent 自动安装失败（不影响 IvyeaOps 主程序）：$_"
+    Write-Warn "IvyeaAgent 自动安装失败（不影响 SellerOS 主程序）：$_"
     Write-Warn "可设置 IVYEA_AGENT_LOCAL 指向本地 ivyea-agent 源码后重跑安装脚本。"
 }
 
-if ($env:IVYEA_OPS_INSTALL_LEGACY_AI -eq "1") {
+if ($env:SELLER_OS_INSTALL_LEGACY_AI -eq "1" -or (-not $env:SELLER_OS_INSTALL_LEGACY_AI -and $env:IVYEA_OPS_INSTALL_LEGACY_AI -eq "1")) {
     try {
         & powershell -NoProfile -ExecutionPolicy Bypass -File "$RepoRoot\scripts\install-components.ps1" -Component legacy
     } catch {
-        Write-Warn "旧兼容组件 Hermes 安装失败（不影响 IvyeaOps 主程序）：$_"
+        Write-Warn "旧兼容组件 Hermes 安装失败（不影响 SellerOS 主程序）：$_"
         Write-Warn "稍后可运行：powershell -ExecutionPolicy Bypass -File scripts\install-components.ps1 -Component legacy"
     }
-    Write-Host "  旧链路安装路径会被 IvyeaOps 自动发现；如未识别，可在「系统配置 → 智能体」里填路径。" -ForegroundColor Yellow
+    Write-Host "  旧链路安装路径会被 SellerOS 自动发现；如未识别，可在「系统配置 → 智能体」里填路径。" -ForegroundColor Yellow
 }
 
 # ── 5. 桌面快捷方式（默认后台启动，不常驻终端窗口）──────────────────────────────
-$Launcher = "$RepoRoot\启动 IvyeaOps (后台).vbs"
-$DebugLauncher = "$RepoRoot\启动 IvyeaOps.bat"
+$Launcher = "$RepoRoot\启动 SellerOS (后台).vbs"
+$DebugLauncher = "$RepoRoot\启动 SellerOS.bat"
 if (-not (Test-Path $Launcher)) {
-    Write-Warn "未找到「启动 IvyeaOps (后台).vbs」，将退回使用可见窗口启动器。"
+    Write-Warn "未找到「启动 SellerOS (后台).vbs」，将退回使用可见窗口启动器。"
     $Launcher = $DebugLauncher
 }
 if (-not (Test-Path $Launcher)) {
@@ -287,32 +287,32 @@ if (Test-Path $Launcher) {
 try {
     $Desktop = [Environment]::GetFolderPath("Desktop")
     $WshShell = New-Object -ComObject WScript.Shell
-    $Shortcut = $WshShell.CreateShortcut("$Desktop\IvyeaOps.lnk")
+    $Shortcut = $WshShell.CreateShortcut("$Desktop\SellerOS.lnk")
     $Shortcut.TargetPath = $Launcher
     $Shortcut.WorkingDirectory = $RepoRoot
-    $Shortcut.Description = "启动 IvyeaOps 工作台"
+    $Shortcut.Description = "启动 SellerOS 工作台"
     $ShortcutIcon = "$RepoRoot\client\public\favicon.ico"  # 圆角多尺寸 ICO，用于 Windows 桌面快捷方式
     if (Test-Path $ShortcutIcon) {
         $Shortcut.IconLocation = $ShortcutIcon
     }
     $Shortcut.Save()
-    Write-Info "  桌面快捷方式已创建：IvyeaOps"
+    Write-Info "  桌面快捷方式已创建：SellerOS"
 } catch {
-    Write-Warn "桌面快捷方式创建失败（不影响使用），可手动双击「启动 IvyeaOps.bat」。"
+    Write-Warn "桌面快捷方式创建失败（不影响使用），可手动双击「启动 SellerOS.bat」。"
 }
 }
 
 # ── 6. 完成 / 可选立即启动 ────────────────────────────────────────────────────
 Write-Host ""
 Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
-Write-Host "  IvyeaOps 安装完成！" -ForegroundColor Green
+Write-Host "  SellerOS 安装完成！" -ForegroundColor Green
 Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Green
 Write-Host ""
-Write-Host "  以后双击桌面「IvyeaOps」即可后台启动，不会常驻终端窗口。"
-Write-Host "  需要停止后台服务时，双击「停止 IvyeaOps.bat」。"
-Write-Host "  如果需要查看启动日志/排错，可双击「启动 IvyeaOps.bat」（可见窗口模式）。"
+Write-Host "  以后双击桌面「SellerOS」即可后台启动，不会常驻终端窗口。"
+Write-Host "  需要停止后台服务时，双击「停止 SellerOS.bat」。"
+Write-Host "  如果需要查看启动日志/排错，可双击「启动 SellerOS.bat」（可见窗口模式）。"
 Write-Host "  想让同一局域网（同 Wi-Fi/路由器）下的其他电脑、手机也能用？"
-Write-Host "    双击「启动 IvyeaOps (局域网共享).bat」——它会自动探测本机 IP、放行防火墙，"
+Write-Host "    双击「启动 SellerOS (局域网共享).bat」——它会自动探测本机 IP、放行防火墙，"
 Write-Host "    并在窗口里显示让别人访问的网址，对方浏览器打开即可，无需安装任何东西。" -ForegroundColor Yellow
 Write-Host "  首次登录后会有向导，按提示连上 AI 模型即可用全部 AI 功能。"
 Write-Host "  注意：Windows 上终端(PTY)板块不可用，其余功能均正常。"
