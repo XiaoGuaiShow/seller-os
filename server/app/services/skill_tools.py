@@ -300,7 +300,8 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
     }
 
     if skill_name in (_KEYWORDS, _COPY_AUDIT):
-        _prepare_marketing_task(payload, skill_name, skill_body, str(params.get("task") or ""))
+        # 产品资料可能要读取远端卡片和 PDF，不阻塞事件循环。
+        await asyncio.to_thread(_prepare_marketing_task, payload, skill_name, skill_body, str(params.get("task") or ""))
 
     loop = asyncio.get_running_loop()
     queue: "asyncio.Queue[tuple[str, str] | None]" = asyncio.Queue()
