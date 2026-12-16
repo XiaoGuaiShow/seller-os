@@ -8,10 +8,11 @@ from typing import Any, Awaitable, Callable
 from app.services import custom_source_mcp as mcp
 
 _BASE = "https://mcp.sellersprite.com/v2/mcp"
+# 与 tools/list 中的 name 完全一致。不要把接口文档的点号标识传给 tools/call。
 REQUIRED_TOOLS = frozenset({
-    "asin.detail", "asin.list", "asin.sales.trend", "keyword.asin.list",
-    "keyword.trend", "keyword.aba.trend", "keyword.batch.info", "keyword.related.list",
-    "category.search", "category.top.list", "category.report.detail",
+    "asin_detail", "asin_list", "asin_sales_trend", "keyword_asin_list",
+    "keyword_trend", "keyword_aba_trend", "keyword_batch_info", "keyword_related_list",
+    "category_search", "category_top_list", "category_report_detail",
 })
 _PRODUCT_FIELDS = ["asin", "title", "brand", "price", "bsr", "rating", "reviewCount",
                    "monthlySales", "variations", "coupon"]
@@ -70,19 +71,19 @@ async def _run_steps(steps: list[tuple[str, str, dict]], progress: ProgressFn) -
 async def keyword_pipeline(query: str, marketplace: str, progress: ProgressFn) -> tuple[dict, list[str]]:
     args = {"marketplace": marketplace, "keyword": query, "granularity": "MONTH"}
     return await _run_steps([
-        ("关键词搜索/购买趋势", "keyword.trend",
+        ("关键词搜索/购买趋势", "keyword_trend",
          {**args, "metrics": ["searchVolume", "purchaseVolume", "purchaseRate"]}),
-        ("ABA 排名趋势", "keyword.aba.trend", {**args, "metrics": ["abaRank"]}),
+        ("ABA 排名趋势", "keyword_aba_trend", {**args, "metrics": ["abaRank"]}),
     ], progress)
 
 
 async def asin_pipeline(asin: str, marketplace: str, progress: ProgressFn) -> tuple[dict, list[str]]:
     args = {"marketplace": marketplace, "asins": [asin]}
     return await _run_steps([
-        ("商品详情", "asin.detail", args),
-        ("销量趋势", "asin.sales.trend", {"marketplace": marketplace, "asin": asin,
+        ("商品详情", "asin_detail", args),
+        ("销量趋势", "asin_sales_trend", {"marketplace": marketplace, "asin": asin,
                                       "metrics": ["parentSales", "childSales", "price"]}),
-        ("流量关键词概览", "keyword.asin.list", args),
+        ("流量关键词概览", "keyword_asin_list", args),
     ], progress)
 
 
@@ -238,7 +239,7 @@ def _empty_pulse(asin: str, marketplace: str, error: str | None) -> dict[str, An
 
 async def home_asin_pulse(asin: str, marketplace: str) -> dict[str, Any]:
     try:
-        payload = await _query("asin.list", marketplace, asins=[asin], includeFields=_PRODUCT_FIELDS)
+        payload = await _query("asin_list", marketplace, asins=[asin], includeFields=_PRODUCT_FIELDS)
     except Exception as exc:
         return _empty_pulse(asin, marketplace, str(exc))
     row = _product(payload, asin)
@@ -252,13 +253,13 @@ async def home_asin_pulse(asin: str, marketplace: str) -> dict[str, Any]:
 
 
 async def _keyword(keyword, marketplace):
-    return _keyword_exact(await _query("keyword.batch.info", marketplace, keywords=[keyword]), keyword)
+    return _keyword_exact(await _query("keyword_batch_info", marketplace, keywords=[keyword]), keyword)
 
 
 async def home_keyword_pulse(keyword: str, marketplace: str) -> dict[str, Any]:
     detail_result, trend_result = await asyncio.gather(
         _keyword(keyword, marketplace),
-        _query("keyword.trend", marketplace, keyword=keyword, metrics=["searchVolume"]),
+        _query("keyword_trend", marketplace, keyword=keyword, metrics=["searchVolume"]),
         return_exceptions=True,
     )
     detail_error = str(detail_result) if isinstance(detail_result, Exception) else None
@@ -280,7 +281,7 @@ async def home_keyword_pulse(keyword: str, marketplace: str) -> dict[str, Any]:
 
 async def home_keyword_extends(keyword: str, marketplace: str) -> tuple[list[dict[str, Any]], str | None]:
     try:
-        payload = await _query("keyword.related.list", marketplace, seedKeyword=keyword, page={"size": 50})
+        payload = await _query("keyword_related_list", marketplace, seedKeyword=keyword, page={"size": 50})
     except Exception as exc:
         return [], str(exc)
     out = [{"keyword": row["keyword"], "monthly_search": _num(row.get("searchVolume")),
@@ -302,12 +303,12 @@ async def _resolve_home_node(query, marketplace):
     if re.fullmatch(r"\d+(?::\d+)*", query):
         return query, None, "nodeId"
     if _ASIN_RE.fullmatch(query.upper()):
-        row = _product(await _query("asin.detail", marketplace, asins=[query.upper()],
+        row = _product(await _query("asin_detail", marketplace, asins=[query.upper()],
                                     includeFields=["asin", "categoryId", "categoryPath"]), query)
         if row.get("categoryId"):
             return str(row["categoryId"]), (row.get("categoryPath") or [None])[-1], "asin"
     else:
-        rows = _items(await _query("category.search", marketplace, keyword=query))
+        rows = _items(await _query("category_search", marketplace, keyword=query))
         exact = [r for r in rows if str(r.get("name", "")).casefold() == query.casefold()]
         candidates = exact or rows
         if len(candidates) == 1 and candidates[0].get("categoryId"):
@@ -325,14 +326,14 @@ async def home_category(
               "node_id": "", "category_name": None, "summary": None, "bands": [], "top": [], "data_source": "sellersprite"}
     try:
         if mode == "keyword":
-            raw = await _query("asin.list", marketplace, keyword=query, page={"size": size},
+            raw = await _query("asin_list", marketplace, keyword=query, page={"size": size},
                                includeFields=_PRODUCT_FIELDS)
             result.update(summary_kind="keyword_purchases", sample_basis="标题含关键词的商品")
             purchases = await home_keyword_purchase_evidence(query, marketplace)
         else:
             node, name, source = await _resolve_home_node(query, marketplace)
             result.update(node_id=node.split(":")[-1], node_id_path=node, category_name=name, source=source)
-            raw = await _query("category.top.list", marketplace, categoryId=node, dimension="product", topN=size)
+            raw = await _query("category_top_list", marketplace, categoryId=node, dimension="product", topN=size)
     except Exception as exc:
         return {**result, "error": str(exc)}
     products = [_normalize_market_product(row, row.get("ranking", i + 1))
@@ -355,7 +356,7 @@ async def home_market_metrics(query: str, marketplace: str) -> dict[str, Any]:
         errors.append(str(exc))
     try:
         node_path, category_name, _ = await _resolve_home_node(query.strip(), marketplace)
-        market = await _query("category.report.detail", marketplace, categoryId=node_path,
+        market = await _query("category_report_detail", marketplace, categoryId=node_path,
                               includeFields=["totalSales", "name", "avgPrice"])
         category_name = market.get("name") or category_name
     except Exception as exc:
@@ -396,8 +397,8 @@ async def _series(tool, marketplace, metric, **kwargs):
 
 
 async def home_keyword_trend_series(keyword: str, marketplace: str):
-    return await _series("keyword.trend", marketplace, "searchVolume", keyword=keyword)
+    return await _series("keyword_trend", marketplace, "searchVolume", keyword=keyword)
 
 
 async def home_product_trend_series(asin: str, marketplace: str):
-    return await _series("asin.sales.trend", marketplace, "parentSales", asin=asin)
+    return await _series("asin_sales_trend", marketplace, "parentSales", asin=asin)
