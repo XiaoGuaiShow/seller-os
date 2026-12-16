@@ -15,7 +15,7 @@ import type {
   IvyeaQuestionRequest,
 } from "../../api/ivyeaAgent";
 
-export const PREFS_KEY = "ivyea-ops.console.prefs";
+export const PREFS_KEY = "seller-os.console.prefs";
 /**
  * 还没发出去的追加指令，按会话存一份。
  *
@@ -23,7 +23,7 @@ export const PREFS_KEY = "ivyea-ops.console.prefs";
  * 而用户以为自己已经说过了。这是"说出去的话必须有着落"这条承诺的最后一段缺口
  * （agent 侧的收件箱只在活轮期间有效，也不该替浏览器记这个）。
  */
-export const QUEUE_KEY = "ivyea-ops.console.queue";
+export const QUEUE_KEY = "seller-os.console.queue";
 
 /**
  * `have >= want` 吗（纯数字点分版本）。取不到版本一律当成"老的"，宁可走兼容分支。
@@ -40,8 +40,8 @@ export function atLeast(have: string, want: string): boolean {
 }
 
 /** 老 AI 问答页遗留在浏览器里的历史，任务台接手搬家（那页已并入任务台）。 */
-export const LEGACY_ASSISTANT_KEY = "ivyea-ops-assistant-sessions";
-export const LEGACY_IMPORTED_KEY = "ivyea-ops-assistant-imported-v1";
+export const LEGACY_ASSISTANT_KEY = "seller-os-assistant-sessions";
+export const LEGACY_IMPORTED_KEY = "seller-os-assistant-imported-v1";
 
 export type Turn = {
   id: string;

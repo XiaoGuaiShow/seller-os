@@ -166,7 +166,7 @@ const TURNS = [
       // 出的图只会显示成一串裸 URL。放进验证台，改坏了能立刻看出来。
       "顺手按你说的风格出了一张主图：",
       "",
-      "![生成的主图](/ivyea-logo.png)",
+      "![生成的主图](/selleros.svg)",
       "",
       "参考的竞品页在 [这里](https://www.amazon.com/dp/B0EXAMPLE1)，原图也留一份：",
       "",
@@ -464,7 +464,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
               "Meidase P70 Trail Camera (Non-Cellular, Non-WiFi)",
               ""][i] || null,
       brand: ["WOSODA", "WOSPORTS", "SPYPOINT", "MAXDONE", "GardePro", "Meidase", ""][i] || null,
-      image: i % 2 === 0 ? "/ivyea-logo.png" : null,
+      image: i % 2 === 0 ? "/selleros.svg" : null,
       price: [56.98, 19.19, 74.99, 51.29, 61.99, 46.99][i], bsr: [12, 55, 88, 140, 23, 61][i],
       bsr_category: "Game & Trail Cameras", est_sales: [2047, 574, 3100, 2300, 1600, 436][i],
       rating: [4.3, 4.1, 4.0, 4.3, 4.0, 4.3][i], review_count: [2948, 3561, 2800, 997, 5000, 857][i],
@@ -675,7 +675,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/ivyea-agent/console/approvals/pending", () => (new URLSearchParams(location.search).get("ap") === "1"
     ? { ok: true, approvals: [
         { request_id: "A-1", session_id: "s-1", op_type: "改广告预算", title: "把「露营椅自动-宽泛」的日预算从 30.00 降到 25.50", requested_at: Date.now() / 1000 - 180 },
-        { request_id: "A-2", session_id: "s-2", op_type: "执行命令", title: "在 /root/ivyea-ops 运行 npm run build", requested_at: Date.now() / 1000 - 1500 },
+        { request_id: "A-2", session_id: "s-2", op_type: "执行命令", title: "在 /root/seller-os 运行 npm run build", requested_at: Date.now() / 1000 - 1500 },
       ] }
     : { ok: true, approvals: [] })],
   ["/skill/trash", [
@@ -746,15 +746,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/home/category", []],
   ["/home/pulse", []],
   ["/auth/admin/users", [
-    { id: 1, email: "admin@ivyea.com", role: "admin", status: "active",
+    { id: 1, email: "admin@example.com", role: "admin", status: "active",
       created_at: 1779000000, approved_at: 1779000000, position: "运营负责人",
       permissions: ["dashboard", "market", "playbook", "listing", "lingxing"] },
-    { id: 2, email: "operator-zhang@ivyea.com", role: "user", status: "active",
+    { id: 2, email: "operator-zhang@example.com", role: "user", status: "active",
       created_at: 1779500000, approved_at: 1779600000, position: "广告优化师",
       permissions: ["lingxing", "market"] },
-    { id: 3, email: "newcomer@ivyea.com", role: "user", status: "pending",
+    { id: 3, email: "newcomer@example.com", role: "user", status: "pending",
       created_at: 1780400000, approved_at: null, position: "", permissions: [] },
-    { id: 4, email: "left-the-company@ivyea.com", role: "user", status: "suspended",
+    { id: 4, email: "left-the-company@example.com", role: "user", status: "suspended",
       created_at: 1778000000, approved_at: 1778100000, position: "选品", permissions: ["market"] },
   ]],
   ["/auth/admin/permissions-catalog", {
@@ -865,7 +865,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       { path: "/root/feishu-claude-relay", name: "feishu-claude-relay", type: "directory" },
       { path: "/root/harness", name: "harness", type: "directory" },
       { path: "/root/ivyea-agent", name: "ivyea-agent", type: "directory" },
-      { path: "/root/ivyea-ops", name: "ivyea-ops", type: "directory" },
+      { path: "/root/seller-os", name: "seller-os", type: "directory" },
       { path: "/root/.cache", name: ".cache", type: "directory" },
     ],
   }],
@@ -944,7 +944,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/skill-tools/runs", { runs: [] }],
   ["/skill/stats", { total_skills: 98, total_size_bytes: 1048576,
                      categories: { amazon: 5, research: 12 }, recently_edited: [] }],
-  ["/skill/agent-sync", { domains: ["amazon"], roots: ["/root/ivyea-ops/data/skills/amazon"],
+  ["/skill/agent-sync", { domains: ["amazon"], roots: ["/root/seller-os/data/skills/amazon"],
                           registered: true, count: 5 }],
   // 字段名照抄 server/app/services/skill_repo.py 的 SkillMeta。
   // updated_at 漏了的话界面上是「Invalid Date」—— 猜字段名就是这么露馅的。
@@ -1041,7 +1041,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
               model: { model: "deepseek-v4-pro" } },
   })],
   // 版本卡片 + 一键更新。**默认装成 Windows 内置（frozen）且有新版** —— 这一档的
-  // 结果文案最长（"内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」…"），
+  // 结果文案最长（"内置 IvyeaAgent 随 SellerOS 一起更新——请用左下角的「更新」…"），
   // 版式一旦收不住，就是它把「版本与更新」这张卡撑得老高、连带拉高同排两张。
   // ?agentfrozen=0 换成可独立升级的源码装（结果文案很短，验的是另一端）。
   ["/ivyea-agent/version", () => {
@@ -1055,7 +1055,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     const frozen = new URLSearchParams(location.search).get("agentfrozen") !== "0";
     return frozen
       ? { phase: "done", percent: 100, before: "1.16.3", after: "1.16.3", ok: true,
-          note: "内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」升级 IvyeaOps 即可。" }
+          note: "内置 IvyeaAgent 随 SellerOS 一起更新——请用左下角的「更新」升级 SellerOS 即可。" }
       : { phase: "done", percent: 100, before: "1.16.3", after: "1.16.4", ok: true, note: "" };
   }],
   // 模型选择器的数据源。**必须有没配 key 的那几家**：面板把它们收进「未配置密钥」
@@ -2694,7 +2694,7 @@ export function installMockApi(): void {
         // 验证台必须真发这个事件，否则"点一下说这条没关系"那条路没法在真实组件树上验。
         send("memory_recall", { session_id: "s-live", count: 2,
                                 names: ["reference/DeepSeek harness 凭据配置位置",
-                                        "project/ivyea-ops console 双卡合并口径"] });
+                                        "project/seller-os console 双卡合并口径"] });
         send("context", { used: 9860, window: 128000, percent: 7.7, estimated: true,
                           model: "deepseek-v4-pro",
                           breakdown: { system: 1520, tools: 6910, messages: 1430 } });
@@ -2992,7 +2992,7 @@ export function installMockApi(): void {
             if (cross.length && i === 3) send({ type: "crosscheck", phase: "source", source: "Sorftime", ok: true });
           }
           if (cross.length) {
-            send({ type: "token", provider: "ivyea-ops", text:
+            send({ type: "token", provider: "seller-os", text:
               "## 多源交叉验证\n\n同一组核心指标，2 家数据源各取一遍，程序直接比对（不经过 AI）。\n\n" +
               "| 指标 | Sorftime | 卖家精灵 | 一致性 |\n|---|---:|---:|---|\n" +
               "| 月搜索量 | 41,200 | 39,000 | 一致（差 6%） |\n| 类目月销量 | 120,000 | 92,000 | 有出入（差 26%） |\n" +

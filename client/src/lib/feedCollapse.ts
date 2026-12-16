@@ -14,7 +14,7 @@
  * 莫名其妙地看到某几块是展开的。全局默认值则持久化 —— 那是长期偏好。
  */
 
-const KEY = "ivyea.console.feedCollapsed";
+const KEY = "seller-os.console.feedCollapsed";
 
 type Listener = () => void;
 

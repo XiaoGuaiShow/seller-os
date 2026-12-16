@@ -35,7 +35,7 @@ export default function AgentUpdateRow() {
    * 内置（frozen）构建下的「重新检查」。
    *
    * 这一档**没有"独立升级"这回事**：点原来的「检查并更新」，后端只会立刻回一段
-   * "内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」…"，和卡片说明里
+   * "内置 IvyeaAgent 随 SellerOS 一起更新——请用左下角的「更新」…"，和卡片说明里
    * 那句一字不差。在一张 180px 宽的卡里把同一句话再说一遍，卡片被撑到 700px 高，
    * 同排两张还跟着一起拉高（align-items:stretch）。所以这一档只保留"检查"这半件
    * 事：重新拉一次版本号，结果一行话说完。
@@ -64,7 +64,7 @@ export default function AgentUpdateRow() {
           setVer(p.after || ver);
           if (p.ok) load();   // 刷新 最新版/有更新 徽标
           setMsg(p.ok
-            ? { ok: true, text: p.note ? p.note                               // frozen: 随 IvyeaOps 更新的说明
+            ? { ok: true, text: p.note ? p.note                               // frozen: 随 SellerOS 更新的说明
                 : (p.before === p.after ? `已是最新（${p.after || "未知"}）` : `已更新 ${p.before || "?"} → ${p.after || "?"}`) }
             : { ok: false, text: p.note || p.error || "更新失败" });
         }
@@ -96,12 +96,12 @@ export default function AgentUpdateRow() {
           ? "（暂时无法连 GitHub 检查最新版，可能网络问题，稍后再试）。"
           : hasUpd
             ? (frozen
-                ? "，有新版：内置版本随 IvyeaOps 一起更新，请点左下角「更新」升级。"
+                ? "，有新版：内置版本随 SellerOS 一起更新，请点左下角「更新」升级。"
                 : "，点「检查并更新」升级。")
             : "（已是最新）。"}
-        {/* 上面那句已经把"随 IvyeaOps 更新"说清楚了，就别再缀一遍 —— 这张卡只有
+        {/* 上面那句已经把"随 SellerOS 更新"说清楚了，就别再缀一遍 —— 这张卡只有
             180px 宽，重复一句就是多占三四行。只有没提到它的时候才补这个尾巴。 */}
-        {frozen && !hasUpd && <>{" "}<span style={{ color: "var(--t3)" }}>（内置版本，随 IvyeaOps 更新）</span></>}
+        {frozen && !hasUpd && <>{" "}<span style={{ color: "var(--t3)" }}>（内置版本，随 SellerOS 更新）</span></>}
       </div>
       {busy && (
         <div style={{ margin: "8px 0" }}>

@@ -38,7 +38,7 @@ export const TOURS: Record<string, TourStep[]> = {
   "/console": [
     {
       title: "任务台 · 一个入口把活派出去",
-      body: "不用再想「这件事该去哪个板块」。直接说需求，Ivyea 会自己挑技能、调板块能力去拿真实数据，再把结论给你。",
+      body: "不用再想「这件事该去哪个板块」。直接说需求，SellerOS 会自己挑技能、调板块能力去拿真实数据，再把结论给你。",
     },
     { sel: ".cc-scenes", title: "不知道说什么？点场景", body: "这些是常见的开场，点一下就把提示词填进输入框，改改就能发。" },
     { sel: ".cc-bar", title: "输入框下面这一行是真开关", body: "工作区 / 审批档位 / 模型，选了就真的按那个跑。审批分三档：默认「只读」只分析绝不动数据；「审批放行」每次写入弹确认卡；「完全放行」这一轮直接执行。技能按对话自动匹配，不用挑。" },
@@ -65,7 +65,7 @@ export const TOURS: Record<string, TourStep[]> = {
   "/dashboard": DASHBOARD_TOUR,
   "/store": STORE_TOUR,
   // "/" 现在只是按外壳模式分流的落地跳转，几乎停不住；键留着是为了老的
-  // "已看过" 记录（ivyea-tour:/）仍然有效。**必须和 /dashboard 共用同一份步骤** ——
+  // "已看过" 记录（seller-os-tour:/）仍然有效。**必须和 /dashboard 共用同一份步骤** ——
   // 这里以前是手抄的第二份，于是驾驶舱改版之后它还在讲"五个标签页"。
   "/": DASHBOARD_TOUR,
 

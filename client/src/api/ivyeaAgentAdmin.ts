@@ -151,7 +151,7 @@ export type OpsToolInfo = {
   long_running?: boolean;
 };
 
-export async function ivyeaOpsTools(params?: { module?: string; query?: string }) {
+export async function sellerOsTools(params?: { module?: string; query?: string }) {
   const { data } = await api.get<{ ok: boolean; tools: OpsToolInfo[]; modules: string[] }>(
     "/ivyea-agent/ops-tools",
     { params },

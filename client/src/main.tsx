@@ -1,3 +1,5 @@
+import "./lib/migrateBrandStorage";
+import { BRAND } from "./lib/brand";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
@@ -39,6 +41,8 @@ import { applyAppearance } from "./lib/appearance";
 import "./widgets";
 import { DEFAULT_THEME, THEME_KEY, applyThemeAttrs, isThemeId, migrateTheme } from "./lib/themes";
 
+document.title = BRAND.title;
+
 // 系统标记：Windows 上字体要换系统字体才清楚（refine.css 的 html[data-os="win"]）。
 // 必须在第一次渲染前写上，否则会先用 Inter 画一帧再跳字体。
 {
@@ -64,7 +68,7 @@ applyThemeAttrs(isThemeId(saved) ? saved : DEFAULT_THEME);
 if (migrated) {
   // 提示交给 React 那边渲染（此刻还没挂载）。用全局标记而不是事件：
   // 事件在监听器注册之前发出去就丢了。值是换走的那套主题 id（提示里「换回某某」用）。
-  (window as unknown as { __ivyeaThemeMigrated?: string }).__ivyeaThemeMigrated = migrated;
+  (window as unknown as { __sellerOsThemeMigrated?: string }).__sellerOsThemeMigrated = migrated;
 }
 
 // Apply persisted appearance (user font override + global zoom) before mount,

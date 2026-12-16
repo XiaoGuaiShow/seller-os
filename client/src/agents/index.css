@@ -99,10 +99,10 @@
     }
   }
 
-  /* .dark 这个 class 是打在 #agents-root 自身上的（见 utils/ivyeaOpsTheme.ts），
+  /* .dark 这个 class 是打在 #agents-root 自身上的（见 utils/sellerOsTheme.ts），
      所以写成 #agents-root.dark 而不是后代选择器。同样不能是裸 .dark —— 理由同上。 */
   #agents-root.dark {
-    /* IvyeaOps 暗夜主题色系 */
+    /* SellerOS 暗夜主题色系 */
     --background: 0 0% 5%;           /* #0c0c0c */
     --foreground: 0 0% 91%;          /* #e8e8e8 */
     --card: 0 0% 7%;                 /* #111111 */

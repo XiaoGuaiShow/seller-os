@@ -382,7 +382,7 @@ export default function FeishuSection({ vals, set, save: rawSave, onSaved }: {
       <div className="hs-field-group-title">兜底与自检</div>
       <Field label={<><Tag kind="opt">可选</Tag>群机器人 Webhook</>} hint={<>
         应用发不出去时的兜底通道（纯文本）。<b>它没有回调，永远点不了按钮</b> ——
-        只配它的话，卡片和审批都不会有。群机器人要设关键词 “IvyeaOps” 或 “CPU”。
+        只配它的话，卡片和审批都不会有。群机器人要设关键词 “SellerOS” 或 “CPU”。
       </>}>
         <SecretInput value={vals.alert_webhook || ""} onChange={(v) => set("alert_webhook", v)}
           placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />

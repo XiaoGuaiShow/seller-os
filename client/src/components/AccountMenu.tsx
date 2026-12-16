@@ -179,10 +179,10 @@ export default function AccountMenu(props: AccountMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        {/* 头像位放 Ivyea logo 而不是姓名首字母：这个位置**点不出上传头像**，
+        {/* 头像位放 SellerOS logo 而不是姓名首字母：这个位置**点不出上传头像**，
             那就不该摆一个看起来可以换、其实换不了的占位符。 */}
         <span className="sb-acct-avatar">
-          <BrandLogo alt="Ivyea" />
+          <BrandLogo alt="SellerOS" />
           {hasUpdate && <span className="sb-acct-dot" aria-label="发现新版本" />}
         </span>
         <span className="sb-acct-text">

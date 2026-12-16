@@ -18,11 +18,11 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("[IvyeaOps] render error:", error, info.componentStack);
+    console.error("[SellerOS] render error:", error, info.componentStack);
 
     // **报到服务端。** 只打 console 等于这条信息只存在于用户的浏览器里 ——
     // 用户说"知识库偶尔白屏、刷新才好"，而维护者这边什么都看不到，只能靠猜。
-    // 现在它会落进服务端日志（journalctl -u ivyea-ops），带上是哪一页、什么错、
+    // 现在它会落进服务端日志（journalctl -u seller-os），带上是哪一页、什么错、
     // 组件栈。用裸 fetch 而不是 axios 实例：这一刻应用已经崩了，能少依赖一层是一层。
     try {
       fetch("/api/client-error", {

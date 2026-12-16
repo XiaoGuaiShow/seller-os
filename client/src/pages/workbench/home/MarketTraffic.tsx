@@ -49,7 +49,7 @@ export default function MarketTraffic({ marketplace, dataSource }: { marketplace
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
-  const [view, setView] = useState<View>(() => (localStorage.getItem("ivyea-ops-mkt-view") as View) || "month");
+  const [view, setView] = useState<View>(() => (localStorage.getItem("seller-os-mkt-view") as View) || "month");
   const [catInput, setCatInput] = useState("");
   const [dailyBusy, setDailyBusy] = useState(false);
   const [dailyMsg, setDailyMsg] = useState("");
@@ -57,7 +57,7 @@ export default function MarketTraffic({ marketplace, dataSource }: { marketplace
   const notify = useToast();
   const sourceName = dataSourceMeta(dataSource).name;
 
-  useEffect(() => { localStorage.setItem("ivyea-ops-mkt-view", view); }, [view]);
+  useEffect(() => { localStorage.setItem("seller-os-mkt-view", view); }, [view]);
 
   const mine = items.filter(it => it.marketplace === marketplace);
 

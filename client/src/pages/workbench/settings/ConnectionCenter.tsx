@@ -247,7 +247,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
             <AgentUpdateRow />
             <div className="hs-agent-card">
               <div className="hs-agent-card-title">运行方式</div>
-              <div className="hs-agent-card-desc">服务未启动时，IvyeaOps 自动拉起本机 IvyeaAgent。</div>
+              <div className="hs-agent-card-desc">服务未启动时，SellerOS 自动拉起本机 IvyeaAgent。</div>
               <label className="hs-toggle-line">
                 <input type="checkbox" checked={!!vals.ivyea_agent_auto_start}
                   onChange={(e) => set("ivyea_agent_auto_start", e.target.checked)} />

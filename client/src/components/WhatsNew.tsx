@@ -49,7 +49,7 @@ export const RELEASES: Release[] = [
   },
 ];
 
-const LS_KEY = "ivyea-ops.whatsnew";
+const LS_KEY = "seller-os.whatsnew";
 
 /**
  * 这个浏览器以前用过这个站吗？
@@ -65,11 +65,11 @@ const LS_KEY = "ivyea-ops.whatsnew";
 function looksLikeReturningUser(): boolean {
   const marks = [
     "lingxing.ui.v1",          // 用过领星板块 —— 最精准的一个
-    "ivyea-ops-home-tab",      // 用过驾驶舱
-    "ivyea-ops.theme",         // 换过主题
-    "ivyea-ops.shell",         // 切过外壳模式
-    "ivyea-tour:/dashboard",   // 看过驾驶舱引导
-    "ivyea-tour:/console",     // 看过任务台引导
+    "seller-os-home-tab",      // 用过驾驶舱
+    "seller-os.theme",         // 换过主题
+    "seller-os.shell",         // 切过外壳模式
+    "seller-os-tour:/dashboard",   // 看过驾驶舱引导
+    "seller-os-tour:/console",     // 看过任务台引导
   ];
   try {
     return marks.some((k) => localStorage.getItem(k) !== null);

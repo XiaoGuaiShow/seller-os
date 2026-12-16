@@ -16,7 +16,7 @@ import json, tempfile, subprocess, sys, time, urllib.request, websocket, base64,
 
 def main(url, w, h, out, expr=None, mobile=True, wait=3.5, after=1.0, late=None):
     port = 9333
-    prof = os.path.join(tempfile.gettempdir(), "ivyea-harness-cdp-profile")
+    prof = os.path.join(tempfile.gettempdir(), "seller-os-harness-cdp-profile")
     p = subprocess.Popen(["google-chrome","--headless","--disable-gpu","--no-sandbox",
         f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
         "--window-size=900,1000","--hide-scrollbars","--remote-allow-origins=*","about:blank"],

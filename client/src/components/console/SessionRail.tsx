@@ -31,8 +31,8 @@ import {
 import { errText } from "../../lib/errText";
 
 const DEFAULT_WS = "默认工作区";
-const OPEN_KEY = "ivyea-ops.console.ws-open";
-const SRC_KEY = "ivyea-ops.console.src-filter";
+const OPEN_KEY = "seller-os.console.ws-open";
+const SRC_KEY = "seller-os.console.src-filter";
 // 弹性区大约能装十几条。给 30 只会让"加载更多"永远不出现、滚动条永远很长。
 const PAGE = 15;
 

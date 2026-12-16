@@ -5,7 +5,7 @@ import { dataSourceMeta, type DataSourceId } from "../../../lib/dataSource";
 import Icon from "../../../components/Icon";
 import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton } from "../../../components/ds";
 
-const STORAGE_CAT = "ivyea-ops-home-category-q";
+const STORAGE_CAT = "seller-os-home-category-q";
 
 function fmtVol(v: number | null | undefined): string {
   if (v == null) return "—";

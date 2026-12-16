@@ -170,4 +170,4 @@ export async function markInboxAllRead() {
 }
 
 /** 收件箱有变化（读了 / 处理了）时广播，侧栏徽标据此立刻刷新，而不是等下一轮轮询。 */
-export const INBOX_CHANGED_EVENT = "ivyea-ops:inbox-changed";
+export const INBOX_CHANGED_EVENT = "seller-os:inbox-changed";

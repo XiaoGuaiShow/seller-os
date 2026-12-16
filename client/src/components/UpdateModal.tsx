@@ -1,3 +1,4 @@
+import { BRAND } from "../lib/brand";
 import Icon from "./Icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getUpdateProgress, installUpdate, startUpdateDownload, type UpdateProgress } from "../api/setup";
@@ -52,7 +53,7 @@ export default function UpdateModal({
       }
     }
     if (!stopped.current) {
-      setError("等待服务重启超时。请查看安装目录 logs\\update.log,或手动重启 IvyeaOps。");
+      setError("等待服务重启超时。请查看安装目录 logs\\update.log,或手动重启 SellerOS。");
       setPhase("error");
     }
   }, [currentVersion]);
@@ -183,7 +184,7 @@ export default function UpdateModal({
           )}
           {phase === "error" && (
             <>
-              <a className="tbtn" href="https://github.com/Hector-xue/IvyeaOps/releases/latest"
+              <a className="tbtn" href={BRAND.releases}
                 target="_blank" rel="noreferrer"
                 style={{ padding: "4px 12px", fontSize: "var(--fs-11)", textDecoration: "none" }}>
                 打开 Release 页面
@@ -195,7 +196,7 @@ export default function UpdateModal({
           )}
           {busy && (
             <span style={{ fontSize: "var(--fs-10)", color: "var(--t3)", alignSelf: "center" }}>
-              更新期间请勿关闭 IvyeaOps 窗口
+              更新期间请勿关闭 SellerOS 窗口
             </span>
           )}
         </div>

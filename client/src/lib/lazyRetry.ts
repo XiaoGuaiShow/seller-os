@@ -20,7 +20,7 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
  * 那种情况会落到 ErrorBoundary，由用户点「刷新页面」。
  */
 
-const RELOAD_KEY = "ivyea-ops.chunk-reload-at";
+const RELOAD_KEY = "seller-os.chunk-reload-at";
 const RELOAD_COOLDOWN_MS = 20_000;
 const RETRY_DELAYS_MS = [600];
 

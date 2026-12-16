@@ -35,7 +35,7 @@ export default defineConfig({
   root: "harness",
   plugins: [react(), imageRefStub],
   // public 在项目根，harness 作为 root 时要显式指回去，否则 /favicon.png、
-  // /ivyea-logo.png、/art/bg.png 全 404。
+  // /selleros.svg、/art/bg.png 全 404。
   publicDir: "../public",
   server: {
     host: "127.0.0.1",

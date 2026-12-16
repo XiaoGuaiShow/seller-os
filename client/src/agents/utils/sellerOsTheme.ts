@@ -63,7 +63,7 @@ function readColor(cs: CSSStyleDeclaration, name: string, fallback: string): str
   return m ? rgbToHsl(+m[1], +m[2], +m[3]) : hexToHsl(fallback);
 }
 
-export function applyIvyeaOpsTheme(themeName: string, target?: HTMLElement): void {
+export function applySellerOSTheme(themeName: string, target?: HTMLElement): void {
   const root = target ?? document.documentElement;
   // 读 <html> 上实际生效的那套 —— 调用方保证 data-theme 已经写好了
   // （MainLayout.selectTheme 先 setAttribute 再 dispatch，getComputedStyle

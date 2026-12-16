@@ -225,7 +225,7 @@ async function run() {
     // 它此前只活在内存里：排了两句话、手一抖关了标签页，那两句就没了，而用户
     // 以为自己已经说过了。这是"说出去的话必须有着落"的最后一段缺口。
     const stash = await evaluate(send, `(() => {
-      const keys = Object.keys(localStorage).filter((k) => k.startsWith("ivyea-ops.console.queue"));
+      const keys = Object.keys(localStorage).filter((k) => k.startsWith("seller-os.console.queue"));
       return JSON.stringify(keys.map((k) => [k, localStorage.getItem(k)]));
     })()`);
     // 这一轮里那条已经被 agent 收下了（injected），所以**不该**留在待发盘里 ——
@@ -291,7 +291,7 @@ async function run() {
     // ── 七、盘里留着的那句，重新打开这条会话时会被补发 ────────────────────
     // 放在最后：它会把页面导航走，前面那几段的判据依赖当时的页面状态。
     // 反过来：盘里留着的那句，重新打开这条会话时必须被发出去（不是静静躺着）。
-    await evaluate(send, `localStorage.setItem("ivyea-ops.console.queue:s-live",
+    await evaluate(send, `localStorage.setItem("seller-os.console.queue:s-live",
       JSON.stringify([{ id: "x", text: "刷新前没发出去的那句", state: "queued" }]))`);
     await send("Page.navigate", { url: `${ORIGIN}/?r=/console&session=s-live` });
     await waitFor(send, `!!document.querySelector(".cc-input")`, "重新打开这条会话", 60_000);

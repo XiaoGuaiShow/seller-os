@@ -14,8 +14,8 @@ import { listConfiguredSources, type ConfiguredSource } from "../api/dataSources
 
 export type CrossSurface = "market" | "playbook";
 
-const keyOf = (surface: CrossSurface) => `ivyea-ops.source-all.${surface}`;
-const legacyKeyOf = (surface: CrossSurface) => `ivyea-ops.crosscheck.${surface}`;   // 旧弹窗「记住」的方案
+const keyOf = (surface: CrossSurface) => `seller-os.source-all.${surface}`;
+const legacyKeyOf = (surface: CrossSurface) => `seller-os.crosscheck.${surface}`;   // 旧弹窗「记住」的方案
 
 function readOn(surface: CrossSurface): boolean {
   try {

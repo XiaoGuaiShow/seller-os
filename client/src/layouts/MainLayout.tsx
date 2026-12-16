@@ -1,3 +1,4 @@
+import { BRAND } from "../lib/brand";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { lazyRetry } from "../lib/lazyRetry";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -78,7 +79,7 @@ const PERSISTENT_BOARDS: Record<string, () => ReactElement> = {
 const MOBILE_SB_W = 272;
 
 /** 「全部工具」分组的展开状态（本机偏好）。 */
-const TOOLS_OPEN_KEY = "ivyea-ops.sidebar.tools-open";
+const TOOLS_OPEN_KEY = "seller-os.sidebar.tools-open";
 
 const HIDDEN_STYLE: CSSProperties = {
   position: "absolute", width: 0, height: 0, overflow: "hidden", opacity: 0, pointerEvents: "none",
@@ -126,7 +127,7 @@ export default function MainLayout() {
   );
 
   // Pinned skill tools → dynamic sidebar entries. Refreshed on mount and when
-  // a tool is pinned/unpinned (SkillTools dispatches 'ivyea-ops:pinned-changed').
+  // a tool is pinned/unpinned (SkillTools dispatches 'seller-os:pinned-changed').
   const [pinnedTools, setPinnedTools] = useState<{ name: string; icon: string; label: string }[]>([]);
   useEffect(() => {
     let alive = true;
@@ -143,8 +144,8 @@ export default function MainLayout() {
     };
     load();
     const onChange = () => load();
-    window.addEventListener("ivyea-ops:pinned-changed", onChange);
-    return () => { alive = false; window.removeEventListener("ivyea-ops:pinned-changed", onChange); };
+    window.addEventListener("seller-os:pinned-changed", onChange);
+    return () => { alive = false; window.removeEventListener("seller-os:pinned-changed", onChange); };
   }, []);
 
   const [appVersion, setAppVersion] = useState("dev");
@@ -156,7 +157,7 @@ export default function MainLayout() {
   // 主题清单、图标、中文名、圆点色全部来自 lib/themes —— 这里曾经是五张手抄表，
   // 其中四套主题的强调色和 CSS 里的 --acc 已经对不上（选择器圆点和真实界面两个色）。
   const [theme, setTheme] = useState<string>(() => {
-    const saved = localStorage.getItem("ivyea-ops.theme");
+    const saved = localStorage.getItem("seller-os.theme");
     return isThemeId(saved) ? saved : DEFAULT_THEME;
   });
   // 主题选择器整块搬进了左下角的账户菜单（components/AccountMenu），
@@ -165,7 +166,7 @@ export default function MainLayout() {
   // 发事件会在监听器注册之前就丢掉。
   // 值 = 迁移换走的那套主题 id（提示里给「换回某某」）；没迁移是 null
   const [themeMigrated, setThemeMigrated] = useState<string | null>(
-    () => (window as unknown as { __ivyeaThemeMigrated?: string }).__ivyeaThemeMigrated || null,
+    () => (window as unknown as { __sellerOsThemeMigrated?: string }).__sellerOsThemeMigrated || null,
   );
 
   // 主题的两个维度（配色 data-theme + 形状 data-skin）一次打上，
@@ -175,7 +176,7 @@ export default function MainLayout() {
   }, [theme]);
 
   const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem("ivyea-ops.sidebar.collapsed") === "1" || window.innerWidth <= 680,
+    () => localStorage.getItem("seller-os.sidebar.collapsed") === "1" || window.innerWidth <= 680,
   );
 
   // ── 侧栏拖宽 ──────────────────────────────────────────────────────────
@@ -185,7 +186,7 @@ export default function MainLayout() {
   const SB_MIN = 200;
   const SB_MAX = 420;
   const [sbWidth, setSbWidth] = useState(() => {
-    const v = parseInt(localStorage.getItem("ivyea-ops.sidebar.width") || "", 10);
+    const v = parseInt(localStorage.getItem("seller-os.sidebar.width") || "", 10);
     // 默认 264：196 是"能放下字"的宽度，不是"读着舒服"的宽度 —— 参考图里
     // ChatGPT / deepseek 的侧栏都在 260~330，会话标题基本不截断。
     return Number.isFinite(v) && v >= SB_MIN && v <= SB_MAX ? v : 264;
@@ -204,7 +205,7 @@ export default function MainLayout() {
       setDragging(false);
       // 结束时才落盘：拖动过程中每一帧都写 localStorage 是同步 I/O。
       setSbWidth((w) => {
-        try { localStorage.setItem("ivyea-ops.sidebar.width", String(w)); } catch { /* ignore */ }
+        try { localStorage.setItem("seller-os.sidebar.width", String(w)); } catch { /* ignore */ }
         return w;
       });
     };
@@ -329,7 +330,7 @@ export default function MainLayout() {
     }
     if (updateInfo && !updateInfo.platform_update_supported) {
       alert(updateInfo.detail || "当前平台暂不支持应用内自动更新，将打开 Release 页面。");
-      window.open(updateInfo.release_url || "https://github.com/Hector-xue/IvyeaOps/releases/latest", "_blank");
+      window.open(updateInfo.release_url || BRAND.releases, "_blank");
       return;
     }
     // In-app modal drives the whole flow: download w/ progress → install → poll
@@ -358,11 +359,11 @@ export default function MainLayout() {
     if (!hasTour(p)) { setTourOn(false); return; }
     if (p !== "/console") { setTourOn(false); return; }
     let seen = false;
-    try { seen = localStorage.getItem("ivyea-tour:" + p) === "1"; } catch { /* ignore */ }
+    try { seen = localStorage.getItem("seller-os-tour:" + p) === "1"; } catch { /* ignore */ }
     if (seen) return;
     const t = window.setTimeout(() => {
       setTourOn(true);
-      try { localStorage.setItem("ivyea-tour:" + p, "1"); } catch { /* ignore */ }
+      try { localStorage.setItem("seller-os-tour:" + p, "1"); } catch { /* ignore */ }
     }, 700); // let the board render first
     return () => clearTimeout(t);
   }, [location.pathname]);
@@ -373,14 +374,14 @@ export default function MainLayout() {
   const selectTheme = (t: string) => {
     setTheme(t);
     applyThemeAttrs(t);
-    localStorage.setItem("ivyea-ops.theme", t);
-    window.dispatchEvent(new CustomEvent("ivyea-ops:theme-changed", { detail: t }));
+    localStorage.setItem("seller-os.theme", t);
+    window.dispatchEvent(new CustomEvent("seller-os:theme-changed", { detail: t }));
   };
 
   const toggleSidebar = () => {
     const next = !collapsed;
     setCollapsed(next);
-    localStorage.setItem("ivyea-ops.sidebar.collapsed", next ? "1" : "0");
+    localStorage.setItem("seller-os.sidebar.collapsed", next ? "1" : "0");
   };
 
   const toggleShell = () => {
@@ -517,9 +518,9 @@ export default function MainLayout() {
           : (railCollapsed ? undefined : { width: sbWidth, minWidth: sbWidth })}
       >
         <div className="sb-logo">
-          <div className="sb-logo-name" title="IvyeaOps">
+          <div className="sb-logo-name" title={BRAND.name}>
             <BrandLogo className="sb-logo-img" />
-            <span className="sb-logo-text">IvyeaOps</span>
+            <span className="sb-logo-text">{BRAND.name}</span>
           </div>
           <button
             className="sb-toggle"
@@ -655,7 +656,7 @@ export default function MainLayout() {
             onMouseDown={(e) => { e.preventDefault(); setDragging(true); }}
             onDoubleClick={() => {
               setSbWidth(196);
-              try { localStorage.setItem("ivyea-ops.sidebar.width", "196"); } catch { /* ignore */ }
+              try { localStorage.setItem("seller-os.sidebar.width", "196"); } catch { /* ignore */ }
             }}
             title="拖动调整宽度，双击恢复默认"
             role="separator"

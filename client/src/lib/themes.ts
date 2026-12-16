@@ -3,7 +3,7 @@
  *  在这个文件出现之前，同一份主题清单**手抄了三份**：
  *    · `styles/workbench.css`      16 个 `[data-theme=x]` 变量块（真正生效的那份）
  *    · `layouts/MainLayout.tsx`    THEMES + LABELS + ICONS + NAMES + ACCENTS 五张表
- *    · `agents/utils/ivyeaOpsTheme.ts`  RAW：16 套调色板的 hex 副本，给 agents 子树用
+ *    · `agents/utils/sellerOsTheme.ts`  RAW：16 套调色板的 hex 副本，给 agents 子树用
  *
  *  三份必然漂，而且已经漂了：deep-space / smoke-gold / catppuccin / hermes
  *  这四套的强调色，CSS 里和 TS 里是两个值（hermes 甚至一个是橙 #e8a84a、
@@ -41,7 +41,7 @@ export type ThemeDef = {
    */
   family?: ThemeFamily;
   /**
-   * Logo 怎么配色（2026-12-10）。Logo 是一张绿色渐变的图（public/ivyea-logo.png），放在蓝 / 紫 / 橙 / 红 / 金
+   * Logo 怎么配色（2026-12-10）。Logo 是一张蓝紫渐变的图（public/selleros.svg），放在蓝 / 紫 / 橙 / 红 / 金
    * 这些主题和朱墨里很跳。不给 = brand（原图）。
    *   · brand  原图，品牌绿 —— 本身就是绿色系的主题
    *   · accent 按 Logo 的形状用这套主题的强调色（--acc）重新上色
@@ -119,12 +119,12 @@ export const THEMES: readonly ThemeDef[] = [
 export const DEFAULT_THEME = "zhumo-light";
 
 /** localStorage 键。写在这里，免得四个启动路径各拼一遍字符串。 */
-export const THEME_KEY = "ivyea-ops.theme";
+export const THEME_KEY = "seller-os.theme";
 /**
  * 迁移版本号。**只有它缺席时才动用户已存的主题**，所以这次迁移一辈子只跑一次；
  * 用户之后手动选的任何主题都不会再被覆盖。
  */
-export const MIGRATION_KEY = "ivyea-ops.theme.v";
+export const MIGRATION_KEY = "seller-os.theme.v";
 export const MIGRATION = "6";
 /**
  * 每一版迁移要换走的「上一个默认」。手动挑过别的主题的一律不动。

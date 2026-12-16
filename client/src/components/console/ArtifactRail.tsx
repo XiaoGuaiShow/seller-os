@@ -156,7 +156,7 @@ export default function ArtifactRail({
   };
 
   const downloadReport = () => {
-    saveText(report, `ivyea-${sessionId || "console"}.md`, "text/markdown;charset=utf-8");
+    saveText(report, `seller-os-${sessionId || "console"}.md`, "text/markdown;charset=utf-8");
   };
 
   // 一条产物都没有时整条栏不渲染。

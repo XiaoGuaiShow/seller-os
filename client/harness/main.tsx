@@ -27,19 +27,19 @@ if (location.pathname !== route) {
 const theme = q.get("t") || "ivy-light";
 // ?t=mig:<主题> —— 装成停在某个旧默认上、还没跑过这次迁移的老用户：看换默认主题的一次性提示条
 if (theme.startsWith("mig:")) {
-  localStorage.setItem("ivyea-ops.theme", theme.slice(4));
-  localStorage.removeItem("ivyea-ops.theme.v");
+  localStorage.setItem("seller-os.theme", theme.slice(4));
+  localStorage.removeItem("seller-os.theme.v");
 } else if (theme === "none") {
-  localStorage.removeItem("ivyea-ops.theme");
-  localStorage.removeItem("ivyea-ops.theme.v");
+  localStorage.removeItem("seller-os.theme");
+  localStorage.removeItem("seller-os.theme.v");
 } else {
-  localStorage.setItem("ivyea-ops.theme", theme);
+  localStorage.setItem("seller-os.theme", theme);
   // 写**当前**迁移版本号（以前写死 "3"：每推一版迁移，钉的 ?t=ivy-light 就被迁移换走，截到的其实是新默认）
   localStorage.setItem(MIGRATION_KEY, MIGRATION);
 }
 // 侧栏默认展开，否则截图里全是收起态；?sb=collapsed 用来验收起态
 // （收起态有自己一套 .sb.collapsed 规则，点一下按钮再截图只会拍到动画中间帧）。
-localStorage.setItem("ivyea-ops.sidebar.collapsed",
+localStorage.setItem("seller-os.sidebar.collapsed",
   q.get("sb") === "collapsed" ? "1" : "0");
 
 // ?wn=1 —— 装成"刚升级上来的老用户"：清掉版本更新说明的已读记录，让它再弹一次。
@@ -48,11 +48,11 @@ localStorage.setItem("ivyea-ops.sidebar.collapsed",
 const wn = q.get("wn");
 const fresh = wn === "fresh";
 if (wn) {
-  localStorage.removeItem("ivyea-ops.whatsnew");
+  localStorage.removeItem("seller-os.whatsnew");
 }
 if (fresh) {
-  for (const k of ["lingxing.ui.v1", "ivyea-ops-home-tab", "ivyea-ops.theme",
-                   "ivyea-ops.shell", "ivyea-tour:/dashboard", "ivyea-tour:/console"]) {
+  for (const k of ["lingxing.ui.v1", "seller-os-home-tab", "seller-os.theme",
+                   "seller-os.shell", "seller-os-tour:/dashboard", "seller-os-tour:/console"]) {
     localStorage.removeItem(k);
   }
 }
@@ -62,7 +62,7 @@ if (fresh) {
 if (!fresh) {
   for (const p of ["/console", "/dashboard", "/market", "/tools", "/agents",
                    "/terminal", "/listing", "/skill-hub", "/hub-settings"]) {
-    localStorage.setItem("ivyea-tour:" + p, "1");
+    localStorage.setItem("seller-os-tour:" + p, "1");
   }
 }
 // 换主题提示条同理：一次性的，不该出现在每张截图里。
@@ -139,11 +139,11 @@ if (q.get("overflow") === "1") {
 // ?font=<FONT_OPTIONS 的 id> —— 验字体族那几档。必须**在 import 真实入口之前**
 // 写进 localStorage：applyAppearance() 是在 src/main 里同步跑的，晚一步就来不及。
 const font = q.get("font");
-if (font) localStorage.setItem("ivyea-ops.ui.font", font);
+if (font) localStorage.setItem("seller-os.ui.font", font);
 
 // 版本更新说明：**默认标成"看过了"**。
 //
-// 上面为了钉主题写了 ivyea-ops.theme、为了跳过引导写了 ivyea-tour:*，而 WhatsNew
+// 上面为了钉主题写了 seller-os.theme、为了跳过引导写了 seller-os-tour:*，而 WhatsNew
 // 正是靠这些痕迹判断"这是个升级上来的老用户"（见 looksLikeReturningUser）——
 // 于是每个全新的浏览器配置一打开任务台，就被一张 .app-dialog 盖在最上面。
 // 它挡的正是输入框：E2E 里 `click(".cc-input")` 点到的是弹层，随后 insertText
@@ -151,7 +151,7 @@ if (font) localStorage.setItem("ivyea-ops.ui.font", font);
 // 而且看起来像产品坏了）。?wn=1 / ?wn=fresh 那两档要的就是它弹出来，所以不写。
 if (!wn) {
   const { RELEASES } = await import("../src/components/WhatsNew");
-  localStorage.setItem("ivyea-ops.whatsnew", JSON.stringify(RELEASES.map((r) => r.id)));
+  localStorage.setItem("seller-os.whatsnew", JSON.stringify(RELEASES.map((r) => r.id)));
 }
 
 // 灯箱直通车：`window.__openLightbox(src)`。
