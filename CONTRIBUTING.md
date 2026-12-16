@@ -33,11 +33,13 @@ bash scripts/dev.sh
 
 ## 提交前跑什么
 
+仓库已移除 GitHub Actions 的自动检查和定时评测。请在本地运行相关检查，并在 PR 中说明测试环境和结果。
+
 ```bash
 cd server
 ruff check .                    # lint 门禁
-python -m pytest tests -q       # 约 25 秒，CI 的主要关卡
-python -m pytest app/tests -q   # 约 5 分钟，CI 里是独立作业
+python -m pytest tests -q       # 后端测试
+python -m pytest app/tests -q   # 应用集成测试
 ```
 
 前端：
@@ -78,8 +80,8 @@ npm run build
 
 | 目录 | 跑多久 | 放什么 |
 |---|---|---|
-| `server/tests/` | ~25 秒 | 绝大多数测试放这里。CI 在 Linux / Windows / macOS × py3.9/3.12 上都跑 |
-| `server/app/tests/` | ~5 分钟 | 需要完整起 app 的集成测试。CI 里是独立作业，只跑 ubuntu |
+| `server/tests/` | ~25 秒 | 大部分后端测试，包括跨平台兼容性测试 |
+| `server/app/tests/` | ~5 分钟 | 需要启动完整应用的集成测试 |
 
 隔离由 `server/conftest.py` 统一钉死（数据目录、日志落盘、自带技能播种、老家目录搬迁、后台任务）。**如果你的测试需要新的隔离，加在那里，别在自己文件里单独 patch** —— 只堵"想得起来的地方"是堵不住的，这个仓库为此吃过亏：一次给现有代码路径加落盘，就让一批本来干净的测试开始写生产数据，而且悄无声息。
 
