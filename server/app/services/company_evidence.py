@@ -1,4 +1,4 @@
-"""任务台与手动只读任务共用本轮企业依据。只查已同步的现行清单。"""
+"""任务台、手动只读任务和运营技能共用本轮企业依据。只查已同步的现行清单。"""
 from __future__ import annotations
 
 import json
@@ -102,11 +102,12 @@ def _document(k, card: dict) -> dict | None:
             "分类": meta["category"], "适用范围": meta["scope"], "正文": body}
 
 
-def attach(payload: dict, question: str) -> None:
+def attach(payload: dict, question: str, *, topics: list[tuple[str, ...]] | None = None) -> None:
     """追加一次性的参考资料，保留用户原话、原生检索、已有系统上下文和审批档位。"""
     if not payload.get("inject_retrieval", True):
         return
-    topics = _topics(question)
+    if topics is None:
+        topics = _topics(question)
     numbers = list(dict.fromkeys(_NUMBER.findall(question)))
     if not (topics or numbers or _BUSINESS.search(question) or _OBJECT.search(question)):
         return

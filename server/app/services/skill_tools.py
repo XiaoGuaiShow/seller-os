@@ -213,6 +213,47 @@ def _skill_prompt(skill_name: str, params: dict) -> str:
     )
 
 
+_MARKETING = "company/amazon-marketing"
+_KEYWORDS = f"{_MARKETING}/skills/keyword-research"
+_COPY_AUDIT = f"{_MARKETING}/skills/listing-audit"
+
+
+def _prepare_marketing_task(payload: dict, name: str, body: str, task: str) -> None:
+    """仅处理公司包内的两个文本入口。按包根目录取共用资料，不让模型遍历文件系统。"""
+    from app.services import company_evidence
+
+    files = ["references/product-evidence.md"]
+    if name == _KEYWORDS:
+        files.append("templates/keyword-map.md")
+        topics = [("搜索词", "相关性")]
+    else:
+        topics = [("型号", "规格证据")]
+        if re.search(r"认证|证书|\b(?:UL|ETL|CSA)\b", task, re.I):
+            topics.append(("认证范围", "市场准入"))
+
+    material = [body.strip()]
+    for rel in files:
+        try:
+            path = skill_repo._safe_path(_MARKETING, rel)
+            if path.stat().st_size > 64 * 1024:
+                raise ValueError("oversized")
+            text = path.read_text(encoding="utf-8").strip()
+            if not text:
+                raise ValueError("empty")
+        except (OSError, ValueError, ServiceError):
+            raise ServiceError(409, f"技能包缺少可用的 {rel}，请检查完整技能包后再运行。") from None
+        material.append(f"[{rel}]\n{text}")
+
+    payload.update(
+        system="\n\n".join(material) + "\n\n本次仅处理用户提供的文字和本轮资料。按用户要求的范围直接交付，"
+        "未提供的字段、原件和实测指标注明未核实，不补造数据、不做完整评分。"
+        "模板示例不代表商品事实或平台规定。未取得企业正文时说明缺口，不声称已核对公司依据。",
+        use_tools=False,
+        approval="none",
+    )
+    company_evidence.attach(payload, task, topics=topics)
+
+
 async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
                            skill_dir: str = ""):
     """用 ivyea-agent 执行一个技能，边跑边把正文流出去。
@@ -242,7 +283,7 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
         return
 
     payload = {
-        "message": _skill_prompt(skill_name, params),
+        "message": _skill_prompt(skill_name.rsplit("/", 1)[-1], params),
         "system": (
             "[必须遵循的技能说明书]\n" + (skill_body or "").strip()
             + "\n\n要求：\n"
@@ -257,6 +298,9 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
         "persist": False,           # 技能执行有自己的历史存储，不占会话库
         "inject_retrieval": True,
     }
+
+    if skill_name in (_KEYWORDS, _COPY_AUDIT):
+        _prepare_marketing_task(payload, skill_name, skill_body, str(params.get("task") or ""))
 
     loop = asyncio.get_running_loop()
     queue: "asyncio.Queue[tuple[str, str] | None]" = asyncio.Queue()
@@ -524,7 +568,6 @@ def run_events(skill_name: str, params: dict, user: str) -> AsyncGenerator[dict,
 
     tool = _tool_block(detail.frontmatter)
     runtime = str(tool.get("runtime") or "").lower()
-    skill_basename = detail.name.rsplit("/", 1)[-1]
 
     async def events() -> AsyncGenerator[dict, None]:
         start = time.time()
@@ -536,7 +579,7 @@ def run_events(skill_name: str, params: dict, user: str) -> AsyncGenerator[dict,
             if runtime == "llm-only":
                 gen = _run_llm_only(detail, params)
             else:
-                gen = _run_skill_agent(skill_basename, params, detail.content_body,
+                gen = _run_skill_agent(detail.name, params, detail.content_body,
                                        agent_skills.skill_dir(detail.name))
 
             async for prov, chunk in gen:
