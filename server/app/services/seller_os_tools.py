@@ -1,6 +1,6 @@
-"""Controlled IvyeaOps tool bridge for embedded IvyeaAgent chat.
+"""Controlled SellerOS tool bridge for embedded IvyeaAgent chat.
 
-The local IvyeaAgent process should not import or know IvyeaOps internals.
+The local IvyeaAgent process should not import or know SellerOS internals.
 Instead, Ops exposes a short-lived, signed bridge token and this registry of
 safe board actions. Each tool declares its board permission and parameter
 schema; execution rehydrates the principal into ``current_user`` so existing
@@ -26,9 +26,9 @@ from app.services.agent_context import bound_workspace_roots as _show_image_root
 from app.services.agent_context import current_principal as _principal
 from app.services.capabilities.invoke import InvokeError, invoke
 
-logger = logging.getLogger("ivyea.services.ops_tools")
+logger = logging.getLogger("seller_os.services.ops_tools")
 
-_BRIDGE_SALT = "ivyea-ops.ivyea-agent.bridge"
+_BRIDGE_SALT = "seller-os.ivyea-agent.bridge"
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt=_BRIDGE_SALT)
 
 
@@ -86,7 +86,13 @@ def owner_of(principal: dict[str, Any]) -> str:
 
 def bridge_context(token: str) -> BridgeContext:
     try:
-        data = _serializer.loads(token, max_age=grants.TOKEN_MAX_AGE)
+        try:
+            data = _serializer.loads(token, max_age=grants.TOKEN_MAX_AGE)
+        except SignatureExpired:
+            raise
+        except BadSignature:
+            data = _serializer.loads(token, salt="ivyea-ops.ivyea-agent.bridge",
+                                     max_age=grants.TOKEN_MAX_AGE)
     except SignatureExpired as exc:
         raise ServiceError(status_code=401, detail="IvyeaAgent bridge token expired") from exc
     except BadSignature as exc:
@@ -1244,7 +1250,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None,
         if not allowed and not grants.consume(grant, ctx.jti, name, args):
             return {"ok": False, "error": "approval_required", "tool": name, "risk": risk,
                     "detail": "这一步要用户在审批卡上批准，且批准后参数不能再改。"
-                              "如果界面没有弹卡，说明 IvyeaAgent 版本过旧，请先更新。"}
+                              "如果界面没有弹出审批卡，请联系管理员检查 AI 服务。"}
 
     async def _go() -> dict[str, Any]:
         res = await _execute(name, args, principal)

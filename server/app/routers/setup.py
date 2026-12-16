@@ -37,40 +37,6 @@ def setup_status(_u: str = Depends(require_user)):
     return _svc.setup_status()
 
 
-@router.get("/setup/update-info")
-def update_info(_u: str = Depends(require_user)):
-    return _svc.update_info()
-
-
-@router.post("/setup/update")
-def start_windows_update(_u: str = Depends(require_user)):
-    """Launch the Windows x64 updater GUI from inside the running app.
-
-    The updater stops this backend process, so this endpoint only starts the
-    detached updater and returns immediately.
-    """
-    return _svc.start_windows_update()
-
-
-@router.post("/setup/update/download")
-def update_download(_u: str = Depends(require_user)):
-    """Start downloading the latest Windows x64 bundle in the background."""
-    return _svc.update_download()
-
-
-@router.get("/setup/update/progress")
-def update_progress(_u: str = Depends(require_user)):
-    return _svc.update_progress()
-
-
-@router.post("/setup/update/install")
-def update_install(_u: str = Depends(require_user)):
-    """Spawn the detached updater using the pre-downloaded zip. It stops this
-    backend, copies program files (keeping data/config), and restarts — the
-    frontend keeps polling /api/health until the new version answers."""
-    return _svc.update_install()
-
-
 @router.get("/setup/install-stream")
 async def install_stream(agent: str, _u: str = Depends(require_user)):
     """SSE endpoint: stream install output for the given agent（每行一帧，纯文本 data: 行）。"""

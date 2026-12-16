@@ -1,4 +1,4 @@
-"""IvyeaOps FastAPI backend entry point."""
+"""SellerOS FastAPI backend entry point."""
 from __future__ import annotations
 
 import asyncio
@@ -9,7 +9,8 @@ import time
 from contextlib import asynccontextmanager
 
 # Central logging config lives in app.core.obs: level + format + 落盘 + request_id。
-# 级别用 IVYEA_OPS_LOG_LEVEL 覆盖，落盘用 IVYEA_OPS_LOG_FILE=0 关掉。
+# 级别用 SELLER_OS_LOG_LEVEL 覆盖，落盘用 SELLER_OS_LOG_FILE=0 关掉。
+from app.core.config import settings
 from app.core.obs import configure_logging  # noqa: E402
 
 configure_logging()
@@ -21,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core import obs
-from app.core.config import settings
+from app.core.brand import PRODUCT, session_token
 from app.core.errors import ContractError, ServiceError
 from app.core.security import require_admin, require_module
 from app.core.skill_paths import (
@@ -64,7 +65,7 @@ from app.routers import mcp_server as mcp_server_router
 from app.routers import mcp_tokens as mcp_tokens_router
 from app.agents.router import api_router as agents_api_router, ws_router as agents_ws_router
 
-logger = logging.getLogger("ivyea.main")
+logger = logging.getLogger("seller_os.main")
 
 
 # Methods that can mutate state; anything not in this set is exempt from the
@@ -80,12 +81,12 @@ async def lifespan(app: FastAPI):
     # 调度循环）跟被测逻辑无关，却占掉每个测试 setup 的大半时间 —— app/tests 有
     # 224 个测试，每个都完整跑一遍 lifespan。**建表仍然照做**，否则测试会撞
     # "no such table"。
-    skip_bg = os.environ.get("IVYEA_OPS_SKIP_STARTUP_TASKS", "").lower() in {"1", "true", "yes"}
+    skip_bg = os.environ.get("SELLER_OS_SKIP_STARTUP_TASKS", "").lower() in {"1", "true", "yes"}
 
     from app.core import settings_migrate
     settings_migrate.run()
 
-    # Rebuild runner-side config from the authoritative IvyeaOps settings on
+    # Rebuild runner-side config from the authoritative SellerOS settings on
     # every boot. This is required on a fresh Windows installation where the
     # key may already exist in hub settings but ~/.hermes/config.yaml has not
     # yet been created for that OS user.
@@ -180,15 +181,6 @@ async def lifespan(app: FastAPI):
             logger.warning("marked %s stale ad-audit jobs as failed", n)
     except Exception as e:
         logger.warning("ad-audit stale sweep skipped: %s", e)
-
-    # Best-effort: when IvyeaOps boots on a new version, refresh the bundled
-    # IvyeaAgent once in the background so the two stay in sync (skipped for
-    # editable/source installs and when auto-start is off).
-    try:
-        from app.services.ivyea_agent_service import maybe_sync_agent_on_upgrade
-        maybe_sync_agent_on_upgrade()
-    except Exception as e:
-        logger.warning("agent auto-sync skipped: %s", e)
 
     # Market research history DB.
     try:
@@ -331,7 +323,7 @@ async def lifespan(app: FastAPI):
 
     _market_task = None if skip_bg else asyncio.create_task(_market_daily_loop(), name="market-recorder")
 
-    # Token-usage archiver: snapshot each tool's token data into IvyeaOps's own
+    # Token-usage archiver: snapshot each tool's token data into SellerOS's own
     # DB once a day so history survives even after a tool is uninstalled.
     # Runs once shortly after boot, then every 24h. Best-effort.
     try:
@@ -445,8 +437,8 @@ async def lifespan(app: FastAPI):
         _lingxing_auto_task = None
         logger.warning("lingxing auto scheduler skipped: %s", e)
 
-    # IvyeaAgent daemon 是 IvyeaOps 的子进程，没有独立的 systemd 单元 —— 也就是说
-    # **每次 `systemctl restart ivyea-ops` 都会把它一起带走**，之后只有当某个请求
+    # IvyeaAgent daemon 是 SellerOS 的子进程，没有独立的 systemd 单元 —— 也就是说
+    # **每次 `systemctl restart seller-os` 都会把它一起带走**，之后只有当某个请求
     # 恰好调到 ensure_available() 才会被重新拉起。结果就是重启后一段时间里
     # 会话列表是空的、删除会话失败、定时任务到点跑不起来。
     # 这里在启动时主动拉一次（后台线程，不拖慢 boot），把这一类"重启后短暂不可用"
@@ -503,7 +495,7 @@ from app.services.shared_layer import port as _shared_layer_port  # noqa: E402
 _shared_layer_port.install()
 
 app = FastAPI(
-    title="IvyeaOps",
+    title=PRODUCT,
     description="Personal Amazon operations hub",
     version="0.1.0",
     lifespan=lifespan,
@@ -536,7 +528,7 @@ async def _user_context(request: Request, call_next):
     reliably reaches async streaming endpoints (e.g. AI synthesis must be
     HTTP-only for non-admin users). Best-effort: never raises — real auth
     enforcement stays in the require_user/require_admin dependencies."""
-    token = request.cookies.get(settings.session_cookie_name)
+    token = session_token(request.cookies, settings.session_cookie_name)
     if token:
         try:
             from app.core.security import _resolve_session_principal, current_user
@@ -566,7 +558,7 @@ async def _origin_guard(request: Request, call_next):
 
         # Native app requests (no browser CSRF risk) — skip origin check.
         ua = request.headers.get("user-agent", "")
-        if "IvyeaOpsAndroid" in ua:
+        if "SellerOSAndroid" in ua or "IvyeaOpsAndroid" in ua:
             return await call_next(request)
 
         origin = request.headers.get("origin")
@@ -653,7 +645,7 @@ def _error_body(request: Request, status_code: int, message: str) -> dict:
     # "请重新登录"，它既没有登录这个动作可做，也会把这句话原样转述给用户。
     path = request.url.path
     if status_code in (401, 403) and (path == "/api/mcp" or path.startswith("/api/mcp/")):
-        hint = "MCP 令牌无效、已过期、已撤销，或缺少该工具需要的权限。请在 IvyeaOps「系统配置 → 对外 MCP」重新生成。"
+        hint = "MCP 令牌无效、已过期、已撤销，或缺少该工具需要的权限。请在 SellerOS「系统配置 → 对外 MCP」重新生成。"
     info = {
         "code": code,
         "message": message,

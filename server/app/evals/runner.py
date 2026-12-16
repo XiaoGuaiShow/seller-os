@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional
 
 from app.evals.rubric import PASS_THRESHOLD, score_case
 
-logger = logging.getLogger("ivyea.evals.runner")
+logger = logging.getLogger("seller_os.evals.runner")
 
 
 def cases_root() -> Path:

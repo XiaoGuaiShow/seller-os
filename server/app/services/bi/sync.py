@@ -28,7 +28,7 @@ from app.services import lingxing_openapi as _openapi
 from app.services import lingxing_service as _gw
 from app.services.bi import source, warehouse
 
-logger = logging.getLogger("ivyea.services.bi.sync")
+logger = logging.getLogger("seller_os.services.bi.sync")
 
 _CALL_GAP_S = 1.2
 _MAX_CALLS_PER_ROUND = 300

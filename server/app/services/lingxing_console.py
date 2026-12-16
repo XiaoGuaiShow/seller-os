@@ -1,6 +1,6 @@
 """领星控制台的业务入口：状态 / 账号 / 规则引擎 / 数据读取 / 自动化 / 写操作工单。
 
-原来全部写在 ``routers/lingxing.py`` 里，Agent 工具（ivyea_ops_tools）只能 import 路由函数、
+原来全部写在 ``routers/lingxing.py`` 里，Agent 工具（seller_os_tools）只能 import 路由函数、
 拼路由的请求模型（2026-12-08 解耦整改，见 docs/decisions/0062）。HTTP 路由在
 routers/lingxing（``/api/lingxing``，admin-only），只做响应包装。
 

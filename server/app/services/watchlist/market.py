@@ -13,7 +13,7 @@ from app.services import market_traffic_service, sellersprite_service
 from app.services.watchlist import asins, store
 from app.services.watchlist.sources import custom, data_source
 
-logger = logging.getLogger("ivyea.services.watchlist.market")
+logger = logging.getLogger("seller_os.services.watchlist.market")
 
 
 # ── 关注清单 ──────────────────────────────────────────────────────────────────

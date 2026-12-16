@@ -194,7 +194,7 @@ def main() -> None:
     from app.core.config import settings
     from itsdangerous import URLSafeTimedSerializer
     token = URLSafeTimedSerializer(settings.secret_key,
-                                   salt="ivyea-ops.session").dumps({"id": "admin", "r": "admin"})
+                                   salt="seller-os.session").dumps({"id": "admin", "r": "admin"})
 
     port = _free_port()
     profile = f"/tmp/theme-audit-{port}"
@@ -217,12 +217,12 @@ def main() -> None:
             for s in items:
                 cdp.send("Page.navigate", url=f"{args.base}/")
                 time.sleep(1.0)
-                cdp.eval(f"localStorage.setItem('ivyea-ops.theme','{theme}')")
-                cdp.eval("Object.keys(localStorage).filter(k=>k.startsWith('ivyea-tour:'))"
+                cdp.eval(f"localStorage.setItem('seller-os.theme','{theme}')")
+                cdp.eval("Object.keys(localStorage).filter(k=>k.startsWith('seller-os-tour:'))"
                          ".forEach(k=>localStorage.removeItem(k));"
                          "['/dashboard','/console','/market','/tools','/agents','/brain',"
                          "'/listing','/servmon','/hub-settings','/capabilities','/lingxing']"
-                         ".forEach(p=>localStorage.setItem('ivyea-tour:'+p,'1'))")
+                         ".forEach(p=>localStorage.setItem('seller-os-tour:'+p,'1'))")
                 for k, v in (s.get("storage") or {}).items():
                     cdp.eval(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})")
                 cdp.send("Page.navigate", url=f"{args.base}{s['path']}")

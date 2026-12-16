@@ -27,7 +27,7 @@ from typing import Optional
 
 from app.agents.claude_sessions import create_normalized_message
 
-logger = logging.getLogger("ivyea.agents.codex_driver")
+logger = logging.getLogger("seller_os.agents.codex_driver")
 
 PROVIDER = "codex"
 _active_sessions: dict[str, dict] = {}

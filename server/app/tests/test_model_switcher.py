@@ -14,7 +14,7 @@ from app.core.errors import ServiceError
 
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
     monkeypatch.setenv("AGENTS_DB_PATH", str(tmp_path / "agents.db"))
     monkeypatch.setenv("IVYEA_AGENT_URL", "127.0.0.1:9876")
 

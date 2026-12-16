@@ -2,25 +2,29 @@
 set -e
 
 echo "====================================="
-echo "  IvyeaOps - starting"
+echo "  SellerOS - starting"
 echo "====================================="
 
 mkdir -p /app/data
 
-export IVYEA_OPS_DATA_DIR=/app/data
-export IVYEA_OPS_HOST=0.0.0.0
-export IVYEA_OPS_PORT=8001
+export SELLER_OS_DATA_DIR=/app/data
+export SELLER_OS_HOST=0.0.0.0
+export SELLER_OS_PORT=8001
 export PYTHONPATH=/app/server
 export PYTHONUNBUFFERED=1
 
+# Legacy values must be read before generating fresh credentials.
+export SELLER_OS_PASSWORD_HASH="${SELLER_OS_PASSWORD_HASH-${IVYEA_OPS_PASSWORD_HASH-}}"
+export SELLER_OS_SECRET="${SELLER_OS_SECRET-${IVYEA_OPS_SECRET-}}"
+
 # Generate password hash from ADMIN_PASSWORD env var
-if [ -n "$ADMIN_PASSWORD" ] && [ -z "$IVYEA_OPS_PASSWORD_HASH" ]; then
-    export IVYEA_OPS_PASSWORD_HASH=$(python3 -c "import bcrypt,sys; print(bcrypt.hashpw(sys.argv[1].encode(), bcrypt.gensalt()).decode())" "$ADMIN_PASSWORD")
+if [ -n "$ADMIN_PASSWORD" ] && [ -z "$SELLER_OS_PASSWORD_HASH" ]; then
+    export SELLER_OS_PASSWORD_HASH=$(python3 -c "import bcrypt,sys; print(bcrypt.hashpw(sys.argv[1].encode(), bcrypt.gensalt()).decode())" "$ADMIN_PASSWORD")
 fi
 
 # Generate secret if not set
-if [ -z "$IVYEA_OPS_SECRET" ]; then
-    export IVYEA_OPS_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+if [ -z "$SELLER_OS_SECRET" ]; then
+    export SELLER_OS_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 fi
 
 echo "  Starting backend..."

@@ -898,11 +898,11 @@ export function useChatComposerState({
     // Deep-analysis handoff: a one-shot prompt parked by the market-research
     // "深入分析" panel (see AppContent) takes precedence over the per-project
     // draft so the report lands in the composer once a working dir is chosen.
-    const pendingHandoff = safeLocalStorage.getItem('ivyea-ops-agent-initial-input');
+    const pendingHandoff = safeLocalStorage.getItem('seller-os-agent-initial-input');
     if (pendingHandoff) {
-      safeLocalStorage.removeItem('ivyea-ops-agent-initial-input');
-      const docRaw = safeLocalStorage.getItem('ivyea-ops-agent-handoff-doc');
-      safeLocalStorage.removeItem('ivyea-ops-agent-handoff-doc');
+      safeLocalStorage.removeItem('seller-os-agent-initial-input');
+      const docRaw = safeLocalStorage.getItem('seller-os-agent-handoff-doc');
+      safeLocalStorage.removeItem('seller-os-agent-handoff-doc');
 
       const applyInput = (text: string) => {
         safeLocalStorage.setItem(`draft_input_${selectedProjectId}`, text);

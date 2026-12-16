@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-logger = logging.getLogger("ivyea.core.audit")
+logger = logging.getLogger("seller_os.core.audit")
 
 _MIGRATIONS: tuple = ()
 

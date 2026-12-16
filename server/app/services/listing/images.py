@@ -31,7 +31,7 @@ from .visuals import (
     review_render_core,
 )
 
-logger = logging.getLogger("ivyea.services.listing.images")
+logger = logging.getLogger("seller_os.services.listing.images")
 
 
 class RenderImageReq(BaseModel):

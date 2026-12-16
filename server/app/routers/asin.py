@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.security import current_user, require_user
 
-logger = logging.getLogger("ivyea.routers.asin")
+logger = logging.getLogger("seller_os.routers.asin")
 router = APIRouter()
 
 ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")

@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
-logger = logging.getLogger("ivyea.services.shared_layer.tools")
+logger = logging.getLogger("seller_os.services.shared_layer.tools")
 
 Handler = Callable[[dict], Awaitable[Any]]
 
@@ -228,10 +228,10 @@ async def _datasource_call(args: dict) -> Any:
 
 
 _TOOLS: tuple[Tool, ...] = (
-    Tool("ivyea_health", "IvyeaOps 版本与集成开关状态。用于确认连接是否正常。",
+    Tool("ivyea_health", "SellerOS 版本与集成开关状态。用于确认连接是否正常。",
          _schema(), "read", _health, "基础"),
     Tool("ivyea_ads_findings",
-         "读取一次广告审计的结论：每条带证据（指标/数值/时间窗/来源）与带护栏的建议动作。job_id 来自 IvyeaOps 广告审计页。",
+         "读取一次广告审计的结论：每条带证据（指标/数值/时间窗/来源）与带护栏的建议动作。job_id 来自 SellerOS 广告审计页。",
          _schema({"job_id": {"type": "string", "description": "广告审计任务 id"}}, ["job_id"]),
          "read", _ads_findings, "数据"),
     Tool("ivyea_knowledge_search", "检索本机亚马逊运营知识库（政策、打法、站点差异），返回带出处的条目。回答政策/规则类问题前先查这里。",
@@ -266,12 +266,12 @@ _TOOLS: tuple[Tool, ...] = (
     Tool("ivyea_keyword_research", "关键词调研：搜索量、竞争度、相关词与在架商品概况（走已配置的数据源）。",
          _schema({"keyword": {"type": "string"}, "marketplace": {"type": "string", "default": "US"}}, ["keyword"]),
          "read", _keyword_research, "数据"),
-    Tool("ivyea_datasource_list", "列出 IvyeaOps 里已配好的数据源（Sorftime、卖家精灵、自建 MCP 等）。",
+    Tool("ivyea_datasource_list", "列出 SellerOS 里已配好的数据源（Sorftime、卖家精灵、自建 MCP 等）。",
          _schema(), "read", _datasource_list, "数据"),
     Tool("ivyea_datasource_tools", "列某个数据源的原生工具清单和参数说明（source 来自 ivyea_datasource_list）。",
          _schema({"source": {"type": "string"}}, ["source"]), "read", _datasource_tools, "数据"),
     Tool("ivyea_datasource_call",
-         "调用数据源的原生工具取真实数据（密钥由 IvyeaOps 保管，不经过你）。"
+         "调用数据源的原生工具取真实数据（密钥由 SellerOS 保管，不经过你）。"
          "例：source=sorftime, tool=keyword_detail, arguments={keyword, keyword_support_site}。",
          _schema({"source": {"type": "string"}, "tool": {"type": "string"},
                   "arguments": {"type": "object", "description": "该工具的参数"}}, ["source", "tool"]),
@@ -311,7 +311,7 @@ async def call(name: str, args: dict) -> dict:
     except IvyeaAgentError as exc:
         # 知识库和记忆存放在 IvyeaAgent 里：它没起来时说清楚是谁没起来，别让对面以为是自己调错了
         return _text(f"知识库 / 记忆存放在 IvyeaAgent，它现在连不上：{exc}。"
-                     "到 IvyeaOps 系统配置 → 智能体 启动它", is_error=True)
+                     "到 SellerOS 系统配置 → 智能体 启动它", is_error=True)
     except Exception as exc:  # noqa: BLE001 —— 对面要的是一句能看懂的错，不是断连
         logger.exception("共享层工具执行失败 %s", name)
         return _text(f"{type(exc).__name__}: {exc}", is_error=True)

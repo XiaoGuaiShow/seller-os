@@ -166,7 +166,7 @@ const TURNS = [
       // 出的图只会显示成一串裸 URL。放进验证台，改坏了能立刻看出来。
       "顺手按你说的风格出了一张主图：",
       "",
-      "![生成的主图](/ivyea-logo.png)",
+      "![生成的主图](/selleros.svg)",
       "",
       "参考的竞品页在 [这里](https://www.amazon.com/dp/B0EXAMPLE1)，原图也留一份：",
       "",
@@ -464,7 +464,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
               "Meidase P70 Trail Camera (Non-Cellular, Non-WiFi)",
               ""][i] || null,
       brand: ["WOSODA", "WOSPORTS", "SPYPOINT", "MAXDONE", "GardePro", "Meidase", ""][i] || null,
-      image: i % 2 === 0 ? "/ivyea-logo.png" : null,
+      image: i % 2 === 0 ? "/selleros.svg" : null,
       price: [56.98, 19.19, 74.99, 51.29, 61.99, 46.99][i], bsr: [12, 55, 88, 140, 23, 61][i],
       bsr_category: "Game & Trail Cameras", est_sales: [2047, 574, 3100, 2300, 1600, 436][i],
       rating: [4.3, 4.1, 4.0, 4.3, 4.0, 4.3][i], review_count: [2948, 3561, 2800, 997, 5000, 857][i],
@@ -675,7 +675,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/ivyea-agent/console/approvals/pending", () => (new URLSearchParams(location.search).get("ap") === "1"
     ? { ok: true, approvals: [
         { request_id: "A-1", session_id: "s-1", op_type: "改广告预算", title: "把「露营椅自动-宽泛」的日预算从 30.00 降到 25.50", requested_at: Date.now() / 1000 - 180 },
-        { request_id: "A-2", session_id: "s-2", op_type: "执行命令", title: "在 /root/ivyea-ops 运行 npm run build", requested_at: Date.now() / 1000 - 1500 },
+        { request_id: "A-2", session_id: "s-2", op_type: "执行命令", title: "在 /root/seller-os 运行 npm run build", requested_at: Date.now() / 1000 - 1500 },
       ] }
     : { ok: true, approvals: [] })],
   ["/skill/trash", [
@@ -692,17 +692,17 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   })],
   // ?multi=1 —— 接了两个领星账号、每个账号底下几家店（卖家账号）× 多站点：验店铺选择器的分组
   ["/lingxing/read/sellers", () => (new URLSearchParams(location.search).get("multi") === "1" ? { rows: [
-    { sid: 101, name: "Ivyea-US", account_name: "Ivyea", marketplace: "US", country: "US", currency: "USD", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
-    { sid: 102, name: "Ivyea-CA", account_name: "Ivyea", marketplace: "CA", country: "CA", currency: "CAD", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 101, name: "Demo-US", account_name: "Demo", marketplace: "US", country: "US", currency: "USD", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
+    { sid: 102, name: "Demo-CA", account_name: "Demo", marketplace: "CA", country: "CA", currency: "CAD", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
     { sid: 103, name: "欧洲-UK", account_name: "欧洲", marketplace: "UK", country: "UK", currency: "GBP", has_ads_setting: 1, erp_account: "main", erp_account_name: "主账号" },
     { sid: 104, name: "欧洲-DE", account_name: "欧洲", marketplace: "DE", country: "DE", currency: "EUR", has_ads_setting: 0, erp_account: "main", erp_account_name: "主账号" },
     { sid: 105, name: "欧洲-FR", account_name: "欧洲", marketplace: "FR", country: "FR", currency: "EUR", has_ads_setting: 0, erp_account: "main", erp_account_name: "主账号" },
     { sid: 100000201, name: "Northpeak-US", account_name: "Northpeak", marketplace: "US", country: "US", currency: "USD", has_ads_setting: 1, erp_account: "b2", erp_account_name: "二号公司" },
     { sid: 100000202, name: "Northpeak-JP", account_name: "Northpeak", marketplace: "JP", country: "JP", currency: "JPY", has_ads_setting: 1, erp_account: "b2", erp_account_name: "二号公司" },
   ], count: 7, cached: false, synced_at: new Date(now).toISOString() } : { rows: [
-    { sid: 101, name: "Ivyea-US", marketplace: "US", currency: "USD", has_ads_setting: 1 },
-    { sid: 102, name: "Ivyea-UK", marketplace: "UK", currency: "GBP", has_ads_setting: 1 },
-    { sid: 103, name: "Ivyea-DE", marketplace: "DE", currency: "EUR", has_ads_setting: 0 },
+    { sid: 101, name: "Demo-US", marketplace: "US", currency: "USD", has_ads_setting: 1 },
+    { sid: 102, name: "Demo-UK", marketplace: "UK", currency: "GBP", has_ads_setting: 1 },
+    { sid: 103, name: "Demo-DE", marketplace: "DE", currency: "EUR", has_ads_setting: 0 },
   ], count: 3, cached: false, synced_at: new Date(now).toISOString() })],
   ["/lingxing/accounts", () => {
     const multi = new URLSearchParams(location.search).get("multi") === "1";
@@ -746,15 +746,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/home/category", []],
   ["/home/pulse", []],
   ["/auth/admin/users", [
-    { id: 1, email: "admin@ivyea.com", role: "admin", status: "active",
+    { id: 1, email: "admin@example.com", role: "admin", status: "active",
       created_at: 1779000000, approved_at: 1779000000, position: "运营负责人",
       permissions: ["dashboard", "market", "playbook", "listing", "lingxing"] },
-    { id: 2, email: "operator-zhang@ivyea.com", role: "user", status: "active",
+    { id: 2, email: "operator-zhang@example.com", role: "user", status: "active",
       created_at: 1779500000, approved_at: 1779600000, position: "广告优化师",
       permissions: ["lingxing", "market"] },
-    { id: 3, email: "newcomer@ivyea.com", role: "user", status: "pending",
+    { id: 3, email: "newcomer@example.com", role: "user", status: "pending",
       created_at: 1780400000, approved_at: null, position: "", permissions: [] },
-    { id: 4, email: "left-the-company@ivyea.com", role: "user", status: "suspended",
+    { id: 4, email: "left-the-company@example.com", role: "user", status: "suspended",
       created_at: 1778000000, approved_at: 1778100000, position: "选品", permissions: ["market"] },
   ]],
   ["/auth/admin/permissions-catalog", {
@@ -784,10 +784,6 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     ? { needs_setup: true, setup_done: false,
         checks: { password_set: true, any_agent_found: true, agents: { "ivyea-agent": true }, image_set: false } }
     : { needs_setup: false, checks: {} })],
-  ["/setup/update-info", {
-    current: "1.6.1", latest: "1.7.0", update_available: true,
-    release_url: "", platform_update_supported: true, detail: "发现新版本 1.7.0",
-  }],
   ["/budget/summary", {
     known: true, total_tokens: 13_900_000, spend_usd: 42.7, enabled: false,
     limit_usd: 0, ratio: 0, level: "ok", age_seconds: 30,
@@ -865,7 +861,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       { path: "/root/feishu-claude-relay", name: "feishu-claude-relay", type: "directory" },
       { path: "/root/harness", name: "harness", type: "directory" },
       { path: "/root/ivyea-agent", name: "ivyea-agent", type: "directory" },
-      { path: "/root/ivyea-ops", name: "ivyea-ops", type: "directory" },
+      { path: "/root/seller-os", name: "seller-os", type: "directory" },
       { path: "/root/.cache", name: ".cache", type: "directory" },
     ],
   }],
@@ -944,7 +940,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/skill-tools/runs", { runs: [] }],
   ["/skill/stats", { total_skills: 98, total_size_bytes: 1048576,
                      categories: { amazon: 5, research: 12 }, recently_edited: [] }],
-  ["/skill/agent-sync", { domains: ["amazon"], roots: ["/root/ivyea-ops/data/skills/amazon"],
+  ["/skill/agent-sync", { domains: ["amazon"], roots: ["/root/seller-os/data/skills/amazon"],
                           registered: true, count: 5 }],
   // 字段名照抄 server/app/services/skill_repo.py 的 SkillMeta。
   // updated_at 漏了的话界面上是「Invalid Date」—— 猜字段名就是这么露馅的。
@@ -1040,24 +1036,6 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     health: { version: new URLSearchParams(location.search).get("oldagent") === "1" ? "1.15.1" : "1.15.4",
               model: { model: "deepseek-v4-pro" } },
   })],
-  // 版本卡片 + 一键更新。**默认装成 Windows 内置（frozen）且有新版** —— 这一档的
-  // 结果文案最长（"内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」…"），
-  // 版式一旦收不住，就是它把「版本与更新」这张卡撑得老高、连带拉高同排两张。
-  // ?agentfrozen=0 换成可独立升级的源码装（结果文案很短，验的是另一端）。
-  ["/ivyea-agent/version", () => {
-    const frozen = new URLSearchParams(location.search).get("agentfrozen") !== "0";
-    return { version: "1.16.3", installed: "1.16.3", latest: "1.16.4", latest_known: true,
-             frozen, update_available: true, available: true };
-  }],
-  ["/ivyea-agent/upgrade", { started: true }],
-  // 进度直接给终局（done）：要验的是"结果文案怎么排版"，不是进度条动画。
-  ["/ivyea-agent/upgrade/progress", () => {
-    const frozen = new URLSearchParams(location.search).get("agentfrozen") !== "0";
-    return frozen
-      ? { phase: "done", percent: 100, before: "1.16.3", after: "1.16.3", ok: true,
-          note: "内置 IvyeaAgent 随 IvyeaOps 一起更新——请用左下角的「更新」升级 IvyeaOps 即可。" }
-      : { phase: "done", percent: 100, before: "1.16.3", after: "1.16.4", ok: true, note: "" };
-  }],
   // 模型选择器的数据源。**必须有没配 key 的那几家**：面板把它们收进「未配置密钥」
   // 分组，那一段的样式只在这种数据下才渲染得出来。
   // 订阅登录：**三种流程各留一个**（device / paste / token），还要留"已登录"和
@@ -1883,7 +1861,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/store/inventory", () => {
     const stale = new URLSearchParams(location.search).get("stale") === "1";
     const mk = (i: number, o: Record<string, unknown>) => ({
-      sid: 101, store: "Ivyea-US", currency: "USD", msku: `IV-LAMP-${i}`, asin: `B0DEMO000${i}`,
+      sid: 101, store: "Demo-US", currency: "USD", msku: `IV-LAMP-${i}`, asin: `B0DEMO000${i}`,
       name: ["折叠台灯 暖光", "桌面收纳盒 三层", "旅行收纳袋 6 件套", "硅胶厨房铲", "便携风扇 USB"][i % 5],
       image: "", fulfillable: 0, inbound: 0, reserved: 0, unsellable: 0, days_of_supply: null,
       daily_sales: null, cover_days: null, restock: null, excess: 0, age_181_365: 0, age_365_plus: 0,
@@ -1895,13 +1873,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         mk(3, { fulfillable: 120, inbound: 200, days_of_supply: 30, daily_sales: 4, cover_days: 80, restock: 0, status: "ok" }),
         mk(4, { fulfillable: 900, days_of_supply: 300, daily_sales: 3, cover_days: 300, restock: 0, excess: 520,
                 age_365_plus: 80, status: "excess", recommended_action: "Create removal order" }),
-        mk(5, { store: "Ivyea-UK", currency: "GBP", sid: 102, fulfillable: 60, inbound: 30, days_of_supply: 15,
+        mk(5, { store: "Demo-UK", currency: "GBP", sid: 102, fulfillable: 60, inbound: 30, days_of_supply: 15,
                 daily_sales: 4, cover_days: 22.5, restock: 150, status: "ok" }),
         mk(6, { dormant: true, status: "out" }),
       ],
       stores: [
-        { sid: 101, store: "Ivyea-US", currency: "USD", skus: 4, dormant: 1, out: 1, low: 1, excess: 1, storage_next_month: 38.4, synced_at: "2026-11-28T08:00:00+00:00" },
-        { sid: 102, store: "Ivyea-UK", currency: "GBP", skus: 1, dormant: 0, out: 0, low: 0, excess: 0, storage_next_month: 6.1, synced_at: "2026-11-28T08:00:00+00:00" },
+        { sid: 101, store: "Demo-US", currency: "USD", skus: 4, dormant: 1, out: 1, low: 1, excess: 1, storage_next_month: 38.4, synced_at: "2026-11-28T08:00:00+00:00" },
+        { sid: 102, store: "Demo-UK", currency: "GBP", skus: 1, dormant: 0, out: 0, low: 0, excess: 0, storage_next_month: 6.1, synced_at: "2026-11-28T08:00:00+00:00" },
       ],
       summary: { skus: 5, out: 1, low: 1, excess: 1, restock_skus: 2, dormant: 1 },
       params: { target_days: 60, warn_days: 21 },
@@ -1911,13 +1889,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   }],
   ["/store/profit", {
     rows: [
-      { sid: 101, store: "Ivyea-US", currency: "USD", asin: "B0DEMO0004", sales: 820.5, ads_cost: 310.2, profit: -64.8, margin: -0.079, tacos: 0.378 },
-      { sid: 101, store: "Ivyea-US", currency: "USD", asin: "B0DEMO0002", sales: 2410, ads_cost: 260, profit: 612.4, margin: 0.254, tacos: 0.108 },
-      { sid: 102, store: "Ivyea-UK", currency: "GBP", asin: "B0DEMO0005", sales: 640, ads_cost: 88, profit: 141.2, margin: 0.221, tacos: 0.1375 },
+      { sid: 101, store: "Demo-US", currency: "USD", asin: "B0DEMO0004", sales: 820.5, ads_cost: 310.2, profit: -64.8, margin: -0.079, tacos: 0.378 },
+      { sid: 101, store: "Demo-US", currency: "USD", asin: "B0DEMO0002", sales: 2410, ads_cost: 260, profit: 612.4, margin: 0.254, tacos: 0.108 },
+      { sid: 102, store: "Demo-UK", currency: "GBP", asin: "B0DEMO0005", sales: 640, ads_cost: 88, profit: 141.2, margin: 0.221, tacos: 0.1375 },
     ],
     stores: [
-      { sid: 101, store: "Ivyea-US", currency: "USD", asins: 2, sales: 3230.5, ads_cost: 570.2, profit: 547.6, margin: 0.1695, tacos: 0.1765, losing: 1, synced_at: "2026-11-28T08:00:00+00:00" },
-      { sid: 102, store: "Ivyea-UK", currency: "GBP", asins: 1, sales: 640, ads_cost: 88, profit: 141.2, margin: 0.221, tacos: 0.1375, losing: 0, synced_at: "2026-11-28T08:00:00+00:00" },
+      { sid: 101, store: "Demo-US", currency: "USD", asins: 2, sales: 3230.5, ads_cost: 570.2, profit: 547.6, margin: 0.1695, tacos: 0.1765, losing: 1, synced_at: "2026-11-28T08:00:00+00:00" },
+      { sid: 102, store: "Demo-UK", currency: "GBP", asins: 1, sales: 640, ads_cost: 88, profit: 141.2, margin: 0.221, tacos: 0.1375, losing: 0, synced_at: "2026-11-28T08:00:00+00:00" },
     ],
     summary: { asins: 3, losing: 1, stores: 2 }, window: "近 7 天（不含今天）", days: 7, stale: "",
   }],
@@ -1938,13 +1916,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
         rows: 5400, currency: "CNY", last_error: null },
       stores: new URLSearchParams(location.search).get("multi") === "1" ? [
-        { sid: 101, name: "Ivyea-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
-        { sid: 102, name: "Ivyea-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
+        { sid: 101, name: "Demo-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
+        { sid: 102, name: "Demo-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 103, name: "欧洲-UK", country: "UK", currency: "GBP", group_name: "欧洲", erp_name: "主账号" },
         { sid: 104, name: "欧洲-DE", country: "DE", currency: "EUR", group_name: "欧洲", erp_name: "主账号" },
         { sid: 100000201, name: "Northpeak-US", country: "US", currency: "USD", group_name: "Northpeak", erp_name: "二号公司" },
-      ] : [{ sid: 101, name: "Ivyea-US", country: "US", currency: "USD" },
-           { sid: 102, name: "Ivyea-UK", country: "UK", currency: "GBP" }],
+      ] : [{ sid: 101, name: "Demo-US", country: "US", currency: "USD" },
+           { sid: 102, name: "Demo-UK", country: "UK", currency: "GBP" }],
     };
   }],
   ["/bi/sync", { ok: true }],
@@ -1976,20 +1954,20 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       amount_prev: prevSeries.reduce((s, d) => s + d.amount, 0) * prevShare,
       amount_delta: 0, amount_change: share / prevShare - 1 });
     const asinRow = (asin: string, name: string, amount: number, delta: number) => ({
-      ...mk(amount), sid: 101, store: "Ivyea-US", country: "US", asin, item_name: name, image: "",
+      ...mk(amount), sid: 101, store: "Demo-US", country: "US", asin, item_name: name, image: "",
       amount_prev: amount - delta, amount_delta: delta, amount_change: delta / (amount - delta) });
     if (zero) {
       const nul = (o: any) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && !Number.isFinite(v) ? null : v]));
       const zs = series.map(nul), zp = prevSeries.map((d) => nul({ ...mk(0), day: d.day, complete: true, synced_stores: 2 }));
       return { start: day(30), end: day(1), currency: "CNY", totals: nul(mk(0)), prev: { start: day(60), end: day(31), totals: nul(mk(0)), series: zp },
-        series: zs, complete_days: 29, days: 30, stores: [{ ...nul(mk(0)), sid: 101, store: "Ivyea-US", country: "", amount_prev: 0, amount_delta: 0, amount_change: null }],
+        series: zs, complete_days: 29, days: 30, stores: [{ ...nul(mk(0)), sid: 101, store: "Demo-US", country: "", amount_prev: 0, amount_delta: 0, amount_change: null }],
         movers: { up: [], down: [] } };
     }
     return {
       start: day(30), end: day(1), currency: "CNY", totals: sum(series),
       prev: { start: day(60), end: day(31), totals: sum(prevSeries), series: prevSeries },
       series, complete_days: 29, days: 30,
-      stores: [store(101, "Ivyea-US", 0.72, 0.68), store(102, "Ivyea-UK", 0.28, 0.32)],
+      stores: [store(101, "Demo-US", 0.72, 0.68), store(102, "Demo-UK", 0.28, 0.32)],
       movers: {
         up: [asinRow("B0DEMO0002", "旅行收纳袋 6 件套", 48200, 12800), asinRow("B0DEMO0003", "硅胶厨房铲", 21000, 5100)],
         down: [asinRow("B0DEMO0004", "便携风扇 USB", 9100, -7400), asinRow("B0DEMO0001", "折叠台灯 暖光", 33000, -2100)],
@@ -2008,11 +1986,11 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         ad_order_share: 0.4, margin: profit / amount, settled_margin: null, refund_rate: 0.03, buy_box: 0.95 };
     };
     const rows = dim === "store"
-      ? [{ ...base(196000), sid: 101, store: "Ivyea-US", country: "US", amount_prev: 170000, amount_delta: 26000, amount_change: 0.153 },
-         { ...base(76000), sid: 102, store: "Ivyea-UK", country: "UK", amount_prev: 80000, amount_delta: -4000, amount_change: -0.05 }]
+      ? [{ ...base(196000), sid: 101, store: "Demo-US", country: "US", amount_prev: 170000, amount_delta: 26000, amount_change: 0.153 },
+         { ...base(76000), sid: 102, store: "Demo-UK", country: "UK", amount_prev: 80000, amount_delta: -4000, amount_change: -0.05 }]
       : [["B0DEMO0002", "旅行收纳袋 6 件套", 48200, 1], ["B0DEMO0001", "折叠台灯 暖光", 33000, 1],
          ["B0DEMO0003", "硅胶厨房铲", 21000, 1], ["B0DEMO0004", "便携风扇 USB", 9100, 2.2]].map(([asin, name, amt, k]) => ({
-          ...base(amt as number, k as number), sid: 101, store: "Ivyea-US", country: "US", asin, parent_asin: asin,
+          ...base(amt as number, k as number), sid: 101, store: "Demo-US", country: "US", asin, parent_asin: asin,
           item_name: name, image: "", avg_star: 4.4, reviews_count: 812, cate_rank: 1820, afn_fulfillable_quantity: 320,
           available_days: 41, amount_prev: (amt as number) * 0.9, amount_delta: (amt as number) * 0.1, amount_change: 0.111 }));
     // ?bi=many：30 行、标题长度和真实 listing 一样长 —— 量「一屏能看几行」和长标题省略用
@@ -2068,7 +2046,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         watch: [{ id: "w1", asin: "B0DEMO0001", marketplace: "US", data_source: "sorftime", kind: "own", label: "折叠台灯", ts: now }],
         history: hist,
         latest: { ts: now, marketplace: "US", data_source: "sorftime", metrics: {
-          brand: "Ivyea Home", image: "", price: 24.99, bsr: 2140, bsr_category: "Home & Kitchen",
+          brand: "Demo Home", image: "", price: 24.99, bsr: 2140, bsr_category: "Home & Kitchen",
           sub_category: "Desk Lamps", sub_rank: 38, est_sales: 512, rating: 4.3, review_count: 2039, variations: 3 } },
         changes: [
           { ts: now - 9 * 86400000, metric: "price", from: 29.99, to: 24.99 },
@@ -2079,10 +2057,10 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       analyses: [{ id: "a1", tool: "competitor", title: "竞品反查", query: "B0DEMO0001", country: "US", ts: now / 1000 - 86400 * 5 }],
       audits: [{ job_id: "j1", asin: "B0DEMO0001", marketplace: "US", status: "done", created_at: "2026-11-20T10:00:00", finished_at: "2026-11-20T10:09:00", mode: "full" }],
       store: {
-        inventory: [{ sid: 101, store: "Ivyea-US", currency: "USD", msku: "IV-LAMP-1", asin: "B0DEMO0001", name: "折叠台灯 暖光", image: "",
+        inventory: [{ sid: 101, store: "Demo-US", currency: "USD", msku: "IV-LAMP-1", asin: "B0DEMO0001", name: "折叠台灯 暖光", image: "",
           fulfillable: 42, inbound: 0, reserved: 3, unsellable: 0, days_of_supply: 6, daily_sales: 7, cover_days: 6, restock: 378,
           excess: 0, age_181_365: 0, age_365_plus: 0, storage_next_month: 2.1, health: "", recommended_action: "", sell_through: null, status: "low", dormant: false }],
-        profit: [{ sid: 101, store: "Ivyea-US", currency: "USD", asin: "B0DEMO0001", sales: 2410, ads_cost: 260, profit: 612.4, margin: 0.254, tacos: 0.108 }],
+        profit: [{ sid: 101, store: "Demo-US", currency: "USD", asin: "B0DEMO0001", sales: 2410, ads_cost: 260, profit: 612.4, margin: 0.254, tacos: 0.108 }],
         inventory_synced_at: "2026-11-28T08:00:00+00:00", profit_synced_at: "2026-11-28T08:00:00+00:00",
       },
     };
@@ -2694,7 +2672,7 @@ export function installMockApi(): void {
         // 验证台必须真发这个事件，否则"点一下说这条没关系"那条路没法在真实组件树上验。
         send("memory_recall", { session_id: "s-live", count: 2,
                                 names: ["reference/DeepSeek harness 凭据配置位置",
-                                        "project/ivyea-ops console 双卡合并口径"] });
+                                        "project/seller-os console 双卡合并口径"] });
         send("context", { used: 9860, window: 128000, percent: 7.7, estimated: true,
                           model: "deepseek-v4-pro",
                           breakdown: { system: 1520, tools: 6910, messages: 1430 } });
@@ -2949,7 +2927,7 @@ export function installMockApi(): void {
             current: {
               asin: body.asin, marketplace: body.marketplace || "US", error: null,
               title: body.asin === "B0CYYYY222" ? "便携折叠露营椅 带杯架 承重 150kg" : "折叠桌面台灯 三档调光 USB 充电",
-              brand: body.asin === "B0CYYYY222" ? "TrailNest" : "Ivyea Home", image: null,
+              brand: body.asin === "B0CYYYY222" ? "TrailNest" : "Demo Home", image: null,
               price: 24.99 + Math.round(r(1) * 20), bsr: 1200 + Math.round(r(2) * 3000), bsr_category: "Home & Kitchen",
               sub_rank: 30 + Math.round(r(3) * 80), sub_category: "Desk Lamps", est_sales: 400 + Math.round(r(4) * 900),
               rating: 4 + Math.round(r(5) * 8) / 10, review_count: 800 + Math.round(r(6) * 3000), variations: 3,
@@ -2992,7 +2970,7 @@ export function installMockApi(): void {
             if (cross.length && i === 3) send({ type: "crosscheck", phase: "source", source: "Sorftime", ok: true });
           }
           if (cross.length) {
-            send({ type: "token", provider: "ivyea-ops", text:
+            send({ type: "token", provider: "seller-os", text:
               "## 多源交叉验证\n\n同一组核心指标，2 家数据源各取一遍，程序直接比对（不经过 AI）。\n\n" +
               "| 指标 | Sorftime | 卖家精灵 | 一致性 |\n|---|---:|---:|---|\n" +
               "| 月搜索量 | 41,200 | 39,000 | 一致（差 6%） |\n| 类目月销量 | 120,000 | 92,000 | 有出入（差 26%） |\n" +

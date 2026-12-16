@@ -29,7 +29,7 @@ import pytest
 # 于是测试会在**真实** data/logs 下建出日志文件来。这里在 conftest 模块体里就
 # 关掉落盘（pytest 先导入 conftest，再导入测试模块），需要验证落盘本身的测试
 # 自己显式 configure 到 tmp_path。
-os.environ.setdefault("IVYEA_OPS_LOG_FILE", "0")
+os.environ.setdefault("SELLER_OS_LOG_FILE", "0")
 
 # 第三件同类的事：`ensure_studio_dirs()` 会把**仓库自带的技能**播种进 SKILLS_ROOT。
 # 于是每个把 SKILLS_ROOT 指向 tmp 目录、再自己造几个技能的测试，实际看到的是
@@ -37,17 +37,17 @@ os.environ.setdefault("IVYEA_OPS_LOG_FILE", "0")
 # 变成 no-op；真正验证播种行为的 tests/test_skill_paths_migration.py 自己
 # monkeypatch seed_bundled_skills，不受影响。
 os.environ.setdefault(
-    "IVYEA_OPS_BUNDLED_SKILLS",
+    "SELLER_OS_BUNDLED_SKILLS",
     tempfile.mkdtemp(prefix="ivyea-tests-no-bundled-skills-"),
 )
 
 # 第四件：下面那个 fixture 是**改 settings 对象的属性**，而好几个测试 fixture 会
 # `importlib.reload(app.core.config)` —— reload 重新构造 settings，隔离当场失效，
 # 测试又回去读写真实的 data 目录（test_brain 就是这样，日志里赫然是
-# "data dir: /root/ivyea-ops/data"）。环境变量是 config 在类定义时读的，reload
+# "data dir: /root/seller-os/data"）。环境变量是 config 在类定义时读的，reload
 # 之后照样生效，所以这里两条一起上：环境变量兜底，fixture 负责每次会话换新目录。
 _ENV_DATA_DIR = tempfile.mkdtemp(prefix="ivyea-tests-data-")
-os.environ.setdefault("IVYEA_OPS_DATA_DIR", _ENV_DATA_DIR)
+os.environ.setdefault("SELLER_OS_DATA_DIR", _ENV_DATA_DIR)
 
 # 第五件：`ensure_studio_dirs()` 还会做一次"从老位置 ~/.hermes 搬迁"。跑测试时
 # 它读的是**开发者真实的 ~/.hermes**，日志里能看到 "migrated 759 skills entrie(s)"
@@ -63,7 +63,7 @@ os.environ.setdefault("HERMES_HOME", tempfile.mkdtemp(prefix="ivyea-tests-legacy
 # 后台活儿（逐个跑 agent 二进制探版本、起终端采集、拉起 watchdog / 行情记录 /
 # token 归档 / 领星自动化几个循环）跟被测逻辑一点关系没有，却占掉 setup 的大半。
 # 224 个测试 × 每次一遍 = 分钟级的浪费。建表照做，只跳过后台任务。
-os.environ.setdefault("IVYEA_OPS_SKIP_STARTUP_TASKS", "1")
+os.environ.setdefault("SELLER_OS_SKIP_STARTUP_TASKS", "1")
 
 # 第七件：测试不许碰这台机器上**真的在跑**的 IvyeaAgent。
 # 2026-11-30 实测两处：①知识库镜像的测试把会话写进了生产 agent；②换了一个没装
@@ -80,9 +80,9 @@ os.environ.setdefault("IVYEA_AGENT_AUTO_START", "0")
 # 因为 Key 来自 server/.env（load_dotenv 不覆盖已有变量，所以这里抢先置空就生效），地址也指到
 # 没人听的端口兜底。需要「已配置」的测试自己 monkeypatch，并且必须换成假的会话。
 os.environ["SORFTIME_KEY"] = ""
-os.environ["IVYEA_OPS_SORFTIME_BASE"] = "http://127.0.0.1:9"
+os.environ["SELLER_OS_SORFTIME_BASE"] = "http://127.0.0.1:9"
 # 同理：.env 里的飞书告警凭据会被灌进 hub_settings，测试里触发告警就是真发一条飞书消息。
-for _name in ("IVYEA_OPS_ALERT_WEBHOOK", "IVYEA_OPS_ALERT_APP_ID", "IVYEA_OPS_ALERT_APP_SECRET", "IVYEA_OPS_ALERT_CHAT_ID"):
+for _name in ("SELLER_OS_ALERT_WEBHOOK", "SELLER_OS_ALERT_APP_ID", "SELLER_OS_ALERT_APP_SECRET", "SELLER_OS_ALERT_CHAT_ID"):
     os.environ[_name] = ""
 
 # 第九件：测试里根本不读开发机的 server/.env。
@@ -97,7 +97,7 @@ dotenv.load_dotenv = lambda *a, **k: False
 # 第十件：IvyeaAgent 的配置目录（~/.ivyea）也指到临时目录。
 # app/tests 每个测试都完整跑一遍 lifespan，启动时会把技能库根目录写进 agent 的 settings.json、
 # 保存系统配置时会把 Sorftime / 西柚 Key 同步进 agent 的 mcp.json —— 不隔离就是改生产 agent 的真配置。
-# 2026-12-03 查到：一个只隔离了 IVYEA_OPS_DATA_DIR 的端到端脚本，把 4 个 /tmp 下的临时技能目录
+# 2026-12-03 查到：一个只隔离了 SELLER_OS_DATA_DIR 的端到端脚本，把 4 个 /tmp 下的临时技能目录
 # 写进了真 ~/.ivyea/settings.json。CI 上没有 ~/.ivyea，测试本来就不能依赖它。
 os.environ["IVYEA_HOME"] = tempfile.mkdtemp(prefix="ivyea-tests-agent-home-")
 
@@ -120,7 +120,7 @@ from app.core.config import settings  # noqa: E402
 @pytest.fixture(autouse=True, scope="session")
 def _isolate_data_dir(tmp_path_factory):
     real = settings.data_dir
-    sandbox = tmp_path_factory.mktemp("ivyea-ops-data")
+    sandbox = tmp_path_factory.mktemp("seller-os-data")
     settings.data_dir = sandbox
     # 换了目录就得建表：沙箱里是空的，不初始化的话原本"不碰数据库"的测试会撞
     # OperationalError: no such table，看着像功能坏了，其实只是隔离没做完整。

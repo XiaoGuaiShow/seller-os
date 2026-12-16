@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.brand import LEGACY_COOKIE
 from app.core.security import (
     ADMIN_ID,
     hash_password,
@@ -58,6 +59,7 @@ def _login_ok(key: str) -> None:
 
 
 def _set_cookie(response: Response, token: str) -> None:
+    response.delete_cookie(LEGACY_COOKIE, path="/", domain=settings.cookie_domain or None)
     response.set_cookie(
         key=settings.session_cookie_name,
         value=token,
@@ -128,6 +130,7 @@ def register(body: RegisterBody) -> dict:
 
 @router.post("/logout")
 def logout(response: Response) -> dict:
+    response.delete_cookie(LEGACY_COOKIE, path="/", domain=settings.cookie_domain or None)
     response.delete_cookie(
         key=settings.session_cookie_name,
         path="/",

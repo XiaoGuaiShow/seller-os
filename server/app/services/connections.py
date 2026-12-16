@@ -38,7 +38,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from app.core import hub_settings as _hs
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.services.connections")
+logger = logging.getLogger("seller_os.services.connections")
 
 # 顺序就是界面上卡片的顺序。
 IDS: tuple[str, ...] = ("ai", "lingxing", "amazon", "market", "mail", "feishu")

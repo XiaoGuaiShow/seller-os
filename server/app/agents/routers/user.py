@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from app.agents.db import config_get as _config_get
 from app.agents.db import config_set as _config_set
 
-logger = logging.getLogger("ivyea.agents.routers.user")
+logger = logging.getLogger("seller_os.agents.routers.user")
 
 router = APIRouter()
 

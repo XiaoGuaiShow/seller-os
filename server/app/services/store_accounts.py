@@ -33,7 +33,7 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-logger = logging.getLogger("ivyea.services.store_accounts")
+logger = logging.getLogger("seller_os.services.store_accounts")
 
 #: 每个账号占的 sid 号段。领星的真实 sid 是自增整数（实测四位数），一亿足够宽。
 SID_SPAN = 100_000_000

@@ -24,8 +24,8 @@ def _set_both(mp, name, value, **kw):
 
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
-    monkeypatch.setenv("IVYEA_OPS_ALLOWED_ORIGINS", _ORIGIN)
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", _ORIGIN)
     monkeypatch.setenv("AGENTS_DB_PATH", str(tmp_path / "agents.db"))
     monkeypatch.setenv("WORKSPACES_ROOT", str(tmp_path))
 
@@ -153,7 +153,7 @@ def test_create_folder_refuses_system_dirs(ctx):
         parent = os.environ.get("SystemRoot", r"C:\Windows")
     else:
         parent = "/etc"                     # macOS 上解析成 /private/etc，同样要拦
-    target = os.path.join(parent, "ivyea-ops-should-not-exist")
+    target = os.path.join(parent, "seller-os-should-not-exist")
     r = c.post("/api/agents/create-folder", json={"path": target}, headers=_HDR)
     assert r.status_code == 400 and "system directory" in r.text
     assert not os.path.exists(target)

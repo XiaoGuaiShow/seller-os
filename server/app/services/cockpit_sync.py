@@ -26,7 +26,7 @@ from typing import Any, Dict
 from app.core import hub_settings as _hs
 from app.core.config import settings
 
-logger = logging.getLogger("ivyea.services.cockpit_sync")
+logger = logging.getLogger("seller_os.services.cockpit_sync")
 
 _STATE_NAME = "cockpit_sync.json"
 _lock = asyncio.Lock()

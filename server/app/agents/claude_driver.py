@@ -38,7 +38,7 @@ from typing import Optional
 
 from app.agents import claude_sessions
 
-logger = logging.getLogger("ivyea.agents.claude_driver")
+logger = logging.getLogger("seller_os.agents.claude_driver")
 
 # sessionId -> {"proc", "status", "writer", "start"}
 _active_sessions: dict[str, dict] = {}

@@ -40,7 +40,7 @@ import re
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
-logger = logging.getLogger("ivyea.evals.make_case")
+logger = logging.getLogger("seller_os.evals.make_case")
 
 _ASIN = re.compile(r"\bB0[A-Z0-9]{8}\b", re.IGNORECASE)
 # 报表里常见的金额/量级列名（中英两套）。认不出的列一律原样保留 —— 猜错了缩放，

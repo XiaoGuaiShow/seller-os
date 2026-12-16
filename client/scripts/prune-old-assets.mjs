@@ -16,7 +16,7 @@ import { readdirSync, statSync, unlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const KEEP_DAYS = Number(process.env.IVYEA_OPS_KEEP_ASSET_DAYS || 3);
+const KEEP_DAYS = Number(process.env.SELLER_OS_KEEP_ASSET_DAYS || process.env.IVYEA_OPS_KEEP_ASSET_DAYS || 3);
 const assetsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "assets");
 const cutoff = Date.now() - KEEP_DAYS * 24 * 3600 * 1000;
 

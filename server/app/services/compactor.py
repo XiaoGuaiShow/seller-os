@@ -22,13 +22,13 @@ from app.services import agent_session_service as svc
 
 # Auto-compact when uncompressed token estimate exceeds this. Tunable per
 # deployment via env. ~32k matches Claude/GPT context windows comfortably.
-AUTO_COMPACT_THRESHOLD = int(os.environ.get("IVYEA_OPS_AUTOCOMPACT_TOKENS", "32000"))
+AUTO_COMPACT_THRESHOLD = int(os.environ.get("SELLER_OS_AUTOCOMPACT_TOKENS", "32000"))
 
 # 摘要由全局智能体写（2026-12-09 起，此前固定 IvyeaAgent）。下面两个 hermes
 # 时代的模型覆盖常量仅为兼容旧 env 保留，代码路径已不再读取它们。
-SUMMARY_MODEL = os.environ.get("IVYEA_OPS_SUMMARY_MODEL", "gpt-5.4")          # legacy, unused
-SUMMARY_PROVIDER = os.environ.get("IVYEA_OPS_SUMMARY_PROVIDER", "openai-codex")  # legacy, unused
-SUMMARY_MAX_TOKENS = int(os.environ.get("IVYEA_OPS_SUMMARY_MAX_TOKENS", "1200"))
+SUMMARY_MODEL = os.environ.get("SELLER_OS_SUMMARY_MODEL", "gpt-5.4")          # legacy, unused
+SUMMARY_PROVIDER = os.environ.get("SELLER_OS_SUMMARY_PROVIDER", "openai-codex")  # legacy, unused
+SUMMARY_MAX_TOKENS = int(os.environ.get("SELLER_OS_SUMMARY_MAX_TOKENS", "1200"))
 
 
 SYSTEM_PROMPT = """You are a session compactor. Compress the agent conversation

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture()
 def api(tmp_path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SELLER_OS_DATA_DIR", str(tmp_path))
     from app.core import config
     importlib.reload(config)
     from app.services import mcp_tokens

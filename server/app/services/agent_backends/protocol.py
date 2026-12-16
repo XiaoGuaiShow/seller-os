@@ -115,7 +115,7 @@ def report_progress(fn: Optional[ProgressFn], kind: str, text: str) -> None:
         fn(kind, text)
     except Exception:  # noqa: BLE001
         import logging
-        logging.getLogger("ivyea.services.agent_backends.protocol").debug("进度回调出错（已忽略）", exc_info=True)
+        logging.getLogger("seller_os.services.agent_backends.protocol").debug("进度回调出错（已忽略）", exc_info=True)
 
 
 @dataclass

@@ -15,8 +15,8 @@ html[data-logo="theme"] { --logo-tint: var(--x-logo-tint, linear-gradient(150deg
 
 html:is([data-logo="accent"], [data-logo="ink"], [data-logo="theme"]):not([data-logo-lock]) .brand-logo {
   background: var(--logo-tint);
-  -webkit-mask: url("/ivyea-logo.png") center / contain no-repeat;
-  mask: url("/ivyea-logo.png") center / contain no-repeat;
+  -webkit-mask: url("/selleros.svg") center / contain no-repeat;
+  mask: url("/selleros.svg") center / contain no-repeat;
 }
 html:is([data-logo="accent"], [data-logo="ink"], [data-logo="theme"]):not([data-logo-lock]) .brand-logo > img { opacity: 0; }
 

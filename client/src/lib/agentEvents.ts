@@ -5,7 +5,7 @@
  * 而任务台（和悬浮球）的模型位只在进页面时读一次 —— 以前要等发一条消息、开跑事件带回模型名才会变。
  * 现在改的那一刻在 API 层广播（不依赖是哪个页面调的），任务台收到就重读。
  */
-export const AGENT_CHANGED_EVENT = "ivyea-ops:agent-changed";
+export const AGENT_CHANGED_EVENT = "seller-os:agent-changed";
 
 export function announceAgentChanged(): void {
   window.dispatchEvent(new Event(AGENT_CHANGED_EVENT));

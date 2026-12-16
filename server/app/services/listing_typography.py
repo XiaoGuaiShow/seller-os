@@ -15,7 +15,7 @@ from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageStat
 
-logger = logging.getLogger("ivyea.services.listing_typography")
+logger = logging.getLogger("seller_os.services.listing_typography")
 
 _POS = {
     "top-left": (0.07, 0.08, "left", "top"),
@@ -49,7 +49,7 @@ _REGULAR_FONTS = [
 
 
 def _font_path(bold: bool = True) -> Optional[str]:
-    env = (os.getenv("IVYEA_OPS_CALLOUT_FONT") or "").strip()
+    env = (os.getenv("SELLER_OS_CALLOUT_FONT") or "").strip()
     if env and Path(env).exists():
         return env
     for candidate in (_BOLD_FONTS if bold else _REGULAR_FONTS + _BOLD_FONTS):

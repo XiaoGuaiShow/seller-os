@@ -50,7 +50,7 @@ function rangeOf(key: RangeKey, custom: { start: string; end: string }): { start
   return { start: iso(s), end: iso(y) };
 }
 
-const LS = "ivyea-ops.bi.v1";
+const LS = "seller-os.bi.v1";
 function readPrefs(): { range: RangeKey; sids: number[]; compare: boolean } {
   try {
     const v = JSON.parse(localStorage.getItem(LS) || "{}");

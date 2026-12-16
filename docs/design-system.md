@@ -1,4 +1,4 @@
-# IvyeaOps 界面规范 v2
+# SellerOS 界面规范 v2
 
 2026-11-29 定。所有板块页面（任务台对话区与外部智能体子树除外）都按这一份来。
 实现在 `client/src/styles/ds.css`，最后加载，覆盖旧样式；新代码直接用 `ds-` 类和 `--ds-` 变量。
@@ -140,9 +140,9 @@ v2 统一了样式，v3 统一了**结构**。新代码一律用 `client/src/com
 
 **机器原文**（HTTP 报错、JSON、异常）不直接当正文：用 `.rf-err-line` 单行等宽浅色，悬停看全文。
 
-**悬浮窗（Ivyea Agent）**：
-- 悬浮钮：44px 白圆，Ivyea 叶子标，状态点只在异常时出现，窗口打开时隐藏。
-- 窗口（电脑）：贴右下 24px，宽 420 / 展开 720，圆角 16，非模态。头部 56px，含叶子标 + 「Ivyea」15/600 + 状态点和模型名 12；右侧 ghost 32×32 按钮：历史、新对话、展开、在任务台打开、收起。
+**悬浮窗（SellerOS）**：
+- 悬浮钮：44px 白圆，流线 S 标志，状态点只在异常时出现，窗口打开时隐藏。
+- 窗口（电脑）：贴右下 24px，宽 420 / 展开 720，圆角 16，非模态。头部 56px，含流线 S 标志 + 「SellerOS」15/600 + 状态点和模型名 12；右侧 ghost 32×32 按钮：历史、新对话、展开、在任务台打开、收起。
 - 手机：底部升起的面板，上圆角 16，带拖动条和 32% 遮罩；输入框 16px 字号。
 - 浮层一律按需渲染并夹在屏幕内，不要「常驻 + opacity 隐藏」，否则会撑宽页面。
 
@@ -220,6 +220,6 @@ v2 统一了样式，v3 统一了**结构**。新代码一律用 `client/src/com
 - **全站只有一种页头**：`PageHeader`（`components/ds`）一行 56px，在内容区吸顶（`ds-craft.css §2`）。左：标题 18px/600 + 一行 12px 状态小字；中：标签（选中线压在整行底边）；右：`toolbar`（日期 / 店铺 / 视图）→ `toolbarEnd` → `actions`。页面其余部分整页滚，不再在页内另设固定区域。
 - **放不下逐级收紧，不折行**（`useHeaderFit`）：`fit-1` 日期选择器隐藏具体日期、状态行上限 300px；`fit-2` 页头按钮只留图标（文字自动进 `title`）、选择器标签截到 7em；`fit-3` 才允许折行。只在 ≥901px 生效；手机按原来的折行、不吸顶。新加页头控件时，带图标的按钮要能接受只剩图标。
 - 覆盖 refine.css 的按钮规则要 `!important` 且比它多一个 `:not(#…)`（它本身是 `:not(#rf):not(#rf2)`，同优先级时后加载的 refine.css 赢）。
-- **常春藤·白**（`ivy-white`，默认）与 **常春藤·绿**（`ivy-light`）共用形状层（lucent-tokens）和精装规则（refine.css 的选择器一律写 `html:is([data-theme="ivy-light"],[data-theme="ivy-white"])`），只差底色令牌：白 = 内容区、侧栏、页头都是 #fff，层次靠发丝线和选中态浅绿。新增针对常春藤的规则两套都要带上。
+- **常春藤·绿**（`ivy-light`，默认，见 [ADR-0077](./decisions/0077-ivy-workbench-defaults.md)）与 **常春藤·白**（`ivy-white`）共用形状层（lucent-tokens）和精装规则（refine.css）。绿使用浅薄荷侧栏，白使用纯白底色。常春藤家族的共用规则写在 `html[data-family="ivy"]` 下。
 - 经营分析表（`.bi-tbl`）：td 上下 5px、正文 13px、商品图 30px，一行约 45px。
 - 店铺选择器：选项带 `group`（`lib/storeGroups.ts` 的 `groupedStoreOptions`），`Select` / `MultiSelect` 画分组头，多选时分组头可整组勾选；多个 ERP 账号时分组名是「账号 · 卖家账号」。

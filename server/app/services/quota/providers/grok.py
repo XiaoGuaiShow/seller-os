@@ -13,7 +13,7 @@ from ..model import Snapshot, Window, failure, mask_account
 
 STEPS = [
     {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-     "params": {"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "ivyea-ops", "version": "1"}}},
+     "params": {"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "seller-os", "version": "1"}}},
     {"jsonrpc": "2.0", "id": 2, "method": "authenticate", "params": {"methodId": "cached_token"}},
     {"jsonrpc": "2.0", "id": 3, "method": "_x.ai/billing", "params": {}},
 ]

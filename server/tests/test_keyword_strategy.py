@@ -201,7 +201,7 @@ def test_accessory_words_stay_out_of_exact():
 @pytest.mark.usefixtures("offline")
 def test_agent_tool_detects_asin_and_returns_facts(monkeypatch):
     import asyncio
-    from app.services import ivyea_ops_tools as T
+    from app.services import seller_os_tools as T
     monkeypatch.setattr(K, "extra_sources", lambda req, host="": [])
     out = asyncio.run(T._keyword_strategy({"query": "b07h9pzgsp", "marketplace": "us"}))
     assert out["status"] == "done", out
@@ -214,7 +214,7 @@ def test_agent_tool_detects_asin_and_returns_facts(monkeypatch):
 @pytest.mark.usefixtures("offline")
 def test_launch_check_tool_finds_category_and_skips_paid_patents(monkeypatch):
     import asyncio
-    from app.services import ivyea_ops_tools as T
+    from app.services import seller_os_tools as T
     from app.services.selection import engine
     seen = {}
 

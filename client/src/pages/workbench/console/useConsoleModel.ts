@@ -17,7 +17,7 @@ import { atLeast } from "../consoleModel";
 
 export type ModelLock = { hint: string; section?: string };
 
-const OLD_VERSION_LOCK: ModelLock = { hint: "当前 IvyeaAgent 版本不支持按会话切换" };
+const OLD_VERSION_LOCK: ModelLock = { hint: "当前 AI 服务不支持按会话切换模型" };
 
 export function useConsoleModel(sessionId: string) {
   const [model, setModel] = useState("");

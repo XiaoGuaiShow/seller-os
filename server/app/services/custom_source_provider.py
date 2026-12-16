@@ -23,7 +23,7 @@ from app.services import custom_source_mcp as _mcp
 from app.services import custom_source_presets as _presets
 from app.services import custom_source_registry as _registry
 
-logger = logging.getLogger("ivyea.services.custom_source_provider")
+logger = logging.getLogger("seller_os.services.custom_source_provider")
 
 ProgressFn = Callable[[str, int, int], Awaitable[None]]
 

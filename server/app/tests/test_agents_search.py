@@ -14,8 +14,8 @@ _ORIGIN = "https://test.example.com"
 
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("IVYEA_OPS_SECRET", "test-secret")
-    monkeypatch.setenv("IVYEA_OPS_ALLOWED_ORIGINS", _ORIGIN)
+    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
+    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", _ORIGIN)
     monkeypatch.setenv("AGENTS_DB_PATH", str(tmp_path / "agents.db"))
     from app.core import config as cfg_mod
     importlib.reload(cfg_mod)

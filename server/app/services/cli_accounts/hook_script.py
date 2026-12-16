@@ -1,4 +1,4 @@
-"""IvyeaOps 装的「终端会话撞上限后自动接着做」钩子（ADR-0074）。只用标准库，不依赖 ops 的代码。
+"""SellerOS 装的「终端会话撞上限后自动接着做」钩子（ADR-0074）。只用标准库，不依赖 ops 的代码。
 
 用法（命令行的设置里登记成异步、可叫醒会话的钩子）::
 
@@ -9,7 +9,7 @@
 再叫醒；别的情况不打扰。叫醒 = 把要说的话写到 stderr 并以退出码 2 结束（Claude Code 的
 asyncRewake 约定：会话收到这句话就开始新的一轮）。
 
-ops 自己起的进程（环境里有 IVYEA_OPS_TASK）不归这里管 —— ops 那边当场就处理了。
+ops 自己起的进程（环境里有 SELLER_OS_TASK）不归这里管 —— ops 那边当场就处理了。
 在 ops 里关掉开关会把这个钩子从设置里删掉。
 """
 from __future__ import annotations
@@ -26,12 +26,12 @@ ANSWER_WAIT_S = 90
 MAX_SLEEP_S = 5 * 3600 + 30 * 60
 SLACK_S = 90
 
-WAKE = ("（IvyeaOps）{note}。刚才那一步因为额度用完没做完，现在接着做，已经完成的步骤不要重复。"
+WAKE = ("（SellerOS）{note}。刚才那一步因为额度用完没做完，现在接着做，已经完成的步骤不要重复。"
         "如果用户在这期间给了新的指示，以新指示为准。")
 
 
 def main(argv: list[str]) -> int:
-    if os.environ.get("IVYEA_OPS_TASK") or len(argv) < 3:
+    if os.environ.get("SELLER_OS_TASK") or os.environ.get("IVYEA_OPS_TASK") or len(argv) < 3:
         return 0
     hits, provider = argv[1], argv[2]
     try:

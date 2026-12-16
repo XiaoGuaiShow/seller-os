@@ -35,7 +35,7 @@ from typing import Any
 from app.core.skill_paths import STUDIO_ROOT
 from app.services import ai_synthesis_service, skill_repo
 
-logger = logging.getLogger("ivyea.services.skill_architect")
+logger = logging.getLogger("seller_os.services.skill_architect")
 
 _log = logging.getLogger(__name__)
 

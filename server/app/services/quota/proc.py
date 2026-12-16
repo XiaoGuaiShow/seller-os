@@ -1,7 +1,7 @@
 """起官方命令行：一次性命令、JSON-RPC 会话。超时整组杀掉，不留僵尸。
 
 * cwd 用一个空的沙箱目录：免得命令行读到某个仓库里的项目配置（CLAUDE.md、.codex 之类）。
-* 环境变量走 core.proc.child_env：IvyeaOps 自己的凭据不往下传（各家登录状态在它们自己的配置目录里，不靠环境变量）。
+* 环境变量走 core.proc.child_env：SellerOS 自己的凭据不往下传（各家登录状态在它们自己的配置目录里，不靠环境变量）。
 """
 from __future__ import annotations
 

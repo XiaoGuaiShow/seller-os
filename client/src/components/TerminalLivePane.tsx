@@ -299,7 +299,7 @@ export default function TerminalLivePane({ session, onExit, onLiveOutput }: Prop
 
       connect();
 
-      term._ivyeaOpsCleanup = () => {
+      term._sellerOsCleanup = () => {
         window.removeEventListener("resize", onResize);
         ro.disconnect();
         if (delayedResizeTimerRef.current !== null) {
@@ -326,7 +326,7 @@ export default function TerminalLivePane({ session, onExit, onLiveOutput }: Prop
       const t = termRef.current;
       if (t) {
         try {
-          t._ivyeaOpsCleanup?.();
+          t._sellerOsCleanup?.();
           t.dispose();
         } catch {
           // ignore

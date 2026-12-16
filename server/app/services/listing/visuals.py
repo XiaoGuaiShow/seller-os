@@ -55,7 +55,7 @@ from .shot_plan import (
     _shot_plan_fallback,
 )
 
-logger = logging.getLogger("ivyea.services.listing.visuals")
+logger = logging.getLogger("seller_os.services.listing.visuals")
 
 
 class PlanImageSetReq(BaseModel):

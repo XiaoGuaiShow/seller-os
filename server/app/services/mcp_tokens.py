@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-logger = logging.getLogger("ivyea.services.mcp_tokens")
+logger = logging.getLogger("seller_os.services.mcp_tokens")
 
 SCOPES = ("read", "write")
 _PREFIX = "ivmcp_"          # 前缀让人一眼认出这是什么，也便于日志里脱敏

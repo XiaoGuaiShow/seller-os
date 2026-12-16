@@ -1,6 +1,6 @@
 """agent 的 MCP 注册表（~/.ivyea/mcp.json）读写。
 
-这份文件同时被三方碰：用户的 `ivyea mcp add`、IvyeaOps 的数据源密钥同步
+这份文件同时被三方碰：用户的 `ivyea mcp add`、SellerOS 的数据源密钥同步
 （hermes_config_sync.sync_agent_mcp）、以及现在的能力市场页面。所以"合并而非替换"
 不是风格问题，是数据安全问题 —— 谁都不能把别人写的条目抹掉。
 """

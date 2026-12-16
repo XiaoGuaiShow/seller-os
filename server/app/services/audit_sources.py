@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List
 
-logger = logging.getLogger("ivyea.services.audit_sources")
+logger = logging.getLogger("seller_os.services.audit_sources")
 
 #: 不指定 = 全部已接的数据源
 ALL = ""

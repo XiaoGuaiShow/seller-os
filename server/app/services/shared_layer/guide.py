@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from .datasources import tool_name_hint
 
-_SHARED = ("你接入了 IvyeaOps 共享层（ivyea-ops 这组 MCP 工具）：开始前用 ivyea_memory_search 查一下用户的相关偏好和"
+_SHARED = ("你接入了 SellerOS 共享层（seller-os 这组 MCP 工具）：开始前用 ivyea_memory_search 查一下用户的相关偏好和"
            "以前的结论；政策/规则类问题先查 ivyea_knowledge_search；做专业的事先看 ivyea_skills_list 有没有现成技能；"
            "用户明确要你记住的事用 ivyea_memory_save 记下。这份记忆和知识库所有智能体共用。")
 

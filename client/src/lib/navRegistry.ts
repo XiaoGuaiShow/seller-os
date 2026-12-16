@@ -310,7 +310,7 @@ export function sceneChips(v: Visibility): (SceneChip & { to: string })[] {
 }
 
 /** 「新建任务」按钮广播的事件名 —— 任务台监听它来开一轮新会话。 */
-export const CONSOLE_NEW_EVENT = "ivyea-ops:console-new";
+export const CONSOLE_NEW_EVENT = "seller-os:console-new";
 
 // ---------------------------------------------------------------------------
 // 外壳模式
@@ -320,7 +320,9 @@ export const CONSOLE_NEW_EVENT = "ivyea-ops:console-new";
 // 板块消失，也不会改变谁能看见它。存在本地，出问题一个开关就能退回去，不用发版。
 // ---------------------------------------------------------------------------
 export type ShellMode = "console" | "classic";
-export const SHELL_KEY = "ivyea-ops.shell";
+export const SHELL_KEY = "seller-os.shell";
+export const SIDEBAR_COLLAPSED_KEY = "seller-os.sidebar.collapsed";
+export const TOOLS_OPEN_KEY = "seller-os.sidebar.tools-open";
 
 export function readShellMode(): ShellMode {
   try {

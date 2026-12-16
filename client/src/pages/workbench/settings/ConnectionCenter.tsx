@@ -13,7 +13,6 @@ import {
 import { loadCustomDataSources } from "../../../lib/dataSource";
 import Fold from "./Fold";
 import { ConnStatusBar, StatusPill, checkedLabel } from "./ConnStatus";
-import AgentUpdateRow from "./AgentUpdateRow";
 import AmazonSection from "./AmazonSection";
 import FeishuSection from "./FeishuSection";
 import LingxingPanel from "./LingxingPanel";
@@ -232,7 +231,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
         {msg && <span className={"hs-test-result " + (msg.ok ? "ok" : "err")}>{msg.text}</span>}
       </div>
 
-      <Fold id="ai-agent" title="IvyeaAgent 服务" summary="服务地址 · 版本更新 · 自动启动" nav={false} sub>
+      <Fold id="ai-agent" title="IvyeaAgent 服务" summary="服务地址 · 自动启动 · 访问认证" nav={false} sub>
         <Section title="IvyeaAgent 服务" keys={["ivyea_agent_url", "ivyea_agent_token", "ivyea_agent_auto_start"]}
           vals={vals} onSave={recheckAfter(save)}>
           <div className="hs-agent-grid">
@@ -244,10 +243,9 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
                 <TestButton settingKey="ivyea_agent_url" value={vals.ivyea_agent_url} label="测试" />
               </Field>
             </div>
-            <AgentUpdateRow />
             <div className="hs-agent-card">
               <div className="hs-agent-card-title">运行方式</div>
-              <div className="hs-agent-card-desc">服务未启动时，IvyeaOps 自动拉起本机 IvyeaAgent。</div>
+              <div className="hs-agent-card-desc">服务未启动时，SellerOS 自动拉起本机 IvyeaAgent。</div>
               <label className="hs-toggle-line">
                 <input type="checkbox" checked={!!vals.ivyea_agent_auto_start}
                   onChange={(e) => set("ivyea_agent_auto_start", e.target.checked)} />

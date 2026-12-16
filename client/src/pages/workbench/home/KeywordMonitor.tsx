@@ -10,7 +10,7 @@ import { useToast } from "../../../components/toast";
 import Icon from "../../../components/Icon";
 import { Button, Card, EmptyState, InfoTip, Meter, Pill, Skeleton, StatGroup } from "../../../components/ds";
 
-const STORAGE_KEY = "ivyea-ops-pulse-keywords-v1";
+const STORAGE_KEY = "seller-os-pulse-keywords-v1";
 
 type CardState =
   | { kind: "idle" }

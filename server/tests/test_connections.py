@@ -200,6 +200,11 @@ def test_lingxing_live_state_overrides_older_cache(monkeypatch):
 
 def test_ai_not_configured_anywhere_is_off(monkeypatch):
     from app.services import ivyea_agent_service as agent
+    from app.services.agent_backends import locate
+
+    # 已安装、尚未配置。不要让 CI 主机的 CLI 安装情况把它变成「未安装」用例。
+    monkeypatch.setattr(locate, "find", lambda name: "/test/ivyea")
+    monkeypatch.setattr(locate, "version", lambda path: "")
 
     monkeypatch.setattr(agent, "availability", lambda: {"available": False, "health": None,
                                                         "error": "Connection refused"})

@@ -11,7 +11,7 @@
 谁把它翻成什么：
 - HTTP：``app.main`` 注册的处理器，响应体与 HTTPException **完全一致**
   （``{"detail": ..., "error": {...}}``），前端无感。
-- Agent 工具：``services.ivyea_ops_tools._execute`` 翻成
+- Agent 工具：``services.seller_os_tools._execute`` 翻成
   ``{"ok": False, "error": "http_error", "status_code": ..., "detail": ...}``，
   与以前捕获 HTTPException 时的输出一致。
 """

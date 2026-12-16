@@ -28,7 +28,7 @@ from app.services.agent_backends import catalog, limits, registry
 from app.services.agent_backends.protocol import AgentError, TaskRequest, TaskResult
 from app.services.agent_backends.settings import audit_default
 
-logger = logging.getLogger("ivyea.services.audit_runner")
+logger = logging.getLogger("seller_os.services.audit_runner")
 
 #: 多久看一次「停止」和心跳
 POLL_SECONDS = 2.0

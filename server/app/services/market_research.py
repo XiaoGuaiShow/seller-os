@@ -24,7 +24,7 @@ from app.services.report_sources import (  # noqa: F401 —— 对外接口，Ag
 )
 from app.services import report_sources
 
-logger = logging.getLogger("ivyea.services.market_research")
+logger = logging.getLogger("seller_os.services.market_research")
 
 _SURFACE = "market"
 
@@ -218,7 +218,7 @@ async def _research_inner(mode: str, query: str, marketplace: str, data_source_i
         mode_word = "ASIN" if mode == "asin" else "关键词"
         yield ({"type": "warn", "detail": f"{names} 没有{mode_word}的统一指标接口（或没配好），这次不参与交叉验证"})
     # Always collect market data through the server-side MCP client. It reads the
-    # single IvyeaOps system setting and works for every signed-in user. Depending
+    # single SellerOS system setting and works for every signed-in user. Depending
     # on a per-OS/per-user Hermes config caused first-run Windows sessions to call
     # Sorftime without a key even though the key was present in System Settings.
     hermes_first = False
@@ -330,7 +330,7 @@ async def _research_inner(mode: str, query: str, marketplace: str, data_source_i
     if cross_task is not None and has_collected_data(data):
         # 对比表放在报告最前面：它是报告正文的一部分，保存历史、下载文件都带着
         result = cross_source.compare(cross_source.finish(cross_task, cross, cross_got), mode)
-        yield ({"type": "token", "text": cross_source.to_markdown(result), "provider": "ivyea-ops"})
+        yield ({"type": "token", "text": cross_source.to_markdown(result), "provider": "seller-os"})
         yield ({"type": "crosscheck", "phase": "done", "counts": result["counts"],
                     "compared": result["compared"]})
         extra = cross_source.prompt_block(result, src_label)

@@ -55,10 +55,10 @@ const LingxingPanel = lazyRetry(() => import("./settings/LingxingPanel"));
 const ProfitBoard = lazyRetry(() => import("./home/ProfitBoard"));
 const InventoryBoard = lazyRetry(() => import("./home/InventoryBoard"));
 
-const STORAGE_MKT = "ivyea-ops-pulse-marketplace";
-const STORAGE_TAB = "ivyea-ops-home-tab";
-const STORAGE_STORE_TAB = "ivyea-ops-store-tab";
-const STORAGE_DATASET = "ivyea-ops-home-dataset";
+const STORAGE_MKT = "seller-os-pulse-marketplace";
+const STORAGE_TAB = "seller-os-home-tab";
+const STORAGE_STORE_TAB = "seller-os-store-tab";
+const STORAGE_DATASET = "seller-os-home-dataset";
 const MARKETPLACES = [
   { code: "US", name: "美国" }, { code: "UK", name: "英国" },
   { code: "DE", name: "德国" }, { code: "JP", name: "日本" },

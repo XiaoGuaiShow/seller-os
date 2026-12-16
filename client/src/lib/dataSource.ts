@@ -26,13 +26,13 @@ export type DataSourceMeta = {
 export const DATA_SOURCES: DataSourceMeta[] = [
   { id: "sorftime", name: "Sorftime", ready: true, surfaces: ["market", "playbook", "home"] },
   { id: "sellersprite", name: "卖家精灵", ready: true, surfaces: ["market", "playbook", "home"] },
-  // SIF：IvyeaOps 自己没写过它的取数（分析工具里叫 sif_service 的模块实际调的是 Sorftime）。
+  // SIF：SellerOS 自己没写过它的取数（分析工具里叫 sif_service 的模块实际调的是 Sorftime）。
   // 填了 SIF Key 只会同步给 IvyeaAgent，任务台 / ASIN 审计里由 Agent 自己调。看板、调研、打法用不了。
   { id: "sif", name: "SIF", ready: false, surfaces: [], note: "还没填 Key：填了会自动接成数据源" },
 ];
 
-const KEY = "ivyea-ops-data-source";
-const CACHE_KEY = "ivyea-ops-custom-data-sources";
+const KEY = "seller-os-data-source";
+const CACHE_KEY = "seller-os-custom-data-sources";
 
 // ── 自定义源的本地快照 ──────────────────────────────────────────────────────
 //

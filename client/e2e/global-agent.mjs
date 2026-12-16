@@ -43,7 +43,7 @@ async function run() {
     // 真实入口：系统配置是个对话框，各处靠全局事件带分区打开（lib/settingsNav.openSettings）
     await send("Page.navigate", { url: ORIGIN + "/?r=/console" });
     await waitFor(send, `!!document.querySelector(".cc-input")`, "任务台加载", 20_000);
-    await evaluate(send, `window.dispatchEvent(new CustomEvent("ivyea-ops:open-settings", { detail: { section: "agents" } }))`);
+    await evaluate(send, `window.dispatchEvent(new CustomEvent("seller-os:open-settings", { detail: { section: "agents" } }))`);
     await waitFor(send, `document.querySelectorAll(".agx-row").length === 5`, "五家智能体列出来", 20_000);
 
     // 1

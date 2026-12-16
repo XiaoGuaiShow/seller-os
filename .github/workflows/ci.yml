@@ -1,10 +1,6 @@
 name: CI
 
-# 为什么要有这个：在此之前 IvyeaOps **没有任何跑测试的 CI**（只有 release.yml），
-# 而同步到 GitHub 之后 Windows 用户占多数 —— 也就是说，主要用户所在的平台恰恰是
-# 唯一没被验证过的平台。release.yml 里那个 windows 作业只打包 exe、只冒烟测
-# bundled agent-serve 的 /health，服务本身和各板块一个都没碰过。
-#
+# 网页服务保留多平台测试，覆盖开发机和服务器的差异。
 # 编码那一栏（PYTHONUTF8）不是摆设：中文版 Windows 默认 GBK，任何不带 encoding=
 # 的文本读写都会 UnicodeDecodeError。护栏留在这里，回归了当场就红。
 
@@ -32,13 +28,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS 之前只在 release.yml 里被打包、从来没跑过测试 —— 也就是说
-        # "支持 macOS" 这句话一直没有任何东西在验证它。
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.9", "3.12"]
         exclude:
-          # macos-latest 是 arm64，setup-python 上面没有 3.9 的构建。
-          # macOS 用户装的是发行版包，跟着 3.12 那栏走就够。
+          # macos-latest 上没有 Python 3.9 构建。
           - os: macos-latest
             python: "3.9"
           # ubuntu-latest 已切到 26.04，setup-python 在上面没有 3.9 的构建，
@@ -58,36 +51,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r server/requirements.txt
           pip install pytest pytest-asyncio anyio pytest-timeout
-      # IvyeaAgent 必须装上：Windows 免-Python 包是把 agent 打进 exe 的，
-      # tests/test_frozen_agent_serve.py 验的就是"exe 能跑内置 agent"这个契约。
-      # 不装的话那 3 项直接失败，而它恰恰是 Windows 用户最依赖的一环。
-      # 跟 release.yml 一样默认取最新 release tag，取不到回退 main。
-      - name: Install IvyeaAgent (bundled in the Windows exe)
-        shell: bash
-        env:
-          # GITHUB_TOKEN 不会自动出现在步骤环境里，得显式给 —— 不给的话下面那个
-          # Authorization 头就是空的，等于又退回匿名限流那条路。
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          ref="${IVYEA_AGENT_REF:-}"
-          if [ -z "$ref" ]; then
-            # 带 token：匿名调 api.github.com 是按 IP 限流的，托管 runner 出口 IP 共享，
-            # 撞额度只是时间问题（release 那边的 macOS 作业就这么静默回退过一次）。
-            ref=$(curl -fsSL \
-                    -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-                    -H "Accept: application/vnd.github+json" \
-                    https://api.github.com/repos/Hector-xue/ivyea-agent/releases/latest \
-                  | python -c "import json,sys; print(json.load(sys.stdin).get('tag_name',''))" 2>/dev/null || true)
-          fi
-          # CI 里回退 main 是可以接受的（测的是本仓库的代码，agent 只是依赖），
-          # 但**必须说出来** —— 否则"这次测的到底是哪个 agent"只能靠猜。
-          # release.yml 那边不一样：那里回退会让用户拿到装着未发布代码的包，所以直接失败。
-          if [ -z "$ref" ]; then
-            echo "::warning::取不到 ivyea-agent 最新 release，本次改用 main 跑测试"
-            ref=main
-          fi
-          echo "installing ivyea-agent@$ref"
-          pip install "git+https://github.com/Hector-xue/ivyea-agent.git@$ref"
       # --timeout 而不是任由它挂：挂起在 CI 上表现为"作业转 6 小时然后被杀"，
       # 日志要等作业结束才可读，等于什么线索都拿不到。有了每测试超时，挂起会变成
       # 一条指名道姓的失败。thread 方法在 Windows 上也有效（signal 方法只支持 POSIX）。
@@ -168,8 +131,7 @@ jobs:
         env: { PYTHONUTF8: "1" }
 
   powershell-syntax:
-    # Windows 安装脚本此前**没有任何门禁** —— 改坏了只有用户装的时候才会发现，
-    # 而那时候他连 IvyeaOps 都还没跑起来，报错也回不到我们这里。
+    # 检查 Windows 服务器的可选工具脚本。
     # 这里只做解析（不执行），足够挡住语法错、引号/花括号不配平、
     # 反引号续行后带了尾随空格这类静默断行。
     name: PowerShell 脚本语法门禁

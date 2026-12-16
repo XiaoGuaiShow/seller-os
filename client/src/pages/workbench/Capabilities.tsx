@@ -155,7 +155,7 @@ const MANAGE_SUBS = [
 type ManageSub = (typeof MANAGE_SUBS)[number]["key"];
 type Segment = (typeof SEGMENTS)[number]["key"];
 
-const SEG_KEY = "ivyea-ops.capabilities.skill-seg";
+const SEG_KEY = "seller-os.capabilities.skill-seg";
 
 function SkillsTab({ canRunSkillHub }: { canRunSkillHub: boolean }) {
   const navigate = useNavigate();

@@ -34,7 +34,7 @@ from app.core import marketplaces as _mkt
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
-logger = logging.getLogger("ivyea.services.ads_board")
+logger = logging.getLogger("seller_os.services.ads_board")
 
 #: 历史日期的报表是不变量 —— 缓存一周。
 _PAST_TTL_S = 7 * 86400

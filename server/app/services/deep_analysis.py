@@ -24,7 +24,7 @@ from typing import Any, AsyncGenerator, Dict, List
 from app.core.errors import ServiceError
 from app.services import sif_service
 
-logger = logging.getLogger("ivyea.services.deep_analysis")
+logger = logging.getLogger("seller_os.services.deep_analysis")
 
 # ── History (analysis reports) ────────────────────────────────────────────────
 HISTORY_MAX = 60

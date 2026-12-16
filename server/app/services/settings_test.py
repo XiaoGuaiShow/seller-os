@@ -23,7 +23,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.settings_test")
+logger = logging.getLogger("seller_os.services.settings_test")
 
 _WINDOWS = sys.platform == "win32"
 
@@ -140,7 +140,7 @@ async def _probe_sellersprite(key: str) -> Dict[str, Any]:
             await c.post(url, headers=headers, json={
                 "jsonrpc": "2.0", "id": 0, "method": "initialize",
                 "params": {"protocolVersion": "2024-11-05", "capabilities": {},
-                           "clientInfo": {"name": "IvyeaOps", "version": "1.0"}}})
+                           "clientInfo": {"name": "SellerOS", "version": "1.0"}}})
             r = await c.post(url, headers=headers,
                              json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
         body = parse_sse(r.text)
@@ -280,7 +280,7 @@ async def _probe_feishu_webhook(url: str) -> Dict[str, Any]:
         async with httpx.AsyncClient(timeout=_DEFAULT_TIMEOUT) as c:
             r = await c.post(url, json={
                 "msg_type": "text",
-                "content": {"text": f"IvyeaOps 配置测试 · {time.strftime('%H:%M:%S')}"},
+                "content": {"text": f"SellerOS 配置测试 · {time.strftime('%H:%M:%S')}"},
             })
         if r.status_code == 200:
             try:
@@ -334,7 +334,7 @@ async def _probe_feishu_app() -> Dict[str, Any]:
                 json={
                     "receive_id": chat_id,
                     "msg_type": "text",
-                    "content": json.dumps({"text": f"IvyeaOps 配置测试 · {time.strftime('%H:%M:%S')}"}, ensure_ascii=False),
+                    "content": json.dumps({"text": f"SellerOS 配置测试 · {time.strftime('%H:%M:%S')}"}, ensure_ascii=False),
                 },
             )
         data = r.json()

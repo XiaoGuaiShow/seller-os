@@ -7,11 +7,7 @@ import { Button } from '../../../../shared/view/ui';
 // 设置面板（连带插件设置、Agent 设置几个大页）只在点开时才需要 —— 会话开着的
 // 全程可能一次都不打开。下同：新建项目向导。
 const Settings = lazyRetry(() => import('../../../settings/view/Settings'));
-// 升级弹窗只有检测到新版本、且用户点开时才出现。
-const VersionUpgradeModal = lazyRetry(() => import('../../../version-upgrade/view'));
 import type { Project } from '../../../../types/app';
-import type { ReleaseInfo } from '../../../../types/sharedTypes';
-import type { InstallMode } from '../../../../hooks/useVersionCheck';
 import type { DeleteProjectConfirmation, SessionDeleteConfirmation } from '../../types/types';
 const ProjectCreationWizard = lazyRetry(() => import('../../../project-creation-wizard'));
 
@@ -29,12 +25,6 @@ type SidebarModalsProps = {
   sessionDeleteConfirmation: SessionDeleteConfirmation | null;
   onCancelDeleteSession: () => void;
   onConfirmDeleteSession: (hardDelete?: boolean) => void;
-  showVersionModal: boolean;
-  onCloseVersionModal: () => void;
-  releaseInfo: ReleaseInfo | null;
-  currentVersion: string;
-  latestVersion: string | null;
-  installMode: InstallMode;
   t: TFunction;
 };
 
@@ -67,12 +57,6 @@ export default function SidebarModals({
   sessionDeleteConfirmation,
   onCancelDeleteSession,
   onConfirmDeleteSession,
-  showVersionModal,
-  onCloseVersionModal,
-  releaseInfo,
-  currentVersion,
-  latestVersion,
-  installMode,
   t,
 }: SidebarModalsProps) {
   return (
@@ -208,19 +192,6 @@ export default function SidebarModals({
           </div>,
           agentsPortalTarget(),
         )}
-
-      {showVersionModal && (
-        <Suspense fallback={null}>
-          <VersionUpgradeModal
-            isOpen={showVersionModal}
-            onClose={onCloseVersionModal}
-            releaseInfo={releaseInfo}
-            currentVersion={currentVersion}
-            latestVersion={latestVersion}
-            installMode={installMode}
-          />
-        </Suspense>
-      )}
     </>
   );
 }

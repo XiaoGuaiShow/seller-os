@@ -1,6 +1,6 @@
 """任务台作图与会话媒体：文生图 / 改图任务、附图短句柄、Agent 回答里的图、会话附件原件。
 
-原来写在 routers/assistant.py 里，于是 Agent 工具（ivyea_ops_tools）、能力调用
+原来写在 routers/assistant.py 里，于是 Agent 工具（seller_os_tools）、能力调用
 （capabilities.invoke）、知识库上传（routers/ivyea_agent）都得 import 路由才能存一张图
 （2026-12-08 解耦整改，见 docs/decisions/0062）。生图账号只有一套，见 services/image_model.py。
 """
@@ -22,7 +22,7 @@ from app.core.errors import ServiceError
 from app.core.skill_paths import STUDIO_ROOT
 from app.services import image_model as _im
 
-logger = logging.getLogger("ivyea.services.assistant_media")
+logger = logging.getLogger("seller_os.services.assistant_media")
 
 
 # ── Image-to-image editing via /images/edits ────────────────────────────────

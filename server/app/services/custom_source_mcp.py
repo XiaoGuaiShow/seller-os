@@ -26,7 +26,7 @@ from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
 
-logger = logging.getLogger("ivyea.services.custom_source_mcp")
+logger = logging.getLogger("seller_os.services.custom_source_mcp")
 
 _CONN_TIMEOUT = 10.0
 
@@ -321,7 +321,7 @@ async def _initialize(state: Dict[str, Any]) -> None:
             "params": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "IvyeaOps", "version": "1.0"},
+                "clientInfo": {"name": "SellerOS", "version": "1.0"},
             },
         })
         # streamable HTTP 的服务器会在响应头回 session id，后续请求必须带上；

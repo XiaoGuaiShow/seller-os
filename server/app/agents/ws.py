@@ -3,7 +3,7 @@
 
 Auth: registered WITHOUT the router-level ops module dependency (HTTP-cookie
 dependencies don't translate to the WS handshake), so we verify the
-``ivyea_ops_session`` cookie manually at accept time via ``verify_session``.
+``seller_os_session`` cookie manually at accept time via ``verify_session``.
 
 Chat (P2): drives the claude CLI via stream-json (see claude_driver). The
 ``claude-command`` handler runs the turn as a background task so the receive
@@ -19,12 +19,13 @@ import json
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core.brand import session_token
 from app.core.config import settings
 from app.core.security import verify_session
 from app.agents import claude_driver, codex_driver, hermes_driver, ivyea_driver
 from app.agents.claude_sessions import create_normalized_message
 
-logger = logging.getLogger("ivyea.agents.ws")
+logger = logging.getLogger("seller_os.agents.ws")
 
 router = APIRouter()
 
@@ -55,7 +56,7 @@ class ChatWriter:
 
 
 def _authed(websocket: WebSocket) -> bool:
-    token = websocket.cookies.get(settings.session_cookie_name)
+    token = session_token(websocket.cookies, settings.session_cookie_name)
     return bool(token and verify_session(token))
 
 

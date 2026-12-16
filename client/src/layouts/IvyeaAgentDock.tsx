@@ -36,6 +36,7 @@ import { errText } from "../lib/errText";
 import { publishFabAnchor } from "../lib/fabAccessories";
 import { registerFabElement, useFabDrag, useFabPos } from "../lib/fabPosition";
 import BrandLogo from "../components/BrandLogo";
+import { BRAND } from "../lib/brand";
 
 const WIDE_KEY = "ivyea-agent-wide";
 
@@ -196,8 +197,8 @@ export default function IvyeaAgentDock() {
         ref={registerFabElement}
         {...fabDrag}
         onClick={onFabClick}
-        title="Ivyea Agent"
-        aria-label="Ivyea Agent"
+        title={BRAND.name}
+        aria-label={BRAND.name}
       >
         <BrandLogo className="ivyea-agent-fab-logo" />
         {/* 状态点只在异常时出现：在线是常态，常驻一个绿点只是噪音 */}
@@ -212,7 +213,7 @@ export default function IvyeaAgentDock() {
       {mounted && (
         <section
           className={"ivyea-agent-panel" + (wide ? " is-wide" : "")}
-          aria-label="Ivyea Agent"
+          aria-label={BRAND.name}
           aria-hidden={!open}
           style={open ? undefined : { display: "none" }}
         >
@@ -221,7 +222,7 @@ export default function IvyeaAgentDock() {
             <div className="ivyea-agent-brand">
               <BrandLogo className="ivyea-agent-logo" />
               <div className="ivyea-agent-brand-tx">
-                <div className="ivyea-agent-title">Ivyea</div>
+                <div className="ivyea-agent-title">{BRAND.name}</div>
                 <div className={"ivyea-agent-sub " + statusTone}>
                   <i className="ivyea-agent-sub-dot" />
                   <span>{online ? currentModel : loadingStatus ? "正在连接…" : "未连接"}</span>

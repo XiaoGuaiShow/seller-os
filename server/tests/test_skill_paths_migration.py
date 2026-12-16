@@ -14,9 +14,9 @@ import pytest
 def paths(tmp_path, monkeypatch):
     """用临时目录重建 skill_paths 模块（它的根是 import 期算的常量）。"""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "legacy"))
-    monkeypatch.delenv("IVYEA_OPS_SKILLS_ROOT", raising=False)
-    monkeypatch.delenv("IVYEA_OPS_STUDIO_ROOT", raising=False)
-    monkeypatch.setenv("IVYEA_OPS_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("SELLER_OS_SKILLS_ROOT", raising=False)
+    monkeypatch.delenv("SELLER_OS_STUDIO_ROOT", raising=False)
+    monkeypatch.setenv("SELLER_OS_DATA_DIR", str(tmp_path / "data"))
 
     from app.core import skill_paths as sp
     importlib.reload(sp)
@@ -107,7 +107,7 @@ def test_no_legacy_dir_is_a_noop(paths):
 def test_explicit_root_override_disables_migration(tmp_path, monkeypatch):
     """显式指定了根目录（测试/自定义部署）就别把生产数据往人家目录里灌。"""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "legacy"))
-    monkeypatch.setenv("IVYEA_OPS_SKILLS_ROOT", str(tmp_path / "custom"))
+    monkeypatch.setenv("SELLER_OS_SKILLS_ROOT", str(tmp_path / "custom"))
     from app.core import skill_paths as sp
     importlib.reload(sp)
     try:

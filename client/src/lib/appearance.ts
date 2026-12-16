@@ -69,11 +69,11 @@ export const LOGO_OPTIONS: { id: LogoPref; label: string }[] = [
   { id: "brand", label: "始终品牌原色" },
 ];
 
-const LOGO_KEY = "ivyea-ops.ui.logo";
-const FONT_KEY = "ivyea-ops.ui.font";
-const ZOOM_KEY = "ivyea-ops.ui.zoom";
-const WEIGHT_KEY = "ivyea-ops.ui.weight";
-export const APPEARANCE_EVENT = "ivyea-appearance";
+const LOGO_KEY = "seller-os.ui.logo";
+const FONT_KEY = "seller-os.ui.font";
+const ZOOM_KEY = "seller-os.ui.zoom";
+const WEIGHT_KEY = "seller-os.ui.weight";
+export const APPEARANCE_EVENT = "seller-os-appearance";
 
 export function getFontId(): string {
   const id = localStorage.getItem(FONT_KEY) || "theme";

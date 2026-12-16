@@ -15,7 +15,7 @@ import re
 
 from .protocol import TextRequest
 
-logger = logging.getLogger("ivyea.services.agent_backends.context")
+logger = logging.getLogger("seller_os.services.agent_backends.context")
 
 #: 用提示词的前这么多字检索。报告提示词后半段是一大坨原始数据，拿去检索只会全是噪音。
 _QUERY_CHARS = 600

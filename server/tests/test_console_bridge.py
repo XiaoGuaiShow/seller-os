@@ -33,8 +33,8 @@ def test_claude_stream_json_maps_to_chat_events():
                                                           "delta": {"type": "text_delta", "text": "你好"}}}) \
         == [{"kind": "text", "text": "你好"}]
     start = chat_events({"type": "assistant", "message": {"content": [
-        {"type": "text", "text": "先查"}, {"type": "tool_use", "id": "t1", "name": "mcp__ivyea-ops__kb", "input": {"q": 1}}]}})
-    assert start == [{"kind": "tool_start", "id": "t1", "name": "mcp__ivyea-ops__kb", "input": {"q": 1}}]
+        {"type": "text", "text": "先查"}, {"type": "tool_use", "id": "t1", "name": "mcp__seller-os__kb", "input": {"q": 1}}]}})
+    assert start == [{"kind": "tool_start", "id": "t1", "name": "mcp__seller-os__kb", "input": {"q": 1}}]
     end = chat_events({"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": [{"type": "text", "text": "boom"}]}]}})
     assert end == [{"kind": "tool_end", "id": "t1", "ok": False, "content": "boom"}]
@@ -44,7 +44,7 @@ def test_frames_steps_text_and_final():
     tf = F.TurnFrames("ext-claude-1", "Claude Code")
     out = _frames([tf.start(read_only=True), tf.notice("只读跑"),
                    *tf.feed({"kind": "session", "id": "native-9"}),
-                   *tf.feed({"kind": "tool_start", "id": "t1", "name": "mcp__ivyea-ops__ivyea_datasource_call", "input": {}}),
+                   *tf.feed({"kind": "tool_start", "id": "t1", "name": "mcp__seller-os__ivyea_datasource_call", "input": {}}),
                    *tf.feed({"kind": "text", "text": "结论"}),
                    *tf.feed({"kind": "tool_end", "id": "t1", "ok": True}),
                    *tf.feed({"kind": "done", "text": "结论", "cost_usd": 0.01})])
@@ -52,7 +52,7 @@ def test_frames_steps_text_and_final():
     assert names == ["start", "token", "step", "token", "step", "final"]
     assert out[0][1] == {"session_id": "ext-claude-1", "model": "Claude Code", "read_only": True}
     step = out[2][1]
-    assert (step["phase"], step["server"], step["tool"], step["status"]) == ("mcp", "ivyea-ops", "ivyea_datasource_call", "running")
+    assert (step["phase"], step["server"], step["tool"], step["status"]) == ("mcp", "seller-os", "ivyea_datasource_call", "running")
     assert out[4][1]["status"] == "ok" and isinstance(out[4][1]["ms"], int)
     # 说明在终稿最前面，跟着回答一起落盘
     assert out[5][1]["text"] == "> 只读跑\n\n结论"

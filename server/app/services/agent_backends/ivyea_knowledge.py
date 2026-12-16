@@ -20,7 +20,7 @@ from . import locate
 from .cli_stream import CliRun, build_env
 from .protocol import AgentError, KnowledgeFrame
 
-logger = logging.getLogger("ivyea.services.agent_backends.ivyea_knowledge")
+logger = logging.getLogger("seller_os.services.agent_backends.ivyea_knowledge")
 
 _ID = "ivyea"
 _LABEL = "IvyeaAgent"

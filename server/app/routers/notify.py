@@ -14,7 +14,7 @@ from app.core.security import require_admin
 from app.services import budget as budget_svc
 from app.services import notify as notify_svc
 
-logger = logging.getLogger("ivyea.routers.notify")
+logger = logging.getLogger("seller_os.routers.notify")
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 

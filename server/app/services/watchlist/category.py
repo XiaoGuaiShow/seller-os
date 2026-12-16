@@ -12,7 +12,7 @@ from app.services import category_service, sellersprite_service
 from app.services.watchlist import store
 from app.services.watchlist.sources import custom, data_source
 
-logger = logging.getLogger("ivyea.services.watchlist.category")
+logger = logging.getLogger("seller_os.services.watchlist.category")
 
 MOVER_THRESHOLD = 5          # min rank positions changed to count as a mover
 CAT_SNAPSHOT_MAX = 60

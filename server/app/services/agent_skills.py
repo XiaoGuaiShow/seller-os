@@ -26,7 +26,7 @@ from typing import Any
 
 from app.core.skill_paths import SKILLS_ROOT
 
-logger = logging.getLogger("ivyea.services.agent_skills")
+logger = logging.getLogger("seller_os.services.agent_skills")
 
 #: 挂给 agent 的分类。定于 2026-08-17，理由见模块头「边界」。
 EXPOSED_DOMAINS = ("amazon",)

@@ -31,7 +31,7 @@ TERMS_PAGE = 100
 INFO_BATCH = 100
 SERP_PAGE = 40
 SERP_LIMIT = 20
-_AUDIT = {"intent_summary": "IvyeaOps 关键词策略取数", "user_task": "生成亚马逊广告关键词策略"}
+_AUDIT = {"intent_summary": "SellerOS 关键词策略取数", "user_task": "生成亚马逊广告关键词策略"}
 
 
 def unwrap(payload: Any) -> Tuple[Any, Optional[str]]:

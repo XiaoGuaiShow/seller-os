@@ -1,17 +1,19 @@
 services:
   app:
     build: .
-    container_name: ivyea-ops
+    container_name: seller-os
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"
     volumes:
-      - ivyea-ops-data:/app/data
+      - seller-os-data:/app/data
     env_file:
       - .env
     environment:
-      - IVYEA_OPS_DATA_DIR=/app/data
+      - SELLER_OS_DATA_DIR=/app/data
 
 volumes:
-  ivyea-ops-data:
-    driver: local
+  seller-os-data:
+    # Unmodified old .env files keep their original physical volume.
+    name: ${SELLER_OS_VOLUME:-${COMPOSE_PROJECT_NAME}_${SELLER_OS_VOLUME_SUFFIX:-ivyea-ops-data}}
+    external: ${SELLER_OS_EXTERNAL_VOLUME:-true}

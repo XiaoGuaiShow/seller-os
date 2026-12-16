@@ -2,7 +2,7 @@
 
 The /api/monitor/token-usage endpoint reads token data live from each tool's
 own local store (Hermes state.db, Claude jsonl, etc). That data vanishes when
-the tool is uninstalled. This module snapshots it into IvyeaOps's own DB so the
+the tool is uninstalled. This module snapshots it into SellerOS's own DB so the
 history survives.
 
 Granularity: one row per (day, source, agent, model) — compact (a few rows per
@@ -23,7 +23,7 @@ from app.core.config import settings
 
 from app.services.token_usage import iter_all_records
 
-logger = logging.getLogger("ivyea.services.token_archive")
+logger = logging.getLogger("seller_os.services.token_archive")
 
 _LOCAL_TZ = timezone(timedelta(hours=8))
 DB_PATH = Path(settings.data_dir / "token_archive.sqlite3")

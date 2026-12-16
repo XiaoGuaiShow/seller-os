@@ -1,24 +1,25 @@
-# IvyeaOps · 自托管亚马逊运营工作台
+# SellerOS · 卖家操作系统
+
+**AI 驱动的电商运营平台**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Hector-xue/IvyeaOps?label=release)](https://github.com/Hector-xue/IvyeaOps/releases/latest)
-[![Stars](https://img.shields.io/github/stars/Hector-xue/IvyeaOps?style=flat&logo=github)](https://github.com/Hector-xue/IvyeaOps/stargazers)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+[![Stars](https://img.shields.io/github/stars/XiaoGuaiShow/seller-os?style=flat&logo=github)](https://github.com/XiaoGuaiShow/seller-os/stargazers)
+![Platform](https://img.shields.io/badge/platform-Web-lightgrey)
 
-**开源、自托管的亚马逊运营工作台。** 广告巡检与优化、Listing 整套主图、市场调研、知识库，
+SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与优化、Listing 整套主图、市场调研、知识库，
 用一句话交给 AI 去做；动真实店铺的每一步都要你点头。数据和密钥只留在你自己的机器上。
 
 <p align="center">
-  <img src="docs/assets/screenshot-console.png" alt="任务台：一句话跑完广告巡检，产出报告和否词清单" width="100%" />
+  <img src="docs/assets/screenshot-console.png" alt="SellerOS 任务台" width="100%" />
   <br />
-  <sub>任务台：一句话跑完广告巡检，直接给出浪费在哪、该怎么改、能省多少，报告和否词清单可下载</sub>
+  <sub>在任务台发起广告诊断、市场调研或 Listing 分析，查看任务记录和交付文件。</sub>
 </p>
 
 - **经营分析**：销售、流量、广告、利润按天存在本机，任意时间段对比上一期，按 ASIN / 店铺下钻，可导出。
 - **广告**：经领星官方 OpenAPI 接入，多店铺广告看板、优化引擎、搜索词巡检；改竞价、加否词先进待审批，人工确认才执行。
 - **Listing**：一张白底图锁定产品真值，整套主图 / A+ 一次直出，逐张质检、人工复核后交付；一键翻译成多站点语言。
-- **数据私有**：装在自己的电脑或服务器上，不经过任何第三方 SaaS。
-- **开箱即用**：Windows / macOS 有免环境安装包，双击就能用。
+- **自托管**。管理员在服务器上部署一次，团队通过浏览器使用同一个工作台。业务数据由部署方管理。
+- **浏览器访问**。管理员完成部署后，保存手头的工作并刷新页面即可使用新功能。
 
 ---
 
@@ -39,7 +40,7 @@
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/assets/screenshot-listing-main-images.png" alt="Listing 工作台 · 套图分镜" width="100%" />
+      <img src="docs/assets/screenshot-listing-main-images.png" alt="Listing 工作台 · 视觉套图" width="100%" />
       <br />
       <sub><strong>Listing 工作台</strong>：整套主图逐张质检、人工核对后交付</sub>
     </td>
@@ -90,24 +91,21 @@
 
 ## 快速开始
 
-**Windows**：到 [Releases](https://github.com/Hector-xue/IvyeaOps/releases/latest) 下载
-`IvyeaOps-Windows-x64.zip`，解压后双击 **`IvyeaOpsServer.exe`**，不用装 Python / Node。
+**团队成员**直接打开管理员提供的网址，使用自己的账号登录，无需在电脑上安装 SellerOS。
 
-**macOS**：下载 `IvyeaOps-macOS.zip`，解压后双击 **`IvyeaOps.app`**。首次被拦截时右键 →「打开」一次即可。
-
-**Linux**：
+**管理员**初次部署可以在 Linux 或 macOS 上运行以下命令。请准备好 Git、Python 3.9+ 和 Node.js 18+。
 
 ```bash
-curl -L https://github.com/Hector-xue/IvyeaOps/releases/latest/download/IvyeaOps.zip -o IvyeaOps.zip
-unzip IvyeaOps.zip && cd IvyeaOps
-bash scripts/install.sh && bash scripts/start.sh
+git clone https://github.com/XiaoGuaiShow/seller-os.git
+cd seller-os
+bash scripts/install.sh
+bash scripts/start.sh
 ```
 
-浏览器打开 **http://127.0.0.1:8001**，首启向导会带你配好模型和密钥。
+在同一台机器上打开 **http://127.0.0.1:8001**。登录后在「系统配置 → 连接」中设置 AI 模型和所需的数据源。
 
-> 国内网络把下载地址换成 `https://ghfast.top/https://github.com/...` 即可，安装脚本会自动切到国内镜像。
-> 服务器部署（nginx / HTTPS / systemd）、局域网共享、从源码构建见 [`docs/INSTALL.md`](docs/INSTALL.md)；
-> 装不上先看 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)。
+- 已有 IvyeaOps 实例请先阅读[迁移与回退](docs/SELLEROS-UPGRADE.md)，保留登录配置和原始数据。
+- 团队共享和容器部署见[部署指南](docs/INSTALL.md)。遇到问题可查阅[故障排查](docs/TROUBLESHOOTING.md)。
 
 ---
 
@@ -118,7 +116,7 @@ bash scripts/install.sh && bash scripts/start.sh
 - **审计流水**：谁在哪个板块做了什么都有记录，凭据自动脱敏。
 - **写操作护栏**：领星写操作默认关闭；开启后受店铺白名单、单次改动幅度上限、多模型复核与人工确认约束。
 
-配置项、模型接入、领星对接、备份与升级见 [`docs/CONFIG.md`](docs/CONFIG.md)、
+配置项、模型接入、领星对接、备份与部署见 [`docs/CONFIG.md`](docs/CONFIG.md)、
 [`docs/lingxing-erp-guide.md`](docs/lingxing-erp-guide.md)、[`docs/OPERATIONS.md`](docs/OPERATIONS.md)。
 
 ---
@@ -131,42 +129,9 @@ bash scripts/install.sh && bash scripts/start.sh
 
 ---
 
-## 商业合作
-
-需要以下服务，可以联系作者：
-
-- **私有化部署**：装到你公司的服务器或电脑上，接通领星，配好团队账号和权限
-- **定制开发**：对接你们自己的 ERP 和数据源，定制报表、流程和板块
-- **二次开发支持**：你们自己的技术团队改代码时，提供架构讲解和问题排查
-
-联系方式：关注下方公众号，留言「商业合作」，写明需求和现有环境。
-
----
-
 ## 交流与反馈
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/assets/wechat-group-qr.png" alt="Ivyea 微信交流群二维码" width="260" />
-      <br />
-      <strong>微信群：Ivyea 的精神股东们</strong>
-      <br />
-      <sub>用户互助、交流运营经验、提改进建议</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/assets/wechat-official-account-qr.jpg" alt="Ivyea 公众号二维码" width="200" />
-      <br />
-      <strong>公众号</strong>
-      <br />
-      <sub>群二维码失效时，关注后获取最新版</sub>
-    </td>
-  </tr>
-</table>
-
-**提问和报 Bug**：先查 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) 和已有
-[Issue](https://github.com/Hector-xue/IvyeaOps/issues)；还没解决就提 Issue，附上**诊断包**（系统配置页一键导出，不含密钥和店铺数据）、复现步骤和版本号。
-这是个人维护的项目，Issue 会在有精力时处理，不承诺响应时间；需要一对一远程协助请走上面的商业合作。
+请先查阅[故障排查](docs/TROUBLESHOOTING.md)。报告问题时，请附上浏览器、复现步骤和可选的服务器构建信息，去掉账号、密钥与业务数据。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ---
 
@@ -180,6 +145,8 @@ bash scripts/install.sh && bash scripts/start.sh
 
 ## 致谢
 
+SellerOS 基于 [Hector-xue / IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 独立维护，保留原作者和贡献者的工作记录。默认智能体 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 由其上游单独维护。
+
 - CloudCLI UI (https://github.com/siteboon/claudecodeui) —— 「外部智能体」板块移植自该项目（AGPL-3.0）。本项目对其做了修改，并非 CloudCLI UI 原版。
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent)（NousResearch）—— 可选的外部智能体，作为独立程序调用，未内置其源码。
 - FastAPI · React · Vite · xterm.js 等开源项目。
@@ -188,13 +155,3 @@ bash scripts/install.sh && bash scripts/start.sh
 
 [AGPL-3.0](LICENSE)。可自由使用、修改、自托管；若修改后作为网络服务提供给他人使用，须向这些用户提供对应源码（第 13 条）。
 版本变更见 [CHANGELOG.md](CHANGELOG.md)。
-
----
-
-## ☕ 请作者喝杯咖啡
-
-觉得好用的话，点个 Star 就是很大的支持；也欢迎请作者喝杯咖啡。
-
-<p align="center">
-  <img src="docs/assets/wechat-pay-qr.png" alt="微信收款码" width="240" />
-</p>

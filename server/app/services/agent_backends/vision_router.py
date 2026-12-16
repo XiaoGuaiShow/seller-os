@@ -22,7 +22,7 @@ from typing import AsyncIterator
 from . import registry, vision_slot
 from .protocol import AgentBackend, AgentError, VisionChain, VisionRequest
 
-logger = logging.getLogger("ivyea.services.agent_backends.vision_router")
+logger = logging.getLogger("seller_os.services.agent_backends.vision_router")
 
 _TIER_TEXT = {1: "主脑直读", 2: "看图模型代看", 3: "本地 CV 度量", 0: "无视觉能力"}
 

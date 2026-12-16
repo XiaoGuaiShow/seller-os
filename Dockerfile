@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════
-# IvyeaOps Dockerfile — with IvyeaAgent built-in
+# SellerOS Dockerfile — with IvyeaAgent built-in
 # ═══════════════════════════════════════════════════════════════════
 
 # ── Stage 1: Frontend build ────────────────────────────────────────
@@ -20,17 +20,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Python dependencies for IvyeaOps
+# Python dependencies for SellerOS
 COPY server/requirements.txt ./server/requirements.txt
 RUN pip install --no-cache-dir -r server/requirements.txt
 
 # Built-in IvyeaAgent runtime (Agent + knowledge base + local retrieval).
 ARG IVYEA_AGENT_REPO=https://github.com/Hector-xue/ivyea-agent.git
-ARG IVYEA_AGENT_REF=main
-RUN pip install --no-cache-dir "git+${IVYEA_AGENT_REPO}@${IVYEA_AGENT_REF}"
+ARG IVYEA_AGENT_REF
+COPY deploy/ivyea-agent.ref ./deploy/ivyea-agent.ref
+RUN ref="${IVYEA_AGENT_REF:-$(cat ./deploy/ivyea-agent.ref)}" && test -n "$ref" && \
+    pip install --no-cache-dir "git+${IVYEA_AGENT_REPO}@${ref}"
 
 # Copy backend source
 COPY server/ ./server/
+COPY VERSION ./VERSION
+COPY skills/ ./skills/
+COPY docs/*.md ./docs/
 
 # Copy built frontend from stage 1
 COPY --from=frontend-build /build/dist /app/client/dist
@@ -39,9 +44,9 @@ COPY --from=frontend-build /build/dist /app/client/dist
 COPY deploy/docker/nginx.conf /etc/nginx/nginx.conf
 
 # Default environment
-ENV IVYEA_OPS_DATA_DIR=/app/data
-ENV IVYEA_OPS_HOST=0.0.0.0
-ENV IVYEA_OPS_PORT=8001
+ENV SELLER_OS_DATA_DIR=/app/data
+ENV SELLER_OS_HOST=0.0.0.0
+ENV SELLER_OS_PORT=8001
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app/server
 ENV HOME=/root

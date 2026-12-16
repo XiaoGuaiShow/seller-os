@@ -239,8 +239,6 @@ html:is([data-skin="quiet"],[data-skin="lucent"]) .cc-chip-goal.is-on {
   border: 1px solid color-mix(in srgb, var(--acc) 50%, transparent) !important;
   background: color-mix(in srgb, var(--acc) 10%, transparent) !important;
 }
-/* 「有新版本」现在是账户行头像上那颗红点 + 菜单里那一行变红（见 .sb-acct-dot /
-   .sb-menu-item.has-update），不再是一个带框按钮 —— 它们本身就没有边框可留。 */
 
 /* 4.4 焦点圈。键盘可达性不参与简约。
    **但不能无差别套。** outline 是矩形的，元素自己没有圆角时画出来就是个直角框；

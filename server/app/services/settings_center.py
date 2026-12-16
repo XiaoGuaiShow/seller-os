@@ -10,7 +10,7 @@ from app.core import hub_settings as _hs
 from app.services.image_model import ready as _image_ready
 from app.core.version import app_version
 
-logger = logging.getLogger("ivyea.services.settings_center")
+logger = logging.getLogger("seller_os.services.settings_center")
 
 _SECRET_KEYS: List[str] = [
     "sorftime_key", "sif_key", "sellersprite_key", "image_api_key",
@@ -380,7 +380,7 @@ async def settings_health():
 
     brain_root = cfg.get("brain_root") or ""
     if not brain_root:
-        brain_root = __import__("os").environ.get("IVYEA_OPS_BRAIN_ROOT") or str(Path.home() / "brain")
+        brain_root = __import__("os").environ.get("SELLER_OS_BRAIN_ROOT") or str(Path.home() / "brain")
 
     # 曾经这里还探一个本地 ollama —— 那是给 GBrain 的 embedding 用的
     # （安装按钮拉的就是 `ollama pull nomic-embed-text`）。GBrain 已整体摘除，

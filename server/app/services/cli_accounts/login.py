@@ -39,7 +39,7 @@ from app.core.proc import child_env, no_window_kwargs
 from . import vault
 from .adapters.base import AccountAdapter
 
-logger = logging.getLogger("ivyea.services.cli_accounts")
+logger = logging.getLogger("seller_os.services.cli_accounts")
 
 URL_WAIT_S = 30
 CODE_WAIT_S = 60

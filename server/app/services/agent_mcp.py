@@ -1,7 +1,7 @@
 """IvyeaAgent 的 MCP 注册表（~/.ivyea/mcp.json）读写。
 
 为什么不走 agent daemon：serve 只暴露了 `/v1/mcp/self-config`，没有增删查。
-而 IvyeaOps 本来就在直接写这个文件（hermes_config_sync.sync_agent_mcp 把数据源
+而 SellerOS 本来就在直接写这个文件（hermes_config_sync.sync_agent_mcp 把数据源
 密钥同步进去），两边同一台机器、同一个 HOME 约定。所以这里沿用同一条路，
 不为了一个配置读写再逼 agent 发一次版。
 

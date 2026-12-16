@@ -32,6 +32,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.core.brand import session_token
 from app.core.config import settings
 from app.core.security import require_user, verify_session
 from app.services import agent_registry as registry
@@ -42,7 +43,7 @@ from app.services import compactor
 from app.services.pty_manager import manager as pty_manager
 
 
-logger = logging.getLogger("ivyea.routers.agent_hub")
+logger = logging.getLogger("seller_os.routers.agent_hub")
 
 router = APIRouter()
 
@@ -255,7 +256,7 @@ async def chat_message(sid: str, body: ChatBody, _user: str = Depends(require_us
 # ===========================================================================
 async def _ws_authenticate(websocket: WebSocket) -> str | None:
     """Verify the cookie at WS upgrade.  Returns username on success."""
-    cookie = websocket.cookies.get(settings.session_cookie_name)
+    cookie = session_token(websocket.cookies, settings.session_cookie_name)
     if not cookie:
         return None
     return verify_session(cookie)

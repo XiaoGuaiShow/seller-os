@@ -1,4 +1,4 @@
-"""IvyeaAgent integration endpoints for IvyeaOps."""
+"""IvyeaAgent integration endpoints for SellerOS."""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +13,7 @@ from app.core.security import require_user, require_user_info, require_admin
 from app.services import agent_mcp
 from app.services import console_sessions
 from app.services import ivyea_agent_service as svc
-from app.services import ivyea_ops_tools
+from app.services import seller_os_tools
 from app.services.agent_console import (
     _host_capabilities,
     CodeBundleBody,
@@ -40,7 +40,6 @@ from app.services.agent_console import (
     OpsToolResultBody,
     _call,
     _payload,
-    _UPGRADE_STATE,
     _tee_session_events,
     _tee_files_only,
     _resolve_workspace,
@@ -75,12 +74,12 @@ from app.services import agent_console as _svc
 from app.services.console_bridge import store as _ext_store
 from app.services.console_bridge import turns as _bridge
 
-logger = logging.getLogger("ivyea.routers.ivyea_agent")
+logger = logging.getLogger("seller_os.routers.ivyea_agent")
 
 
 def _bridge_base_url(request: Request) -> str:
     import os
-    configured = (os.getenv("IVYEA_OPS_BRIDGE_URL") or "").strip()
+    configured = (os.getenv("SELLER_OS_BRIDGE_URL") or "").strip()
     if configured:
         return configured.rstrip("/")
     # agent 就在本机时走回环，不绕公网域名：绕出去那一跳的 nginx 有 300 秒读超时，
@@ -97,8 +96,8 @@ def _with_ops_bridge(payload: dict[str, Any], request: Request) -> dict[str, Any
     payload = dict(payload)
     payload["ops_bridge"] = {
         "base_url": _bridge_base_url(request),
-        "token": ivyea_ops_tools.issue_bridge_token(
-            ivyea_ops_tools.mode_from_payload(payload)),
+        "token": seller_os_tools.issue_bridge_token(
+            seller_os_tools.mode_from_payload(payload)),
         "version": 2,
     }
     ctx = payload.get("ops_context")
@@ -125,27 +124,6 @@ bridge_router = APIRouter()
 @router.get("/status")
 def status() -> dict[str, Any]:
     return svc.ensure_available()
-
-
-@router.get("/version")
-def agent_version() -> dict[str, Any]:
-    """IvyeaAgent 版本卡片：当前版本 + GitHub 最新版 + 是否有更新（供系统配置显示/更新按钮）。
-    frozen=True 时 IvyeaAgent 是打包进 IvyeaOpsServer.exe 的、随 IvyeaOps 一起更新（无法独立升级）。
-    latest_known=False 表示这次没能连上 GitHub 查到最新版（别当成"已是最新"，要提示无法检查）。"""
-    return _svc.agent_version()
-
-
-@router.post("/upgrade")
-def upgrade(_admin: str = Depends(require_admin)) -> dict[str, Any]:
-    """Start a background IvyeaAgent upgrade (pip -U from git + serve restart) and
-    return immediately. The UI polls /ivyea-agent/upgrade/progress for a progress
-    bar — no more blocking the request until a slow pip times out."""
-    return _svc.upgrade()
-
-
-@router.get("/upgrade/progress")
-def upgrade_progress(_admin: str = Depends(require_admin)) -> dict[str, Any]:
-    return dict(_UPGRADE_STATE)
 
 
 @router.get("/bootstrap")
@@ -697,7 +675,7 @@ def ops_tools(module: str = "", query: str = "") -> dict[str, Any]:
 
 @router.post("/ops-tools/call")
 async def ops_tool_call(body: OpsToolCallBody) -> dict[str, Any]:
-    return await ivyea_ops_tools.call_tool(body.name, body.arguments)
+    return await seller_os_tools.call_tool(body.name, body.arguments)
 
 
 @router.get("/retrieval/status")
@@ -994,20 +972,20 @@ def service_autostart(body: ServiceAutostartBody) -> dict[str, Any]:
 @bridge_router.post("/tools")
 def bridge_tools(body: OpsToolsListBody, authorization: str = Header(default="")) -> dict[str, Any]:
     ctx = _bridge_ctx(authorization)
-    return ivyea_ops_tools.list_tools(module=body.module, query=body.query, principal=ctx.principal,
+    return seller_os_tools.list_tools(module=body.module, query=body.query, principal=ctx.principal,
                                       limit=body.limit, brief=body.brief)
 
 
 @bridge_router.post("/prepare")
 async def bridge_prepare(body: OpsToolPrepareBody, authorization: str = Header(default="")) -> dict[str, Any]:
     """这一步放不放行、要不要审批。要审批就发一张凭据（凭据号 = 审批卡编号）。"""
-    return ivyea_ops_tools.prepare_call(body.name, body.arguments, _bridge_ctx(authorization))
+    return seller_os_tools.prepare_call(body.name, body.arguments, _bridge_ctx(authorization))
 
 
 @bridge_router.post("/call")
 async def bridge_call(body: OpsToolCallBody, authorization: str = Header(default="")) -> dict[str, Any]:
     ctx = _bridge_ctx(authorization)
-    return await ivyea_ops_tools.call_tool(body.name, body.arguments, ctx=ctx, grant=body.grant, wait=body.wait)
+    return await seller_os_tools.call_tool(body.name, body.arguments, ctx=ctx, grant=body.grant, wait=body.wait)
 
 
 @bridge_router.post("/task")

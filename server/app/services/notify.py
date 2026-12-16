@@ -23,7 +23,7 @@ import re
 from typing import Any, Dict, List
 from urllib.parse import urlparse
 
-logger = logging.getLogger("ivyea.services.notify")
+logger = logging.getLogger("seller_os.services.notify")
 
 # 事件类型 → 说明。设置页直接拿这个渲染勾选框，别在前端再抄一份。
 EVENTS: Dict[str, str] = {
@@ -62,19 +62,19 @@ def _channel(url: str) -> str:
 def build_payload(url: str, title: str, body: str, level: str = "info") -> Dict[str, Any]:
     """按渠道拼报文。**这个函数不发请求**，方便单独测。"""
     mark = _LEVEL_MARK.get(level, "")
-    text = f"{mark} IvyeaOps · {title}\n{body}".strip()
+    text = f"{mark} SellerOS · {title}\n{body}".strip()
     ch = _channel(url)
     if ch == "feishu":
         return {"msg_type": "text", "content": {"text": text}}
     if ch in ("dingtalk", "wecom"):
         # 两家的文本报文形状恰好一样。钉钉的机器人若设了"自定义关键词"安全设置，
-        # 关键词必须出现在正文里 —— 上面固定带的 "IvyeaOps" 就是给这个用的，
-        # 让用户把关键词填成 IvyeaOps 即可，不必再开一个配置项。
+        # 关键词必须出现在正文里 —— 上面固定带的 "SellerOS" 就是给这个用的，
+        # 让用户把关键词填成 SellerOS 即可，不必再开一个配置项。
         return {"msgtype": "text", "text": {"content": text}}
     if ch == "slack":
         return {"text": text}
     # 自建接收端：给结构化字段，别让人去正则扒文本。
-    return {"source": "ivyea-ops", "level": level, "title": title,
+    return {"source": "seller-os", "level": level, "title": title,
             "body": body, "text": text}
 
 

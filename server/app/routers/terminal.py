@@ -5,6 +5,7 @@ import asyncio
 import json
 from datetime import datetime
 from fastapi import APIRouter, Depends, Query, UploadFile, File, WebSocket, WebSocketDisconnect
+from app.core.brand import session_token
 from app.core.config import settings
 from app.core.security import require_user, verify_session
 from app.services import terminal_live_service as live_svc
@@ -22,7 +23,7 @@ router = APIRouter()
 
 
 def _ws_authenticate(websocket: WebSocket) -> str | None:
-    cookie = websocket.cookies.get(settings.session_cookie_name)
+    cookie = session_token(websocket.cookies, settings.session_cookie_name)
     if not cookie:
         return None
     return verify_session(cookie)

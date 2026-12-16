@@ -2,7 +2,7 @@
 
 为什么需要它
 ------------
-IvyeaOps 是自托管的：用户把它装在自己的机器上。出问题时你既登不上他的服务器，
+SellerOS 是自托管的：用户把它装在自己的机器上。出问题时你既登不上他的服务器，
 也不该往外发遥测（零遥测是这个产品的卖点）。在此之前，用户能提供的全部信息就是
 一句"打不开"——于是每个 issue 都要来回问上十轮。
 
@@ -40,11 +40,10 @@ from app.core.redact import redact  # noqa: E402
 
 def _versions() -> dict:
     info = {
-        "ivyea_ops": app_version(),
+        "seller_os": app_version(),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "machine": platform.machine(),
-        "frozen": bool(getattr(sys, "frozen", False)),
         "data_dir": str(settings.data_dir),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
@@ -100,8 +99,8 @@ def _local_checks(data_dir: Path) -> dict:
     checks: dict[str, Any] = {}
     checks["data_dir_writable"] = os.access(data_dir, os.W_OK)
     checks["log_file_present"] = obs.log_file(data_dir).is_file()
-    checks["file_logging_enabled"] = os.environ.get("IVYEA_OPS_LOG_FILE", "1")
-    checks["log_level"] = os.environ.get("IVYEA_OPS_LOG_LEVEL", "INFO")
+    checks["file_logging_enabled"] = os.environ.get("SELLER_OS_LOG_FILE", "1")
+    checks["log_level"] = os.environ.get("SELLER_OS_LOG_LEVEL", "INFO")
 
     try:
         from app.core.skill_paths import SKILLS_ROOT
@@ -120,7 +119,7 @@ def _local_checks(data_dir: Path) -> dict:
 
 
 _README = """\
-IvyeaOps 诊断包
+SellerOS 诊断包
 ================
 
 这个 zip 是你在自己的机器上主动导出的，导出过程**没有向任何服务器发送数据**。
@@ -173,10 +172,10 @@ def build_bundle(log_lines: int = 2000, data_dir: Path | None = None) -> bytes:
         zf.writestr("local_checks.json",
                     json.dumps(_safe("checks", lambda: _local_checks(directory)),
                                ensure_ascii=False, indent=2))
-        zf.writestr("logs/ivyea-ops.log", obs.tail_log(log_lines, directory))
+        zf.writestr("logs/seller-os.log", obs.tail_log(log_lines, directory))
     return buffer.getvalue()
 
 
 def bundle_filename() -> str:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return f"ivyea-ops-diagnostic-{stamp}.zip"
+    return f"seller-os-diagnostic-{stamp}.zip"

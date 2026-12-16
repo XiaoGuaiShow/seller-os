@@ -8,12 +8,12 @@
 // 跨设备、进「我的工具」分组）；这里钉的是**板块**。两者共用侧栏的同一片区域
 // 但来源不同，别把它们并成一个 —— 上一版就是因为名字像而差点混用。
 
-const PIN_KEY = "ivyea-ops.pinned-boards";
-const RECENT_KEY = "ivyea-ops.recent-boards";
+const PIN_KEY = "seller-os.pinned-boards";
+const RECENT_KEY = "seller-os.recent-boards";
 const RECENT_MAX = 8;
 
 /** pin/recent 变动后广播，侧栏和浮层据此刷新。 */
-export const BOARD_PREFS_EVENT = "ivyea-ops:board-prefs-changed";
+export const BOARD_PREFS_EVENT = "seller-os:board-prefs-changed";
 
 function read(key: string): string[] {
   try {

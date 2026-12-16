@@ -11,7 +11,7 @@ from typing import Optional
 from app.services.agent_backends import ops_port
 from app.services.agent_backends.protocol import SharedServer
 
-logger = logging.getLogger("ivyea.services.shared_layer.port")
+logger = logging.getLogger("seller_os.services.shared_layer.port")
 
 
 class SharedLayerPort:

@@ -66,7 +66,7 @@ export function citationSourceLabel(src: CitationSource): string {
 }
 
 /** 打开站内原文的事件名。渲染器是纯展示的，不该自己去发请求。 */
-export const OPEN_SOURCE_EVENT = "ivyea-open-citation-source";
+export const OPEN_SOURCE_EVENT = "seller-os-open-citation-source";
 
 export function requestOpenSource(src: CitationSource): void {
   window.dispatchEvent(new CustomEvent(OPEN_SOURCE_EVENT, { detail: src }));

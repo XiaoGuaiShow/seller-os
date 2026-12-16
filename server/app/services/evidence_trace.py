@@ -22,7 +22,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-logger = logging.getLogger("ivyea.services.evidence_trace")
+logger = logging.getLogger("seller_os.services.evidence_trace")
 
 MAX_ROWS = 40          # 一条结论对应几十行就够看了，再多是在让人滚动而不是核对
 

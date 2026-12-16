@@ -12,7 +12,7 @@ import statistics
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-logger = logging.getLogger("ivyea.evals.rubric")
+logger = logging.getLogger("seller_os.evals.rubric")
 
 
 @dataclass(frozen=True)
