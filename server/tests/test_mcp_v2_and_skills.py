@@ -36,7 +36,7 @@ async def test_handshake_and_pagination(modern):
             return httpx.Response(202)
         if method == "tools/call":
             if modern:
-                assert request.headers["Mcp-Name"] == "asin.list"
+                assert request.headers["Mcp-Name"] == "asin_list"
             data = {"structuredContent": {"data": {"items": []}}}
         elif body["params"].get("cursor"):
             data = {"tools": [{"name": "second"}]}
@@ -49,7 +49,7 @@ async def test_handshake_and_pagination(modern):
         state = {"client": client, "cfg": seller.config("test"), "seq": 0}
         await mcp._initialize(state)
         assert [t["name"] for t in await mcp.list_tools(state)] == ["first", "second"]
-        assert await mcp.call_tool(state, "asin.list", {}) == {"data": {"items": []}}
+        assert await mcp.call_tool(state, "asin_list", {}) == {"data": {"items": []}}
     assert seen.count("tools/call") == 1 and seen.count("tools/list") == 2
     assert seen.count("notifications/initialized") == int(not modern)
 
@@ -67,20 +67,20 @@ async def test_seller_v2_market_and_pipelines(monkeypatch):
     asin = "B012345678"
     seen = set()
     replies = {
-        "asin.list": {"items": [{"asin": "incorrect", "monthlySales": 99},
+        "asin_list": {"items": [{"asin": "incorrect", "monthlySales": 99},
                                 {"asin": asin, "monthlySales": 0, "reviewCount": 0, "price": 12}]},
-        "asin.detail": {"items": [{"asin": asin, "categoryId": "1:2", "categoryPath": ["Mats"]}]},
-        "asin.sales.trend": {"series": {"childSales": [{"date": "2026-08", "value": 7}],
+        "asin_detail": {"items": [{"asin": asin, "categoryId": "1:2", "categoryPath": ["Mats"]}]},
+        "asin_sales_trend": {"series": {"childSales": [{"date": "2026-08", "value": 7}],
                                         "parentSales": [{"date": "2026-09", "value": 0}]}},
-        "keyword.asin.list": {"items": [{"keyword": "mats"}]},
-        "keyword.trend": {"series": {"searchVolume": [{"date": "2026-10", "value": 0}]}},
-        "keyword.aba.trend": {"series": {"abaRank": []}},
-        "keyword.batch.info": {"items": [{"keyword": "mats", "searchVolume": 0, "purchaseVolume": 0,
+        "keyword_asin_list": {"items": [{"keyword": "mats"}]},
+        "keyword_trend": {"series": {"searchVolume": [{"date": "2026-10", "value": 0}]}},
+        "keyword_aba_trend": {"series": {"abaRank": []}},
+        "keyword_batch_info": {"items": [{"keyword": "mats", "searchVolume": 0, "purchaseVolume": 0,
                                           "bid": 1, "avgPrice": 23}]},
-        "keyword.related.list": {"items": [{"keyword": "matting", "ppcBid": 1, "purchaseVolume": 0}]},
-        "category.search": {"items": [{"name": "Mats", "categoryId": "1:2"}]},
-        "category.top.list": {"items": [{"asin": asin, "sales": 0, "reviews": 0, "avgPrice": 15}]},
-        "category.report.detail": {"totalSales": 0, "periodEnd": "2026-09-30"},
+        "keyword_related_list": {"items": [{"keyword": "matting", "ppcBid": 1, "purchaseVolume": 0}]},
+        "category_search": {"items": [{"name": "Mats", "categoryId": "1:2"}]},
+        "category_top_list": {"items": [{"asin": asin, "sales": 0, "reviews": 0, "avgPrice": 15}]},
+        "category_report_detail": {"totalSales": 0, "periodEnd": "2026-09-30"},
     }
 
     @asynccontextmanager
@@ -90,7 +90,7 @@ async def test_seller_v2_market_and_pipelines(monkeypatch):
 
     async def call(_, tool, args):
         assert args["marketplace"] == "UK" and "month" not in args
-        if tool.startswith("category.") and tool != "category.search":
+        if tool.startswith("category_") and tool != "category_search":
             assert args["categoryId"] == "1:2"
         seen.add(tool)
         return {"data": replies[tool], "billing": {}}
@@ -223,7 +223,13 @@ async def test_probe_verifies_v2_names_without_charging(monkeypatch):
     monkeypatch.setattr(mcp, "session", fake)
     monkeypatch.setattr(mcp, "list_tools", directory)
     assert not (await settings_test._probe_sellersprite("demo"))["ok"]
-    entries[:] = [{"name": t} for t in seller.REQUIRED_TOOLS]
+    # 工具发现实际返回的 MCP 名称，独立于被测代码。文档中的点号名不能通过。
+    names = ("asin_detail asin_list asin_sales_trend category_report_detail category_search "
+             "category_top_list keyword_aba_trend keyword_asin_list keyword_batch_info "
+             "keyword_related_list keyword_trend").split()
+    entries[:] = [{"name": t.replace("_", ".")} for t in names]
+    assert not (await settings_test._probe_sellersprite("demo"))["ok"]
+    entries[:] = [{"name": t} for t in names]
     got = await settings_test._probe_sellersprite("demo")
     assert got["ok"] and "业务权限待验证" in got["detail"]
 
