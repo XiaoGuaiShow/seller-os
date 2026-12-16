@@ -6,13 +6,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.security import require_user
+from app.core.version import runtime_root
 
 router = APIRouter()
-
-# docs/ ships next to the install. runtime_root() resolves to the exe's dir when
-# frozen (Windows x64) and the repo root from source — __file__.parents[3] would
-# point inside the PyInstaller _MEIPASS temp dir for the exe (docs not embedded).
-from app.core.version import runtime_root
 
 _DOCS_DIR = runtime_root() / "docs"
 
@@ -23,7 +19,6 @@ _DOCS: list[tuple[str, str, str]] = [
     ("install",      "INSTALL.md",            "安装与部署"),
     ("integrations", "INTEGRATIONS.md",       "外部集成"),
     ("lingxing",     "lingxing-erp-guide.md", "领星 ERP 指南"),
-    ("windows",      "windows-install.md",    "Windows 安装"),
 ]
 _BY_NAME = {name: (fn, title) for name, fn, title in _DOCS}
 

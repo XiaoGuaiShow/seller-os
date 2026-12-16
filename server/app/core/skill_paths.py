@@ -27,7 +27,6 @@ from __future__ import annotations
 import os
 import logging
 import shutil
-import sys
 from pathlib import Path
 
 from app.core.config import settings
@@ -74,9 +73,6 @@ AUDIT_LOG_FILE: Path = STUDIO_ROOT / "audit.log"
 # Hermes skill library).
 #
 # Source layout: server/app/core/skill_paths.py → parents[3] = repo root.
-# Frozen exe (Windows x64 / PyInstaller --onefile): __file__ lives inside the
-# temp _MEIPASS extraction dir, so parents[3] is wrong — the skills are shipped
-# next to SellerOS.exe instead. Resolve relative to the exe when frozen.
 def _bundled_skills_root() -> Path:
     # 可用 SELLER_OS_BUNDLED_SKILLS 指向别处：打包方想换一套自带技能时用得上，
     # 测试则指向一个空目录，让"播种"变成 no-op —— 否则每个用 tmp 目录当
@@ -86,8 +82,6 @@ def _bundled_skills_root() -> Path:
     override = os.getenv("SELLER_OS_BUNDLED_SKILLS")
     if override:
         return Path(override)
-    if getattr(sys, "frozen", False):
-        return (Path(sys.executable).resolve().parent / "skills")
     return (Path(__file__).resolve().parents[3] / "skills")
 
 
@@ -97,7 +91,7 @@ BUNDLED_SKILLS: Path = _bundled_skills_root().resolve()
 def seed_bundled_skills() -> int:
     """Copy repo-bundled skills into SKILLS_ROOT, never overwriting an existing
     skill. Returns how many were newly seeded. Runs on every startup (cheap +
-    idempotent), so install.sh / install.ps1 / Docker / manual all get them."""
+    idempotent), so install.sh / Docker / manual all get them."""
     import shutil
     if not BUNDLED_SKILLS.is_dir():
         return 0

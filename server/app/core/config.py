@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 import logging
 import secrets
-import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,13 +12,10 @@ from app.core.brand import import_legacy_env
 
 
 def _detect_root() -> Path:
-    """Return the SellerOS runtime root for source and frozen exe builds."""
+    """Return the SellerOS runtime root for the web service."""
     explicit = os.getenv("SELLER_OS_ROOT", "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
-    if getattr(sys, "frozen", False):
-        # PyInstaller one-file/one-folder builds run from the packaged exe.
-        return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parents[3]  # repo root
 
 

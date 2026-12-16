@@ -44,7 +44,6 @@ def _versions() -> dict:
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "machine": platform.machine(),
-        "frozen": bool(getattr(sys, "frozen", False)),
         "data_dir": str(settings.data_dir),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }

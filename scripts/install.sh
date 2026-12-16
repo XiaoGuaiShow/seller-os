@@ -42,29 +42,19 @@ for bin in python3 python; do
 done
 [ -n "$PYTHON" ] || die "Python 3.9+ is required. Install it with your package manager and re-run."
 
-# 预构建发行包已自带 client/dist —— 此时无需 Node/npm 与前端构建。
-PREBUILT=0
-[ -f "$REPO_ROOT/client/dist/index.html" ] && PREBUILT=1
-
-if [ "$PREBUILT" = 0 ]; then
-  NODE=""
-  if command -v node &>/dev/null; then
-    node_major=$(node -e "process.stdout.write(String(process.versions.node.split('.')[0]))")
-    if [ "$node_major" -ge 18 ]; then
-      NODE="node"
-    fi
+NODE=""
+if command -v node &>/dev/null; then
+  node_major=$(node -e "process.stdout.write(String(process.versions.node.split('.')[0]))")
+  if [ "$node_major" -ge 18 ]; then
+    NODE="node"
   fi
-  [ -n "$NODE" ] || die "Node.js 18+ is required. Download from https://nodejs.org/ and re-run."
-  command -v npm &>/dev/null || die "npm not found. Ensure Node.js is properly installed."
 fi
+[ -n "$NODE" ] || die "Node.js 18+ is required. Download from https://nodejs.org/ and re-run."
+command -v npm &>/dev/null || die "npm not found. Ensure Node.js is properly installed."
 
 info "  Python: $($PYTHON --version)"
-if [ "$PREBUILT" = 1 ]; then
-  info "  检测到预构建前端 dist —— 跳过 Node 与前端构建。"
-else
-  info "  Node:   $(node --version)"
-  info "  npm:    $(npm --version)"
-fi
+info "  Node:   $(node --version)"
+info "  npm:    $(npm --version)"
 
 # ── 1.5 China mirror auto-detection ───────────────────────────────────────────
 # pip (PyPI) and npm are slow/unreliable from mainland China. If google is
@@ -123,8 +113,7 @@ info "Installing Python dependencies..."
 "$VENV_PY" -m pip install -q $PIP_MIRROR -r requirements.txt
 info "  Python deps installed into server/.venv."
 
-# ── 3. Frontend build（预构建包已自带 dist 则整段跳过）───────────────────────────
-if [ "$PREBUILT" = 0 ]; then
+# ── 3. Frontend build ─────────────────────────────────────────────
 info "Building frontend..."
 cd "$REPO_ROOT/client"
 
@@ -148,8 +137,8 @@ fi
 # shellcheck disable=SC2086  # $NPM_MIRROR is intentionally word-split
 # NODE_ENV=development 确保安装 devDependencies（vite/tsc）。不用 --include=dev flag：
 # 该 flag 在部分 npm 版本上会触发 "Exit handler never called!" 崩溃，用环境变量等效更稳。
-if ! NODE_ENV=development npm install --no-audit --no-fund $NPM_MIRROR; then
-  die "npm install 失败（详见上方错误）。常见：npm 镜像/网络、磁盘空间不足。"
+if ! NODE_ENV=development npm ci --no-audit --no-fund $NPM_MIRROR; then
+  die "npm ci 失败（详见上方错误）。常见：npm 镜像/网络、磁盘空间不足。"
 fi
 # Cap node heap so the build is gentler on RAM (helps small servers + swap).
 if ! NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" npm run build; then
@@ -157,9 +146,6 @@ if ! NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" npm run build; th
 fi
 [ -f "$REPO_ROOT/client/dist/index.html" ] || die "构建未产出 client/dist/index.html，请检查上方报错。"
 info "  Frontend built into client/dist."
-else
-  info "  使用预构建前端 client/dist（已跳过构建）。"
-fi
 cd "$REPO_ROOT"
 
 # ── 4. Generate server/.env ──────────────────────────────────────────────────

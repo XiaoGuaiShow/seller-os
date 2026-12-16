@@ -267,36 +267,13 @@ def start_local_service() -> dict[str, Any]:
         return {"ok": False, "error": "auto_start_only_supports_localhost", "base_url": base_url()}
     host, port = bind
 
-    # Frozen build (Windows x64 exe / macOS .app): the agent is bundled into this
-    # exe — there is no `ivyea` binary or python. Run the serve from the exe itself
-    # via `<exe> agent-serve …`, spawned detached. No pip/Python/git needed.
-    if getattr(sys, "frozen", False):
-        cmd = [sys.executable, "agent-serve", "--host", host, "--port", str(port)]
-        from app.core.proc import child_env as _scrubbed_env
-        env = _scrubbed_env()   # agent 只需要下面显式塞的 IVYEA_API_TOKEN
-        token = _token()
-        if token:
-            env["IVYEA_API_TOKEN"] = token   # serve reads the token from env
-        # 下面 stdout 接的是 DEVNULL —— 不是控制台，Windows 就会按系统代码页(GBK)
-        # 编码，agent 的中文开场白直接编不出来、serve 崩在第一行输出上。
-        env.setdefault("PYTHONUTF8", "1")
-        try:
-            proc = subprocess.Popen(
-                cmd, cwd=str(ops_settings.root_dir), env=env,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                close_fds=(os.name != "nt"), **no_window_kwargs(),
-            )
-        except Exception as exc:  # noqa: BLE001
-            return {"ok": False, "error": str(exc), "command": " ".join(cmd[:3])}
-        return {"ok": True, "frozen": True, "pid": proc.pid, "command": "agent-serve"}
-
     cli = _find_ivyea_cli()
     if not cli:
         return {"ok": False, "error": "ivyea_cli_not_found"}
     cmd = [cli, "self", "service-start", "--host", host, "--port", str(port)]
     token = _token()
     from app.core.proc import child_env as _scrubbed_env
-    env = _scrubbed_env()   # 同上：其余凭据不往下传
+    env = _scrubbed_env()   # 其余凭据不往下传
     if token:
         env["IVYEA_API_TOKEN"] = token
         cmd.extend(["--api-token", token])
