@@ -26,12 +26,12 @@ from app.core import marketplaces as _mkt
 from app.services import lingxing_data as _data
 from app.services import lingxing_openapi as _openapi
 from app.services import lingxing_service as _gw
-from app.services.bi import source, warehouse
+from app.services.bi import scope, source, warehouse
 
 logger = logging.getLogger("seller_os.services.bi.sync")
 
-_CALL_GAP_S = 1.2
-_MAX_CALLS_PER_ROUND = 300
+_CALL_GAP_S = source.CALL_GAP_S
+_MAX_CALLS_PER_ROUND = scope.MAX_DAYS
 _RETRY_ERROR_AFTER_S = 1800
 _RECENT_DAYS = 3
 _RECENT_REFRESH_S = 6 * 3600
@@ -42,6 +42,7 @@ _LOOP_INTERVAL_S = 600
 _progress: Dict[str, Any] = {"running": False, "done": 0, "total": 0, "started_at": 0.0,
                              "finished_at": 0.0, "last_error": "", "trigger": ""}
 _lock = asyncio.Lock()
+_manual_task: Optional[asyncio.Task] = None
 
 
 def currency() -> str:
@@ -113,6 +114,14 @@ async def _store_list() -> List[Dict[str, Any]]:
 
 def status() -> Dict[str, Any]:
     conn = _openapi.connection_state()
+    stores = warehouse.stores()
+    problem = ""
+    try:
+        for sid, s in scope.catalog()["stores"].items():
+            stores[sid] = {**s, "group_key": s["group"], "group_name": s["account_name"],
+                           "erp_name": s["erp_account_name"], "verified": True}
+    except ValueError as exc:
+        problem = str(exc)
     return {
         "enabled": bool(_hs.get("bi_sync_enabled")),
         "lingxing_configured": _openapi.is_configured(),
@@ -120,48 +129,111 @@ def status() -> Dict[str, Any]:
         "connection": conn,
         "currency": currency(),
         "backfill_days": backfill_days(),
-        "progress": dict(_progress),
+        "progress": {**_progress, "unattempted": []} if _progress["running"] else dict(_progress),
         "coverage": warehouse.coverage(),
-        "stores": list(warehouse.stores().values()),
+        "stores": list(stores.values()), "catalog_error": problem,
     }
 
 
+def manual(sids: list, start: str, end: str, mode: str, preview_id: Optional[str]) -> Dict[str, Any]:
+    """在同一事件循环中重新核验并预占本轮，不在检查和预占之间让出执行权。"""
+    global _manual_task
+    if _lock.locked() or _progress["running"]:
+        raise RuntimeError("已有同步正在运行，请结束后重新预览")
+    batch = scope.preview(sids, start, end, mode, currency(), _progress)
+    if preview_id is None:
+        return {k: v for k, v in batch.items() if k != "binding"}
+    if preview_id != batch["preview_id"]:
+        raise ValueError("预览已失效，请重新核对店铺、日期和币种")
+    if not batch["total"]:
+        raise ValueError("所选范围无需取数")
+    _start("manual", batch["total"], batch["scope"])
+    _progress["unattempted"] = [[r["sid"], r["day"]] for r in batch["days"] if r["read"]]
+    _manual_task = asyncio.create_task(_run(batch, batch["total"]))
+    return {"ok": True, "progress": dict(_progress)}
+
+
+def _start(trigger: str, total: int, bounds: Optional[dict] = None) -> None:
+    _progress.update(running=True, done=0, total=total, started_at=time.time(), finished_at=0,
+                     last_error="", trigger=trigger, scope=bounds, failed=[], retained=[], unattempted=[])
+
+
 async def sync_once(*, trigger: str = "scheduled", max_calls: int = _MAX_CALLS_PER_ROUND) -> Dict[str, Any]:
-    """跑一轮。同时只允许一轮（手动触发撞上后台那轮时直接返回当前进度）。"""
-    if _lock.locked():
+    """定时任务继续使用全局配置。手动任务只能通过预览确认入口。"""
+    if trigger == "manual":
+        raise ValueError("请在经营分析中选择范围并预览")
+    if _lock.locked() or _progress["running"]:
         return {"skipped": "running", "progress": dict(_progress)}
+    _start(trigger, 0)
+    return await _run(None, max_calls)
+
+
+class _ScopeChanged(ValueError):
+    pass
+
+
+async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
     async with _lock:
-        _progress.update(running=True, done=0, total=0, started_at=time.time(),
-                         last_error="", trigger=trigger)
         try:
             if not (_openapi.is_configured() and _gw.is_master_enabled()):
                 _progress["last_error"] = "领星未配置或数据总开关未开"
                 return {"skipped": "lingxing_off"}
-            stores = await _store_list()
-            sids = [s["sid"] for s in stores]
-            todo = plan(sids)[:max_calls]
+            if batch:
+                bounds = batch["scope"]
+                cur = bounds["currency"]
+                todo = [(r["sid"], r["day"]) for r in batch["days"] if r["read"]]
+
+                def check():
+                    try:
+                        _, binding = scope.selected(bounds["sids"], bounds["end"])
+                    except ValueError as exc:
+                        raise _ScopeChanged(str(exc)) from exc
+                    if binding != batch["binding"] or currency() != cur:
+                        raise _ScopeChanged("同步范围或连接已变化，请重新预览")
+
+                check()
+                warehouse.save_stores(batch["stores"])
+            else:
+                stores = await _store_list()
+                todo = plan([s["sid"] for s in stores])[:max_calls]
+                cur = currency()
             _progress["total"] = len(todo)
-            cur = currency()
             for sid, day in todo:
+                if _progress["done"]:
+                    await asyncio.sleep(_CALL_GAP_S)
                 try:
-                    rows = await source.fetch_store_day(sid, day, cur)
+                    if batch:
+                        rows = await source.fetch_store_day(sid, day, cur, check=check)
+                        check()
+                    else:
+                        rows = await source.fetch_store_day(sid, day, cur)
                     warehouse.replace_day(sid, day, cur, rows)
-                except (_gw.LingXingError, ValueError) as exc:
-                    msg = str(exc)
+                except _ScopeChanged:
+                    raise
+                except Exception as exc:  # 单日校验不通过时保留上次成功数据
+                    msg = str(exc) if isinstance(exc, (_gw.LingXingError, ValueError)) else type(exc).__name__
+                    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+                        msg = "领星请求超时"
+                    msg = (msg or type(exc).__name__)[:300]
                     warehouse.mark_error(sid, day, cur, msg)
+                    _progress["failed"].append([sid, day])
+                    if warehouse.sync_states([sid], [day])[(sid, day)]["status"] == "ok":
+                        _progress["retained"].append([sid, day])
                     _progress["last_error"] = msg
-                    # 令牌换不到 = 整个账号连不上：停下整轮，别挨个店撞墙
                     if _openapi.connection_state().get("ok") is False:
-                        logger.info("BI 同步暂停：领星连不上（%s）", msg)
-                        _progress["done"] += 1     # 这次失败的尝试也算进度，页面别显示 0/N
+                        _progress["done"] += 1
                         break
-                except Exception as exc:   # noqa: BLE001 — 单天出错不拖垮整轮
-                    logger.warning("BI 同步 %s %s 异常：%s", sid, day, exc, exc_info=True)
-                    warehouse.mark_error(sid, day, cur, f"{type(exc).__name__}: {exc}")
                 _progress["done"] += 1
-                await asyncio.sleep(_CALL_GAP_S)
             return {"done": _progress["done"], "total": _progress["total"]}
+        except _ScopeChanged as exc:
+            _progress["last_error"] = str(exc)
+            return {"skipped": "scope_changed"}
+        except Exception:
+            logger.exception("经营分析同步中断")
+            _progress["last_error"] = "同步中断，请核对本地数据仓与连接"
+            return {"skipped": "interrupted"}
         finally:
+            _progress["unattempted"] = _progress["unattempted"][_progress["done"]:]
             _progress.update(running=False, finished_at=time.time())
 
 

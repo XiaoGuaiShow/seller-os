@@ -5,7 +5,7 @@
     总毛利率 M = Σ 订单毛利 ÷ Σ 销售额 = Σ w_i · m_i      （w_i = 该 ASIN 销售额占比，m_i = 它的毛利率）
     ΔM = Σ_i (w1_i·m1_i − w0_i·m0_i)                      （每个 ASIN 的贡献 c_i）
        = Σ_i w0_i·(m1_i − m0_i)          ← 单品毛利率效应：同一个品自己赚得少了 / 多了
-       + Σ_i [c_i − w0_i·(m1_i − m0_i)]   ← 结构效应：卖得多的换成了毛利低 / 高的品（含新品、停售）
+       + Σ_i [c_i − w0_i·(m1_i − m0_i)]   ← 结构效应：卖得多的换成了毛利低 / 高的品（含新品、本期销售额为零）
 
 「订单毛利」是领星产品表现的 ``predict_gross_profit``。领星文档只写了「订单毛利润」，没说明扣了
 哪些费用（是否含广告费），所以广告 / 退款 / 促销 / 客单价只作为**同期变化**并列给出，不折算成
@@ -55,7 +55,7 @@ def _decompose(cur: Dict[tuple, Dict[str, Any]], prev: Dict[tuple, Dict[str, Any
                       "margin": _pct_pts(m1), "margin_prev": _pct_pts(m0),
                       "contribution_pts": round(c * 100, 3), "rate_pts": round(rate * 100, 3),
                       "mix_pts": round((c - rate) * 100, 3),
-                      "status": "新增" if not A0 and A1 else "停售" if A0 and not A1 else ""})
+                      "status": "新增" if not A0 and A1 else "本期销售额为零" if A0 and not A1 else ""})
     m1_tot, m0_tot = _ratio(p1, a1), _ratio(p0, a0)
     return {"margin": _pct_pts(m1_tot), "margin_prev": _pct_pts(m0_tot),
             "delta_pts": round((m1_tot - m0_tot) * 100, 2) if m1_tot is not None and m0_tot is not None else None,
@@ -74,10 +74,19 @@ def _side(t: Dict[str, Any]) -> Dict[str, Optional[float]]:
             "spend": t.get("spend"), "amount": t.get("amount")}
 
 
+@Q.snapshot
 def margin_diagnosis(start: str, end: str, sids: Optional[List[int]] = None, top: int = 8) -> Dict[str, Any]:
     start, end = Q.parse_range(start, end)
     ps, pe = Q.prev_range(start, end)
-    dec = _decompose(_rows(start, end, sids, "asin"), _rows(ps, pe, sids, "asin"))
+    coverage = Q.coverage(start, end, sids)
+    context = {"start": start, "end": end, "currency": Q._currency(), "coverage": coverage}
+    if not coverage["comparable"]:
+        return {**context, "summary": coverage["reason"]}
+    cur, prev = _rows(start, end, sids, "asin"), _rows(ps, pe, sids, "asin")
+    if prev.keys() - cur.keys():
+        return {**context, "summary": "本期存在待核 ASIN，暂不拆解毛利率变化",
+                "pending": sorted(prev.keys() - cur.keys())}
+    dec = _decompose(cur, prev)
     items = dec.pop("items")
     drags = sorted([i for i in items if i["contribution_pts"] < 0], key=lambda i: i["contribution_pts"])[:top]
     lifts = sorted([i for i in items if i["contribution_pts"] > 0], key=lambda i: -i["contribution_pts"])[:top]
@@ -106,13 +115,13 @@ def margin_diagnosis(start: str, end: str, sids: Optional[List[int]] = None, top
         main = "单品毛利率变化" if abs(dec["rate_pts"]) >= abs(dec["mix_pts"]) else "销售结构变化"
         summary = (f"毛利率 {dec['margin_prev']}% → {dec['margin']}%（{d:+.2f} 个点）；其中单品毛利率效应 "
                    f"{dec['rate_pts']:+.2f} 个点、结构效应 {dec['mix_pts']:+.2f} 个点，主要来自{main}")
-    return {"start": start, "end": end, "prev_start": ps, "prev_end": pe, "currency": Q._currency(),
+    return {**context, "prev_start": ps, "prev_end": pe,
             "summary": summary, **dec,
             "drags": drags, "lifts": lifts, "co_movements": co,
             "stores": sorted(stores, key=lambda i: i["contribution_pts"])[:10],
             "complete_days": complete, "days": len(series),
             "method": "毛利率 = 订单毛利 ÷ 销售额（总和÷总和）。逐 ASIN 拆成「单品毛利率效应 = 上期占比 × 毛利率变化」和"
-                      "「结构效应 = 其余部分（占比变化、新增、停售）」，两者相加正好等于总变化。广告 / 退款 / 促销 / 客单价"
+                      "「结构效应 = 其余部分（占比变化、新增、本期销售额为零）」，两者相加正好等于总变化。广告 / 退款 / 促销 / 客单价"
                       "是同期变化，领星没公开订单毛利的扣费口径，不折算成点数。",
             "caveat": (f"本期只有 {complete}/{len(series)} 天数据完整，最近几天的订单毛利可能还没算齐"
                        if complete < len(series) else "")}

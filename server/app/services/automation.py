@@ -700,6 +700,8 @@ async def run_now(step_id: str, principal: str = "", role: str = "admin") -> Dic
     step = STEP_BY_ID.get(step_id)
     if not step:
         raise KeyError(step_id)
+    if step_id == "bi_sync":
+        raise StepError("请到经营分析选择店铺和日期，预览后同步")
     _check_ready(step)
     if step["kind"] == "schedule":
         _run_task(_ensure_task(step, principal, role, enabled=False))
@@ -711,9 +713,6 @@ async def run_now(step_id: str, principal: str = "", role: str = "admin") -> Dic
     elif step_id == "mail_sync":
         from app.services import mail_service as mail
         _spawn(mail.run_once(), "auto-run-mail")
-    elif step_id == "bi_sync":
-        from app.services.bi import sync as bi
-        _spawn(bi.sync_once(trigger="manual"), "auto-run-bi")
     elif step_id == "cockpit_sync":
         from app.services import cockpit_sync
         _spawn(cockpit_sync.sync_once(trigger="manual"), "auto-run-cockpit")

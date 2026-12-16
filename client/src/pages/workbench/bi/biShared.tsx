@@ -108,7 +108,7 @@ function sparkOf(series: BiDay[], key: MetricKey): number[] | undefined {
 
 /** 某个指标的按天点。没同步完的天不画 —— 画成 0 会让人以为那天没卖。 */
 function pointsOf(series: BiDay[], key: MetricKey) {
-  return series.filter((d) => d.complete || Number(d[key] ?? 0) > 0)
+  return series.filter((d) => d.complete && d[key] != null)
     .map((d) => ({ day: d.day, value: Number(d[key] ?? 0) }));
 }
 
@@ -135,7 +135,7 @@ export function BiMetricBoard({ groups, cur, prev, series, prevSeries, currency,
     if (prevSeries && prevSeries.length === series.length) {
       out.push({
         name: `上期`, dashed: true, fmt, color: prevColor(),
-        points: series.map((d, i) => ({ day: d.day, value: Number(prevSeries[i]?.[def.key] ?? 0) })),
+        points: series.flatMap((d, i) => prevSeries[i]?.[def.key] == null ? [] : [{ day: d.day, value: Number(prevSeries[i][def.key]) }]),
       });
     }
     return out;
@@ -197,7 +197,7 @@ export function BiTableView({ rows, cols, dim, sort, desc, onSort, currency, com
         <tbody>
           {rows.map((r, i) => (
             <tr key={`${r.sid}:${r.asin || r.parent_asin || i}`}>
-              <td className="bi-first">{rowLabel(r, dim)}</td>
+              <td className="bi-first">{rowLabel(r, dim)}{r.pending && <span className="dsx-pill">本期缺行，待核</span>}</td>
               {cols.map((c) => {
                 const v = Number((r as any)[c.key]);
                 const neg = (c.key === "predict_gross_profit" || c.key === "margin" || c.key === "gross_profit") && v < 0;
@@ -209,7 +209,7 @@ export function BiTableView({ rows, cols, dim, sort, desc, onSort, currency, com
               })}
               {compare && (
                 <td className={"num" + ((r.amount_delta || 0) < 0 ? " neg" : (r.amount_delta || 0) > 0 ? " pos" : "")}>
-                  {r.amount_change == null ? (r.amount_prev ? "—" : <span className="dsx-pill brand">新</span>)
+                  {r.amount_change == null ? "—"
                     : `${r.amount_change > 0 ? "+" : ""}${fmtPct(r.amount_change)}`}
                 </td>
               )}

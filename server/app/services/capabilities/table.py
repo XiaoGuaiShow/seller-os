@@ -340,7 +340,7 @@ GET /api/automation/steps/{step_id}/live | automation.live | R0 | 环节现状 |
 GET /api/automation/runs/{run_id} | automation.run_detail | R0 | 环节结论 | 看一次运行的完整结论：要处理的条目、依据、数字
 POST /api/automation/runs/{run_id}/act | automation.act | X | 执行结论里的动作 | 报告里的按钮由人点；对话里直接调对应的板块能力
 GET /api/bi/status | bi.status | R0 | 经营分析状态 | 数据仓覆盖范围和同步状态
-POST /api/bi/sync | bi.sync | R2 | 同步经营数据 | 立刻跑一轮同步；enable 决定是否开自动同步
+POST /api/bi/sync | bi.sync | R2 | 同步经营数据 | 预览所选店铺及日期，核对预览凭据后仅同步确认范围
 GET /api/bi/overview | bi.overview | R0 | 经营总览 | 区间总览 | legacy=bi_query
 GET /api/bi/table | bi.table | R0 | 经营明细 | 明细表 | legacy=bi_query
 GET /api/bi/export | bi.export | R0 | 导出经营明细 | 导出全量明细，返回下载地址
