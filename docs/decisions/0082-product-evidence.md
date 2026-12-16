@@ -1,6 +1,6 @@
 # 0082 按型号查阅产品资料
 
-2026-12-16 · 本地实现
+2026-12-16 · 已采纳
 
 ## 用法
 
@@ -18,6 +18,7 @@
 |---|---|
 | `SELLER_OS_PRODUCT_DOCS_REPO` | 形如 `owner/repository` 的 GitHub 产品资料库，读取 main |
 | `SELLER_OS_PRODUCT_DOCS_SSH_DIR` | 服务内绝对路径，目录包含 `id_ed25519` 和 `known_hosts` |
+| `SELLER_OS_PRODUCT_DOCS_SSH_PROXY` | 可选。仅当设为 `1` 时用只读密钥目录内由管理员提供的可执行程序 `github-connect` 作为 SSH ProxyCommand。仅转发至 GitHub SSH，保留主机指纹校验，失败时不自动改为直连。 |
 
 不复用企业知识库的密钥、个人登录或其他凭据。启用前确认工作台的使用范围和所用模型允许读取资料正文。进入本轮的文字会随提示发送给当前模型，回复和引用可能随会话或技能历史保存。浏览器打开私有 GitHub 原文需要该仓库的访问权。
 

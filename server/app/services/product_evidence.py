@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import tempfile
 import unicodedata
 from pathlib import Path
@@ -40,6 +41,15 @@ def _norm(text: str) -> str:
 
 class _Products(source.GitHubSSH):
     """只访问索引、命中卡片和该卡登记的原件。路径均来自同一提交，不接受用户路径。"""
+
+    def __init__(self, repo: str, directory: Path, tmp: str):
+        super().__init__(repo, directory, tmp)
+        if os.getenv("SELLER_OS_PRODUCT_DOCS_SSH_PROXY") == "1":
+            # OpenSSH expands % tokens and invokes a shell. Only allow the fixed, admin-mounted helper.
+            helper = directory / "github-connect"
+            if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", str(helper)) or not os.access(helper, os.X_OK):
+                raise ValueError("invalid product SSH proxy")
+            self.env["GIT_SSH_COMMAND"] += " -o " + shlex.quote(f"ProxyCommand={helper}")
 
     def read(self, commit: str, path: str, limit: int) -> bytes:
         if (not path.startswith("products/") or {"", ".", ".."}.intersection(path.split("/"))

@@ -170,3 +170,17 @@ def test_opt_out_and_non_product_tasks_never_open_repo(docs, monkeypatch):
     monkeypatch.delenv("SELLER_OS_PRODUCT_DOCS_SSH_DIR")
     company_evidence.attach(payload, "查 EX-123 的规格书")
     assert not payload
+
+
+def test_ssh_proxy_is_opt_in_and_product_only(docs, tmp_path, monkeypatch):
+    helper = tmp_path / "github-connect"
+    helper.touch(mode=0o500)
+    monkeypatch.delenv("SELLER_OS_PRODUCT_DOCS_SSH_PROXY", raising=False)
+    assert "ProxyCommand" not in pe._Products("testing/catalog", tmp_path, ".").env["GIT_SSH_COMMAND"]
+    monkeypatch.setenv("SELLER_OS_PRODUCT_DOCS_SSH_PROXY", "1")
+    cmd = pe._Products("testing/catalog", tmp_path, ".").env["GIT_SSH_COMMAND"]
+    assert f"ProxyCommand={helper}" in cmd and "StrictHostKeyChecking=yes" in cmd
+    assert "ProxyCommand" not in pe.source.GitHubSSH("testing/catalog", tmp_path, ".").env["GIT_SSH_COMMAND"]
+    helper.unlink()
+    with pytest.raises(ValueError):
+        pe._Products("testing/catalog", tmp_path, ".")
