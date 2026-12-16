@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from app.core.streaming import HEARTBEAT
 from app.services import brain_chat_service as bc
 from app.services import brain_files as bf
+from app.services import company_knowledge
+from app.services import company_knowledge_source as company
 from app.services import console_sessions
 from app.services import ivyea_agent_service as ia
 from app.core.errors import ServiceError
@@ -580,6 +582,15 @@ def list_files() -> dict[str, Any]:
 
 
 def read_file(path: str) -> dict[str, Any]:
+    if path.startswith(company.PREFIX):
+        try:
+            page = _ia_read_file(path)
+        except ia.IvyeaAgentError:
+            raise ServiceError(409, "知识卡不可用，请刷新后重试。") from None
+        item = next((x for x in company_knowledge.status()["items"] if company.PREFIX + x["number"] == path), None)
+        if not item or item["url"] != page["source_url"]:
+            raise ServiceError(409, "企业知识已变化，请刷新后再打开。")
+        return {**page, "company": item}
     if _ivyea_front_door() and "/" not in path:
         try:
             return _ia_read_file(path)
@@ -590,6 +601,7 @@ def read_file(path: str) -> dict[str, Any]:
 
 def write_file(body: FileWriteBody, user: str) -> dict[str, Any]:
     _ = user
+    company.ensure_editable(body.path)
     # IvyeaAgent front door: card ids have no path separator. Route user-card
     # edits through the governed update/apply flow; official (builtin) cards are
     # not editable here — they go through the governance review/publish flow.
@@ -612,7 +624,7 @@ def write_file(body: FileWriteBody, user: str) -> dict[str, Any]:
 
 
 def delete_file(path: str, user: str) -> dict[str, Any]:
-    _ = user
+    company.ensure_editable(path)
     if _ivyea_front_door() and "/" not in path:
         cid = path
         if not cid.startswith("user."):

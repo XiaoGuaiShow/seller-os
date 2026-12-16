@@ -24,8 +24,24 @@ from app.services.brain_front import (
 )
 
 from app.services import brain_front as _svc
+from app.services import company_knowledge as company
 
 router = APIRouter(dependencies=[Depends(require_user)])
+
+
+@router.get("/company")
+def company_status(history: bool = False) -> dict[str, Any]:
+    return company.status(history)
+
+
+@router.post("/company/preview")
+def company_preview() -> dict[str, Any]:
+    return company.preview()
+
+
+@router.post("/company/apply")
+def company_apply(body: company.Confirmation, user: str = Depends(require_user)) -> dict[str, Any]:
+    return company.apply(body, user)
 
 
 @router.get("/overview")

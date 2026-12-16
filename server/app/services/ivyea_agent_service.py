@@ -25,6 +25,7 @@ import httpx
 from app.core.config import settings as ops_settings
 from app.core.proc import no_window_kwargs
 from app.core import secret_env as _secret_env
+from app.services import company_knowledge_source as company
 
 logger = logging.getLogger("ivyea.services.ivyea_agent")
 
@@ -1097,6 +1098,7 @@ def knowledge_versions(card_id: str = "", limit: int = 100) -> dict[str, Any]:
 
 
 def knowledge_version_rollback(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/versions/rollback", payload)
 
 
@@ -1148,6 +1150,7 @@ def knowledge_change_draft(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def knowledge_change_apply(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/changes/apply", payload, timeout=max(_timeout(), 120.0))
 
 
@@ -1243,10 +1246,12 @@ def knowledge_update_draft(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def knowledge_update_apply(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/update/apply", payload)
 
 
 def knowledge_upload(payload: dict[str, Any]) -> dict[str, Any]:
+    company.ensure_editable(payload.get("id"), payload.get("card_id"), payload.get("new_card_id"))
     return request_json("POST", "/v1/knowledge/upload", payload, timeout=max(_timeout(), 60.0))
 
 

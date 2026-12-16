@@ -138,6 +138,9 @@ GET /api/notify/config | notify.config | R0 | 通知配置 | 哪些事件会通�
 POST /api/notify/test | notify.test | R3 | 发测试通知 | 往通知渠道真发一条消息
 GET /api/notify/budget | notify.budget | R0 | AI 预算 | 本月估算花费与预算
 GET /api/notify/budget/summary | notify.budget_summary | R0 | AI 预算简报 | 缓存的预算概况
+GET /api/brain/company | brain.company | X | 企业知识 | 当前清单和来源历史
+POST /api/brain/company/preview | brain.company_preview | X | 预览企业知识 | 手动查看增量
+POST /api/brain/company/apply | brain.company_apply | X | 同步企业知识 | 人工确认预览后同步
 GET /api/brain/overview | brain.overview | R0 | 知识库概况 | 知识库页数、分类、最近更新
 GET /api/brain/stats | brain.stats | R0 | 知识库统计 | 知识库统计数据
 GET /api/brain/doctor | brain.doctor | R0 | 知识库体检 | 检查知识库是否正常

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 /**
@@ -58,10 +58,28 @@ const components = {
   td: ({ children }: any) => <td style={{ border: "1px solid var(--b)", padding: "4px 8px", verticalAlign: "top" }}>{children}</td>,
 };
 
-export default function BrainMarkdown({ children }: { children: string }) {
+// GitHub Markdown links are relative to the pinned source file, not to /brain.
+function resolveSource(base: string): UrlTransform {
+  const root = base.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[a-f0-9]{40}\//)?.[0];
+  return (url, key) => {
+    const safe = defaultUrlTransform(url);
+    if (!safe || key !== "href") return null;
+    if (/^https?:\/\//i.test(safe)) return safe;
+    if (!root || safe.startsWith("//")) return null;
+    try {
+      const target = new URL(safe, base);
+      return target.href.startsWith(root) ? target.href : null;
+    } catch {
+      return null;
+    }
+  };
+}
+
+export default function BrainMarkdown({ children, sourceUrl }: { children: string; sourceUrl?: string }) {
   return (
     <div style={{ fontSize: "var(--fs-12)", lineHeight: 1.65, color: "var(--t)", wordBreak: "break-word" }}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}
+        urlTransform={sourceUrl ? resolveSource(sourceUrl) : defaultUrlTransform}>
         {children || ""}
       </ReactMarkdown>
     </div>

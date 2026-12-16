@@ -725,6 +725,9 @@ def ia_search(query: str, mode: str = "search", limit: int = 12) -> dict[str, An
             "marketplaces": r.get("marketplaces") or [],
             "category": _legacy_category(r),
         })
+    # 引用了编号的其他规则有时比原卡命中次数更多。精确查编号时先展示原卡。
+    exact = "company." + query.strip()
+    items.sort(key=lambda item: item["slug"] != exact)
     return {"mode": mode, "query": query, "raw": "", "items": items, "source": "ivyea-agent"}
 
 
