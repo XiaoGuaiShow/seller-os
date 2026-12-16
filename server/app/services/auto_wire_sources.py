@@ -39,7 +39,7 @@ async def wire_sif(key: str) -> Optional[Dict[str, Any]]:
     if not key:
         registry.delete(registry.full_id(SIF["id"]))
         return None
-    cfg = registry.hydrate({**SIF, "enabled": True, "auth": {"mode": "auto", "value": key}})
+    cfg = registry.hydrate({**SIF, "enabled": True, "auth": {"mode": "header", "name": "secret-key", "value": key}})
     try:
         out = await auto.autoconfigure(cfg, _SAMPLE["sample_keyword"], _SAMPLE["sample_asin"], _SAMPLE["marketplace"])
     except mcp.CustomSourceError as exc:

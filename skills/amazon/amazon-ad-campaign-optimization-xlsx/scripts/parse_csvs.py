@@ -33,10 +33,11 @@ import argparse
 import csv
 import io
 import json
+import math
 import re
 import sys
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -82,7 +83,7 @@ COLUMN_ALIASES: dict[str, list[str]] = {
     ],
     "sales": [
         "7 day total sales", "7 day total sales (usd)", "7天总销售额", "总销售额", "7-day total sales",
-        "14 day total sales", "14天总销售额", "sales", "sales (usd)", "销售额", "销售额 (usd)", "销售额(usd)", "ad sales",
+        "14 day total sales", "14 day total sales (usd)", "14天总销售额", "sales", "sales (usd)", "销售额", "销售额 (usd)", "销售额(usd)", "ad sales",
     ],
     "acos": [
         "total advertising cost of sales (acos)", "acos", "广告投入产出比", "广告投入产出比 acos",
@@ -90,7 +91,7 @@ COLUMN_ALIASES: dict[str, list[str]] = {
     ],
     "orders": [
         "7 day total orders (#)", "7 day total orders", "7天总订单", "总订单", "7-day total orders",
-        "14 day total orders (#)", "14 day total orders", "orders", "订单", "ad orders",
+        "14 day total orders (#)", "14 day total orders", "14天总订单", "orders", "订单", "ad orders",
         "购买量", "订单数", "订单量", "成交量",
     ],
     "cvr": [
@@ -110,48 +111,41 @@ def _build_header_map(headers: list[str]) -> dict[str, int]:
     norm_headers = [_normalize_header(h) for h in headers]
     out: dict[str, int] = {}
     for canonical, aliases in COLUMN_ALIASES.items():
-        for alias in aliases:
-            alias_n = _normalize_header(alias)
-            if alias_n in norm_headers:
-                out[canonical] = norm_headers.index(alias_n)
-                break
+        names = {_normalize_header(alias) for alias in aliases}
+        matches = [i for i, name in enumerate(norm_headers) if name in names]
+        if len(matches) > 1:
+            raise ValueError(f"{canonical} 有多列匹配，请只保留一个统计口径")
+        if matches:
+            out[canonical] = matches[0]
     return out
 
 
 # ---------------------------------------------------------------------------
 # Cleaning helpers
 # ---------------------------------------------------------------------------
-_CURRENCY_RE = re.compile(r"[$€£¥￥,\s]")
+def _number(value: str, field: str, line: int):
+    text = value.strip()
+    if field in {"spend", "sales"}:
+        text = re.sub(r"^[$€£¥￥]\s*", "", text)
+    if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", text):
+        raise ValueError(f"第 {line} 行 {field} 缺失或数字格式错误")
+    number = float(text.replace(",", ""))
+    count = field in {"impressions", "clicks", "orders"}
+    if not math.isfinite(number) or (count and not number.is_integer()):
+        raise ValueError(f"第 {line} 行 {field} 数值无效")
+    return int(number) if count else round(number, 4)
 
 
-def _to_float(x: Any) -> float:
-    if x is None:
-        return 0.0
-    if isinstance(x, (int, float)):
-        return float(x)
-    s = str(x).strip()
-    if not s or s in {"-", "—", "N/A", "n/a"}:
-        return 0.0
-    is_pct = s.endswith("%")
-    s = _CURRENCY_RE.sub("", s).rstrip("%")
-    try:
-        v = float(s)
-        return v / 100.0 if is_pct else v
-    except ValueError:
-        return 0.0
-
-
-def _to_int(x: Any) -> int:
-    return int(round(_to_float(x)))
-
-
-def _detect_ad_type(filename: str) -> str:
-    name = filename.lower()
-    if "sponsored brands" in name or "sponsored-brands" in name or "_sb_" in name or " sb " in name or name.startswith("sb_"):
-        return "SB"
-    if "sponsored display" in name or "_sd_" in name:
-        return "SD"
-    return "SP"
+def detect_ad_type(headers: list[str], filename: str) -> str:
+    patterns = {"SP": r"sponsored[ _-]*products?|商品推广",
+                "SB": r"sponsored[ _-]*brands?|品牌推广",
+                "SD": r"sponsored[ _-]*display|展示型推广|展示广告"}
+    for source in (" | ".join(headers).lower(), Path(filename).stem.lower()):
+        found = [key for key, pattern in patterns.items()
+                 if re.search(pattern + rf"|(?<![a-z0-9]){key.lower()}(?![a-z0-9])", source)]
+        if found:
+            return found[0] if len(found) == 1 else ""
+    return ""
 
 
 def _detect_report_kind(headers: list[str]) -> str:
@@ -211,32 +205,41 @@ class Row:
 
 
 def _read_csv(path: Path) -> tuple[list[str], list[list[str]]]:
-    """Read CSV with BOM tolerance and quote handling."""
-    raw = path.read_bytes()
-    # BOM handling
-    if raw.startswith(b"\xef\xbb\xbf"):
-        raw = raw[3:]
-    text = raw.decode("utf-8", errors="replace")
-    reader = csv.reader(io.StringIO(text))
-    rows = list(reader)
+    if path.suffix.lower() in {".xlsx", ".xlsm"}:
+        from openpyxl import load_workbook
+        wb = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+        try:
+            rows = [["" if value is None else str(value) for value in row]
+                    for row in wb.active.iter_rows(values_only=True)]
+        finally:
+            wb.close()
+    else:
+        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig"))))
     if not rows:
-        raise ValueError(f"CSV {path} is empty")
+        raise ValueError("报告为空")
     return rows[0], rows[1:]
 
 
-def parse_csv(path: Path) -> tuple[list[Row], dict[str, Any]]:
+def parse_csv(path: Path, *, original_name="", campaign_name="", ad_type="",
+              normalized_dir: Path | None = None, index=0) -> tuple[list[Row], dict[str, Any]]:
     headers, body = _read_csv(path)
     hmap = _build_header_map(headers)
-
-    # Some exported search-term reports omit an explicit Campaign column.
-    # In that case, fall back to the filename stem so single-campaign CSVs still parse.
-    campaign_fallback = path.stem
-
-    ad_type = _detect_ad_type(path.name)
+    required = ("impressions", "clicks", "spend", "sales", "orders")
+    missing = [field for field in required if field not in hmap]
+    if missing:
+        raise ValueError("报告缺少必需列 " + "、".join(missing))
+    name = original_name or path.name
+    campaign_fallback = campaign_name or Path(name).stem
+    detected = detect_ad_type(headers, name)
+    if detected and ad_type and detected != ad_type:
+        raise ValueError("广告类型与原始报告冲突，请核对并重新上传")
+    ad_type = detected or ad_type
+    if ad_type not in {"SP", "SB", "SD"}:
+        raise ValueError("无法确认广告类型，请在原文件名前加 SP_、SB_ 或 SD_ 后重新上传")
     kind = _detect_report_kind(headers)
-
+    valid_rows = []
     parsed: list[Row] = []
-    for raw_row in body:
+    for line, raw_row in enumerate(body, start=2):
         if not any(c.strip() for c in raw_row if c is not None):
             continue
         # extend short rows
@@ -249,6 +252,10 @@ def parse_csv(path: Path) -> tuple[list[Row], dict[str, Any]]:
 
         campaign_value = get("campaign").strip() or campaign_fallback
 
+        if campaign_value.casefold() in {"total", "totals", "合计", "总计", "grand total"}:
+            continue
+        if len(raw_row) > len(headers) and any(raw_row[len(headers):]):
+            raise ValueError(f"第 {line} 行有多余列，请检查分隔符")
         r = Row(
             campaign=campaign_value,
             ad_group=get("ad_group").strip(),
@@ -256,24 +263,27 @@ def parse_csv(path: Path) -> tuple[list[Row], dict[str, Any]]:
             targeting=get("targeting").strip(),
             match_type=get("match_type").strip(),
             search_term=get("search_term").strip(),
-            impressions=_to_int(get("impressions")),
-            clicks=_to_int(get("clicks")),
-            spend=round(_to_float(get("spend")), 4),
-            sales=round(_to_float(get("sales")), 4),
-            orders=_to_int(get("orders")),
-            source_file=path.name,
+            **{field: _number(get(field), field, line) for field in required},
+            source_file=name,
         )
-
-        # Drop fully empty (no campaign + no spend + no imp)
-        if not r.campaign and r.spend == 0 and r.impressions == 0:
-            continue
-        # Drop "Total" / "总计" footer rows
-        if r.campaign.lower() in {"total", "totals", "合计", "总计", "grand total"}:
-            continue
         parsed.append(r)
+        if normalized_dir is not None:
+            row = raw_row[:len(headers)]
+            if "campaign" in hmap:
+                row[hmap["campaign"]] = campaign_value
+            else:
+                row.append(campaign_value)
+            valid_rows.append(row)
 
+    if not parsed:
+        raise ValueError("报告中没有可分析的数据行")
+    if normalized_dir is not None:
+        with (normalized_dir / f"{ad_type}_{index}.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(headers if "campaign" in hmap else [*headers, "Campaign Name"])
+            writer.writerows(valid_rows)
     info = {
-        "file": path.name,
+        "file": name,
         "headers": headers,
         "row_count": len(parsed),
         "ad_type": ad_type,
@@ -472,7 +482,7 @@ def _format_date_range(start: str, end: str) -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", nargs="+", required=True, help="CSV report files")
+    ap.add_argument("--csv", nargs="+", required=True, help="CSV / XLSX / XLSM report files")
     ap.add_argument("--asin", required=True)
     ap.add_argument("--marketplace", default="US")
     ap.add_argument("--start-date", required=True)

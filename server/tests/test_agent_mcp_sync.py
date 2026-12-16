@@ -37,9 +37,10 @@ def test_sif_and_sellersprite_entries(tmp_path, monkeypatch) -> None:
     sync.sync_agent_mcp({"sif_key": "sif-key", "sellersprite_key": "sp-key"})
 
     servers = _mcp(tmp_path)
-    assert servers["sif_mcp"]["headers"]["Authorization"] == "Bearer sif-key"
-    assert servers["sellersprite"]["transport"] == "stdio"
-    assert servers["sellersprite"]["env"] == {"SELLERSPRITE_KEY": "sp-key"}
+    assert servers["sif_mcp"]["headers"]["secret-key"] == "sif-key"
+    assert servers["sellersprite"]["transport"] == "http"
+    assert servers["sellersprite"]["headers"] == {"secret-key": "sp-key"}
+    assert servers["sellersprite"]["url"] == "https://mcp.sellersprite.com/v2/mcp"
 
 
 def test_an_empty_key_never_deletes_an_existing_server(tmp_path, monkeypatch) -> None:
@@ -50,7 +51,7 @@ def test_an_empty_key_never_deletes_an_existing_server(tmp_path, monkeypatch) ->
     sync.sync_agent_mcp({"sorftime_key": "abc", "sif_key": "", "sellersprite_key": ""})
 
     servers = _mcp(tmp_path)
-    assert servers["sif_mcp"]["headers"]["Authorization"] == "Bearer sif"
+    assert servers["sif_mcp"]["headers"]["secret-key"] == "sif"
     assert servers["sorftime"]["url"].endswith("key=abc")
 
 

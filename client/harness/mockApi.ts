@@ -236,15 +236,17 @@ const SEL_SOURCE_CFG: Record<string, any> = {
   },
   xiyou: {
     primary: "xiyou", primary_label: "西柚", unit: "积分", units_label: "类目月销", credit_left: 9637,
-    cost: { base: 153, voc_each: 0, patents: 0, discover_page: 20 }, estimate: 153,
+    cost: { base: 153, voc_each: 5, patents: 0, discover_page: 20 }, estimate: 153,
     capabilities: ["discover", "resolve_asin", "market", "competitors", "keywords", "voc", "sourcing", "patents", "category_insight"]
       .map((key) => ({ key, label: key, ok: !["voc", "sourcing", "patents", "category_insight"].includes(key),
-                       option: key === "category_insight" ? "category_insight" : null })),
-    notes: ["机会池的月销是整个类目的（不只 Top100）", "没有买家声音：西柚的评价分析只有星级 / 评分数分布，不含评论内容",
+                       option: key === "category_insight" ? "category_insight" : key === "voc" ? "asin_reviews" : null })),
+    notes: ["机会池的月销是整个类目的（不只 Top100）", "类目评价分析只含分布。评论原文需单独勾选，按星级展示样本，不代表所有买家的意见",
             "没有 1688 货源和专利检索"],
     // 文案与 server/app/services/selection/sources.py 登记的一字不差（手机端排版按真实长度验）
     options: [{ key: "category_insight", label: "类目洞察", cost: 550,
-                desc: "整个类目（不只 Top100）的品牌 / 商品集中度、新品份额、评分门槛、季节性，类目关键词改用按类目相关度的那份。每个类目先生成一次洞察资源（500 积分），再查五项（约 50 积分）" }],
+                desc: "整个类目（不只 Top100）的品牌 / 商品集中度、新品份额、评分门槛、季节性，类目关键词改用按类目相关度的那份。每个类目先生成一次洞察资源（500 积分），再查五项（约 50 积分）" },
+              { key: "asin_reviews", label: "买家评论原文（VIP）", cost: 0,
+                desc: "每个竞品限取 10 条，按返回量每 10 条收 5 积分，不足 10 条按 10 条计。1–2 星列为低分样本，4–5 星列为高分样本，3 星仅展示原文。" }],
   },
 };
 const SEL_DONE: any = SEL_SAMPLE.job;
@@ -453,7 +455,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ], ts: Date.now() }],
   // 竞品 / 自有 ASIN 表格：**七个竞品**才逼得出「超过一屏要能滚」；一半有图一半没有，
   // 占位图和真图并排时的对齐才验得到。
-  ["/home/watch-snapshots", () => WATCH().map((w, i) => ({
+  ["/home/watch-snapshots", (url: string) => WATCH().map((w, i) => ({
     ...w, ts: Date.now() - (i + 1) * 3600_000,
     metrics: i === 6 ? {} : {
       title: ["WOSODA 2 Pack Trail Cameras with Night Vision Motion Activated Waterproof 48MP",
@@ -466,6 +468,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       brand: ["WOSODA", "WOSPORTS", "SPYPOINT", "MAXDONE", "GardePro", "Meidase", ""][i] || null,
       image: i % 2 === 0 ? "/selleros.svg" : null,
       price: [56.98, 19.19, 74.99, 51.29, 61.99, 46.99][i], bsr: [12, 55, 88, 140, 23, 61][i],
+      sales_basis: url.includes("data_source=sellersprite") ? "父体月销量估算" : null,
       bsr_category: "Game & Trail Cameras", est_sales: [2047, 574, 3100, 2300, 1600, 436][i],
       rating: [4.3, 4.1, 4.0, 4.3, 4.0, 4.3][i], review_count: [2948, 3561, 2800, 997, 5000, 857][i],
       variations: [3, 0, 3, 4, 4, 2][i], coupon: i === 1 ? 1 : 0,
@@ -938,6 +941,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     categories: { amazon: 2 },
   }],
   ["/skill-tools/runs", { runs: [] }],
+  ["/skill/settings", { snapshot_retention: 20, trash_ttl_days: 30, autosave_debounce_ms: 600, theme: "light" }],
+  ["/skill/bundled", [
+    { name: "amazon/amazon-ad-campaign-optimization-xlsx", current: "1.0.0", bundled: "1.1.0",
+      digest: "preview", conflicts: [], changes: [{ path: "SKILL.md", diff: "- 旧表\n+ 仅允许本次任务的 plan.xlsx" }] },
+    { name: "amazon/amazon-listing-creative", current: "未标版本", bundled: "1.1.0", digest: "edited",
+      conflicts: ["SKILL.md"], changes: [{ path: "SKILL.md", diff: "- 本地修改\n+ 版本更新" }] },
+  ]],
   ["/skill/stats", { total_skills: 98, total_size_bytes: 1048576,
                      categories: { amazon: 5, research: 12 }, recently_edited: [] }],
   ["/skill/agent-sync", { domains: ["amazon"], roots: ["/root/seller-os/data/skills/amazon"],

@@ -23,6 +23,9 @@ from typing import Any, Dict, Optional
 
 import httpx
 
+# 此文件实现设置页的测试按钮。test_value 是业务入口，不能作为 pytest 用例收集。
+__test__ = False
+
 logger = logging.getLogger("seller_os.services.settings_test")
 
 _WINDOWS = sys.platform == "win32"
@@ -56,107 +59,38 @@ def _hub_get(key: str) -> str:
 # Probe handlers
 # ---------------------------------------------------------------------------
 
-async def _probe_sorftime(key: str) -> Dict[str, Any]:
-    if not key:
+async def _probe_directory(cfg: dict, required=frozenset()) -> Dict[str, Any]:
+    from app.services import custom_source_mcp as mcp
+    if not cfg["auth"]["value"]:
         return _err("未填写")
-    # Use MCP tools/list as a low-cost auth check.
-    url = f"https://mcp.sorftime.com?key={key}"
-    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     try:
-        async with httpx.AsyncClient(timeout=_DEFAULT_TIMEOUT) as c:
-            r = await c.post(url, json=payload, headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-            })
-        if r.status_code != 200:
-            return _err(f"HTTP {r.status_code}")
-        # Sorftime returns SSE: parse last data line
-        body = None
-        for line in r.text.splitlines():
-            line = line.strip()
-            if line.startswith("data:"):
-                try:
-                    body = json.loads(line[5:].strip())
-                except Exception:
-                    logger.debug("json.loads 失败（旁路，已忽略）", exc_info=True)
-        if body is None:
-            return _err("响应解析失败")
-        if "error" in body:
-            return _err(f"鉴权失败：{body['error']}")
-        tools = body.get("result", {}).get("tools", [])
-        return _ok(f"密钥有效（{len(tools)} 个工具可用）")
-    except Exception as e:
-        return _err(str(e)[:200])
+        async with mcp.session({**cfg, "timeout": _DEFAULT_TIMEOUT}) as state:
+            tools = await mcp.list_tools(state)
+    except Exception as exc:
+        status = next((code for code in ("401", "403", "429") if f"HTTP {code}" in str(exc)), "")
+        return _err("MCP 目录读取失败 " + (f"HTTP {status}" if status else type(exc).__name__))
+    names = {t["name"] for t in tools if t.get("name")}
+    if not names:
+        return _err("MCP 未返回工具")
+    if required - names:
+        return _err("缺少 V2 工具 " + "、".join(sorted(required - names)))
+    return _ok(f"目录可达，共 {len(names)} 个工具。未执行计费查询，业务权限待验证")
+
+
+async def _probe_sorftime(key: str) -> Dict[str, Any]:
+    from app.services.sorftime_service import _SORFTIME_BASE
+    return await _probe_directory({"url": _SORFTIME_BASE,
+                                   "auth": {"mode": "query", "name": "key", "value": key}})
 
 
 async def _probe_sif(key: str) -> Dict[str, Any]:
-    if not key:
-        return _err("未填写")
-    try:
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-        async with httpx.AsyncClient(timeout=_DEFAULT_TIMEOUT) as c:
-            r = await c.post("https://mcp.sif.com/mcp", json=payload, headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {key}",
-                "Accept": "application/json, text/event-stream",
-            })
-        if r.status_code == 401:
-            return _err("密钥无效")
-        if r.status_code != 200:
-            return _err(f"HTTP {r.status_code}")
-        body = None
-        for line in r.text.splitlines():
-            line = line.strip()
-            if line.startswith("data:"):
-                try:
-                    body = json.loads(line[5:].strip())
-                except Exception:
-                    logger.debug("json.loads 失败（旁路，已忽略）", exc_info=True)
-        if body is None:
-            try:
-                body = r.json()
-            except Exception:
-                return _err("响应解析失败")
-        if "error" in body:
-            return _err(f"鉴权失败：{body['error']}")
-        tools = body.get("result", {}).get("tools", [])
-        return _ok(f"SIF 密钥有效（{len(tools)} 个工具）")
-    except Exception as e:
-        return _err(str(e)[:200])
+    from app.services.auto_wire_sources import SIF
+    return await _probe_directory({**SIF, "auth": {"mode": "header", "name": "secret-key", "value": key}})
 
 
 async def _probe_sellersprite(key: str) -> Dict[str, Any]:
-    if not key:
-        return _err("未填写")
-    # SellerSprite's open platform is an MCP server (not REST) — connect the same
-    # way the data pipeline does (mcp.sellersprite.com/mcp?secret-key=...), and
-    # confirm tools/list answers. (The REST endpoint returns HTTP 200 even when
-    # unauthorized, so checking the MCP is both correct and matches real usage.)
-    from app.services.sellersprite_service import parse_sse
-    url = f"https://mcp.sellersprite.com/mcp?secret-key={key}"
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-    try:
-        async with httpx.AsyncClient(timeout=_DEFAULT_TIMEOUT) as c:
-            await c.post(url, headers=headers, json={
-                "jsonrpc": "2.0", "id": 0, "method": "initialize",
-                "params": {"protocolVersion": "2024-11-05", "capabilities": {},
-                           "clientInfo": {"name": "SellerOS", "version": "1.0"}}})
-            r = await c.post(url, headers=headers,
-                             json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
-        body = parse_sse(r.text)
-        tools = (body.get("result") or {}).get("tools") or []
-        names = [t.get("name") for t in tools if isinstance(t, dict)]
-        # An invalid key still answers tools/list — but with a single
-        # `secret_invalid`("密钥不合法") tool instead of the real toolset.
-        if "secret_invalid" in names:
-            return _err("密钥不合法（卖家精灵 MCP 拒绝该 key）")
-        if tools:
-            return _ok(f"MCP 已连接（{len(tools)} 个工具可用）")
-        if body.get("error"):
-            return _err(f"MCP 错误：{str(body['error'])[:150]}")
-        return _err("MCP 未返回工具，请检查 key 或开通的接口权限")
-    except Exception as e:  # noqa: BLE001
-        return _err(str(e)[:200])
+    from app.services import sellersprite_service as sprite
+    return await _probe_directory(sprite.config(key), sprite.REQUIRED_TOOLS) if key else _err("未填写")
 
 
 async def _probe_url(url: str, *, label: str = "URL") -> Dict[str, Any]:

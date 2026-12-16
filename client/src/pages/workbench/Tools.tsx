@@ -243,7 +243,7 @@ function AsinAuditPanel() {
             value={source}
             onChange={setSource}
             disabled={isRunning}
-            title="取证优先用哪家数据源"
+            title="取证范围，指定一家时仅使用该来源"
             style={{ width: 150 }}
             options={sources.map((s) => ({
               value: s.id,

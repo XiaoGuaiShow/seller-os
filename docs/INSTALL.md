@@ -8,11 +8,11 @@ Linux 快速试用可在仓库根目录依次执行 `bash scripts/install.sh` �
 
 ## 0. 前置依赖
 
-确认 Python 至少为 3.9，Node.js 至少为 18，并能使用 npm。
+确认 Python 至少为 3.12，Node.js 至少为 22.12，并能使用 npm。发行版默认版本可能较旧，请另行安装符合要求的运行时。已有环境先保留旧虚拟环境和锁文件，在独立目录验证新依赖。升级方式和内置技能更新见 [ADR-0083](decisions/0083-skills-mcp-v2.md)。
 
 ```bash
 # 安装系统依赖（以 CentOS/RHEL/Fedora 为例，其他发行版自行调整）
-sudo dnf install -y git python3 python3-pip nodejs npm nginx certbot \
+sudo dnf install -y git python3.12 python3.12-pip nodejs npm nginx certbot \
                     python3-certbot-nginx gettext
 
 # 选一个目录克隆仓库
@@ -28,7 +28,7 @@ cd seller-os
 
 ```bash
 cd server
-python3 -m venv .venv
+python3.12 -m venv .venv  # 使用更高版本时换成对应解释器
 .venv/bin/pip install -r requirements.txt
 ```
 

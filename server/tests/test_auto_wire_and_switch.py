@@ -33,7 +33,7 @@ def test_sif_key_wires_a_custom_source(monkeypatch):
     monkeypatch.setattr(auto, "autoconfigure", fake)
     asyncio.run(aw.wire_sif("sk-test"))
     item = registry.get("custom:sif-mcp")
-    assert seen == {"url": "https://mcp.sif.com/mcp", "auth": "auto"}
+    assert seen == {"url": "https://mcp.sif.com/mcp", "auth": "header"}
     assert item["name"] == "SIF" and "home" in item["surfaces"] and "已自动接入 1 项" in item["note"]
     asyncio.run(aw.wire_sif(""))                 # Key 清空：撤掉
     assert registry.get("custom:sif-mcp") is None

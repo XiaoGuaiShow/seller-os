@@ -88,6 +88,7 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}")
         method, params = body.get("method"), body.get("params") or {}
+        self.request_id = body.get("id")
         if method == "initialize":
             return self._sse({"protocolVersion": "2024-11-05"})
         if method == "tools/list":
@@ -115,7 +116,7 @@ class _Handler(BaseHTTPRequestHandler):
                                        "text": json.dumps({"code": "OK", "data": data})}]})
 
     def _sse(self, result):
-        payload = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result})
+        payload = json.dumps({"jsonrpc": "2.0", "id": self.request_id, "result": result})
         raw = f"event: message\ndata: {payload}\n\n".encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -322,6 +323,7 @@ class _AuthHandler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}")
         method = body.get("method")
+        self.request_id = body.get("id")
         if method == "initialize":
             return self._sse({"protocolVersion": "2024-11-05"})
         if method == "tools/list":
@@ -337,7 +339,7 @@ class _AuthHandler(BaseHTTPRequestHandler):
                                        "text": json.dumps({"code": "OK", "data": data})}]})
 
     def _sse(self, result):
-        payload = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result})
+        payload = json.dumps({"jsonrpc": "2.0", "id": self.request_id, "result": result})
         raw = f"event: message\ndata: {payload}\n\n".encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -403,6 +405,7 @@ class _VagueHandler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}")
         method = body.get("method")
+        self.request_id = body.get("id")
         if method == "initialize":
             return self._sse({"protocolVersion": "2024-11-05"})
         if method == "tools/list":
@@ -425,7 +428,7 @@ class _VagueHandler(BaseHTTPRequestHandler):
                                        "text": json.dumps({"code": "OK", "data": data})}]})
 
     def _sse(self, result):
-        payload = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result})
+        payload = json.dumps({"jsonrpc": "2.0", "id": self.request_id, "result": result})
         raw = f"event: message\ndata: {payload}\n\n".encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")

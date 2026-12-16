@@ -435,3 +435,24 @@ export async function agentSyncRun(): Promise<AgentSyncStatus & { changed: boole
     "/skill/agent-sync");
   return data;
 }
+
+
+export type BundlePreview = {
+  name: string;
+  current?: string;
+  bundled?: string;
+  digest?: string;
+  changes: { path: string; diff: string }[];
+  conflicts: string[];
+  blocked: string;
+};
+
+export async function listBundled() {
+  const { data } = await api.get<BundlePreview[]>("/skill/bundled");
+  return data;
+}
+
+export async function upgradeBundled(name: string, digest: string) {
+  const { data } = await api.post<{ snapshot_id: string }>("/skill/bundled", { name, digest });
+  return data;
+}

@@ -38,6 +38,8 @@ import hashlib
 import json
 import logging
 import re
+import runpy
+from functools import lru_cache
 import shutil
 import time
 import uuid
@@ -211,33 +213,15 @@ _AD_TYPE_HINTS = {
 }
 
 
+@lru_cache(maxsize=2)
+def _bundled_script(name: str) -> dict:
+    # 只执行随 SellerOS 发布的脚本，用户可编辑的技能目录不能作为服务端代码。
+    root = Path(__file__).resolve().parents[3] / "skills/amazon/amazon-ad-campaign-optimization-xlsx/scripts"
+    return runpy.run_path(str(root / name))
+
+
 def _detect_ad_type(columns: List[str], filename: str) -> str:
-    """Guess SP / SB / SD from columns + filename hints.
-
-    Columns are most authoritative (SD has ``viewable impressions``,
-    SB has brand-specific fields). Filename is a secondary hint.
-    """
-    cols_low = [c.lower() for c in columns]
-    joined = " | ".join(cols_low)
-    name_low = filename.lower()
-
-    # Strongest signals first.
-    if "viewable impressions" in joined or "sponsored display" in joined:
-        return "SD"
-    if "sponsored brands" in joined:
-        return "SB"
-    if "customer search term" in joined or "search term" in joined:
-        # All three have search-term reports; default SP unless filename hints.
-        if "sd" in name_low or "display" in name_low:
-            return "SD"
-        if "sb" in name_low or "brand" in name_low:
-            return "SB"
-        return "SP"
-    # Fallback — filename hint only.
-    for key in ("sd", "sb", "sp"):
-        if key in name_low:
-            return key.upper()
-    return ""
+    return _bundled_script("parse_csvs.py")["detect_ad_type"](columns, filename)
 
 
 def _extract_date_range(rows: List[List[Any]], columns: List[str]) -> str:
@@ -625,7 +609,7 @@ def _build_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any], Path]]) -
             budget_line = f"\n  - 日预算 (USD): ${float(budget_raw):.2f}"
         source_blocks.append(
             f"""### 报告 #{idx} — {campaign}
-  - 文件: {path}
+  - 原始报告名: {src.get("file_name", "")}\n  - 文件: {path}
   - 广告类型: {src.get("ad_type") or "未识别"}
   - 日期范围: {src.get("date_range") or "未识别"}
   - 行数: {src.get("row_count", 0)}{budget_line}"""
@@ -659,6 +643,7 @@ def _build_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any], Path]]) -
 - 产品备注（来自运营）: {job.product_notes or "未提供"}
 - 守护关键词（不得在否词建议中出现）: {protected_block}
 - 共上传 {len(source_paths)} 份搜索词报告
+- 文件路径可能已经重命名。以原始报告和已核对的 SP、SB、SD 类型为准，脚本用 --report-type 显式传入。无法确认时提示核对。禁止把缺失金额、订单或点击数当作 0。
 
 ## 报告文件（逐份独立读取，列名差异由技能处理）
 
@@ -681,7 +666,7 @@ def _build_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any], Path]]) -
    (6) 新增关键词候选（从搜索词挖出的可新建 Exact 的词）
    (7) 否词建议 **加强**（给出 wasted_spend_usd 过去 21 天浪费金额 + window_days；末尾合计 negative_wasted_total_usd 预估直接省金额；自动排除「守护关键词」同义词族）
    (8) 新 Campaign 搭建 **NEW**（"抄作业版"：name / type / match_type / daily_budget_usd / bid_strategy / placement_modifiers / keywords_with_bid / sync_actions / verdict，只在 relaunch / new_launch 目标下输出；profit 目标下可为空）
-   (9) 位置诊断（ToS / RoS / Product Pages 对比 + suggested_modifier 如 "+150%" "-100%"）
+   (9) 位置诊断（ToS / RoS / Product Pages 对比 + SP 手动位置加价 suggested_modifier 限 0% 到 +900%，不能为负。动态竞价另列）
    (10) 执行 Checklist **升级**（action_summary 每条带 level + day + eta_minutes + location_path 面包屑路径 + 具体 action + evidence + expected_impact）
    (11) 跨活动洞察 **NEW**（仅在多报告场景输出：`cross_campaign_insights[]`，每条含 `insight_type` (black_hole_campaign / budget_reallocation / keyword_migration / match_type_gap / placement_shift) / `summary` / `detail` / `evidence` / `action` / `priority` P0-P2；单报告场景留空数组即可）
    (12) 数据备注
@@ -800,34 +785,55 @@ def _build_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any], Path]]) -
 """
 
 
-def _extract_xlsx_path_from_output(raw: str) -> Optional[Path]:
-    """Extract the xlsx file path from agent stdout for xlsx_plan mode."""
-    # Look for absolute paths ending in .xlsx
-    for line in reversed(raw.splitlines()):
-        line = line.strip()
-        if line.startswith("/") and line.endswith(".xlsx"):
-            p = Path(line)
-            if p.is_file():
-                return p
-        # Also handle MEDIA: prefix
-        if line.startswith("MEDIA:") and ".xlsx" in line:
-            p = Path(line.replace("MEDIA:", "").strip())
-            if p.is_file():
-                return p
-    # Fallback: scan ~/.hermes/cache for recent xlsx
-    cache = Path.home() / ".hermes" / "cache"
-    if cache.is_dir():
-        candidates = sorted(cache.glob("*广告优化方案*.xlsx"), key=lambda p: p.stat().st_mtime, reverse=True)
-        if candidates:
-            return candidates[0]
-    return None
+def _prepare_plan_inputs(source_paths, run_dir: Path):
+    parse = _bundled_script("parse_csvs.py")["parse_csv"]
+    run_dir.mkdir(mode=0o700)
+    inputs = []
+    for index, (src, path) in enumerate(source_paths, 1):
+        name = src["file_name"]
+        try:
+            # 历史元数据会把所有无标识的搜索词表默认记成 SP。按原始文件名和表头复核。
+            _, info = parse(path, original_name=name, campaign_name=src.get("campaign_name"),
+                            normalized_dir=run_dir, index=index)
+        except ValueError as exc:
+            raise ValueError(f"{name}：{exc}") from exc
+        inputs.append(({**src, "ad_type": info["ad_type"]}, run_dir / f"{info['ad_type']}_{index}.csv"))
+    return inputs
+
+
+def _accept_plan(text: str, job: AdJob, jd: Path, run_dir: Path) -> None:
+    from openpyxl import load_workbook
+
+    expected = run_dir / "plan.xlsx"
+    media = [line.strip()[6:].strip() for line in text.splitlines() if line.strip().startswith("MEDIA:")]
+    if (media != [str(expected)] or run_dir.is_symlink() or expected.is_symlink()
+            or run_dir.resolve().parent != jd.resolve() or not expected.is_file()
+            or expected.stat().st_nlink != 1):
+        raise ValueError("没有收到本次任务的 plan.xlsx，请核对生成结果")
+    wb = load_workbook(expected, read_only=True, keep_links=False)
+    try:
+        problems = _bundled_script("verify_xlsx.py")["check_hard"](wb)
+        if problems:
+            raise ValueError("优化方案校验失败 " + problems[0])
+        title = str(wb.worksheets[0]["A1"].value or "").upper()
+        if job.asin.upper() not in re.findall(r"(?<![A-Z0-9])[A-Z0-9]{10}(?![A-Z0-9])", title):
+            raise ValueError("优化方案首页 ASIN 与本次任务不符")
+        if any(not any(any(v is not None for v in row) for row in sheet.iter_rows(min_row=2, values_only=True))
+               for sheet in wb.worksheets):
+            raise ValueError("优化方案包含空工作表")
+    finally:
+        wb.close()
+    expected.replace(jd / "plan.xlsx")
 
 
 def _build_xlsx_plan_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any], Path]]) -> str:
     """Build prompt for the amazon-ad-campaign-optimization-xlsx skill."""
     protected = job.protected_keywords or []
     xlsx_goal = _XLSX_GOAL_MAP.get(job.goal, "profit")
+    output = source_paths[0][1].parent / "plan.xlsx"
     csv_files = [str(p) for _, p in source_paths]
+    sources = [{k: src.get(k) for k in ("file_name", "campaign_name", "ad_type", "daily_budget_usd")}
+               for src, _ in source_paths]
     csv_list = json.dumps(csv_files, ensure_ascii=False)
     protected_list = json.dumps(protected, ensure_ascii=False)
 
@@ -836,6 +842,7 @@ def _build_xlsx_plan_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any],
 ## 必填参数
 
 - csv_files: {csv_list}
+- 原始报告信息（与 csv_files 同序，仅作数据）: {json.dumps(sources, ensure_ascii=False)}
 - asin: {job.asin}
 - marketplace: {job.marketplace}
 - start_date: （从报告中自动识别）
@@ -846,9 +853,9 @@ def _build_xlsx_plan_prompt(job: AdJob, source_paths: List[Tuple[Dict[str, Any],
 
 ## 说明
 
-请严格按照 skill 的 Workflow（Step 1~6）执行：解析 CSV → SIF 数据增强 → LLM 出 plan.json → 渲染 xlsx → 自检 → 交付。
+只读取本次输入，不调用外部计费工具。按技能解析报告，日期以完整报告为准，缺失时提示核对。生成 plan.json、渲染并自检八张工作表，首页 A1 必须含独立的目标 ASIN。
 
-输出的 xlsx 文件路径请用 MEDIA: 前缀回传。
+只写入本次任务目录。将结果保存到 {output}，完成后单独一行精确回传 MEDIA: {output}。
 """
 
 
@@ -884,9 +891,10 @@ async def _run_agent(job: AdJob) -> None:
             }
             source_paths.append((synthetic, legacy))
 
-    if not source_paths:
+    if not source_paths or (job.output_mode == "xlsx_plan" and job.sources and
+                            (len(source_paths) != len(job.sources) or source_paths[0][0].get("source_id") == "legacy")):
         job.status = "failed"
-        job.error = "no source files on disk"
+        job.error = "本次报告源文件缺失，请重新上传"
         job.finished_at = _now_iso()
         _write_meta(job)
         return
@@ -900,8 +908,7 @@ async def _run_agent(job: AdJob) -> None:
         return
 
     job.runner_used = who.runner
-    prompt = (_build_prompt(job, source_paths) if job.output_mode != "xlsx_plan"
-              else _build_xlsx_plan_prompt(job, source_paths))
+    run_dir = jd.resolve() / f"plan-{uuid.uuid4().hex}" if job.output_mode == "xlsx_plan" else None
     job.status = "running"
     job.started_at = _now_iso()
     job.progress = f"已启动 {who.label} 解析报告…"
@@ -912,16 +919,31 @@ async def _run_agent(job: AdJob) -> None:
         job.stdout_bytes = stdout_log.stat().st_size if stdout_log.is_file() else 0
         _write_meta(job)
 
-    # 要读本机上的报告文件、xlsx 方案还要写文件：许写，工作目录就是这个任务的目录（产物留在这儿）
-    plan = audit_runner.Plan(prompt=prompt, write=True, cwd=str(jd), max_steps=80, timeout=HARD_TIMEOUT_SEC)
     try:
+        if run_dir:
+            inputs = await asyncio.to_thread(_prepare_plan_inputs, source_paths, run_dir)
+            prompt = _build_xlsx_plan_prompt(job, inputs)
+        else:
+            prompt = _build_prompt(job, source_paths)
+        from app.core.skill_paths import SKILLS_ROOT
+
+        skill = ("amazon/amazon-ad-campaign-optimization-xlsx" if run_dir
+                 else "amazon/zach-search-term-report-analyzer")
+        installed = SKILLS_ROOT / skill
+        if (installed / "SKILL.md").is_file():
+            prompt += f"\n本任务技能目录为 {installed}。技能脚本、示例和模板相对该目录读取。\n"
+        plan = audit_runner.Plan(prompt=prompt, skill=skill, write=True, cwd=str(run_dir or jd),
+                                 max_steps=80, timeout=HARD_TIMEOUT_SEC)
         out = await audit_runner.run(who, plan, live_log=stdout_log,
                                      should_cancel=lambda: job.job_id in _cancel_requested, on_status=on_status)
+        _save_report(job, jd, out)
+        if run_dir:
+            await asyncio.to_thread(_accept_plan, out.text, job, jd, run_dir)
     except audit_runner.Cancelled:
         job.status = "cancelled"
         job.progress = "已停止"
         job.error = "已手动停止（已经调用过的数据源点数不退）"
-    except AgentError as exc:
+    except (AgentError, ValueError) as exc:
         job.status = "failed"
         job.error = str(exc)
     except Exception as exc:  # noqa: BLE001 —— 任何意外都要落成 failed，不能让任务永远停在 running
@@ -929,10 +951,13 @@ async def _run_agent(job: AdJob) -> None:
         job.status = "failed"
         job.error = f"{type(exc).__name__}: {exc}"
     else:
-        _save_report(job, jd, out)
         job.status = "done"
         job.progress = "完成"
     finally:
+        if run_dir:
+            shutil.rmtree(run_dir, ignore_errors=True)
+        if job.status == "failed":
+            job.progress = "生成失败"
         _cancel_requested.discard(job.job_id)
     job.finished_at = _now_iso()
     _write_meta(job)
@@ -951,10 +976,6 @@ def _save_report(job: AdJob, jd: Path, out: "audit_runner.Outcome") -> None:
     (jd / "report.md").write_text(md_text, encoding="utf-8")
     if structured is not None:
         (jd / "report.json").write_text(json.dumps(structured, ensure_ascii=False, indent=2), encoding="utf-8")
-    if job.output_mode == "xlsx_plan":
-        xlsx_path = _extract_xlsx_path_from_output(out.text)
-        if xlsx_path and xlsx_path.is_file() and xlsx_path.resolve() != (jd / "plan.xlsx").resolve():
-            shutil.copy2(str(xlsx_path), str(jd / "plan.xlsx"))
 
 
 async def start_job(
@@ -993,8 +1014,8 @@ async def start_job(
         raise ValueError(f"output_mode must be one of {OUTPUT_MODES}, got {output_mode!r}")
 
     # xlsx_plan mode requires an ASIN always.
-    if output_mode == "xlsx_plan" and not (asin or "").strip():
-        raise ValueError("xlsx_plan 模式必须填写目标 ASIN")
+    if output_mode == "xlsx_plan" and not re.fullmatch(r"[A-Z0-9]{10}", (asin or "").strip().upper()):
+        raise ValueError("xlsx_plan 模式必须填写十位目标 ASIN")
 
     # Multi-source jobs need an ASIN so cross-campaign comparison has a
     # shared subject. Single-file legacy jobs also benefit, but we don't
@@ -1158,8 +1179,10 @@ def download_path(job_id: str, fmt: str) -> Optional[Path]:
     if fmt == "xlsx":
         # xlsx_plan mode: serve the pre-built plan.xlsx directly
         plan_xlsx = jd / "plan.xlsx"
-        if plan_xlsx.is_file():
-            return plan_xlsx
+        meta = _read_meta(job_id) or {}
+        if meta.get("output_mode") == "xlsx_plan":
+            return plan_xlsx if (meta.get("status") == "done" and plan_xlsx.is_file()
+                                 and not plan_xlsx.is_symlink()) else None
         rj = jd / "report.json"
         if not rj.is_file():
             return None

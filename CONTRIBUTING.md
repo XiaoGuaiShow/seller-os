@@ -25,9 +25,9 @@ cd client && npm ci && cd ..
 bash scripts/dev.sh
 ```
 
-**Python 版本**：代码要在 **3.9** 上跑得起来。RHEL9 / Rocky / Debian 11 / Ubuntu 20.04 的系统 Python 就是 3.9，而自托管用户里这类机器占比不低。所以 `X | None` 这种 3.10 写法在**运行时求值**的位置不能用（注解位置有 `from __future__ import annotations` 兜着，没问题）。
+开发与测试使用 Python 3.12+ 的独立虚拟环境，前端使用 Node.js 22.12+。新部署和旧环境升级注意事项见 [ADR-0083](docs/decisions/0083-skills-mcp-v2.md)。
 
-**Node 版本**：22。`package-lock.json` 必须能在**公共 registry** 上装通 —— 如果你的 `~/.npmrc` 指着公司内网镜像，`npm ci` 会把 `resolved` 全写成内网地址，提交上去别人就装不了（这个坑踩过一次）。
+`package-lock.json` 必须能在**公共 registry** 上装通 —— 如果你的 `~/.npmrc` 指着公司内网镜像，`npm ci` 会把 `resolved` 全写成内网地址，提交上去别人就装不了（这个坑踩过一次）。
 
 ---
 

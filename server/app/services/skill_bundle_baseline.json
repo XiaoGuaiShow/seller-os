@@ -1,0 +1,43 @@
+{
+  "amazon/amazon-ad-campaign-optimization-xlsx": {
+    "SKILL.md": "7fe5ec6526cdff031cacb7537cddad4bf9b06267227dc89462e69f75dea3a65c",
+    "references/decision_rules.md": "decf9f3c179ba7e4e27518888075fac2122a1e5eabfd8b896f5312ce87a34f40",
+    "references/llm_output_schema.json": "7655d398470e156968d74a1f40a8b467be1c4524da03745b14728c84455e273c",
+    "references/trail-camera-cellular-solar-case.md": "f19ad637943ec2f8842174a0c64d9cdf8ea3369ef22fba84f0f4b693bdd6128d",
+    "references/visual_spec.md": "b74b19345ebf6306896bf9f71e5005c485ff6e680891a480e3d10a93a928f7af",
+    "scripts/build_xlsx.py": "a2d6486ea1b3f59b309dab7445ca25a52fdea6ab0edea20fc5fa68df3168a25e",
+    "scripts/parse_csvs.py": "ead37f7ad7c849217c005edadc4f558cd99542965a6311edfebc692f7bfa4f2f",
+    "scripts/verify_xlsx.py": "de861965263689582bf75e42759bfc78c20328909517c282d35549487e375765",
+    "templates/golden_sample.xlsx": "eb9faf5862edecfad38084a1158a9a565a5a4894ce72b4f9ec7ad9ef3c1324a6",
+    "templates/risk_text.md": "2fdca982d844a8ea6a8b8f6b0e328bb30221cff7249c27d1d949977c14ea1514"
+  },
+  "amazon/amazon-asin-cosmo-rufus-audit": {
+    "SKILL.md": "a3da8a52961255622d37d56a75a131c9f8e5894b0e856c321b6b70149efd410c",
+    "references/mcp-setup.md": "9ab631b59286aa669f5010a858488902479c0a0188e260fc63c56a348566a94d",
+    "templates/report-template.md": "e1e6ba9be0b6bec02f8447d6af45b20f459bc54f13fde8e685e70c0e723e6d4a",
+    "templates/rewrite-template.md": "4fc331304bf98e219afcc0157e73aa2ae51a26d93dac4fe352b27d4fcd061a91"
+  },
+  "amazon/amazon-listing-creative": {
+    "SKILL.md": "c3925ba8d3d6da9b4185f2ce3d4cfb7a10f878daca43491734294b71e8b99e7a"
+  },
+  "amazon/zach-search-term-report-analyzer": {
+    "README.md": "82c93199a19ea5d4136037eaf5b535ba44bd6a88689cf72bb2018751d06830af",
+    "SKILL.md": "2ed593a68d35e67d61ded72c9b0ecd1eee3c6354ac4cc7bf6de4b644eb9e9d55",
+    "examples/cleaned/search-term-report-sample_metadata.json": "86bac2398d91ac781643584eed10d61841e17cadf28fcc8ff6176e3d4c59fc85",
+    "examples/cleaned/search-term-report-sample_normalized.csv": "bd27b135a4e854d77beea20ed187aaddc8e8307eb6b0099125472e1b931b6a13",
+    "examples/listing-context-sample.md": "b7197849824970a1d29e8b873a4e13c94221d48514c04e7928f4d480575d53ba",
+    "examples/search-term-report-sample.csv": "f7a289bb50376b285d7ef1706ed460e44abad5e1615a3a61bff9349bd35a8446",
+    "references/decision_rules.md": "4832cc1767deb890a248229fbecd1db104ac3581b0e0da32d083eb65d0fa0826",
+    "references/field_mapping.md": "db5eb8408174af303081f97c84563bf99196ce5132f3c77dc66eb2a5ae07a684",
+    "references/landable_proposal_patterns.md": "5521374736dabf696ebcb95e6dd9a8a4d25eca41c95d81c3d3bfcebd5adc7288",
+    "references/output_template.md": "1f184515ec59e35dfb581006a22b58727e4fd8cfc849544942fde8b62066cb28",
+    "references/term_classification.md": "638cc7fb1cef2756ea8ac14a61f273f9a8a1a9c8e868fb2b6ff111a9e65af2e9",
+    "requirements.txt": "76089af65757ba400f2664cfe098b15983ac6a89cc3540c8a448b2408898236a",
+    "scripts/analyze_search_term_decisions.py": "428daacf84e13e0f44e4dcb4df8b33c4adf08801ef858a7bfdc6b1865235529a",
+    "scripts/browser_utils.py": "91efbbb9171d9d5c186c8b4cc14b6e55dbe1bfbceef7fa3ecdccfc3f21ab03b4",
+    "scripts/clean_search_term_report.py": "142256d5b9aeede6a7cac9e2e4690a0c47a0f527fc63147ae2abd147ac42dedd",
+    "scripts/fetch_listing_context.py": "9a199678d4d2ef39f33aebe5bade35e6216ec6abced6f48002d9d393c745fd24",
+    "tests/test_decision_logic.py": "00e62d3f9f2c6f2baa5f6a945fd6275cfaef8f85ba873c1fdd8822dbd47556c9",
+    "tests/test_listing_context_fetch.py": "a91b87d6a4ec4925eb7d0876c739cced6dd09e749016d815c7b0c8f1c4937c61"
+  }
+}

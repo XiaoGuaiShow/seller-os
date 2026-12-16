@@ -2,7 +2,7 @@
 # SellerOS one-shot install script for Linux
 #
 # What it does:
-#   1. Checks Python 3.9+ and Node 18+ are available
+#   1. Checks Python 3.12+ and Node 22.12+ are available
 #   2. Installs Python dependencies (pip)
 #   3. Builds the React frontend (npm)
 #   4. Generates server/.env with a random secret and an admin password hash
@@ -29,27 +29,26 @@ die()   { echo -e "${RED}[SellerOS] ERROR${RESET} $*" >&2; exit 1; }
 info "Checking prerequisites..."
 
 PYTHON=""
-for bin in python3 python; do
+for bin in python3 python3.12 python3.13 python3.14 python; do
   if command -v "$bin" &>/dev/null; then
     ver=$("$bin" -c "import sys; print(sys.version_info[:2])")
     major=$("$bin" -c "import sys; print(sys.version_info.major)")
     minor=$("$bin" -c "import sys; print(sys.version_info.minor)")
-    if [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 9 ]; }; then
+    if [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 12 ]; }; then
       PYTHON="$bin"
       break
     fi
   fi
 done
-[ -n "$PYTHON" ] || die "Python 3.9+ is required. Install it with your package manager and re-run."
+[ -n "$PYTHON" ] || die "Python 3.12+ is required. Install it with your package manager and re-run."
 
 NODE=""
 if command -v node &>/dev/null; then
-  node_major=$(node -e "process.stdout.write(String(process.versions.node.split('.')[0]))")
-  if [ "$node_major" -ge 18 ]; then
+  if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)'; then
     NODE="node"
   fi
 fi
-[ -n "$NODE" ] || die "Node.js 18+ is required. Download from https://nodejs.org/ and re-run."
+[ -n "$NODE" ] || die "Node.js 22.12+ is required. Download from https://nodejs.org/ and re-run."
 command -v npm &>/dev/null || die "npm not found. Ensure Node.js is properly installed."
 
 info "  Python: $($PYTHON --version)"
@@ -106,6 +105,8 @@ if [ ! -x "$VENV_DIR/bin/python" ]; then
   fi
 fi
 VENV_PY="$VENV_DIR/bin/python"
+"$VENV_PY" -c 'import sys; sys.exit(sys.version_info < (3, 12))' || \
+  die "server/.venv uses Python below 3.12. Keep the original environment for rollback and create a fresh Python 3.12+ venv before installing."
 
 info "Installing Python dependencies..."
 # shellcheck disable=SC2086  # $PIP_MIRROR is intentionally word-split (URL, no spaces)

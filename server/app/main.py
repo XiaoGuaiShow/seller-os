@@ -97,10 +97,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("runner settings sync skipped: %s", e)
 
-    # Skill Studio directories: we provision our own state dir
-    # (~/.hermes/skill-studio/) but intentionally NEVER touch SKILLS_ROOT —
-    # that's Hermes' territory. If it doesn't exist we just warn; the Skill
-    # Studio API will surface a clear error on first call.
+    # 初始化工作室和技能目录，只补缺失的内置技能。旧版更新由管理员在技能中心预览后触发。
     ensure_studio_dirs()
     if not SKILLS_ROOT.exists():
         logger.warning("skills root missing: %s", SKILLS_ROOT)

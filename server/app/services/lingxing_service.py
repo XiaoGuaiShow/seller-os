@@ -24,7 +24,6 @@ import logging
 import json
 import sqlite3
 import time
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -39,7 +38,6 @@ from app.services import store_accounts as _accts
 logger = logging.getLogger("seller_os.services.lingxing_service")
 
 # --- MCP protocol constants -------------------------------------------------
-_PROTOCOL_VERSION = "2025-06-18"
 _CLIENT_INFO = {"name": "seller-os-lingxing-gateway", "version": "0.1.0"}
 _REQUEST_TIMEOUT_S = 60.0
 _RATE_MIN_INTERVAL_S = 1.05  # >= 1/s with a small safety margin
@@ -365,35 +363,6 @@ def status() -> Dict[str, Any]:
 
 
 # --- MCP Streamable HTTP client ---------------------------------------------
-def _parse_jsonrpc(resp: httpx.Response) -> Dict[str, Any]:
-    """Extract the JSON-RPC message from a response that is either
-    ``application/json`` (single object) or ``text/event-stream`` (SSE)."""
-    ctype = (resp.headers.get("content-type") or "").lower()
-    if "text/event-stream" in ctype:
-        last: Optional[Dict[str, Any]] = None
-        for line in resp.text.splitlines():
-            line = line.strip()
-            if not line.startswith("data:"):
-                continue
-            payload = line[len("data:"):].strip()
-            if not payload or payload == "[DONE]":
-                continue
-            try:
-                obj = json.loads(payload)
-            except json.JSONDecodeError:
-                continue
-            # Prefer a message carrying result/error (the response to our call).
-            if isinstance(obj, dict) and ("result" in obj or "error" in obj):
-                last = obj
-        if last is None:
-            raise LingXingError("SSE 响应未包含 JSON-RPC 结果")
-        return last
-    try:
-        return resp.json()
-    except json.JSONDecodeError as e:
-        raise LingXingError(f"非法 JSON 响应: {resp.text[:200]}") from e
-
-
 class _McpSession:
     """One MCP session: initialize once, then call tools. Async context manager.
 
@@ -415,83 +384,55 @@ class _McpSession:
         }
         self._rate_limited = rate_limited
         self._client: Optional[httpx.AsyncClient] = None
-        self._session_id: Optional[str] = None
-        self._server_proto: Optional[str] = None
+        self._state: dict = {"cfg": {"url": url, "headers": self._headers, "strict_handshake": True,
+                                     "client_info": _CLIENT_INFO}, "seq": 0}
 
     async def __aenter__(self) -> "_McpSession":
+        from app.services import custom_source_mcp as mcp
+
         self._client = httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S)
-        await self._initialize()
+        self._state["client"] = self._client
+        try:
+            await mcp._initialize(self._state)
+        except mcp.CustomSourceError as exc:
+            await self._client.aclose()
+            raise LingXingError(f"领星 MCP 初始化失败：{exc}") from exc
         return self
 
     async def __aexit__(self, *exc) -> None:
-        # Best-effort session termination + client close.
-        try:
-            if self._client and self._session_id:
-                await self._client.delete(self._url, headers=self._req_headers())
-        except Exception:
-            logger.debug("self._client.delete 失败（旁路，已忽略）", exc_info=True)
-        if self._client:
-            await self._client.aclose()
-        self._client = None
+        from app.services import custom_source_mcp as mcp
 
-    def _req_headers(self) -> Dict[str, str]:
-        h = dict(self._headers)
-        if self._session_id:
-            h["Mcp-Session-Id"] = self._session_id
-        if self._server_proto:
-            h["MCP-Protocol-Version"] = self._server_proto
-        return h
-
-    async def _post(self, body: Dict[str, Any]) -> httpx.Response:
-        assert self._client is not None
         try:
-            return await self._client.post(self._url, headers=self._req_headers(),
-                                           content=json.dumps(body, ensure_ascii=False))
-        except httpx.HTTPError as e:
-            raise LingXingError(f"领星 MCP 连接失败: {e}") from e
+            if self._client and self._state.get("session_id"):
+                await self._client.delete(self._url, headers=mcp._session_headers(self._state))
+        except httpx.HTTPError:
+            logger.debug("领星会话已断开", exc_info=True)
+        finally:
+            if self._client:
+                await self._client.aclose()
+                self._client = None
 
     async def _rpc(self, method: str, params: Optional[Dict[str, Any]] = None) -> Any:
-        body = {"jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": method}
-        if params is not None:
-            body["params"] = params
-        resp = await self._post(body)
-        if resp.status_code >= 400:
-            raise LingXingError(f"领星 MCP HTTP {resp.status_code}: {resp.text[:200]}")
-        msg = _parse_jsonrpc(resp)
-        if isinstance(msg, dict) and msg.get("error"):
-            err = msg["error"]
-            raise LingXingError(f"领星 MCP 错误 {err.get('code')}: {err.get('message')}")
-        return msg.get("result") if isinstance(msg, dict) else None
+        from app.services import custom_source_mcp as mcp
 
-    async def _initialize(self) -> None:
-        body = {
-            "jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": "initialize",
-            "params": {
-                "protocolVersion": _PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": _CLIENT_INFO,
-            },
-        }
-        resp = await self._post(body)
-        if resp.status_code >= 400:
-            raise LingXingError(f"领星 MCP 初始化 HTTP {resp.status_code}: {resp.text[:200]}")
-        self._session_id = resp.headers.get("mcp-session-id") or resp.headers.get("Mcp-Session-Id")
-        result = _parse_jsonrpc(resp)
-        if isinstance(result, dict):
-            inner = result.get("result") or {}
-            self._server_proto = inner.get("protocolVersion") or _PROTOCOL_VERSION
-        # Notify initialized (notification: no id, 202 expected).
         try:
-            await self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        except LingXingError:
-            logger.debug("self._post 失败（旁路，已忽略）", exc_info=True)
+            # 写请求也经此入口，保留唯一发送和原有速率限制，不使用重试包装。
+            return await mcp._rpc(self._state, method, params or {})
+        except mcp.CustomSourceError as exc:
+            raise LingXingError(f"领星 MCP：{exc}") from exc
 
     async def list_tools(self) -> List[Dict[str, Any]]:
-        if self._rate_limited:
-            await _limiter.acquire()
-        result = await self._rpc("tools/list")
-        tools = (result or {}).get("tools") if isinstance(result, dict) else None
-        return list(tools or [])
+        from app.services.custom_source_mcp import CustomSourceError, collect_pages
+
+        async def page(params):
+            if self._rate_limited:
+                await _limiter.acquire()
+            return await self._rpc("tools/list", params or None)
+
+        try:
+            return await collect_pages(page)
+        except CustomSourceError as exc:
+            raise LingXingError(str(exc)) from exc
 
     async def call_tool(self, name: str, arguments: Dict[str, Any]) -> Any:
         if self._rate_limited:

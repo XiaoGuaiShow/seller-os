@@ -391,7 +391,7 @@ v1 不强制做：
 - 主标签：`core_category_term`
 - 动作标签：`hold_test`（不要给 `reduce_bid` 或 `negative_candidate`）
 - 必须在说明里写清 **"效率提升要靠 listing 创意和广告位优化，不应降 bid"**，并推荐：
-  1. 广告位溢价重调：Top of Search +30~100%，Product Pages 归零或负溢价
+  1. 广告位溢价重调：Top of Search +30~100%，Product Pages 取消加价可设为 0%。SP 手动位置加价仅允许 0% 至 900%，降低基础 bid 和动态竞价策略需另行评估
   2. 竞价策略改为"仅降低"（Down only）
   3. 单独拆一个 Top-of-Search-only campaign 守位
   4. 主图改版（CTR 杠杆）— 具体要求见 `amazon-listing-creative` skill

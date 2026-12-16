@@ -150,7 +150,7 @@ const SEGMENTS = [
 const MANAGE_SUBS = [
   { key: "files", label: "技能文件" },
   { key: "trash", label: "回收站" },
-  { key: "settings", label: "保留策略" },
+  { key: "settings", label: "更新与保留策略" },
 ] as const;
 type ManageSub = (typeof MANAGE_SUBS)[number]["key"];
 type Segment = (typeof SEGMENTS)[number]["key"];

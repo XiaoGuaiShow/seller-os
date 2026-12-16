@@ -471,22 +471,20 @@ async def generate_from_idea(body: GenerateFromIdeaBody, user: str) -> GenerateF
         except Exception:
             logger.debug("skill_repo.get_skill 失败（旁路，已忽略）", exc_info=True)
 
-    prompt = f"""你是一位 Hermes Skill 编写专家。用户描述了一个需求，请帮他**编写**一份完整的 SKILL.md。
+    from app.services import skill_architect
+    prompt = f"""你是一位 SellerOS Skill 编写专家。用户描述了一个需求，请帮他**编写**一份完整的 SKILL.md。
 
 【重要】你现在的任务是"写说明书"，不是"执行任务"。
 - 不要现在去抓取任何数据、不要调用任何工具、不要要求用户提供真实 ASIN 或关键词。
 - 你只需写出这份 SKILL.md 文档——它描述这个 Skill 将来被运行时该怎么做。
-- 运行环境里有这些 MCP 工具可供该 Skill 使用（写步骤时可引用它们）：
-  · Sorftime（`mcp_sorftime_*`）：关键词详情/趋势、商品报告/流量词/评论、类目报告等
-  · SIF（`mcp_sif_*`）：关键词竞争、竞品关键词信号、流量异常
-  · 卖家精灵 SellerSprite（`mcp_sellersprite_*`）：关键词流量、ASIN 关键词、竞品词分析
-  真实抓数据是 Skill **被运行时**才发生的事，由用户在工具页填入真实参数后触发。
+{skill_architect._capabilities_block()}
+{skill_architect._MCP_TOOLS_DESC}
 
 用户需求：{body.idea}
 {f"目标分类：{body.category}" if body.category else "请自行判断最合适的分类。"}
 {ref_context}
 
-请生成一个标准的 Hermes SKILL.md，包含：
+请生成一个标准的 SKILL.md，包含：
 
 1. YAML frontmatter（--- 包裹）：
    - name: skill 名称（小写+连字符）

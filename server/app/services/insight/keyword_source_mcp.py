@@ -43,6 +43,13 @@ class McpSession:
         self._transport: List[str] = []
         self.calls: List[Dict[str, Any]] = []
 
+    async def input_schema(self, name: str) -> dict:
+        from app.services import custom_source_mcp as mcp
+        matches = [t for t in await mcp.list_tools(self._state) if t.get("name") == name]
+        if len(matches) != 1:
+            raise ValueError(f"当前连接没有唯一可用的 {name} 工具")
+        return matches[0].get("inputSchema") or {}
+
     async def call(self, tool: str, args: Dict[str, Any],
                    timeout: Optional[float] = None) -> Tuple[Any, Optional[str]]:
         """``timeout``：这一次单独放宽（秒），默认 :data:`TOOL_TIMEOUT_S`。"""

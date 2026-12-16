@@ -35,8 +35,7 @@ def _builtin(source: str) -> Optional[dict]:
         if not key:
             return None
         from app.services import sellersprite_service
-        return {"url": sellersprite_service._BASE, "auth": {"mode": "query", "name": "secret-key", "value": key},  # noqa: SLF001
-                "handshake": True, "timeout": 90}
+        return sellersprite_service.config(key)
     return None
 
 
@@ -73,6 +72,9 @@ def _normalize(source: str, arguments: dict) -> dict:
     if source == "sorftime":
         from app.services import sorftime_service
         return sorftime_service.normalize_args(arguments)
+    if source == "sellersprite" and arguments.get("marketplace"):
+        from app.services import sellersprite_service
+        return {**arguments, "marketplace": sellersprite_service.site(arguments["marketplace"])}
     return arguments
 
 
@@ -103,4 +105,5 @@ def tool_name_hint() -> str:
     return ("数据源工具调用方式：提示词里写的 `mcp_sorftime_<工具名>` / `mcp_sellersprite_<工具名>` 这类名字，"
             "在你这里统一用 seller-os 的 `ivyea_datasource_call` 调用，参数 source=数据源 id（如 sorftime）、"
             "tool=<工具名>（去掉前缀）、arguments=原参数。不确定参数时先用 `ivyea_datasource_tools` 看工具清单。"
+            "卖家精灵使用 MCP V2，先列目录核对点分工具名、站点与参数，禁止沿用 V1 请求。"
             f"当前可用数据源：{names}。")

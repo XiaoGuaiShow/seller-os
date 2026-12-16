@@ -33,7 +33,7 @@ git clone https://github.com/XiaoGuaiShow/seller-os.git
 
 ## 3. 运行环境
 
-在服务器运行 `python3 --version`、`node --version` 和 `npm --version`。确认 Python 3.9+、Node.js 18+ 和 npm 可用。浏览器用户无需安装这些工具。
+在服务器运行 `python3 --version`、`node --version` 和 `npm --version`。确认 Python 3.12+、Node.js 22.12+ 和 npm 可用。浏览器用户无需安装这些工具。
 
 ## 4. 前端构建失败（多为内存不足）
 

@@ -45,14 +45,18 @@ _log = logging.getLogger(__name__)
 # promises what the current environment can actually deliver.
 # ---------------------------------------------------------------------------
 
-def _detect_capabilities() -> dict[str, bool]:
+def _detect_capabilities() -> dict[str, Any]:
     """Return a snapshot of what the running environment supports."""
     from app.services.ai_synthesis_service import has_text_provider, has_vision_capability
-    from app.services.runners import _find_bin
+    from app.services import agent_mcp, ivyea_agent_service
+    servers = [s["name"] for s in agent_mcp.list_servers()
+               if s["trusted"] and s["spec"].get("readOnly") is True
+               and s["spec"].get("enabled", True) and re.fullmatch(r"[a-zA-Z0-9_.-]+", s["name"])]
+    ready = bool(servers and ivyea_agent_service.availability().get("available"))
     return {
         "text_llm": has_text_provider(),
         "vision_llm": has_vision_capability(),
-        "mcp_hermes": bool(_find_bin("hermes")),
+        "mcp_ready": ready, "servers": servers,
     }
 
 
@@ -64,7 +68,8 @@ def _capabilities_block() -> str:
     lines = ["【当前系统能力——生成 Skill 时必须严格遵守】"]
     lines.append(f"  · 文本生成（llm-only）：{'✓ 可用' if caps['text_llm'] else '✗ 不可用，禁止生成需要 LLM 的 Skill'}")
     lines.append(f"  · 图片/视觉分析（file 类型参数）：{'✓ 可用，已配置提供商：' + vision_detail if caps['vision_llm'] else '✗ 不可用（全局智能体看不了图，也没配看图模型），禁止生成需要上传图片的 Skill'}")
-    lines.append(f"  · 实时市场数据（mcp）：{'✓ 可用（hermes + sorftime MCP）' if caps['mcp_hermes'] else '✗ 不可用，禁止把 runtime 设为 mcp'}")
+    lines.append(f"  · 实时市场数据（mcp）：{'SellerAgent 在线，工具权限在执行时核对' if caps['mcp_ready'] else '✗ 不可用，禁止把 runtime 设为 mcp'}")
+    lines.append("  · 已配置的可信只读 MCP（仅表示已登记）：" + ("、".join(caps.get("servers", [])) or "无"))
     lines.append("  ⚠ 如果某项能力不可用，你必须：①改用可用能力替代，或②在 clarifications 中告知用户此需求当前无法实现。禁止生成依赖不可用能力的 Skill。")
     return "\n".join(lines)
 
@@ -73,11 +78,9 @@ def _capabilities_block() -> str:
 # Shared knowledge injected into prompts
 # ---------------------------------------------------------------------------
 
-_MCP_TOOLS_DESC = """运行环境里有这些 MCP 工具可供该 Skill 被运行时使用（写步骤时可引用它们）：
-  · Sorftime（`mcp_sorftime_*`）：关键词详情/趋势、商品报告/流量词/评论、类目报告等
-  · SIF（`mcp_sif_*`）：关键词竞争、竞品关键词信号、流量异常
-  · 卖家精灵 SellerSprite（`mcp_sellersprite_*`）：关键词流量、ASIN 关键词、竞品词分析
-真实抓数据是 Skill **被运行时**才发生的事，由用户在工具页填入真实参数后触发。"""
+_MCP_TOOLS_DESC = """执行时先核对当前账户获准使用的数据源、实时工具目录和输入参数。
+按业务目的描述工具。禁止猜测工具名或把目录可见当成调用成功。缺权限或字段时标记未获取。
+生成技能时不调业务工具。用户授权运行后，只读查询选定数据源，不自动改用别家或新增付费查询。"""
 
 _TOOL_KINDS = ("report", "transform", "lookup", "workflow")
 
@@ -114,7 +117,7 @@ _DEFAULT_PROMPTS: dict[str, str] = {
 {
   "restated": "用你自己的话把需求复述清楚（含使用场景、目标用户、期望产出）",
   "tool_kind": "report | transform | lookup | workflow 之一",
-  "runtime": "llm-only | mcp（需要调用 mcp_ 工具抓实时市场数据时才填 mcp，且必须确认 mcp_hermes 能力可用）",
+  "runtime": "llm-only | mcp（需要调用 MCP 工具抓实时市场数据时才填 mcp，且必须确认 mcp_ready 能力可用）",
   "needs_vision": false,
   "name": "建议的英文 skill 名（小写+连字符，符合 ^[a-z][a-z0-9_-]{1,63}$）",
   "category": "建议分类路径，如 amazon/listing",
@@ -130,7 +133,7 @@ _DEFAULT_PROMPTS: dict[str, str] = {
 }
 
 ⚠ 若需求需要上传图片/视觉分析，必须先检查 vision_llm 能力是否可用，不可用则在 clarifications 中说明。
-⚠ 若需求需要实时抓取市场数据，必须先检查 mcp_hermes 能力是否可用，不可用则 runtime 填 llm-only 并在步骤里说明。""",
+⚠ 若需求需要实时抓取市场数据，必须先检查 mcp_ready 能力是否可用，不可用则 runtime 填 llm-only 并在步骤里说明。""",
     "02_plan": """你是一位 Skill 架构师。基于下面的需求理解，制定一份清晰、可执行的 Skill **方案**（还不是 SKILL.md）。
 
 {{CAPABILITIES}}
@@ -155,7 +158,7 @@ _DEFAULT_PROMPTS: dict[str, str] = {
   "inputs": [
     {"name":"asin","label":"产品ASIN","type":"asin","required":true,"placeholder":"如 B0XXXXXXXX","default":"","options":[]}
   ],
-  "steps": ["第1步：...","第2步：...（需要抓数据时写明调用哪个 mcp_ 工具；图片分析步骤写明使用 {{image}} 参数）"],
+  "steps": ["第1步：...","第2步：...（需要抓数据时说明依据运行时目录选择何种只读工具；图片分析步骤写明使用 {{image}} 参数）"],
   "output_schema": "产出/报告的结构说明",
   "mcp_tools_used": [],
   "pitfalls": ["注意事项/易错点"]
@@ -174,10 +177,10 @@ inputs 的 name 必须是合法标识符；type 取值范围：text,textarea,num
 {{PLAN}}
 
 重点检查：
-①引用的 mcp_ 工具是否真实存在、参数是否对；
+①引用的 MCP 工具是否真实存在、参数是否对；
 ②inputs 是否齐全、type 是否合理（允许：text,textarea,number,select,boolean,asin,marketplace,keyword,date,file）；
 ③步骤是否可执行、有无缺口；
-④runtime 判断：需要实时数据但 mcp_hermes 不可用 → 必须改 llm-only；需要图片但 vision_llm 不可用 → 必须标注无法实现；
+④runtime 判断：需要实时数据但 mcp_ready 不可用 → 必须改 llm-only；需要图片但 vision_llm 不可用 → 必须标注无法实现；
 ⑤file 类型输入只有 vision_llm 可用时才合法；
 ⑥命名/分类/描述是否准确。
 
@@ -196,7 +199,7 @@ inputs 的 name 必须是合法标识符；type 取值范围：text,textarea,num
 {{REVIEW}}
 
 只输出优化后的**完整方案 JSON**（结构与原方案一致，不要解释）。""",
-    "05_generate": """你是 Hermes Skill 编写专家。请把下面这份已定稿的方案，**渲染**成一份标准、可直接运行的 SKILL.md。
+    "05_generate": """你是 SellerOS Skill 编写专家。请把下面这份已定稿的方案，**渲染**成一份标准、可直接运行的 SKILL.md。
 
 【重要】你是在"写说明书"，不是执行任务：不要现在抓数据、不要调工具。
 
@@ -237,7 +240,7 @@ inputs 的 name 必须是合法标识符；type 取值范围：text,textarea,num
 {{SKILL_MD}}
 
 修复要点提醒：frontmatter 必须有合法 name（^[a-z][a-z0-9_-]{1,63}$）、description、tool.kind（report/transform/lookup/workflow）、以及顶层 inputs 数组（每项有合法 name）。只输出修复后的完整 SKILL.md（从 --- 开始）。""",
-    "enrich": """你是 Hermes Skill 工具化专家。下面是一份**文档型** Skill（只有说明文档，没有参数表单），
+    "enrich": """你是 SellerOS Skill 工具化专家。下面是一份**文档型** Skill（只有说明文档，没有参数表单），
 请把它「工具化」：补全 Tool Spec，让它在网页商店里变成一个带表单、可直接执行的可视化工具。
 
 {{CAPABILITIES}}
@@ -259,7 +262,7 @@ inputs 的 name 必须是合法标识符；type 取值范围：text,textarea,num
    - 新增 tool: 规格块：
        tool:
          kind: <report|transform|lookup|workflow，按文档用途判断>
-         runtime: <llm-only|mcp；只有文档明确需要实时市场数据且 mcp_hermes 可用才填 mcp>
+         runtime: <llm-only|mcp；只有文档明确需要实时市场数据且 mcp_ready 可用才填 mcp>
          inputs: <同上 inputs>
          output: {format: markdown, persist: true, exportable: true}
          sample_params: {<每个非 file 的 input 给一个示例值>}
@@ -291,7 +294,7 @@ def _load_prompt(stage: str) -> str:
             path.write_text(default, encoding="utf-8")
             return default
         text = path.read_text(encoding="utf-8").strip()
-        return text or default
+        return (text or default).replace("mcp_hermes", "mcp_ready").replace("你是 Hermes Skill", "你是 SellerOS Skill")
     except OSError:
         return default
 

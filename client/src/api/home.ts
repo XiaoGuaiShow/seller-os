@@ -13,6 +13,7 @@ export interface WatchItem {
 }
 
 export interface AsinPulse {
+  sales_basis?: string | null;
   asin: string;
   marketplace: string;
   error: string | null;
@@ -162,6 +163,8 @@ export interface CategoryResult {
   source: string;                     // "nodeId" | "asin" | "name" | "keyword"
   data_source?: DataSourceId;
   summary_kind?: string;
+  sample_basis?: string;
+  sales_basis?: string;
   error: string | null;
   summary: CategorySummary | null;
   bands: CategoryBand[];

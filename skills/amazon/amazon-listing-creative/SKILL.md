@@ -1,5 +1,6 @@
 ---
 name: amazon-listing-creative
+version: 1.1.0
 description: 'Amazon listing creative optimization — main image compliance, 7-slot secondary image strategy, bullet-point structure, and USP placement for CTR/CVR lift.\nUse when the user asks to design, review, or iterate on Amazon product images, bullet points, title, or A+ content; or when diagnosing low CTR / CVR on a listing.\nTriggers: 主图/副图/listing图片/图片设计/bullet points/标题优化/CTR低/CVR低/listing优化.\n'
 description_zh: 优化 Amazon 主图合规、副图结构、五点与卖点位置，拉升点击率与转化率
 benefits-from: []
@@ -30,7 +31,7 @@ These are Amazon policy. Violations can cause suppression or take-down.
 - **NO additional props, accessories, or models** that are not part of what the buyer receives
 - **NO borders, mascots, or decorative elements**
 - Real photograph preferred; pure AI-generated product renders risk "inaccurate representation" complaints
-- Allowed exception: very small, neutral "NEW" badge is tolerated in some categories but risky — default to no text
+- Do not add a "NEW" badge, a promotional label, or any overlay to the main image. Check the applicable category and marketplace requirements.
 
 **Common self-correction pitfall**: It is tempting to say "add a small 'NO MONTHLY FEE' angle badge to the main image to beat competitors." **This is wrong.** All USP/promotional text goes on secondary images (slots 2-7). Double-check before suggesting any text on slot 1.
 
@@ -86,10 +87,10 @@ If the product sits in a small category with a single dominant core keyword (e.g
 When diagnosing "core keyword is burning budget," the fix order is:
 
 1. Main image redesign — biggest CTR lever
-2. Placement bid modifiers — push Top-of-Search +30–100%, cut Product Pages to 0 or negative
+2. Sponsored Products placement increases range from 0% to +900%. Check the campaign and placement data first. Reset an uplift to 0% to remove it. Never set a negative placement modifier.
 3. Bidding strategy → "Down only" (stops A9 from topping up bids in low-converting placements)
 4. Bullet + A+ rewrite → CVR lift
-5. Review velocity (Vine, post-purchase follow-up) → CVR ceiling
+5. Use only eligible review programs and approved neutral review requests. Never solicit positive ratings or offer incentives.
 6. **Only after 1-5 are exhausted** consider splitting the core keyword into a Top-of-Search-only dedicated campaign
 
 ## Image brief template (for designer / AI tool)

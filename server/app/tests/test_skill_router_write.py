@@ -346,3 +346,44 @@ def test_audit_log_records_create_and_update(client):
     types = [(e["event_type"], e["skill_name"]) for e in events]
     assert ("skill.update", "audited") in types
     assert ("skill.create", "audited") in types
+
+
+def test_manual_bundle_upgrade_requires_clean_matching_preview(client, monkeypatch):
+    from app.core import skill_paths
+    from app.services import skill_bundle
+    import hashlib
+    import shutil
+
+    c, root = client
+    name = "amazon/amazon-listing-creative"
+    monkeypatch.setattr(skill_paths, "BUNDLED_SKILLS", Path(__file__).resolve().parents[3] / "skills")
+    target = root / name
+    if not target.exists():
+        shutil.copytree(skill_paths.BUNDLED_SKILLS / name, target)
+    md = target / "SKILL.md"
+    old = "---\nname: amazon-listing-creative\nversion: 1.0.0\n---\nLocal old\n"
+    md.write_text(old)
+    (target / "extra.txt").write_text("keep")
+    monkeypatch.setitem(skill_bundle._BASELINE[name], "SKILL.md", hashlib.sha256(old.encode()).hexdigest())
+
+    def preview():
+        return next(row for row in c.get("/api/skill/bundled").json() if row["name"] == name)
+
+    item = preview()
+    assert item["current"] == "1.0.0" and item["bundled"] == "1.1.0"
+    assert "Local old" in item["changes"][0]["diff"] and md.read_text() == old
+    body = {"name": name, "digest": item["digest"]}
+    md.write_text(old + "operator edit")
+    assert preview()["conflicts"] == ["SKILL.md"]
+    assert c.post("/api/skill/bundled", json=body, headers=_HDR).status_code == 409
+    assert md.read_text().endswith("operator edit")
+    md.write_text(old)
+    response = c.post("/api/skill/bundled", json=body, headers=_HDR)
+    assert response.status_code == 200 and response.json()["snapshot_id"]
+    assert not preview()["changes"] and (target / "extra.txt").read_text() == "keep"
+    assert c.post("/api/skill/bundled", json=body, headers=_HDR).status_code == 409
+    outside = root / "outside.txt"
+    outside.write_text("private")
+    md.unlink()
+    md.symlink_to(outside)
+    assert preview()["blocked"] and outside.read_text() == "private"

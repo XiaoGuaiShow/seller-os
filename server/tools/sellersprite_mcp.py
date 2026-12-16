@@ -1,193 +1,21 @@
-#!/usr/bin/env python3
-"""SellerSprite MCP server (stdio transport).
+"""旧部署的 stdio 入口。新配置直接使用卖家精灵 MCP V2 HTTP。
 
-Wraps the SellerSprite REST API as MCP tools so Hermes can call
-SellerSprite data the same way it calls SIF or Sorftime.
-
-Registration (done automatically when key is saved in SellerOS settings):
-    hermes mcp add sellersprite \
-        --command python3 /path/to/sellersprite_mcp.py \
-        --env SELLERSPRITE_KEY=<your-key>
-
-Tools exposed:
-    keyword_traffic      — search volume, trend, competition for a keyword
-    asin_keywords        — top organic keywords driving traffic to an ASIN
-    keyword_research     — expand a seed keyword into related keyword list
-    competitor_keywords  — keyword overlap across a list of competitor ASINs
+用 SellerOS 的 Python 环境启动，保留两种旧客户端消息分帧。目录和参数以 V2 为准。
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
+from pathlib import Path
 from typing import Any
 
-_BASE = "https://api.sellersprite.com/v1"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-# ── Auth ──────────────────────────────────────────────────────────────────────
-
-def _key() -> str:
-    k = os.environ.get("SELLERSPRITE_KEY", "").strip()
-    if not k:
-        raise RuntimeError(
-            "SELLERSPRITE_KEY 未设置。请在 SellerOS 系统配置页填写卖家精灵密钥并保存。"
-        )
-    return k
+from app.services import custom_source_mcp as mcp, sellersprite_service as sprite  # noqa: E402
 
 
-# ── HTTP helpers ──────────────────────────────────────────────────────────────
-
-def _request(method: str, path: str, payload: dict | None = None) -> Any:
-    url = _BASE + path
-    data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "secret-key": _key(),
-        },
-        method=method,
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")[:500]
-        raise RuntimeError(f"SellerSprite API 错误 {e.code}: {body}")
-
-
-def _post(path: str, payload: dict) -> Any:
-    return _request("POST", path, payload)
-
-
-# ── Tool definitions ──────────────────────────────────────────────────────────
-
-_TOOLS: list[dict] = [
-    {
-        "name": "keyword_traffic",
-        "description": (
-            "获取关键词的搜索量、趋势、购买率、竞争度等核心流量数据（卖家精灵）。"
-            "适用场景：评估关键词价值、判断竞争激烈程度。"
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "keyword":     {"type": "string",  "description": "目标关键词"},
-                "marketplace": {"type": "string",  "description": "站点代码，如 US DE JP UK FR CA", "default": "US"},
-                "month":       {"type": "string",  "description": "查询月份 YYYY-MM，不填取最新数据"},
-            },
-            "required": ["keyword"],
-        },
-    },
-    {
-        "name": "asin_keywords",
-        "description": (
-            "获取指定 ASIN 的自然流量关键词列表，含各词搜索量与排名（卖家精灵）。"
-            "适用场景：分析竞品流量来源、发现高价值长尾词。"
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "asin":        {"type": "string",  "description": "目标 ASIN，例如 B08N5WRWNW"},
-                "marketplace": {"type": "string",  "default": "US"},
-                "page":        {"type": "integer", "description": "页码，从 1 开始", "default": 1},
-                "size":        {"type": "integer", "description": "每页条数，最大 50",  "default": 20},
-            },
-            "required": ["asin"],
-        },
-    },
-    {
-        "name": "keyword_research",
-        "description": (
-            "关键词挖掘：输入种子词，返回相关关键词列表及其流量数据（卖家精灵）。"
-            "适用场景：开品前选词、Listing 关键词布局。"
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "keyword":     {"type": "string"},
-                "marketplace": {"type": "string",  "default": "US"},
-                "page":        {"type": "integer", "default": 1},
-                "size":        {"type": "integer", "default": 20},
-            },
-            "required": ["keyword"],
-        },
-    },
-    {
-        "name": "competitor_keywords",
-        "description": (
-            "批量获取多个竞品 ASIN 的关键词交集与差异分析（卖家精灵）。"
-            "适用场景：竞品对比、找差异化切入词。"
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "asins":       {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "竞品 ASIN 列表，1-10 个",
-                },
-                "marketplace": {"type": "string", "default": "US"},
-            },
-            "required": ["asins"],
-        },
-    },
-]
-
-
-# ── Tool dispatch ─────────────────────────────────────────────────────────────
-
-def _call_tool(name: str, args: dict) -> str:
-    mkt = args.get("marketplace", "US")
-    try:
-        if name == "keyword_traffic":
-            payload: dict = {"keyword": args["keyword"], "marketplace": mkt}
-            if "month" in args:
-                payload["month"] = args["month"]
-            result = _post("/traffic/keyword", payload)
-
-        elif name == "asin_keywords":
-            result = _post("/product/keyword", {
-                "asin":        args["asin"],
-                "marketplace": mkt,
-                "page":        args.get("page", 1),
-                "size":        args.get("size", 20),
-            })
-
-        elif name == "keyword_research":
-            result = _post("/keyword/research", {
-                "keyword":     args["keyword"],
-                "marketplace": mkt,
-                "page":        args.get("page", 1),
-                "size":        args.get("size", 20),
-            })
-
-        elif name == "competitor_keywords":
-            result = _post("/product/keywords/competitor", {
-                "asins":       args["asins"],
-                "marketplace": mkt,
-            })
-
-        else:
-            return json.dumps({"error": f"未知工具: {name}"}, ensure_ascii=False)
-
-        return json.dumps(result, ensure_ascii=False)
-
-    except Exception as exc:  # noqa: BLE001
-        return json.dumps({"error": str(exc)}, ensure_ascii=False)
-
-
-# ── MCP stdio transport ───────────────────────────────────────────────────────
-
-# 两种分帧都要支持：
-#   * NDJSON —— MCP stdio 规范的分帧（一行一个 JSON 对象），ivyea-agent 用这种。
-#   * Content-Length —— LSP 风格，本脚本最初为 hermes 写的那种。
-# 只认 Content-Length 时，NDJSON 客户端发来的 `{"jsonrpc":...}` 会被当成一行
-# "header"（它含冒号），然后死等那个永远不会来的空行 —— 表现为 agent 一开工具
-# 就整轮挂死、连 SSE 响应头都发不出来。回复必须与请求同种分帧。
 _ndjson_mode = False
 
 
@@ -242,42 +70,47 @@ def _error(msg_id: Any, code: int, message: str) -> None:
 
 # ── Main loop ─────────────────────────────────────────────────────────────────
 
-def main() -> None:
-    while True:
-        msg = _read_msg()
-        if msg is None:
-            break
-
-        method = msg.get("method", "")
-        mid    = msg.get("id")
-        params = msg.get("params", {})
-
-        if method == "initialize":
-            _respond(mid, {
-                "protocolVersion": "2024-11-05",
-                "capabilities":    {"tools": {}},
-                "serverInfo":      {"name": "sellersprite", "version": "1.0.0"},
-            })
-
-        elif method == "notifications/initialized":
-            pass  # notification — no response
-
-        elif method == "tools/list":
-            _respond(mid, {"tools": _TOOLS})
-
-        elif method == "tools/call":
-            tool_name = params.get("name", "")
-            tool_args = params.get("arguments", {})
-            content   = _call_tool(tool_name, tool_args)
-            parsed    = json.loads(content)
-            _respond(mid, {
-                "content": [{"type": "text", "text": content}],
-                "isError": "error" in parsed,
-            })
-
-        elif mid is not None:
-            _error(mid, -32601, f"Method not found: {method}")
+async def serve() -> None:
+    async with mcp.session(sprite.config(os.environ.get("SELLERSPRITE_KEY", "").strip())) as state:
+        while (msg := _read_msg()) is not None:
+            method, mid = msg.get("method"), msg.get("id")
+            if mid is None:
+                continue
+            params = msg.get("params") or {}
+            modern = method == "server/discover" or (params.get("_meta") or {}).get(mcp.VERSION_KEY) == mcp.MODERN_VERSION
+            if method == "initialize":
+                version = params.get("protocolVersion")
+                result = {"protocolVersion": version if version in mcp.LEGACY_VERSIONS else mcp.LEGACY_VERSIONS[0],
+                          "capabilities": {"tools": {}}, "serverInfo": {"name": "sellersprite", "version": "2"}}
+            elif method == "server/discover":
+                result = {"supportedVersions": [mcp.MODERN_VERSION, *mcp.LEGACY_VERSIONS],
+                          "capabilities": {"tools": {}}}
+            elif method == "ping":
+                result = {}
+            elif method in ("tools/list", "tools/call"):
+                try:
+                    # 转发一页目录或一次业务请求。上游连接独立协商协议。
+                    args = {k: v for k, v in params.items() if k != "_meta"}
+                    if method == "tools/call" and not args.get("name"):
+                        _error(mid, -32602, "缺少工具名")
+                        continue
+                    if method == "tools/call" and isinstance(args.get("arguments"), dict):
+                        fields = args["arguments"]
+                        if isinstance(fields.get("marketplace"), str):
+                            fields["marketplace"] = sprite.site(fields["marketplace"])
+                    result = await mcp._rpc(state, method, args)
+                except mcp.CustomSourceError:
+                    _error(mid, -32603, "卖家精灵 V2 调用失败，请核对连接、工具名和参数")
+                    continue
+            else:
+                _error(mid, -32601, "Method not found")
+                continue
+            if modern:
+                result["resultType"] = "complete"
+            else:
+                result.pop("resultType", None)
+            _respond(mid, result)
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(serve())

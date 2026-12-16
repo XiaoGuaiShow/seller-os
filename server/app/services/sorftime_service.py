@@ -90,35 +90,20 @@ async def _call_tool(
     """Call a single Sorftime MCP tool. Returns parsed result content or raises."""
     import json as _json
 
-    payload = {
-        "jsonrpc": "2.0",
-        "id": call_id,
-        "method": "tools/call",
-        "params": {"name": tool_name, "arguments": normalize_args(arguments)},
-    }
-    resp = await client.post(_url(), json=payload, headers=_HEADERS)
-    resp.raise_for_status()
+    from app.services import custom_source_mcp as mcp
 
-    # Sorftime returns SSE format: "event: message\ndata: {...}\n\n"
-    body = None
-    for line in resp.text.splitlines():
-        line = line.strip()
-        if line.startswith("data:"):
-            raw = line[5:].strip()
-            if raw:
-                try:
-                    body = _json.loads(raw)
-                    break
-                except Exception:
-                    logger.debug("_json.loads 失败（旁路，已忽略）", exc_info=True)
-
-    if body is None:
-        raise RuntimeError(f"sorftime/{tool_name}: could not parse SSE response")
-
-    if "error" in body:
-        raise RuntimeError(f"sorftime/{tool_name} error: {body['error']}")
-
-    result = body.get("result", {})
+    state = getattr(client, "_seller_mcp", None)
+    params = {"name": tool_name, "arguments": normalize_args(arguments)}
+    if state is not None:
+        result = await mcp._rpc(state, "tools/call", params)
+    else:
+        payload = {"jsonrpc": "2.0", "id": call_id, "method": "tools/call", "params": params}
+        resp = await client.post(_url(), json=payload, headers=_HEADERS)
+        resp.raise_for_status()
+        body = mcp.parse_body(resp.text, call_id)
+        if not body or "error" in body:
+            raise RuntimeError(f"sorftime/{tool_name}: {body.get('error') or '无法解析响应'}")
+        result = body.get("result", {})
 
     # isError flag indicates auth failure or tool-level error
     if result.get("isError"):
@@ -129,6 +114,8 @@ async def _call_tool(
         )
         raise RuntimeError(f"sorftime/{tool_name}: {msg}")
 
+    if result.get("structuredContent") is not None:
+        return result["structuredContent"]
     content = result.get("content", [])
     if isinstance(content, list) and content:
         first = content[0]
@@ -340,23 +327,10 @@ async def _make_client():
         timeout=httpx.Timeout(_TOOL_TIMEOUT, connect=_CONN_TIMEOUT),
         limits=httpx.Limits(max_connections=20),
     ) as client:
-        try:
-            init_payload = {
-                "jsonrpc": "2.0", "id": 0, "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "SellerOS", "version": "1.0"},
-                },
-            }
-            resp = await asyncio.wait_for(
-                client.post(_url(), json=init_payload, headers=_HEADERS),
-                timeout=_CONN_TIMEOUT,
-            )
-            resp.raise_for_status()
-            _log.debug("sorftime initialize ok")
-        except Exception as exc:
-            _log.warning("sorftime initialize failed: %s", exc)
+        from app.services import custom_source_mcp as mcp
+        state = {"cfg": {"url": _url()}, "client": client, "seq": 0}
+        await asyncio.wait_for(mcp._initialize(state), timeout=_CONN_TIMEOUT)
+        client._seller_mcp = state
         yield client
 
 

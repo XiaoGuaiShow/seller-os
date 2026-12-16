@@ -879,7 +879,10 @@ def _parse_risk_sections(md: str) -> list[dict]:
 # Title helpers (used by renderers + tests)
 def _sheet01_title(plan: dict, agg: dict) -> str:
     meta = plan.get("meta", {})
-    subject = meta.get("title_subject") or meta.get("sku_or_brand") or meta.get("asin", "")
+    asin = agg.get("meta", {}).get("asin") or meta.get("asin", "")
+    subject = meta.get("title_subject") or meta.get("sku_or_brand") or asin
+    if asin and asin not in str(subject):
+        subject = f"{subject} · {asin}"
     date_range = meta.get("date_range", "")
     days = meta.get("days") or agg.get("meta", {}).get("days", "")
     return f"📊 {subject} 广告现状诊断（{date_range} 共{days}天）"

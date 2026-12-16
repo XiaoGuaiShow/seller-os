@@ -9,7 +9,7 @@
 # 规则集与 server/ruff.toml 保持同一条原则：**只收录当前零违规的规则**，
 # 一旦变红必然是这次改动引入的。
 
-target-version = "py39"
+target-version = "py312"
 line-length = 120
 extend-exclude = [
     "build", "dist", "data", ".venv", "node_modules", "*.bak.*",

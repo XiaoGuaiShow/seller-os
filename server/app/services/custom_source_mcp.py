@@ -1,8 +1,6 @@
 """自定义数据源的通用 MCP 客户端。
 
-和内置的两个客户端（sorftime_service / sellersprite_service）刻意分开：那两个
-是按各自服务器的真实行为写死的，改动它们等于动生产链路。这里只做**通用**的一
-份，所有服务器差异都从注册表配置里读。
+内置数据源和自定义源共用协议协商、目录分页、会话及响应解析。
 
 三个必须做对的地方（都是 ops 在内置源上真踩过的）：
   1. 响应可能是 SSE（``data: {...}``）也可能是裸 JSON —— 两种都要认。
@@ -147,7 +145,7 @@ def _headers(cfg: Dict[str, Any]) -> Dict[str, str]:
     return out
 
 
-def parse_body(text: str) -> Dict[str, Any]:
+def parse_body(text: str, request_id: Any = None) -> Dict[str, Any]:
     """SSE 或裸 JSON 里取出 JSON-RPC 对象。"""
     for line in text.splitlines():
         line = line.strip()
@@ -155,12 +153,19 @@ def parse_body(text: str) -> Dict[str, Any]:
             raw = line[5:].strip()
             if raw:
                 try:
-                    return _json.loads(raw)
+                    frame = _json.loads(raw)
+                    if isinstance(frame, dict) and (request_id is None or frame.get("id") == request_id):
+                        return frame
                 except Exception:       # noqa: BLE001 — 多帧 SSE 里可能夹着非 JSON 行
                     logger.debug("SSE data 帧解析失败（继续找下一帧）", exc_info=True)
     try:
         parsed = _json.loads(text)
-        return parsed if isinstance(parsed, dict) else {}
+        if not isinstance(parsed, dict):
+            return {}
+        if request_id is not None and parsed.get("id") != request_id and not (
+                parsed.get("id") is None and "error" in parsed):
+            return {}
+        return parsed
     except Exception:                   # noqa: BLE001
         return {}
 
@@ -247,6 +252,7 @@ AUTH_CANDIDATES: List[Dict[str, str]] = [
     {"mode": "query", "name": "token"},
     {"mode": "bearer", "name": ""},
     {"mode": "header", "name": "X-API-Key"},
+    {"mode": "header", "name": "secret-key"},
     {"mode": "header", "name": "Authorization"},
 ]
 
@@ -296,6 +302,11 @@ async def detect_auth(cfg: Dict[str, Any], probe_tool: str,
 @asynccontextmanager
 async def session(cfg: Dict[str, Any]):
     """建连 + 可选握手。``handshake`` 关掉时直接发 tools/call（Sorftime 就是这样）。"""
+    # 已有自动配置只在官方端点兼容旧 Bearer。保留映射和持久化配置，不触发重新探测。
+    auth = cfg.get("auth") or {}
+    if (cfg.get("id") == "sif-mcp" and cfg.get("url") == "https://mcp.sif.com/mcp"
+            and auth.get("mode") in {"bearer", "auto"}):
+        cfg = {**cfg, "auth": {**auth, "mode": "header", "name": "secret-key"}}
     timeout = float(cfg.get("timeout") or 40.0)
     if str((cfg.get("auth") or {}).get("mode") or "") == "oauth":
         # 登录授权的源：令牌由 mcp_oauth 按端点保管（快过期自动续），这里换成 Bearer 头
@@ -313,27 +324,73 @@ async def session(cfg: Dict[str, Any]):
         yield state
 
 
+LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+MODERN_VERSION = "2026-07-28"
+VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+CAPS_KEY = "io.modelcontextprotocol/clientCapabilities"
+INFO_KEY = "io.modelcontextprotocol/clientInfo"
+CLIENT_INFO = {"name": "SellerOS", "version": "1.0"}
+
+
+def _session_headers(state: Dict[str, Any]) -> dict:
+    headers = _headers(state["cfg"])
+    if state.get("session_id"):
+        headers["Mcp-Session-Id"] = state["session_id"]
+    if state.get("version"):
+        headers["MCP-Protocol-Version"] = state["version"]
+    return headers
+
+
 async def _initialize(state: Dict[str, Any]) -> None:
     cfg, client = state["cfg"], state["client"]
     try:
         resp = await client.post(_endpoint(cfg), headers=_headers(cfg), json={
             "jsonrpc": "2.0", "id": 0, "method": "initialize",
-            "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "SellerOS", "version": "1.0"},
-            },
+            "params": {"protocolVersion": LEGACY_VERSIONS[0], "capabilities": {},
+                       "clientInfo": cfg.get("client_info", CLIENT_INFO)},
         })
-        # streamable HTTP 的服务器会在响应头回 session id，后续请求必须带上；
-        # 不带的服务器（Sorftime）这里就是 None，不影响。
-        sid = resp.headers.get("Mcp-Session-Id") or resp.headers.get("mcp-session-id")
-        if sid:
-            state["session_id"] = sid
-            await client.post(_endpoint(cfg), headers={**_headers(cfg), "Mcp-Session-Id": sid}, json={
-                "jsonrpc": "2.0", "method": "notifications/initialized", "params": {},
-            })
-    except Exception:                   # noqa: BLE001 — 不握手也能用的服务器不该因此整体失败
-        logger.debug("MCP initialize 失败（旁路，继续直接调用工具）", exc_info=True)
+        body = parse_body(resp.text, 0)
+        error = body.get("error")
+        error = error if isinstance(error, dict) else {}
+        if resp.status_code in (401, 403, 429) or resp.status_code >= 500:
+            raise CustomSourceError(f"MCP 初始化失败 HTTP {resp.status_code}")
+        # 旧客户端连接只支持新版的端点时，先协商协议，绝不重发业务调用。
+        if error.get("code") == -32022:
+            if MODERN_VERSION not in (error.get("data") or {}).get("supported", []):
+                raise CustomSourceError("服务器不支持当前 MCP 协议")
+            state["version"] = MODERN_VERSION
+            return
+        if error.get("code") in (-32020, -32601) or resp.status_code == 400:
+            state["version"] = MODERN_VERSION
+            try:
+                info = await _rpc(state, "server/discover", {})
+                if MODERN_VERSION in info.get("supportedVersions", []):
+                    return
+            except CustomSourceError:
+                if cfg.get("strict_handshake") or error.get("code") == -32020:
+                    raise
+            state.pop("version", None)
+        if resp.status_code >= 400 or error:
+            if cfg.get("strict_handshake") or error.get("code") != -32601:
+                raise CustomSourceError(f"MCP 初始化失败 HTTP {resp.status_code} 错误码 {error.get('code')}")
+            return
+        result = body.get("result") or {}
+        version = result.get("protocolVersion")
+        if not version:
+            if cfg.get("strict_handshake"):
+                raise CustomSourceError("MCP 初始化未返回协议版本")
+            # 少数历史端点仅支持直接调用。未成功握手时不伪造会话。
+            return
+        if version not in LEGACY_VERSIONS:
+            raise CustomSourceError(f"不支持的 MCP 协议：{version}")
+        state.update(version=version, session_id=resp.headers.get("mcp-session-id", ""))
+        notify = await client.post(_endpoint(cfg), headers=_session_headers(state), json={
+            "jsonrpc": "2.0", "method": "notifications/initialized", "params": {},
+        })
+        if notify.status_code >= 400:
+            raise CustomSourceError(f"MCP 就绪通知失败 HTTP {notify.status_code}")
+    except httpx.HTTPError as exc:
+        raise CustomSourceError(f"MCP 初始化连接失败：{type(exc).__name__}") from exc
 
 
 async def _rpc(state: Dict[str, Any], method: str, params: Dict[str, Any],
@@ -342,20 +399,25 @@ async def _rpc(state: Dict[str, Any], method: str, params: Dict[str, Any],
     不为它把整个会话的超时都拉长。"""
     cfg, client = state["cfg"], state["client"]
     state["seq"] += 1
-    headers = _headers(cfg)
-    if state.get("session_id"):
-        headers["Mcp-Session-Id"] = state["session_id"]
+    seq = state["seq"]
+    headers = _session_headers(state)
+    if state.get("version") == MODERN_VERSION:
+        headers["Mcp-Method"] = method
+        if method == "tools/call":
+            headers["Mcp-Name"] = params["name"]
+        params = {**params, "_meta": {VERSION_KEY: MODERN_VERSION, CAPS_KEY: {},
+                                      INFO_KEY: cfg.get("client_info", CLIENT_INFO)}}
     try:
         resp = await client.post(_endpoint(cfg), headers=headers, json={
-            "jsonrpc": "2.0", "id": state["seq"], "method": method, "params": params,
+            "jsonrpc": "2.0", "id": seq, "method": method, "params": params,
         }, timeout=httpx.Timeout(timeout, connect=_CONN_TIMEOUT) if timeout else httpx.USE_CLIENT_DEFAULT)
     except httpx.HTTPError as exc:
-        raise CustomSourceError(f"连接失败：{exc}") from exc
+        raise CustomSourceError(f"连接失败：{type(exc).__name__}") from exc
     if resp.status_code == 429:
         raise RateLimited(f"HTTP 429：{resp.text[:160]}", _retry_after(resp.headers.get("Retry-After")))
     if resp.status_code >= 400:
         raise CustomSourceError(f"HTTP {resp.status_code}：{resp.text[:200]}")
-    body = parse_body(resp.text)
+    body = parse_body(resp.text, seq)
     if not body:
         raise CustomSourceError(f"无法解析响应（前 200 字：{resp.text[:200]}）")
     if body.get("error"):
@@ -372,9 +434,26 @@ async def list_tools(state: Dict[str, Any]) -> List[Dict[str, Any]]:
     ⚠️ 很多 MCP 服务器的 ``tools/list`` **不鉴权** —— 能列出工具不等于 key 有效。
     所以探测成功不能当成"配好了"，真伪要靠 tools/call 试跑。
     """
-    result = await _rpc(state, "tools/list", {})
-    tools = result.get("tools")
-    return [t for t in tools if isinstance(t, dict)] if isinstance(tools, list) else []
+    return await collect_pages(lambda params: _rpc(state, "tools/list", params))
+
+
+async def collect_pages(fetch) -> List[Dict[str, Any]]:
+    """仅翻工具目录，绝不代替用户翻付费业务数据。异常游标不能导致死循环或截断成功。"""
+    tools, seen = [], set()
+    params = {}
+    for _ in range(100):
+        result = await fetch(params)
+        if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
+            raise CustomSourceError("MCP 工具目录格式错误")
+        tools.extend(t for t in result["tools"] if isinstance(t, dict))
+        cursor = result.get("nextCursor")
+        if cursor is None or cursor == "":
+            return tools
+        if not isinstance(cursor, str) or cursor in seen:
+            raise CustomSourceError("MCP 工具目录游标无效或重复")
+        seen.add(cursor)
+        params = {"cursor": cursor}
+    raise CustomSourceError("MCP 工具目录超过 100 页")
 
 
 async def call_tool(state: Dict[str, Any], tool: str, arguments: Dict[str, Any],
@@ -414,18 +493,17 @@ async def _call_tool_once(state: Dict[str, Any], tool: str, arguments: Dict[str,
     if result.get("isError"):
         _raise_if_rate_limited(tool, text)
         raise CustomSourceError(f"{tool}：{(text or '工具返回错误')[:200]}")
-    if not text:
-        # 有的服务器把结构化结果放 structuredContent，没有 text 内容
-        structured = result.get("structuredContent")
-        if structured is not None:
-            return structured
+    if result.get("structuredContent") is not None:
+        parsed = result["structuredContent"]
+    elif not text:
         raise CustomSourceError(f"{tool}：返回内容为空")
-    try:
-        parsed = _json.loads(text)
-    except Exception:                   # noqa: BLE001 — 纯文本返回
-        if _is_non_data_text(text):
-            raise CustomSourceError(f"{tool}：{text.strip()[:200]}") from None
-        return {"_text": text[:8000]}
+    else:
+        try:
+            parsed = _json.loads(text)
+        except ValueError:
+            if _is_non_data_text(text):
+                raise CustomSourceError(f"{tool}：{text.strip()[:200]}") from None
+            return {"_text": text[:8000]}
     if isinstance(parsed, dict):
         code = str(parsed.get("code") or "")
         if code and code.upper() not in ("OK", "0", "200", "SUCCESS"):

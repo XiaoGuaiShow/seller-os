@@ -1066,7 +1066,11 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     site_code = args.site or "US"
-    report_type = args.report_type or metadata["report_type"]
+    report_type = (args.report_type or metadata["report_type"]).upper()
+    if report_type not in {"SP", "SB", "SD"}:
+        raise ValueError("无法确认广告类型，请核对后提供 --report-type SP、SB 或 SD")
+    if filtered_df["date"].isna().any() or filtered_df["search_term"].isna().any():
+        raise ValueError("存在无效日期或空搜索词，请先核对报告")
     target_acos = args.target_acos
     core_tokens = infer_core_tokens(filtered_df)
     brand_tokens = {normalize_token(token) for token in tokenize(brand) if len(token) > 1} if brand else set()

@@ -215,3 +215,25 @@ def test_last_used_is_tracked(api):
     assert tokens.listing()[0]["last_used_at"] is None
     _rpc(client, "ping", token=row["token"])
     assert tokens.listing()[0]["last_used_at"] is not None
+
+
+def test_legacy_negotiation_and_modern_discovery(api):
+    client, tokens, mcp = api
+    token = tokens.issue("只读")["token"]
+    for version in mcp.protocol.LEGACY_VERSIONS:
+        res = _rpc(client, "initialize", token=token, params={"protocolVersion": version})
+        assert res.json()["result"]["protocolVersion"] == version
+    assert _rpc(client, "notifications/initialized", token=token).status_code == 202
+    version = mcp.protocol.MODERN_VERSION
+    meta = {mcp.protocol.VERSION_KEY: version, mcp.protocol.CAPS_KEY: {}}
+    headers = {"MCP-Protocol-Version": version, "Mcp-Method": "server/discover"}
+    body = {"id": 1, "method": "server/discover", "params": {"_meta": meta}}
+    assert client.post("/api/mcp", headers=headers, json=body).status_code == 401
+    headers["Authorization"] = f"Bearer {token}"
+    info = client.post("/api/mcp", headers=headers, json=body).json()["result"]
+    assert version in info["supportedVersions"] and info["resultType"] == "complete"
+    body["method"] = "tools/list"
+    assert client.post("/api/mcp", headers=headers, json=body).json()["error"]["code"] == -32020
+    headers["Mcp-Method"] = "tools/list"
+    tools = client.post("/api/mcp", headers=headers, json=body).json()["result"]["tools"]
+    assert tools and all(mcp.shared_tools.TOOLS[t["name"]].scope == "read" for t in tools)

@@ -98,6 +98,8 @@ POST /api/monitor/accounts/{provider}/terminal-hook | monitor.accounts_terminal_
 POST /api/monitor/accounts/{provider}/{account_id}/switch | monitor.accounts_switch | R3 | 切换账号 | 把这台服务器上这一家命令行（Claude Code / Codex）当前用的订阅账号换成另一个已存的账号（所有会话下一条消息起生效，对话和记忆不受影响；可再切回来）
 POST /api/monitor/accounts/{provider}/{account_id}/name | monitor.accounts_rename | R2 | 给账号改备注名 | 只改显示用的名字
 DELETE /api/monitor/accounts/{provider}/{account_id} | monitor.accounts_remove | R3 | 移除账号 | 删掉一个存着的账号和它的登录副本（当前在用的不能移除；要用时重新登录即可）
+GET /api/skill/bundled | skill.bundle_preview | R0 | 内置技能版本 | 比对已安装副本与内置版本，显示文件差异和冲突
+POST /api/skill/bundled | skill.bundle_update | R2 | 更新内置技能 | 核对预览，保存快照后更新未经本地编辑的副本
 GET /api/skill/stats | skill.stats | R0 | 技能库概况 | 技能总数、分类、最近改动
 GET /api/skill/list | skill.list | R0 | 技能列表 | 列出/搜索技能库
 GET /api/skill/item/{name:path} | skill.get | R0 | 技能详情 | 读一个技能的全文与附属文件清单

@@ -280,7 +280,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
 const MARKET: { key: "sorftime_key" | "sif_key" | "sellersprite_key"; label: string; hint: string }[] = [
   { key: "sorftime_key", label: "Sorftime", hint: "sorftime.com → 账户设置 → API" },
   { key: "sif_key", label: "SIF", hint: "sif.com → 账户 → MCP 密钥。填了会在后台自动接成数据源（一两分钟）" },
-  { key: "sellersprite_key", label: "卖家精灵", hint: "sellersprite.com → 账户 → API Key" },
+  { key: "sellersprite_key", label: "卖家精灵", hint: "卖家精灵开放平台 → MCP V2 密钥（secret-key），原 MCP 密钥可继续使用" },
 ];
 
 /** 三家任填一个就能用；每一家旁边显示它自己的检查结果。 */

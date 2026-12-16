@@ -1,5 +1,6 @@
 ---
 name: zach-search-term-report-analyzer
+version: 1.1.0
 description: |
   分析 Amazon Ads search term report（SP / SB / SD），识别候选 ASIN、报告类型、低效词、放量词、属性词、场景词和趋势变化。
   使用时机：用户上传广告搜索词报告，想判断哪些 search term 应该观察、控 bid、否定候选、继续放量，或想把搜索词里的用户需求反馈到 Listing 与投放策略时调用。
@@ -42,7 +43,7 @@ risk-level: medium
 - 除非进入 `protected_keywords` 列表，否则任何关键词（含核心大词、品牌词、类目大词）都按数据判断
 - 高花费低转化的核心词，照样可以建议 `lower_bid` / `pause` / 甚至 `negative`，给足证据即可
 - 体量大不是保留亏损位置的理由
-- 触发示例：`trail camera` 在某 ASIN 上 ACOS 125% / spend $75 / 1 单 → 直接给 `lower_bid -40%` 或位置 RoS/PP 砍到 -100%，不要因为它是品类核心词就软处理
+- 触发示例：`trail camera` 在某 ASIN 上 ACOS 125% / spend $75 / 1 单 → 直接给 `lower_bid -40%` 或将已有 RoS/PP 加价降至 0%。SP 手动位置加价范围为 0% 至 900%，动态竞价策略另列，不要因为它是品类核心词就软处理
 
 ### 3. 报告措辞反模式（禁止出现）
 
@@ -92,13 +93,15 @@ risk-level: medium
 
 ## 执行流程
 
+以下路径相对于当前技能目录。使用已安装 requirements.txt 依赖的 Python 3.12+ 环境。读旧版 .xls 需要 xlrd，.xlsx 与 .xlsm 使用 openpyxl。输出写到本次任务目录。以原始文件名、报告列和明确提供的广告类型交叉核对，不能通过服务端随机文件名判断。类型不明时提示核对，缺失值不可补成实测零。禁止自动投放或调用未授权的付费数据源。
+
 ### Step 1: 识别输入文件与分析对象
 
 1. 读取用户上传或指定的搜索词报告。
 2. 运行清洗脚本识别字段、报告类型、品牌候选和 ASIN 候选：
 
 ```bash
-python3 skills/zach-search-term-report-analyzer/scripts/clean_search_term_report.py <input_file>
+python3 scripts/clean_search_term_report.py <input_file>
 ```
 
 3. 如果识别到多个 ASIN，先列候选给用户选择，不要混合分析。
@@ -144,7 +147,7 @@ python3 skills/zach-search-term-report-analyzer/scripts/clean_search_term_report
 
 ```bash
 --skip-live-listing-fetch
---listing-context-file skills/zach-search-term-report-analyzer/examples/listing-context-sample.md
+--listing-context-file examples/listing-context-sample.md
 ```
 
 Listing 上下文只用于增强“相关词、属性词、场景词、弱相关词”的判断；抓取失败不能阻断基础广告分析。
@@ -169,12 +172,12 @@ outputs/search-term-report-analyzer/{brand_or_unknown}/
 脚本命令示例：
 
 ```bash
-python3 skills/zach-search-term-report-analyzer/scripts/analyze_search_term_decisions.py \
+python3 scripts/analyze_search_term_decisions.py \
   <input_file> \
   --brand ExampleBrand \
   --asin B0PUBLIC01 \
   --target-acos 0.20 \
-  --listing-context-file skills/zach-search-term-report-analyzer/examples/listing-context-sample.md \
+  --listing-context-file examples/listing-context-sample.md \
   --skip-live-listing-fetch
 ```
 
