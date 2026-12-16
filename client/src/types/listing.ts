@@ -189,3 +189,43 @@ export interface Plan {
 export type CreativeSets = Partial<Record<"gallery" | "aplus", Plan>>;
 
 export type ToastTone = "success" | "warn" | "error" | "info";
+
+export type ReviewInput = {
+  store: string;
+  msku: string;
+  model: string;
+  pack: string;
+  variant: string;
+  observed_asin: string;
+  observed_model: string;
+  confirmed: boolean;
+  title: string;
+  bullets: string[];
+  image: string;
+  original: string;
+};
+
+export interface ReviewIssue {
+  status: "确认错误" | "待核对" | "优化建议";
+  locations: string[];
+  region: string;
+  problem: string;
+  change: string;
+  quote: string;
+  page: number;
+}
+
+export interface ReviewJob extends Job {
+  params: ReviewInput & { asin: string; marketplace: string; source: string; captured_at?: number };
+  result?: {
+    issues: ReviewIssue[];
+    gaps: string[];
+    checked: string[];
+    observation: string;
+    image: { url?: string; size?: number[]; source?: string; sha256?: string; at?: number };
+    card?: string;
+    model?: string;
+    pdf?: string;
+    pages: number[];
+  };
+}

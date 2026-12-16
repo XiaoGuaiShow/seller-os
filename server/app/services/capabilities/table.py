@@ -183,6 +183,8 @@ POST /api/listing/projects/{project_id}/uploaded-image/{filename}/role | listing
 GET /api/listing/images/{project_id}/{filename} | listing.image_file | X | 取图片文件 | 取文件字节，图片地址本身可直接展示
 POST /api/listing/projects/{project_id}/scrape | listing.scrape | R1 | 采集 Listing | 采集亚马逊页面数据和主图 | legacy=listing_scrape
 POST /api/listing/projects/{project_id}/ai-analyze | listing.analyze | R1 | AI 分析产品 | 启动项目的 AI 分析，返回 job，用 listing.job 查
+POST /api/listing/projects/{project_id}/reviews | listing.review | R2 | 审核当前 Listing | 新建审核记录并留存原稿和主图副本，消耗模型额度。仅在运营已明确核实该子体及所选主图时传 confirmed=true，否则只查文字表达
+GET /api/listing/projects/{project_id}/reviews | listing.review_history | R0 | Listing 审核记录 | 按项目读取以往审核的原稿、证据和建议，用 offset 翻页
 POST /api/listing/projects/{project_id}/copy | listing.generate_copy | R1 | 生成 Listing 文案 | 给项目一键生成标题五点描述，返回 job
 GET /api/listing/copy-jobs | listing.copy_jobs | R0 | 文案任务列表 | 列出批量文案任务 | legacy=listing_copy_jobs
 POST /api/listing/copy-jobs | listing.create_copy_job | R2 | 新建文案任务 | 新建批量文案任务 | legacy=listing_create_copy_job

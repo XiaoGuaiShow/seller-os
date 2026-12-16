@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import {
   Check, CloudDownload, ImagePlus, Loader2, RefreshCw, Sparkles, X,
 } from "lucide-react";
+import ListingReview from "./ListingReview";
 import JobProgress from "./JobProgress";
 import type { ListingState } from "./useListingProject";
 
@@ -116,6 +117,8 @@ export default function ProductStep({ state }: { state: ListingState }) {
           <div className="lst-empty-hint">还没有采集结果。点「采集 ASIN 数据」，或直接在下方手动填写产品信息。</div>
         )}
       </section>
+
+      {state.project && state.activeId === state.project.id && <ListingReview key={state.project.id} state={state} />}
 
       {/* 产品信息（自动保存） */}
       <section className="card lst-section">

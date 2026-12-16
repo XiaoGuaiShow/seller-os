@@ -251,7 +251,7 @@ class IvyeaBackend:
         payload = {
             "message": req.prompt,
             "images": [u for u in req.images[:4] if str(u).startswith("data:image/")],
-            "max_steps": 1, "plan_mode": True, "persist": False, "inject_retrieval": False,
+            "max_steps": 1, "use_tools": False, "plan_mode": True, "persist": False, "inject_retrieval": False,
         }
         got, final_text = False, ""
         try:
