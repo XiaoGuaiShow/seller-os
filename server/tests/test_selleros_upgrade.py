@@ -95,3 +95,61 @@ def test_updates_only_from_own_release(monkeypatch):
     entry["assets"] = []
     with pytest.raises(ServiceError, match="发布包"):
         setup.update_download()
+
+
+def test_unpublished_channel_has_no_fallback(monkeypatch):
+    def no_release(req, **kw):
+        raise setup.urllib.error.HTTPError(req.full_url, 404, "missing", {}, None)
+
+    monkeypatch.setattr(setup.urllib.request, "urlopen", no_release)
+    data = setup.update_info()
+    assert not data["update_available"]
+    assert data["release_url"] == brand.RELEASES + "/latest"
+    assert "暂无" in data["detail"]
+
+
+def test_release_artifacts_and_installer_paths():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    workflow = root / ".github/workflows/release.yml"
+    if not workflow.exists():
+        pytest.skip("standalone backend checkout")
+    workflow_text = workflow.read_text(encoding="utf-8")
+    for path in ("server/selleros_server.py", "client/public/selleros.icns",
+                 "client/public/favicon.ico", "停止 SellerOS.bat", "更新 SellerOS Windows x64.bat"):
+        assert path in workflow_text
+        assert (root / path).is_file()
+    for artifact in ("SellerOS.exe", "SellerOS.app", "SellerOS.zip",
+                     brand.WINDOWS_ASSET, "SellerOS-macOS.zip"):
+        assert artifact in workflow_text
+    ps = (root / "scripts/update-exe.ps1").read_text(encoding="utf-8")
+    assert setup._UPDATE_ZIP_URL in ps
+    assert ps.index("$PackageRoot = Find-PackageRoot") < ps.index("\n    Stop-SellerOS")
+    for installer in ("setup.ps1", "setup.sh"):
+        assert f"github.com/{brand.REPOSITORY}.git" in (root / installer).read_text(encoding="utf-8")
+
+
+def test_existing_shared_registration_is_not_duplicated(monkeypatch):
+    from types import SimpleNamespace
+    from app.services.shared_layer import connect, endpoint
+
+    class PreviouslyConnected:
+        def capabilities(self):
+            return SimpleNamespace(builtin_shared=False)
+
+        def shared_status(self, server):
+            return {"connected": server.name == endpoint.LEGACY_SERVER_NAME}
+
+        def shared_status_quick(self, server):
+            return self.shared_status(server)["connected"]
+
+        def shared_connect(self, server, skills):
+            raise AssertionError("must not write a second registration")
+
+        def shared_disconnect(self, name):
+            raise AssertionError("read-only check")
+
+    monkeypatch.setattr(connect, "_backend", lambda name: PreviouslyConnected())
+    assert connect.status("existing").get("legacy")
+    assert connect.is_connected_quick("existing")
