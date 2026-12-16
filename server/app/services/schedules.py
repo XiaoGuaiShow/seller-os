@@ -582,6 +582,9 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
                 "version": 2,
             }
 
+        if trigger == "manual":
+            from app.services import company_evidence
+            company_evidence.attach(payload, task["prompt"])
         res = _agent_turn(svc, payload, slot)
         if slot["stopped"]:
             _finish_run(run_id, task["id"], status="stopped", error="你停掉了这次运行",

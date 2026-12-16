@@ -575,6 +575,9 @@ def _resolve_workspace(body: ChatBody, user: str) -> tuple[dict[str, Any], str]:
     一个不存在的地方。分组仍然按名字记（tee 用它登记会话归属）。
     """
     payload = _chat_payload(body)
+    if body.persist and body.ops_context.get("board") == "console":
+        from app.services import company_evidence
+        company_evidence.attach(payload, body.message)
     name = str(body.workspace or "")
     if name:
         payload["workspace"] = console_sessions.workspace_path(name, user)
