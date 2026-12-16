@@ -710,7 +710,7 @@ const copyMessage = (m: ChatMsg) => {
           </tbody></table></div>
           <div className="card"><div className="ct">治理与迁移</div>
             <div style={{ color: "var(--t3)", fontSize: "var(--fs-11)", lineHeight: 1.8, marginBottom: 10 }}>
-              知识卡的审核、覆盖、时效与冲突治理请到「治理中心」。旧 <code>~/brain</code> 内容可在右下角 IvyeaAgent 面板一键迁移进统一知识库。
+              知识卡的审核、覆盖、时效与冲突治理请到「治理中心」。旧 <code>~/brain</code> 内容可在右下角 SellerAgent 面板一键迁移进统一知识库。
             </div>
             <button className="tbtn" onClick={() => setTab("governance")}>前往治理中心</button>
           </div>

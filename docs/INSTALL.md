@@ -32,12 +32,15 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-使用本机 IvyeaAgent 时，在全新虚拟环境中安装项目指定的依赖。已有远程服务可以跳过这一步，登录后前往「系统配置 → 连接 → AI 模型 → IvyeaAgent 服务」填写服务地址和认证信息。
+使用本机 SellerAgent 时，在全新虚拟环境中安装项目指定的依赖。已有远程服务可以跳过这一步，登录后前往「系统配置 → 连接 → AI 模型 → SellerAgent 服务」填写服务地址和认证信息。
 
 ```bash
 ref="$(cat ../deploy/ivyea-agent.ref)" && test -n "$ref" &&
-  .venv/bin/python -m pip install "git+https://github.com/Hector-xue/ivyea-agent.git@${ref}"
+  .venv/bin/python -m pip install "git+https://github.com/Hector-xue/ivyea-agent.git@${ref}" &&
+  .venv/bin/python -I -B ../scripts/seller_agent_compat.py --apply
 ```
+
+SellerAgent 使用 IvyeaAgent 运行时。上面的命令只适用于 SellerOS 专用虚拟环境。安装脚本和仓库 Dockerfile 已集成补丁，已有独立服务、第三方镜像及版本变更见[运维说明](OPERATIONS.md#ai-智能体)。切换前务必核对实际启动命令来自已验证的安装目录。
 
 仅在全新部署时生成密钥。已有部署继续使用原配置。
 
@@ -136,7 +139,7 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-默认端口为 8080。请限制访问范围，团队共享通过 HTTPS 反向代理。Compose 将工作台数据挂载在 `/app/data`。默认容器中的 IvyeaAgent 使用 `/root/.ivyea`，这个路径不在工作台数据卷内。需要保留本机智能体数据时，请提前单独配置持久挂载与备份，已有容器重建前先核实其中的文件。
+默认端口为 8080。请限制访问范围，团队共享通过 HTTPS 反向代理。Compose 将工作台数据挂载在 `/app/data`。默认容器中的 SellerAgent 使用 `/root/.ivyea`，这个路径不在工作台数据卷内。需要保留本机智能体数据时，请提前单独配置持久挂载与备份，已有容器重建前先核实其中的文件。
 
 ## 部署变更与回退
 

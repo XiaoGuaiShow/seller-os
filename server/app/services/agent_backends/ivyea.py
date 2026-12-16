@@ -61,7 +61,7 @@ async def _sse(client: httpx.AsyncClient, url: str, payload: dict, headers: dict
     async with client.stream("POST", url, json=payload, headers=headers) as resp:
         if resp.status_code >= 400:
             body = (await resp.aread()).decode("utf-8", errors="replace")[:300]
-            raise AgentError("ivyea", f"IvyeaAgent 返回 HTTP {resp.status_code}：{body}")
+            raise AgentError("ivyea", f"SellerAgent 返回 HTTP {resp.status_code}：{body}")
         async for line in resp.aiter_lines():
             line = line.strip()
             if not line:
@@ -79,7 +79,7 @@ async def _sse(client: httpx.AsyncClient, url: str, payload: dict, headers: dict
             if not isinstance(data, dict):
                 continue
             if event == "error":
-                raise AgentError("ivyea", f"IvyeaAgent 出错：{data.get('detail') or data.get('error') or data}")
+                raise AgentError("ivyea", f"SellerAgent 出错：{data.get('detail') or data.get('error') or data}")
             yield event, data
 
 
@@ -124,15 +124,15 @@ class IvyeaBackend:
         elif last:
             det.last_call = {"ok": True, "error": "", "kind": ""}
         if not st.get("available"):
-            det.problem = "IvyeaAgent 服务没连上" + (f"：{str(st.get('error'))[:160]}" if st.get("error") else "")
-            det.fix = "系统配置 → 智能体 → IvyeaAgent「启动服务」"
+            det.problem = "SellerAgent 服务没连上" + (f"：{str(st.get('error'))[:160]}" if st.get("error") else "")
+            det.fix = "系统配置 → 智能体 → SellerAgent「启动服务」"
             # ops 这边填过主脑 = 坏了（服务没起来）；一项没填 = 还没配，不算坏
             det.problem_kind = "network" if self._brain_configured_in_ops() else "setup"
         elif not det.model:
-            det.problem, det.problem_kind = "IvyeaAgent 还没配主脑模型", "setup"
+            det.problem, det.problem_kind = "SellerAgent 还没配主脑模型", "setup"
             det.fix = "系统配置 → AI 模型 → 主脑"
         elif key_missing:
-            det.problem, det.problem_kind = "IvyeaAgent 主脑缺 API Key", "setup"
+            det.problem, det.problem_kind = "SellerAgent 主脑缺 API Key", "setup"
             det.fix = "系统配置 → AI 模型 → 主脑"
         det.ready = not det.problem
         if det.ready and not has_trusted_data_source():
@@ -209,7 +209,7 @@ class IvyeaBackend:
         from app.services import ivyea_agent_service as svc
         status = await asyncio.to_thread(svc.ensure_available)
         if not status.get("available"):
-            raise AgentError("ivyea", f"IvyeaAgent 服务没连上：{status.get('error') or '未知原因'}",
+            raise AgentError("ivyea", f"SellerAgent 服务没连上：{status.get('error') or '未知原因'}",
                              kind="unavailable")
         headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
         token = svc._token()  # noqa: SLF001 —— 桥接鉴权，密钥不出后端
@@ -242,7 +242,7 @@ class IvyeaBackend:
                     elif event == "final":
                         final_text = str(data.get("text") or "")
         except httpx.HTTPError as exc:
-            raise AgentError("ivyea", f"IvyeaAgent 连接中断：{type(exc).__name__} {exc}") from exc
+            raise AgentError("ivyea", f"SellerAgent 连接中断：{type(exc).__name__} {exc}") from exc
         if not got and final_text:
             yield final_text
 
@@ -270,7 +270,7 @@ class IvyeaBackend:
                         if observed is not None and isinstance(data.get("vision_tier"), dict):
                             observed.update(data["vision_tier"])
         except httpx.HTTPError as exc:
-            raise AgentError("ivyea", f"IvyeaAgent 连接中断：{type(exc).__name__} {exc}") from exc
+            raise AgentError("ivyea", f"SellerAgent 连接中断：{type(exc).__name__} {exc}") from exc
         if not got and final_text:
             yield final_text
 
@@ -311,7 +311,7 @@ class IvyeaBackend:
                 await asyncio.shield(asyncio.to_thread(self._cancel_session, session_id))
             raise
         except httpx.HTTPError as exc:
-            raise AgentError("ivyea", f"IvyeaAgent 连接中断：{type(exc).__name__} {exc}") from exc
+            raise AgentError("ivyea", f"SellerAgent 连接中断：{type(exc).__name__} {exc}") from exc
         from .ivyea_cli import best_report_from_messages as _best_report_from_messages
         from .ivyea_cli import report_from_session as _report_from_session
         candidates = [
@@ -367,7 +367,7 @@ class IvyeaBackend:
                               cost_cny=parser.cost_cny)
         text = "\n".join(raw).strip()
         if run.returncode not in (0, None) and not text:
-            raise AgentError("ivyea", f"IvyeaAgent 退出码 {run.returncode}：{run.stderr[-300:]}")
+            raise AgentError("ivyea", f"SellerAgent 退出码 {run.returncode}：{run.stderr[-300:]}")
         return TaskResult(text=text)
 
     # ── 知识库的家（KnowledgeHome）：实现在 ivyea_knowledge ────────────────

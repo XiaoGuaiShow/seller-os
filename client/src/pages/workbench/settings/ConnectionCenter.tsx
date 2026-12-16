@@ -198,7 +198,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
     <div className="cnx-form">
       {item.state === "ok" && !vals.ivyea_agent_provider && (
         <div className="hs-hint" style={{ marginBottom: 10 }}>
-          主脑已经在 IvyeaAgent 里配好了{item.summary ? `（${item.summary}）` : ""}，不用再填。下面填了会换掉它。
+          主脑已经在 SellerAgent 里配好了{item.summary ? `（${item.summary}）` : ""}，不用再填。下面填了会换掉它。
         </div>
       )}
       <div className="hs-row2">
@@ -231,8 +231,8 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
         {msg && <span className={"hs-test-result " + (msg.ok ? "ok" : "err")}>{msg.text}</span>}
       </div>
 
-      <Fold id="ai-agent" title="IvyeaAgent 服务" summary="服务地址 · 自动启动 · 访问认证" nav={false} sub>
-        <Section title="IvyeaAgent 服务" keys={["ivyea_agent_url", "ivyea_agent_token", "ivyea_agent_auto_start"]}
+      <Fold id="ai-agent" title="SellerAgent 服务" summary="服务地址 · 自动启动 · 访问认证" nav={false} sub>
+        <Section title="SellerAgent 服务" keys={["ivyea_agent_url", "ivyea_agent_token", "ivyea_agent_auto_start"]}
           vals={vals} onSave={recheckAfter(save)}>
           <div className="hs-agent-grid">
             <div className="hs-agent-card hs-agent-card-main">
@@ -245,7 +245,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
             </div>
             <div className="hs-agent-card">
               <div className="hs-agent-card-title">运行方式</div>
-              <div className="hs-agent-card-desc">服务未启动时，SellerOS 自动拉起本机 IvyeaAgent。</div>
+              <div className="hs-agent-card-desc">服务未启动时，SellerOS 自动拉起本机 SellerAgent。</div>
               <label className="hs-toggle-line">
                 <input type="checkbox" checked={!!vals.ivyea_agent_auto_start}
                   onChange={(e) => set("ivyea_agent_auto_start", e.target.checked)} />
@@ -255,7 +255,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
             <div className="hs-agent-card">
               <div className="hs-agent-card-title">访问认证</div>
               <div className="hs-agent-card-desc">本机 127.0.0.1 不需要；远程部署或开启认证时填写。</div>
-              <Field label="IvyeaAgent Token">
+              <Field label="SellerAgent Token">
                 <SecretInput value={vals.ivyea_agent_token} onChange={(v) => set("ivyea_agent_token", v)} placeholder="留空 = 不带 Token" />
               </Field>
             </div>
@@ -320,7 +320,7 @@ function MarketPanel({ vals, set, save, item, onCheck }: {
           );
         })}
       </div>
-      <div className="hs-hint">任填一家就能做选品和调研；都填了按场景挑最合适的那家。卖家精灵保存后会自动接进 IvyeaAgent 的对话。</div>
+      <div className="hs-hint">任填一家就能做选品和调研；都填了按场景挑最合适的那家。卖家精灵保存后会自动接进 SellerAgent 的对话。</div>
       <div className="cnx-actions">
         <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy}>
           {busy ? "连接中…" : "连接"}

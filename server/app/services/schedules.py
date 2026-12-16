@@ -569,7 +569,7 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
         status = svc.ensure_available()
         if not status.get("available"):
             _finish_run(run_id, task["id"], status="error",
-                        error=f"IvyeaAgent 不可用：{status.get('error') or '服务未连接'}")
+                        error=f"SellerAgent 不可用：{status.get('error') or '服务未连接'}")
             return (list_runs(task["id"], limit=1) or [{"id": run_id, "status": "error"}])[0]
 
         # 工具桥：令牌档位写死 scheduled —— 只能读和出报告，改数据的一律由 ops 拦下。

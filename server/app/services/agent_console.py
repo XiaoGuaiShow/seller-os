@@ -272,10 +272,10 @@ def _call(fn, *args, **kwargs) -> dict[str, Any]:
             try:
                 return fn(*args, **kwargs)
             except svc.IvyeaAgentUnavailable as retry_exc:
-                raise ServiceError(status_code=503, detail=f"IvyeaAgent 不可用：{retry_exc}") from retry_exc
+                raise ServiceError(status_code=503, detail=f"SellerAgent 不可用：{retry_exc}") from retry_exc
             except svc.IvyeaAgentError as retry_exc:
                 raise ServiceError(status_code=502, detail=str(retry_exc)) from retry_exc
-        raise ServiceError(status_code=503, detail=f"IvyeaAgent 不可用：{exc}") from exc
+        raise ServiceError(status_code=503, detail=f"SellerAgent 不可用：{exc}") from exc
     except svc.IvyeaAgentError as exc:
         raise ServiceError(status_code=502, detail=str(exc)) from exc
 
@@ -1239,7 +1239,7 @@ def console_session_delete(session_id: str, info: dict[str, Any]) -> dict[str, A
         if exc.status_code not in (404,):
             raise ServiceError(
                 status_code=503,
-                detail="IvyeaAgent 暂时不可达，会话内容没有被删除。请稍后重试。",
+                detail="SellerAgent 暂时不可达，会话内容没有被删除。请稍后重试。",
             ) from exc
     console_sessions.forget_session(session_id)
     return {"ok": True, "deleted": session_id}

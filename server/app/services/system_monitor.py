@@ -225,7 +225,7 @@ _SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9@_.:-]{1,128}$")
 
 _SERVICE_CATALOG: dict[str, tuple[str, str, str]] = {
     "seller-os": ("SellerOS 后端与网页（就是你正在用的这个控制台）", "critical", "停止后本控制台不可用"),
-    "ivyea-agent": ("IvyeaAgent 服务：任务台、知识库和各板块的 AI 能力", "critical", "停止后所有 AI 功能不可用"),
+    "ivyea-agent": ("SellerAgent 服务：任务台、知识库和各板块的 AI 能力", "critical", "停止后所有 AI 功能不可用"),
     "nginx": ("公网入口与 HTTPS 反向代理", "critical", "停止后所有网页与接口都无法访问"),
     "ttyd": ("网页终端服务（/terminal 页面）", "on-demand", "网页终端不可用，SSH 不受影响"),
     "xray": ("Xray 代理服务", "optional", "对应代理不可用，不影响 SellerOS"),

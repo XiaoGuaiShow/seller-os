@@ -1,3 +1,4 @@
+import { BRAND } from "../lib/brand";
 import { api } from "./client";
 import { announceAgentChanged } from "../lib/agentEvents";
 
@@ -6,6 +7,11 @@ import { announceAgentChanged } from "../lib/agentEvents";
 /** 智能体 id。不写成五家的联合类型：可插拔，加一家不该改前端（2026-12-09 解耦复查）。
  *  界面只认 capabilities 上的能力旗子，不按 id 分叉。 */
 export type AgentId = string;
+
+/** 仅提供展示资源，标识沿用已保存的会话与执行器名称。 */
+export const agentLogos = new Map<AgentId, string>([
+  ["ivyea", BRAND.logo], ["ivyea-agent", BRAND.logo],
+]);
 
 export interface AgentCaps {
   text: boolean; vision: boolean; tools: boolean; sessions: boolean; permissions: boolean;
@@ -118,7 +124,11 @@ export async function probeAgent(agent: AgentId, vision: boolean): Promise<Probe
  *  以后端 /global-agent 给的 label 为准（每次拉总览都记下）；这张表只是没拉过总览时的兜底，
  *  外加老记录里的执行器名（ivyea-agent）。加一家不用改这里。 */
 const LABELS: Record<string, string> = {
-  ivyea: "IvyeaAgent", "ivyea-agent": "IvyeaAgent", claude: "Claude Code", codex: "Codex",
+  ivyea: BRAND.agentName, "ivyea-agent": BRAND.agentName,
+  // 用量归档按原始来源去重。保留存储键，只在展示时翻译。
+  "Ivyea Agent": BRAND.agentName, "IvyeaAgent": BRAND.agentName,
+  "Ivyea Agent (归档)": `${BRAND.agentName} (归档)`,
+  claude: "Claude Code", codex: "Codex",
   antigravity: "Antigravity", hermes: "Hermes", global: "全局智能体",
 };
 

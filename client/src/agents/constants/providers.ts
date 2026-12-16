@@ -1,3 +1,4 @@
+import { BRAND } from "../../lib/brand";
 import type { LLMProvider } from '../types/app';
 
 /**
@@ -11,7 +12,7 @@ export const PROVIDER_NAMES: Record<LLMProvider, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   hermes: 'Hermes',
-  ivyea: 'IvyeaAgent',
+  ivyea: BRAND.agentName,
   cursor: 'Cursor',
   gemini: 'Gemini',
   opencode: 'OpenCode',

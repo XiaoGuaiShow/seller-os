@@ -142,7 +142,7 @@ _NEXT: Dict[str, Dict[str, str]] = {
     "amazon": {
         "auth": "LWA 凭据不对：核对开发者中心里应用的 Client ID / Secret，Refresh Token 需要重新授权获取。",
         "permission": "应用没有这个接口的角色权限：到开发者中心给应用加上对应角色，重新授权。",
-        "network": "连不上：亚马逊凭据存在本机 IvyeaAgent 里，先确认它在运行；或服务器到亚马逊的网络不通。",
+        "network": "连不上：亚马逊凭据存在本机 SellerAgent 里，先确认它在运行；或服务器到亚马逊的网络不通。",
         "ratelimit": "亚马逊接口限流：稍后再试。",
         "quota": "亚马逊接口额度不足：稍后再试。",
         "other": "点「管理」看逐步检查结果。",
@@ -332,7 +332,7 @@ async def _check_amazon(deep: bool) -> Dict[str, Any]:
     try:
         st = await asyncio.to_thread(agent.amazon_status)
     except Exception as exc:  # noqa: BLE001
-        return _fail("amazon", f"IvyeaAgent 没连上：{exc}", kind="network")
+        return _fail("amazon", f"SellerAgent 没连上：{exc}", kind="network")
     if st.get("ok") is False:
         return _fail("amazon", str(st.get("error") or "读取失败"))
     if not st.get("configured"):
@@ -413,7 +413,7 @@ async def _check_feishu(deep: bool) -> Dict[str, Any]:
             st = {}
         if ((st or {}).get("app") or {}).get("configured"):
             return _ok("已连接 · 服务器告警没配",
-                       "飞书应用只配在 IvyeaAgent 那边：巡检卡片、审批、飞书对话正常；"
+                       "飞书应用只配在 SellerAgent 那边：巡检卡片、审批、飞书对话正常；"
                        "服务器 CPU 告警读的是这边，点开把同一个应用填进来。", agent_only=True)
         return {"ok": None, "configured": False, "checked_at": time.time(), "extra": {}}
     host = "https://open.larksuite.com" if str(cfg.get("alert_feishu_domain") or "") == "lark" \

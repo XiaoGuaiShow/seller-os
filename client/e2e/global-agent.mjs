@@ -49,13 +49,18 @@ async function run() {
     // 1
     assert.equal(await evaluate(send, `document.querySelectorAll(".agx-row.is-on").length`), 1);
     assert.ok((await text(send, row("ivyea"))).includes("全局"));
+    assert.equal(await text(send, row("ivyea") + " .agx-name b"), "SellerAgent");
+    const icon = q(row("ivyea") + " .agx-name img");
+    await waitFor(send, `document.querySelector(${icon})?.naturalWidth > 0`, "SellerAgent 图标加载");
+    assert.equal(await evaluate(send, `document.querySelector(${icon}).getAttribute("src")`), "/selleros.svg");
+    assert.ok((await text(send, ".agx-now")).includes("SellerAgent"));
     assert.equal(await evaluate(send, `!!document.querySelector(${q(row("hermes") + " [data-act='select']")})`), false,
       "没装的不该有「设为全局」");
     assert.ok((await text(send, row("hermes"))).includes("没装"));
     assert.ok((await text(send, row("codex"))).includes("codex login"), "没登录要说去哪登录");
     assert.ok((await text(send, ".agx-now")).includes("看图模型代看"));
 
-    // 6（在切全局之前看：这时 IvyeaAgent 是全局）
+    // 6（在切全局之前看：这时 SellerAgent 是全局）
     assert.ok((await text(send, row("ivyea"))).includes("共享层 · 内置"), "自带共享层的那家要显示内置");
     assert.equal(await evaluate(send, `!!document.querySelector(${q(row("ivyea") + " [data-act='disconnect']")})`), false,
       "自带的共享层不该给「断开」");
@@ -64,10 +69,10 @@ async function run() {
     await waitFor(send, `document.querySelectorAll("#agent-models .agx-model").length > 0`, "展开「各家用哪个模型」");
     const modelRows = await evaluate(send, `[...document.querySelectorAll("#agent-models .agx-model > span")].map((el) => el.innerText)`);
     assert.equal(modelRows.length, 3, "只列装了且能指定模型的三家：" + JSON.stringify(modelRows));
-    assert.ok(!modelRows.some((t) => t.includes("IvyeaAgent")), "IvyeaAgent 的模型在 AI 模型里配，不在这里");
+    assert.ok(!modelRows.some((t) => t.includes("SellerAgent")), "SellerAgent 的模型在 AI 模型里配，不在这里");
 
     const chip = ".cc-chip-model .cc-chip-label";
-    assert.equal(await text(send, chip), "deepseek-v4-pro", "IvyeaAgent 是全局时模型位显示它的主脑");
+    assert.equal(await text(send, chip), "deepseek-v4-pro", "SellerAgent 是全局时模型位显示它的主脑");
 
     // 2
     await click(send, `${row("claude")} [data-act='select']`);
@@ -105,9 +110,9 @@ async function run() {
     assert.ok((await evaluate(send, `document.querySelector(".cc-chip-model").title`)).includes("Claude Code · opus-x"),
       "悬停提示写全「谁 · 模型」");
     await click(send, `${row("ivyea")} [data-act='select']`);
-    await waitFor(send, `(document.querySelector(${q(chip)})?.innerText || "") === "deepseek-v4-pro"`, "切回 IvyeaAgent 后模型位马上变回");
+    await waitFor(send, `(document.querySelector(${q(chip)})?.innerText || "") === "deepseek-v4-pro"`, "切回 SellerAgent 后模型位马上变回");
     assert.equal(await evaluate(send, `!!document.querySelector(".cc-chip-model .cc-chip-chev")`), true,
-      "IvyeaAgent 认逐轮模型，下拉回来");
+      "SellerAgent 认逐轮模型，下拉回来");
     await click(send, `${row("claude")} [data-act='select']`);       // 后面几步按 Claude 是全局来看
 
     const shot = await send("Page.captureScreenshot", { format: "png" });

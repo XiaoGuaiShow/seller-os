@@ -154,7 +154,7 @@ def chat_stream(body: ChatBody, request: Request,
         return _sse.streaming_response(_sse.encode_named(_svc.external_chat_stream(body, user)))
     status = svc.ensure_available()
     if not status.get("available"):
-        raise HTTPException(status_code=503, detail=f"IvyeaAgent 不可用：{status.get('error') or '服务未连接'}")
+        raise HTTPException(status_code=503, detail=f"SellerAgent 不可用：{status.get('error') or '服务未连接'}")
     payload, ws_name = _resolve_workspace(body, user)
     return StreamingResponse(
         _tee_session_events(

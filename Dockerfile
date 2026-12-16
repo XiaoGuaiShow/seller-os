@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════
-# SellerOS Dockerfile — with IvyeaAgent built-in
+# SellerOS Dockerfile — SellerAgent (IvyeaAgent runtime)
 # ═══════════════════════════════════════════════════════════════════
 
 # ── Stage 1: Frontend build ────────────────────────────────────────
@@ -30,6 +30,8 @@ ARG IVYEA_AGENT_REF
 COPY deploy/ivyea-agent.ref ./deploy/ivyea-agent.ref
 RUN ref="${IVYEA_AGENT_REF:-$(cat ./deploy/ivyea-agent.ref)}" && test -n "$ref" && \
     pip install --no-cache-dir "git+${IVYEA_AGENT_REPO}@${ref}"
+COPY scripts/seller_agent_compat.py ./scripts/seller_agent_compat.py
+RUN python -I -B scripts/seller_agent_compat.py --image-build
 
 # Copy backend source
 COPY server/ ./server/

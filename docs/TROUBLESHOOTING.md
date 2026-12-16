@@ -29,7 +29,7 @@ git clone https://github.com/XiaoGuaiShow/seller-os.git
 
 `scripts/install.sh` 会根据网络探测选择 pip 与 npm 镜像。可用 `IVYEA_CN=1` 开启镜像，或用 `IVYEA_CN=0` 关闭。镜像模式下如果需要避免修改 Git 的全局代理配置，请同时设置 `IVYEA_GH_PROXY=none`。
 
-可选的外部命令行工具安装失败时，仍可先使用已配置的 AI 服务。缺少 IvyeaAgent 时请联系管理员检查服务器虚拟环境或远程服务地址。
+可选的外部命令行工具安装失败时，仍可先使用已配置的 AI 服务。缺少 SellerAgent 时请联系管理员检查服务器虚拟环境或远程服务地址。
 
 ## 3. 运行环境
 

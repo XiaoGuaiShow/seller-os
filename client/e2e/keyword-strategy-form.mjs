@@ -46,12 +46,12 @@ async function run() {
     await Promise.all([send("Page.enable"), send("Runtime.enable")]);
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: ORIGIN + "/?r=/keywords" });
-    await waitFor(send, `${pickers}.length === 3 && ${pickers}[1].innerText.includes("Ivyea Agent")`, "三个选择器且读到选项", 60_000);
+    await waitFor(send, `${pickers}.length === 3 && ${pickers}[1].innerText.includes("SellerAgent")`, "三个选择器且读到选项", 60_000);
 
     // 1
     const labels = await evaluate(send, `${pickers}.map((b) => b.innerText.replace(/\\s+/g, " "))`);
     assert.ok(labels[0].includes("数据源") && labels[0].includes("Sorftime"), labels[0]);
-    assert.ok(labels[1].includes("AI 分析") && labels[1].includes("跟随全局（Ivyea Agent）"), labels[1]);
+    assert.ok(labels[1].includes("AI 分析") && labels[1].includes("跟随全局（SellerAgent）"), labels[1]);
 
     // 2
     await evaluate(send, `${pickers}[1].click()`);

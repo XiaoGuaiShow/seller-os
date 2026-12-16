@@ -22,7 +22,7 @@ class AgentInfo(NamedTuple):
 
 
 AGENTS: dict[str, AgentInfo] = {a.id: a for a in (
-    AgentInfo("ivyea", "IvyeaAgent", "ivyea", "", builtin=True, fallback_rank=1),
+    AgentInfo("ivyea", "SellerAgent", "ivyea", "", builtin=True, fallback_rank=1),
     AgentInfo("claude", "Claude Code", "claude", "claude_bin", fallback_rank=3),
     AgentInfo("codex", "Codex", "codex", "codex_bin", fallback_rank=2),
     AgentInfo("antigravity", "Antigravity", "agy", "antigravity_bin"),

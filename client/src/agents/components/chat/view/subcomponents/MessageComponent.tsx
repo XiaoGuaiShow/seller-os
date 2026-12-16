@@ -193,7 +193,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, o
                                 : provider === 'agy'
                                   ? t('messageTypes.agy', { defaultValue: 'Antigravity' })
                                   : provider === 'ivyea'
-                                    ? t('messageTypes.ivyea', { defaultValue: 'IvyeaAgent' })
+                                    ? t('messageTypes.ivyea', { defaultValue: 'SellerAgent' })
                                     : t('messageTypes.claude'))}
               </div>
             </div>

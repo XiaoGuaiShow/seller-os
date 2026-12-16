@@ -232,7 +232,7 @@ export default function FeishuSection({ vals, set, save: rawSave, onSaved }: {
           必须说出来 —— 否则用户看着满屏 ✓，却收不到任何 CPU 告警，且毫无线索。 */}
       {st?.app?.configured && !vals.alert_app_id && (
         <div className="hs-hint" style={{ color: "var(--red)" }}>
-          IvyeaAgent 侧已有凭据 <code>{st.app.app_id_masked}</code>，但这里是空的。
+          SellerAgent 侧已有凭据 <code>{st.app.app_id_masked}</code>，但这里是空的。
           巡检卡片和审批照常工作，<b>服务器 CPU 告警发不出去</b> —— 它是独立进程跑的看门狗，
           只读这一份（agent 挂了它还要能报警）。把同一个应用填进来即可。
           <button className="hs-test-btn" type="button" style={{ marginLeft: 8 }}
@@ -288,7 +288,7 @@ export default function FeishuSection({ vals, set, save: rawSave, onSaved }: {
       <div className="hs-field-group-title">谁能点审批按钮</div>
       <Field label="审批白名单" hint={<>
         卡片上的「批准执行」会<b>真的去改领星</b>。<b>留空不是所有人都能点，是所有人都不能点</b> ——
-        改钱的权限不设默认放行。这一项存在 IvyeaAgent 侧，保存后 relay 立即生效，不用重启。
+        改钱的权限不设默认放行。这一项存在 SellerAgent 侧，保存后 relay 立即生效，不用重启。
       </>}>
         <div className="hs-test-row" style={{ gap: 8 }}>
           <button className="hs-test-btn" type="button" onClick={doMembers}
@@ -406,7 +406,7 @@ export default function FeishuSection({ vals, set, save: rawSave, onSaved }: {
       <div className="hs-field-group-title">服务器 CPU 告警阈值</div>
       <div className="hs-hint">
         这三项只管本机 CPU 看门狗（<code>scripts/cpu_alert.py</code>，独立进程跑）。
-        它<b>不经过 IvyeaAgent</b> —— agent 挂了、8765 不通了，它还得能把消息发出来。
+        它<b>不经过 SellerAgent</b> —— agent 挂了、8765 不通了，它还得能把消息发出来。
       </div>
       <div className="hs-row3">
         <Field label="触发阈值">

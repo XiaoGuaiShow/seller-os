@@ -80,7 +80,9 @@ def token_configured() -> bool:
 
 
 def _find_ivyea_cli() -> str:
-    found = shutil.which("ivyea")
+    from app.services.agent_backends import locate
+
+    found = locate.bundled_cli() or shutil.which("ivyea")
     if found:
         return found
     candidates = [
@@ -127,7 +129,7 @@ def _token() -> str:
 
 def _url(path: str) -> str:
     if not path.startswith("/") or path.startswith("//") or "://" in path:
-        raise ValueError("IvyeaAgent path must be an absolute local API path")
+        raise ValueError("SellerAgent path must be an absolute local API path")
     return urllib.parse.urljoin(base_url() + "/", path.lstrip("/"))
 
 
@@ -135,9 +137,9 @@ def _decode_json(raw: bytes) -> dict[str, Any]:
     try:
         data = json.loads(raw.decode("utf-8", errors="replace") or "{}")
     except json.JSONDecodeError as exc:
-        raise IvyeaAgentError(f"IvyeaAgent returned non-JSON response: {exc}") from exc
+        raise IvyeaAgentError(f"SellerAgent returned non-JSON response: {exc}") from exc
     if not isinstance(data, dict):
-        raise IvyeaAgentError("IvyeaAgent returned a JSON value that is not an object")
+        raise IvyeaAgentError("SellerAgent returned a JSON value that is not an object")
     return data
 
 
@@ -178,7 +180,7 @@ def request_json(
                 detail = str(body.get("detail") or body.get("error") or body)
             except IvyeaAgentError:
                 detail = raw.decode("utf-8", errors="replace")[:500]
-        msg = f"IvyeaAgent HTTP {exc.code}: {detail or exc.reason}"
+        msg = f"SellerAgent HTTP {exc.code}: {detail or exc.reason}"
         # 404 单独成类：它是**正常答复**（"这东西不存在"），不是故障。调用方普遍
         # 写成「agent 出错就回退旧后端」，混在一起会让一次普通的找不到，变成一次
         # 对已摘除依赖的调用。
@@ -231,9 +233,9 @@ def request_stream(
         except urllib.error.HTTPError as exc:
             raw = exc.read()
             detail = raw.decode("utf-8", errors="replace")[:500] if raw else str(exc.reason)
-            yield _sse_error(f"IvyeaAgent HTTP {exc.code}: {detail}")
+            yield _sse_error(f"SellerAgent HTTP {exc.code}: {detail}")
         except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
-            yield _sse_error(f"IvyeaAgent 不可用：{exc}")
+            yield _sse_error(f"SellerAgent 不可用：{exc}")
 
     return _chunks()
 

@@ -432,7 +432,7 @@ export default function SessionRail({
 
             {isOpen && (items.length === 0 ? (
               <div className="sb-ws-empty">
-                {agentDown ? "IvyeaAgent 未就绪，会话列表暂时读不到。"
+                {agentDown ? "SellerAgent 未就绪，会话列表暂时读不到。"
                   : (src || debouncedQ) ? (
                   /* **空列表要说清楚是被筛掉的。** 来源筛选存在 localStorage 里，
                      跨会话一直生效 —— 用户上次点过一次「智能体」，之后新开的

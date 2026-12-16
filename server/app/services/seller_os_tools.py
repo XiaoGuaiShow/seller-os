@@ -94,12 +94,12 @@ def bridge_context(token: str) -> BridgeContext:
             data = _serializer.loads(token, salt="ivyea-ops.ivyea-agent.bridge",
                                      max_age=grants.TOKEN_MAX_AGE)
     except SignatureExpired as exc:
-        raise ServiceError(status_code=401, detail="IvyeaAgent bridge token expired") from exc
+        raise ServiceError(status_code=401, detail="SellerAgent bridge token expired") from exc
     except BadSignature as exc:
-        raise ServiceError(status_code=401, detail="IvyeaAgent bridge token invalid") from exc
+        raise ServiceError(status_code=401, detail="SellerAgent bridge token invalid") from exc
     principal = data.get("principal") if isinstance(data, dict) else None
     if not isinstance(principal, dict) or not principal.get("role"):
-        raise ServiceError(status_code=401, detail="IvyeaAgent bridge token missing principal")
+        raise ServiceError(status_code=401, detail="SellerAgent bridge token missing principal")
     jti = str(data.get("jti") or "")
     if grants.is_revoked(jti):
         raise ServiceError(status_code=401, detail="这一轮已经结束，工具桥已收回")

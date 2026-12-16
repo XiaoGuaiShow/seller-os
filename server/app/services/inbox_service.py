@@ -129,8 +129,8 @@ def _connections(is_admin: bool) -> List[Dict[str, Any]]:
         out.append({
             "id": f"conn:agent:{_h(err)}",
             "kind": "connection", "level": "crit",
-            "title": "IvyeaAgent 连不上",
-            "body": f"{err[:120]}。任务台和各板块的 AI 功能暂时用不了；到系统配置里点「测试 IvyeaAgent」看原因。",
+            "title": "SellerAgent 连不上",
+            "body": f"{err[:120]}。任务台和各板块的 AI 功能暂时用不了；到系统配置里点「测试 SellerAgent」看原因。",
             "ts": int(time.time() * 1000),
             "link": "/hub-settings",
             "sticky": True,

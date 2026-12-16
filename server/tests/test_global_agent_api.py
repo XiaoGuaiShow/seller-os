@@ -20,7 +20,7 @@ def admin_client(monkeypatch, tmp_path):
     real_get = hub_settings.get
     monkeypatch.setattr(hub_settings, "get", lambda k, d=None: store[k] if k in store else
                         ("" if k in ("global_agent", "agent_models") else real_get(k, d)))
-    dets = [Detection(id=i, label=i.title(), installed=i != "hermes", ready=i != "hermes",
+    dets = [Detection(id=i, label=registry.get(i).label, installed=i != "hermes", ready=i != "hermes",
                       capabilities=Capabilities(text=True, vision=i != "hermes"))
             for i in registry.ids()]
     monkeypatch.setattr(registry, "detect_all", lambda fresh=False: dets)
@@ -42,6 +42,7 @@ def test_overview_lists_every_agent_and_marks_the_default(admin_client):
     c, _ = admin_client
     data = c.get("/api/global-agent").json()
     assert data["current"] == "ivyea"
+    assert data["items"][0]["label"] == "SellerAgent"
     assert [r["id"] for r in data["items"]] == ["ivyea", "claude", "codex", "antigravity", "hermes"]
     assert [r["selected"] for r in data["items"]].count(True) == 1
     assert data["vision"]["kind"] in ("agent", "ivyea", "slot", "none")

@@ -36,3 +36,19 @@ def test_start_only_launches_installed_service(monkeypatch):
     monkeypatch.setattr(svc.subprocess, "run", run)
     assert svc.start_local_service()["ok"]
     assert calls == [["/test/ivyea", "self", "service-start", "--host", "127.0.0.1", "--port", "18765"]]
+
+
+def test_bundled_cli_takes_priority_over_other_installs(tmp_path, monkeypatch):
+    """安装时校验的副本必须也是本机服务、会话和审计实际选中的副本。"""
+    from app.agents import ivyea_driver
+    from app.services.agent_backends import locate
+
+    binary = tmp_path / ("ivyea.exe" if locate.sys.platform == "win32" else "ivyea")
+    binary.touch(mode=0o755)
+    monkeypatch.setattr(locate.sysconfig, "get_path", lambda key: str(tmp_path))
+    monkeypatch.setattr(locate.shutil, "which", lambda *a, **kw: "/other/ivyea")
+    assert locate.find("ivyea") == str(binary)
+    assert ivyea_driver._ivyea_bin() == str(binary)
+    assert svc._find_ivyea_cli() == str(binary)
+    binary.unlink()
+    assert svc._find_ivyea_cli() == "/other/ivyea"

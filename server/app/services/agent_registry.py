@@ -284,7 +284,7 @@ AGENT_DEFS: dict[str, AgentDef] = {
     # not these cli_args — the model is configured server-side via `ivyea /model`.
     "ivyea": AgentDef(
         id="ivyea",
-        display_name="Ivyea Agent",
+        display_name="SellerAgent",
         bin_candidates=[
             "ivyea",
             os.path.expanduser("~/.local/bin/ivyea"),
