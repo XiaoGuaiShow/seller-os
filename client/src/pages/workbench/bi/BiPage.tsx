@@ -1,5 +1,6 @@
 import { groupedStoreOptions } from "../../../lib/storeGroups";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   biExportUrl, biOverview, biStatus, biTable,
@@ -8,6 +9,7 @@ import {
 import { errText } from "../../../lib/errText";
 import { saveUrl } from "../../../lib/saveBlob";
 import Icon from "../../../components/Icon";
+import AppDialog from "../../../components/AppDialog";
 import {
   Button, Card, DateRangePicker, EmptyState, InfoTip, MetaItem, MultiSelect, Notice,
   PageHeader, ProductCell, Segmented, Skeleton, ShareBar,
@@ -88,6 +90,8 @@ export default function BiPage() {
     [r.start, r.end, sids, compare]);
 
   const [statusErr, setStatusErr] = useState("");
+  const [syncOpen, setSyncOpen] = useState(false);
+  const closeSync = useCallback(() => setSyncOpen(false), []);
   const loadStatus = useCallback(async () => {
     try { setStatus(await biStatus()); setStatusErr(""); }
     catch (e) { setStatusErr(errText(e, "读取同步状态失败")); }
@@ -127,6 +131,11 @@ export default function BiPage() {
           )}
         </>}
         tabs={showControls ? TABS : undefined} tab={tab} onTab={setTab}
+        actions={status && (
+          <Button icon="regenerate" title="同步数据" aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
+            同步
+          </Button>
+        )}
         toolbar={showControls && (
           <>
             <DateRangePicker presets={PRESETS} value={range} start={r.start} end={r.end} maxDate={yesterday}
@@ -143,12 +152,18 @@ export default function BiPage() {
         )}
       />
 
+      {syncOpen && status && createPortal(
+        <AppDialog title="同步所选范围" width={780} onClose={closeSync}>
+          <SyncScope key={JSON.stringify([filter, status.currency, status.progress.started_at])}
+            status={status} filter={filter} onStart={(progress) => setStatus({ ...status, progress })} />
+        </AppDialog>,
+        document.body,
+      )}
+
       {/* 页头一行吸顶，其余整页滚（ds-craft §2 / §39） */}
       <div className="bi-scroll">
       {statusErr && <Notice tone="bad">{statusErr}</Notice>}
       {!status && !statusErr && <Card><Skeleton rows={4} /></Card>}
-      {status && <SyncScope key={JSON.stringify([filter, status.currency, status.progress.started_at])}
-        status={status} filter={filter} onStart={(progress) => setStatus({ ...status, progress })} />}
       {status && (
         <div className="dsx-stack dsx-enter" key={tab + JSON.stringify(filter)}>
           {tab === "overview" && <OverviewTab filter={filter} tick={dataTick} stores={storeList} />}
@@ -166,11 +181,9 @@ export default function BiPage() {
 /* ── 同步状态 ─────────────────────────────────────────────────────────────── */
 
 function SyncMeta({ status }: { status: BiStatus }) {
-  const p = status.progress;
   const broken = status.connection.ok === false;
   const lasts = status.coverage.stores.map((s) => s.last).filter(Boolean).sort();
   const last = lasts[lasts.length - 1];
-  if (p.running) return <MetaItem tone="warn">正在同步 {p.done}/{p.total}</MetaItem>;
   if (broken) {
     return (
       <MetaItem tone="bad" title={`${status.connection.error}\n${status.connection.hint}`}>
@@ -181,9 +194,8 @@ function SyncMeta({ status }: { status: BiStatus }) {
   if (!last) return <MetaItem tone="idle">还没有数据</MetaItem>;
   return (
     <>
-      <MetaItem tone={status.enabled ? "good" : "idle"}>数据到 {last.slice(5)}</MetaItem>
+      <MetaItem>数据到 {last.slice(5)}</MetaItem>
       <MetaItem>{status.coverage.stores.length} 个店铺</MetaItem>
-      {!status.enabled && <MetaItem>自动同步已关</MetaItem>}
     </>
   );
 }
@@ -443,7 +455,7 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
               }}>{exporting ? "导出中…" : "导出 CSV"}</Button>
             </>
           }>
-      {tb.data && <div className="bi-detail-coverage"><CoverageNotice coverage={tb.data.coverage} stores={stores} /></div>}
+      {tb.data?.coverage?.reason && <div className="bi-detail-coverage"><CoverageNotice coverage={tb.data.coverage} stores={stores} /></div>}
       {tb.err && <div className="bi-pad"><Notice tone="bad">{tb.err}</Notice></div>}
       {tb.loading && !tb.data ? <div className="bi-pad"><Skeleton rows={6} /></div> : tb.data && (
         tb.data.rows.length === 0 ? <EmptyState icon="search" title={qDeb ? `没有找到「${qDeb}」` : "这段时间没有数据"} desc={qDeb ? "试试 ASIN 的一部分，或者换个时间范围。" : "换一个时间范围，或者确认这几天已经同步完。"} /> : (
