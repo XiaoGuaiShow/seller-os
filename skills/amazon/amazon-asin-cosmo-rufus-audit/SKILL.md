@@ -1,8 +1,8 @@
 ---
 name: amazon-asin-cosmo-rufus-audit
-description: 面向新手的 Amazon ASIN 审计技能。使用 Claude Code + sorftime MCP + sif-mcp，对单个 ASIN 在 COSMO、Rufus、Listing 转化和广告投放上的表现做证据驱动分析，并输出可直接落地的改写建议与广告搭建方案。用户提到“分析这个 ASIN”“为什么这个 listing 卖不好”“做 COSMO 审计”“做 Rufus 审计”“重写标题/五点/Q&A/后台词/图片/A+”或“给广告建议”时触发；即使用户未明确说 COSMO 或 Rufus，只要目标是诊断 Amazon Listing 并改写，也优先使用本技能。
+description: 面向新手的 Amazon ASIN 审计技能。使用当前执行器和用户授权的数据源，对单个 ASIN 在 COSMO、Alexa for Shopping（原 Rufus）、Listing 转化和广告投放上的表现做证据驱动分析，并输出可直接落地的改写建议与广告搭建方案。用户提到“分析这个 ASIN”“为什么这个 listing 卖不好”“做 COSMO 审计”“做 Rufus 审计”“重写标题/五点/Q&A/后台词/图片/A+”或“给广告建议”时触发；即使用户未明确说 COSMO 或 Rufus，只要目标是诊断 Amazon Listing 并改写，也优先使用本技能。
 description_zh: 审计单个 ASIN 的 COSMO、Rufus 与 Listing 转化表现，产出改写与广告建议
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -57,29 +57,11 @@ metadata:
 
 ## Prerequisites
 
-### Primary workflow
-本技能默认工作流是：
-- **Claude Code** 作为主执行环境
-- **sorftime** MCP 提供产品详情、评论、竞品关键词与竞品表达
-- **sif-mcp** 提供广告、流量、趋势、经营侧证据
+SellerOS 的 SellerAgent 审计入口使用运行时内置技能 amazon.asin_cosmo_rufus_audit。外部执行器按任务说明读取本目录。修改这份文件只更新外部副本。两个入口都须遵循用户选择的数据源、站点与授权范围。
 
-### What to verify first
-开始前先确认：
-1. `claude` 命令存在并可运行（如果你打算走 Claude Code 工作流）
-2. 不要只依赖 `claude mcp list` 作为可用性结论；优先用 Hermes 原生 MCP 直连做 `initialize + list_tools` 实测
-3. 目标 MCP 至少有 `sorftime`；理想状态下同时有 `sif-mcp`
-4. 输出路径可写
-
-### Important reliability note
-实战中，`claude mcp list` 可能显示某个 MCP failed，但 Hermes 原生 MCP 直连仍然可成功 `initialize` 和 `list_tools`。
-
-因此：
-- **MCP 连通性判断以 Hermes 原生直连实测为准**
-- `claude mcp list` 只能作为辅助参考，不能作为唯一证据
-- 如果用户明确要求“不要用 Claude，只用 Hermes”，就直接改走 Hermes 原生 MCP 路径，不要继续纠结 Claude CLI 状态
-
-如需详细排查，查看：
-- `references/mcp-setup.md`
+- Alexa for Shopping 是原 Rufus 的新名称。旧技能名、JSON 字段及历史报告名称保留兼容。无真实问答回执时只做证据覆盖评估。
+- 当前任务选定的数据源优先。下文的 Sorftime 和 SIF 仅为取证示例。未获授权不得切换来源或追加计费查询。
+- 先核对目录、参数和站点，再确认真实调用结果。按实际回执区分已取证、未获取和推断。见 [连接说明](references/mcp-setup.md)。
 
 ## Evidence Rules
 
@@ -164,10 +146,7 @@ metadata:
 - 用户想要完整报告，还是只要改写建议
 
 ### Step 2: Check capability
-优先检查：
-- Claude Code 是否可用
-- `claude mcp list` 是否显示 `sorftime` / `sif-mcp`
-- 输出路径是否可写
+核对当前执行器、用户选定的来源、实际工具目录与输出方式。只读执行时在回复内交付结果。
 
 ### Step 3: Gather evidence
 优先收集：

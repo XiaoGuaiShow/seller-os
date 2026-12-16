@@ -1,7 +1,7 @@
 import Icon from "../../components/Icon";
 import "../../styles/skill-studio.css";
 import { useCallback, useEffect, useState } from "react";
-import { getSettings, updateSettings, StudioSettings } from "../../api/skill";
+import { getSettings, updateSettings, StudioSettings, BundlePreview, listBundled, upgradeBundled } from "../../api/skill";
 import SheetSelect from "../../components/SheetSelect";
 import { errText } from "../../lib/errText";
 
@@ -76,6 +76,7 @@ export default function SettingsPage() {
     <div className="sks-settings">
       {err && <div className="sks-error rf-warn-line"><Icon name="alert" size={14} />{err}</div>}
 
+      <BundledSkills />
       <section className="sks-set-section">
         <div className="ct">保留策略</div>
 
@@ -149,5 +150,58 @@ export default function SettingsPage() {
 
       {toast && <div className="sks-toast">{toast}</div>}
     </div>
+  );
+}
+
+
+function BundledSkills() {
+  const [rows, setRows] = useState<BundlePreview[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState("");
+  async function refresh(update?: BundlePreview) {
+    setBusy(true);
+    setError("");
+    try {
+      if (update?.digest) {
+        const result = await upgradeBundled(update.name, update.digest);
+        setReceipt(`已更新 ${update.name}。原版快照 ${result.snapshot_id}`);
+        setRows([]);
+      }
+      setRows(await listBundled());
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="sks-set-section sks-bundles">
+      <div className="ct">内置技能更新</div>
+      <p>查看当前副本与随服务器发布的版本差异。更新前会保存快照，有本地编辑的技能需手动合并。</p>
+      <button className="tbtn" disabled={busy} onClick={() => refresh()}>
+        {busy ? "处理中…" : "检查版本与差异"}
+      </button>
+      {error && <div role="alert" className="sks-error">{error}</div>}
+      {receipt && <p role="status">{receipt}</p>}
+      {rows.map((row) => (
+        <div key={row.name} className="sks-bundle">
+          <strong>{row.name}</strong>
+          {row.blocked ? <p>{row.blocked}</p> : <>
+            <p>当前 {row.current} · 内置 {row.bundled} · {row.changes.length ? `${row.changes.length} 个文件有差异` : "已是当前版本"}</p>
+            {row.conflicts.length > 0 && <p>已保留本地改动，需手动合并 {row.conflicts.join("、")}</p>}
+            {row.changes.length > 0 && <details>
+              <summary>查看文件差异</summary>
+              {row.changes.map((file) => <div key={file.path}>
+                <b>{file.path}</b>
+                <pre tabIndex={0}>{file.diff}</pre>
+              </div>)}
+              {!row.conflicts.length && <button className="tbtn primary" disabled={busy}
+                onClick={() => refresh(row)}>保存快照并更新此技能</button>}
+            </details>}
+          </>}
+        </div>
+      ))}
+    </section>
   );
 }

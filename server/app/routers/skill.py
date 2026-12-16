@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 from app.core.security import require_user
-from app.services import skill_repo
+from app.services import skill_bundle, skill_repo
+from pydantic import BaseModel
 from app.services import agent_skills
 from app.services import snapshot as snapshot_svc
 from app.services import git_import
@@ -56,6 +57,21 @@ router = APIRouter(dependencies=[Depends(require_user)])
 # ---------------------------------------------------------------------------
 # GET /api/skill/stats
 # ---------------------------------------------------------------------------
+
+
+class BundleUpdate(BaseModel):
+    name: str
+    digest: str
+
+
+@router.get("/bundled")
+def bundled():
+    return skill_bundle.previews()
+
+
+@router.post("/bundled")
+def update_bundle(body: BundleUpdate, user: str = Depends(require_user)):
+    return skill_bundle.upgrade(body.name, body.digest, user)
 
 
 @router.get("/stats", response_model=StatsResponse)

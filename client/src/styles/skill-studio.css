@@ -423,3 +423,9 @@
   from { opacity: 0; transform: translate(-50%, 8px); }
   to   { opacity: 1; transform: translate(-50%, 0); }
 }
+
+.sks-bundles { overflow-wrap: anywhere; min-width: 0; }
+.sks-bundles p { margin: 8px 0; line-height: 1.6; }
+.sks-bundle { padding-top: 16px; }
+.sks-bundle summary { cursor: pointer; padding: 6px 0; }
+.sks-bundle pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.5; }

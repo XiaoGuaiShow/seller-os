@@ -145,7 +145,7 @@ export default function SelectionPanel() {
   const profile: Profile | null = useMemo(() => (cfg ? { ...cfg.profile, ...over } : null), [cfg, over]);
   const estimate = useMemo(() => {
     if (!cfg || !profile) return null;
-    const can = (k: string) => cfg.capabilities.some((x) => x.key === k && x.ok);
+    const can = (k: string) => cfg.capabilities.some((x) => x.key === k && (x.ok || (x.option && opts.includes(x.option))));
     const extra = (cfg.options ?? []).filter((o) => opts.includes(o.key)).reduce((n, o) => n + o.cost, 0);
     return cfg.cost.base + extra + (can("voc") ? (profile.voc_top || 0) * cfg.cost.voc_each : 0)
       + (profile.patents && can("patents") ? cfg.cost.patents : 0);
@@ -243,7 +243,7 @@ export default function SelectionPanel() {
 
   const noSource = cfg && !cfg.primary;
   const unit = cfg?.unit || "点";
-  const canVoc = !!cfg?.capabilities.some((x) => x.key === "voc" && x.ok);
+  const canVoc = !!cfg?.capabilities.some((x) => x.key === "voc" && (x.ok || (x.option && opts.includes(x.option))));
   const canPatents = !!cfg?.capabilities.some((x) => x.key === "patents" && x.ok);
   // 第一项「全部已接的」（默认那家出报告 + 其余已接的交叉验证，ADR-0072）。没手动选过：能选就是它 —— 和加这一项之前
   // 「默认那家 + 自动交叉验证」完全一样；凑不够两家就是默认那家。这一池机会是哪家出的，深度评估就用哪家（pool.source）
@@ -298,7 +298,9 @@ export default function SelectionPanel() {
                   <input type="checkbox" checked={opts.includes(o.key)}
                          onChange={(e) => setOpts((cur) => e.target.checked ? [...cur, o.key] : cur.filter((k) => k !== o.key))} />
                   <span className="sel-opt-text">
-                    <b>{o.label}</b><span className="sel-opt-cost">每个类目约 +{fmtInt(o.cost)} {unit}</span>
+                    <b>{o.label}</b><span className="sel-opt-cost">{o.cost > 0
+                      ? `每个类目约 +${fmtInt(o.cost)} ${unit}`
+                      : `按竞品数估算，约 +${fmtInt((profile?.voc_top ?? 0) * cfg.cost.voc_each)} ${unit}`}</span>
                     <span className="sel-muted sel-opt-desc">{o.desc}</span>
                   </span>
                 </label>

@@ -36,7 +36,7 @@ FIELD_ALIASES = {
     "roas": ["总广告投资回报率 (roas)", "总广告投资回报率(roas)", "roas"],
 }
 
-CORE_FIELDS = ["date", "search_term", "clicks", "spend"]
+CORE_FIELDS = ["date", "search_term", "impressions", "clicks", "spend", "orders", "sales"]
 NUMERIC_FIELDS = [
     "impressions",
     "clicks",
@@ -121,7 +121,16 @@ def coerce_types(df: pd.DataFrame) -> pd.DataFrame:
 
     for field in NUMERIC_FIELDS:
         if field in result.columns:
-            result[field] = pd.to_numeric(result[field], errors="coerce")
+            values = result[field]
+            if field in CORE_FIELDS:
+                values = values.astype("string").str.strip().str.replace(r"^[$£¥€￥]\s*", "", regex=True)
+                valid = values.str.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", na=False)
+                if not valid.all():
+                    raise ValueError(f"第 {int(valid[~valid].index[0])+2} 行 {field} 缺失或数字格式错误")
+                values = values.str.replace(",", "", regex=False)
+            result[field] = pd.to_numeric(values, errors="coerce")
+            if field in ("impressions", "clicks", "orders") and (result[field] % 1 != 0).any():
+                raise ValueError(f"{field} 必须是整数")
 
     if "ctr" not in result.columns and {"clicks", "impressions"}.issubset(result.columns):
         denom = result["impressions"].replace({0: pd.NA})
@@ -170,13 +179,11 @@ def detect_report_type(input_path: Path, df: pd.DataFrame) -> str:
             haystacks.append(sample)
     blob = " ".join(haystacks)
 
-    if re.search(r"\bsd\b|sponsored display|display", blob):
-        return "SD"
-    if re.search(r"\bsb\b|sponsored brands|hsa", blob):
-        return "SB"
-    if re.search(r"\bsp\b|sponsored product|商品推广", blob):
-        return "SP"
-    return "UNKNOWN"
+    patterns = {"SD": r"\bsd\b|sponsored display|展示型推广",
+                "SB": r"\bsb\b|sponsored brands|\bhsa\b|品牌推广",
+                "SP": r"\bsp\b|sponsored product|商品推广"}
+    types = [kind for kind, pattern in patterns.items() if re.search(pattern, re.sub(r"[_-]", " ", blob))]
+    return types[0] if len(types) == 1 else "UNKNOWN"
 
 
 def infer_brand_candidates(input_path: Path, df: pd.DataFrame, explicit_brand: str | None) -> list[dict[str, Any]]:

@@ -41,7 +41,7 @@ LLM 收到 `goal` 字段后必须按下表选模板段：
 |---|---|---|---|---|
 | `profit` | 盈利为主 | 任何高花费低转化词立即砍 / 降；不为体量留亏损位置 | 严格 < 盈亏点 | 默认；保护词列表外的核心大词也按数据判断 |
 | `volume` | 冲量 / 守 BSR | 适度激进，亏损位置允许保留几天看转化 | 可超盈亏点 1.2-1.5x | 关键词加码激进，否词保守 |
-| `volume_with_top_of_search_push` | 冲量 + 大词必保首页顶部 | 双轨 campaign：原 campaign 兜底 + 新建 ToS-Only 专攻顶部 + 位置溢价 +150% | 接受核心大词亏损 | **5/12 FK50 模板**：sheet 02 第 1 条必为"位置溢价 +150% / RoS 0% / PP -80%"，sheet 03 必含 ToS-Only 新 campaign |
+| `volume_with_top_of_search_push` | 冲量 + 提高大词首页顶部曝光机会 | 双轨 campaign：原 campaign 兜底 + 新建 偏向顶部的广告活动（不保证独占位置） + 位置溢价 +150% | 接受核心大词亏损 | **5/12 FK50 模板**：sheet 02 第 1 条必为"位置溢价 +150% / RoS 0% / PP -80%"，sheet 03 必含 ToS-Only 新 campaign |
 | `clearance` | 清货 | 大幅压成本，能不投就不投 | 仅做高效率词 | 否词激进，加码极少 |
 | `launch` | 新品冲单 / 进 BSR | 自动广告优先放，加大长尾覆盖 | 接受 ACOS 100%+ | 自动广告全开，Phrase/Broad 拓词激进 |
 
@@ -81,3 +81,5 @@ LLM 在写 actions / boost / negatives 的 reason / expected 字段时：
 
 Sheet 08 不进 LLM 输出 schema，由 `templates/risk_text.md` 直接渲染。
 原因：所有 ASIN 通用风险（不删 campaign / 不一次降 bid >20% / 5 天稳定期 / 不否同义词）固定不变，让 LLM 重写一遍既浪费 token 又可能漂移。
+
+SP 手动位置加价仅允许 0% 至 900%。示例均需结合当前数据判断，不保证获得广告位。动态竞价策略与基础 bid 另列。

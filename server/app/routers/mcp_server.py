@@ -24,7 +24,9 @@ from typing import Any, Deque, Dict, Optional
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
-from app.services import mcp_tokens
+from fastapi.responses import JSONResponse, Response
+
+from app.services import custom_source_mcp as protocol, mcp_tokens
 from app.services.shared_layer import tools as shared_tools
 
 logger = logging.getLogger("seller_os.routers.mcp_server")
@@ -86,28 +88,54 @@ async def rpc(body: RpcBody, request: Request,
     method = body.method
     params = body.params or {}
 
+    meta = params.get("_meta") or {}
+    requested = meta.get(protocol.VERSION_KEY) if isinstance(meta, dict) else None
+    header = request.headers.get("MCP-Protocol-Version")
+    modern = method == "server/discover" or requested is not None or header == protocol.MODERN_VERSION
+    versions = [protocol.MODERN_VERSION, *protocol.LEGACY_VERSIONS]
+
+    def reply(result):
+        if modern:
+            result = {**result, "resultType": "complete"}
+        return {"jsonrpc": "2.0", "id": body.id, "result": result}
+
+    def invalid(code, message):
+        _auth(request, authorization)
+        err = {"code": code, "message": message}
+        if code == -32022:
+            err["data"] = {"supported": versions, "requested": requested or header}
+        return JSONResponse({"jsonrpc": "2.0", "id": body.id, "error": err}, status_code=400)
+
+    if (header and header not in versions) or (requested and requested not in versions):
+        return invalid(-32022, "Unsupported protocol version")
+    if modern:
+        if (header != protocol.MODERN_VERSION or header != requested
+                or request.headers.get("Mcp-Method") != method
+                or (method == "tools/call" and request.headers.get("Mcp-Name") != params.get("name"))):
+            return invalid(-32020, "Missing or inconsistent MCP headers")
+        if not isinstance(meta.get(protocol.CAPS_KEY), dict):
+            return invalid(-32602, "Missing client capabilities")
+    if method == "server/discover":
+        _auth(request, authorization)
+        return reply({"supportedVersions": versions, "capabilities": {"tools": {}},
+                      "_meta": {"io.modelcontextprotocol/serverInfo": SERVER_INFO}})
     if method in ("initialize", "ping"):
         _auth(request, authorization)
         if method == "ping":
-            return {"jsonrpc": "2.0", "id": body.id, "result": {}}
-        return {"jsonrpc": "2.0", "id": body.id, "result": {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {"tools": {}},
-            "serverInfo": SERVER_INFO,
-        }}
-
+            return reply({})
+        version = params.get("protocolVersion")
+        return reply({"protocolVersion": version if version in protocol.LEGACY_VERSIONS else PROTOCOL_VERSION,
+                      "capabilities": {"tools": {}}, "serverInfo": SERVER_INFO})
     if method.startswith("notifications/"):
         _auth(request, authorization)
-        return {"jsonrpc": "2.0", "id": body.id, "result": {}}
+        return Response(status_code=202)
 
     if method == "tools/list":
         row = _auth(request, authorization)
         scopes = set((row.get("scopes") or "").split(","))
         # **只列这个令牌调得动的工具**。列出一个调用必然 401 的工具，
         # 对面的 Agent 只会反复重试然后给用户一个说不清的失败。
-        return {"jsonrpc": "2.0", "id": body.id, "result": {
-            "tools": shared_tools.listed(scopes),
-        }}
+        return reply({"tools": shared_tools.listed(scopes)})
 
     if method == "tools/call":
         name = str(params.get("name") or "")
@@ -118,7 +146,6 @@ async def rpc(body: RpcBody, request: Request,
         row = _auth(request, authorization, need=spec.scope)
         from app.core import audit
         audit.record("mcp", "tools/call", target=name, actor_name=str(row.get("name") or ""))
-        return {"jsonrpc": "2.0", "id": body.id,
-                "result": await shared_tools.call(name, params.get("arguments") or {})}
+        return reply(await shared_tools.call(name, params.get("arguments") or {}))
 
     raise HTTPException(400, f"不支持的方法：{method}")

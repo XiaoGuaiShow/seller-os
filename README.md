@@ -93,7 +93,7 @@ SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与�
 
 **团队成员**直接打开管理员提供的网址，使用自己的账号登录，无需在电脑上安装 SellerOS。
 
-**管理员**初次部署可以在 Linux 或 macOS 上运行以下命令。请准备好 Git、Python 3.9+ 和 Node.js 18+。
+**管理员**初次部署可以在 Linux 或 macOS 上运行以下命令。请准备好 Git、Python 3.12+ 和 Node.js 22.12+。
 
 ```bash
 git clone https://github.com/XiaoGuaiShow/seller-os.git

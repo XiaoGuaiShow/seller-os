@@ -18,6 +18,7 @@ function metricsToPulse(asin: string, marketplace: string, m: Record<string, any
     title: m.title ?? null, brand: m.brand ?? null, image: m.image ?? null,
     price: m.price ?? null, bsr: m.bsr ?? null, bsr_category: m.bsr_category ?? null,
     sub_rank: m.sub_rank ?? null, sub_category: m.sub_category ?? null,
+    sales_basis: m.sales_basis,
     est_sales: m.est_sales ?? null, rating: m.rating ?? null, review_count: m.review_count ?? null,
     variations: m.variations ?? null, coupon: m.coupon ?? null, deal: m.deal ?? null,
     inventory: m.inventory ?? null,

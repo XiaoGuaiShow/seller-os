@@ -76,7 +76,7 @@ export default function AsinTable({ rows, marketplace, onRefresh, onRemove }: {
             <th className="amx-prod">商品</th>
             <th className="amx-num">价格</th>
             <th className="amx-num">类目排名</th>
-            <th className="amx-num">月销</th>
+            <th className="amx-num">{rows.some(r => r.state.kind === "ok" && r.state.pulse?.sales_basis) ? "父体月销估算" : "月销"}</th>
             <th className="amx-num">评分</th>
             <th className="amx-num">评论</th>
             <th className="amx-num">变体</th>
@@ -127,7 +127,7 @@ export default function AsinTable({ rows, marketplace, onRefresh, onRemove }: {
                         </small>
                       )}
                     </td>
-                    <Num label="月销" change={<Change v={delta.est_sales} kind="count" />}>{fmtVol(pulse!.est_sales)}</Num>
+                    <Num label={pulse?.sales_basis || "月销"} change={<Change v={delta.est_sales} kind="count" />}>{fmtVol(pulse!.est_sales)}</Num>
                     <Num label="评分">{pulse!.rating != null ? <>{pulse!.rating.toFixed(1)}<span className="amx-star"><Icon name="star" size={11} strokeWidth={0} /></span></> : "—"}</Num>
                     <Num label="评论" change={<Change v={delta.review_count} kind="count" />}>{fmtVol(pulse!.review_count)}</Num>
                     <Num label="变体">{pulse!.variations != null ? pulse!.variations : "—"}</Num>

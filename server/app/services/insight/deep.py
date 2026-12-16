@@ -618,7 +618,7 @@ jobs.register(jobs.Kind(
     key="deep_reviews", label="评论聚类", group="deep",
     steps=[("fetch", "取评论"), ("tag", "AI 打主题标签"), ("compute", "程序计数"), ("ai", "AI 写改法")],
     run=run_reviews, validate=_asin_site,
-    source_note="要 Sorftime 的评论原文（Helium 10 / 西柚只给评价主题汇总，数不出差评主题占比）",
+    source_note="本报告按好评和差评分组取证并聚类，使用 Sorftime。西柚的限量原文样本在选品附加项中提供",
     estimate=lambda _p: fetch.cost_of(["product_detail", "product_reviews", "product_reviews", "product_customers_say"]),
     title=lambda p: f"{p['asin']} · {p['site']}", extra={"module": MODULE}))
 

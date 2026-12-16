@@ -13,8 +13,8 @@
 （``get_category_keywords``，每 20 个词 1 积分，和原来拓词差不多）。2026-12-10 实调：生成 500、竞争各 5、
 评价 5、季节 5、新品按历史月数每 6 个月 5（三年约 30）。价格带也是按月数收（约 30），Top100 已经能算，不取。
 
-做不到的如实说：买家声音（**西柚没有评论内容**：评价分析只有星级 / 评分数分布，对方指南原话
-「分布数据不能说明具体差评原因」）、1688 货源、专利。
+类目评价分析只有分布。VIP 商品评论原文单独授权，按真实返回条数计费。
+不提供 1688 货源和专利。
 商品行是**父体**（primaryAsin，销量已含全部变体），直接加不会重复计。
 """
 from __future__ import annotations
@@ -51,13 +51,61 @@ _RANGE_FILTERS = {"units_min": ("sales", "min"), "units_max": ("sales", "max")}
 _POST_FILTERS = {"price_min": ("avg_price", "min"), "price_max": ("avg_price", "max")}
 
 
+def _review_args(schema: Dict[str, Any], asin: str, site: str) -> dict:
+    """只在实时目录明确给出可限量的入参时调用，禁止猜测默认页大小。"""
+    props = schema.get("properties", {})
+    limit = next((k for k in ("page_size", "pageSize", "limit", "size", "max_reviews", "maxResults")
+                  if k in props and props[k].get("type") in ("integer", "number")), None)
+    country = next((k for k in ("country", "marketplace", "site") if k in props), None)
+    if not country or "asin" not in props or not limit:
+        raise ValueError("评论工具缺少明确的站点、ASIN 或条数限制，已跳过")
+    rule = props[limit]
+    if rule.get("minimum", 0) > 10 or rule.get("maximum", 10) < 10 or 10 not in rule.get("enum", [10]):
+        raise ValueError("评论工具不支持每次限制 10 条，已跳过")
+    args = {country: site, "asin": asin, limit: 10}
+    for key, val in {**_AUDIT, "page": 1, "page_no": 1, "pageNum": 1}.items():
+        if key in props:
+            args[key] = val
+    if set(schema.get("required", [])) - args.keys():
+        raise ValueError("评论工具有未识别的必填项，已跳过")
+    return args
+
+
+def _reviews(asin, data):
+    rows = data
+    if isinstance(data, dict):
+        if str(data.get("asin") or asin).upper() != asin.upper():
+            return None
+        rows = next((data[k] for k in ("reviews", "items", "list", "records") if isinstance(data.get(k), list)), [])
+    grouped = {}
+    samples = []
+    for row in rows[:10] if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or str(row.get("asin") or asin).upper() != asin.upper():
+            continue
+        text = str(row.get("content") or row.get("reviewContent") or row.get("body") or row.get("text") or "").strip()
+        stars = parse.num(row.get("stars", row.get("rating", row.get("star"))))
+        if not text or stars not in (1, 2, 3, 4, 5):
+            continue
+        day = row.get("date") or row.get("reviewDate") or ""
+        sample = f"{asin} {day} {int(stars)}星 {text[:240]}"
+        samples.append(sample)
+        topic = grouped.setdefault(stars, {"topic": f"{int(stars)} 星评论样本", "mention": 0,
+                                          "positive": 0, "negative": 0, "content": sample})
+        topic["mention"] += 1
+        if stars != 3:
+            topic["negative" if stars < 3 else "positive"] += 1
+    if samples:
+        return {"asin": asin, "summary": "\n".join(samples), "topics": list(grouped.values())}
+    return None
+
+
 def configured() -> bool:
     return km.find_config(HOST) is not None
 
 
 def cost_rules() -> Dict[str, int]:
     return {"base": COST["category_row"] + COST["top100"] + COST["fba"] + COST["keyword"] + COST["category_keywords"],
-            "voc_each": 0, "patents": 0, "discover_page": COST["discover_page"]}
+            "voc_each": 5, "patents": 0, "discover_page": COST["discover_page"]}
 
 
 def _month_first() -> str:
@@ -420,6 +468,26 @@ class XiyouSelection:
             if not err:
                 break
         return data, err
+
+    async def voc(self, asins: List[str], site: str) -> Tuple[List[Dict[str, Any]], List[str]]:
+        if "asin_reviews" not in self._options or not asins:
+            return [], []
+        tool = "get_asin_reviews"
+        ids = list(dict.fromkeys(asins))
+        try:
+            schema = await self._s.input_schema(tool)
+            jobs = [(tool, _review_args(schema, asin, site)) for asin in ids]
+        except Exception as exc:
+            message = str(exc) if isinstance(exc, ValueError) else "无法读取西柚评论工具目录"
+            return [], [message]
+        out, errors = [], []
+        for asin, (data, err) in zip(ids, await self._s.many(jobs)):
+            item = _reviews(asin, data) if not err else None
+            if item:
+                out.append(item)
+            else:
+                errors.append(err or f"{asin} 无可核对的评论原文和星级")
+        return out, errors
 
     async def category_insight(self, node: str, site: str) -> Tuple[Dict[str, Any], List[str]]:
         if OPT_INSIGHT not in self._options:

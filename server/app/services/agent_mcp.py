@@ -66,7 +66,7 @@ def _redact(spec: dict[str, Any]) -> dict[str, Any]:
         if key == "url":
             out[key] = re.sub(r"(key=)[^&]+", r"\1***", str(val))
         elif key == "headers" and isinstance(val, dict):
-            out[key] = {k: ("***" if k.lower() == "authorization" else v) for k, v in val.items()}
+            out[key] = {k: ("***" if k.lower() in {"authorization", "secret-key", "x-api-key", "api-key", "cookie"} else v) for k, v in val.items()}
         elif key == "env" and isinstance(val, dict):
             out[key] = dict.fromkeys(val, "***")
         else:

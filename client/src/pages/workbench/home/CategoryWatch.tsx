@@ -74,13 +74,15 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
 
   const desc = mode === "category"
     ? `真实类目排行。推荐用这个品类的真实 ASIN 反查（自动定位所属类目）或粘贴 nodeId；类目词匹配 ${sourceName} 可能有偏差`
+    : dataSource === "sellersprite"
+    ? "按标题关键词筛选商品，按销售额排列。商品列表和关键词月购买分别查询，共两次调用。"
     : "这个关键词在亚马逊的真实搜索结果排行：所见即所得，但含广告位与周边配件，天然偏杂";
   return (
     <Card title="类目快照" desc={desc}
       actions={
         <>
           <Segmented<Mode> value={mode} onChange={(m) => status !== "loading" && setMode(m)} options={[
-            { value: "category", label: "类目榜" }, { value: "keyword", label: "搜索排行" },
+            { value: "category", label: "类目榜" }, { value: "keyword", label: dataSource === "sellersprite" ? "标题匹配" : "搜索排行" },
           ]} />
           <span className="dsx-search cw-search">
             <Icon name="search" size={14} />
@@ -96,7 +98,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
       }>
       {status === "idle" && (
         <EmptyState compact icon="market" title={mode === "category" ? "输入一个 ASIN，看它所在类目的榜单" : "输入一个关键词，看它的搜索排行"}
-          desc="出价格带分布、榜单异动和 TOP 榜。每次分析会消耗一次数据源调用，结果会缓存下来。" />
+          desc="出价格带分布、榜单异动和 TOP 榜。按实际查询次数消耗数据源额度，结果会缓存下来。" />
       )}
 
       {status === "loading" && !result && <Skeleton rows={5} />}
@@ -112,7 +114,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
                 <Pill>{result.source === "asin" ? "ASIN 反查" : result.source === "nodeId" ? "nodeId" : "类目词匹配"}</Pill>
               </>
             ) : (
-              <span>关键词「<b>{result.query}</b>」的真实搜索排行</span>
+              <span>关键词「<b>{result.query}</b>」的{result.sample_basis || "真实搜索排行"}</span>
             )}
             {cachedTs && (
               <span className="cw-ts">数据 {new Date(cachedTs).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
@@ -172,7 +174,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
             <div className="cw-panel-hd">TOP 榜<span>前 {result.top.length}</span></div>
             <div className="dsx-table-wrap">
               <table className="dsx-table cw-tbl">
-                <thead><tr><th className="num">#</th><th>产品</th><th className="num">价格</th><th className="num">BSR</th><th className="num">月销</th><th className="num">评分</th><th className="num">评论</th></tr></thead>
+                <thead><tr><th className="num">#</th><th>产品</th><th className="num">价格</th><th className="num">BSR</th><th className="num">{result.sales_basis || "月销"}</th><th className="num">评分</th><th className="num">{result.data_source === "sellersprite" ? "评分人数" : "评论"}</th></tr></thead>
                 <tbody>
                   {result.top.map(p => (
                     <tr key={p.asin || p.rank}>

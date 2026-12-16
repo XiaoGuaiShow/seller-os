@@ -46,6 +46,7 @@ class _MCPHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}")
         method = body.get("method")
         params = body.get("params") or {}
+        self.request_id = body.get("id")
         _MCPHandler.calls.append((method, params))
 
         if method == "initialize":
@@ -80,7 +81,7 @@ class _MCPHandler(BaseHTTPRequestHandler):
         return self._sse({"content": [{"type": "text", "text": "Please specify the site to query"}]})
 
     def _sse(self, result):
-        payload = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result})
+        payload = json.dumps({"jsonrpc": "2.0", "id": self.request_id, "result": result})
         raw = f"event: message\ndata: {payload}\n\n".encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")

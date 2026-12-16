@@ -7,8 +7,8 @@ Responsibilities:
   1. LLM model config  → config.yaml model + fallback_providers
                           + ~/.hermes/.env API key variables
   2. Sorftime key      → mcp_servers.sorftime URL query param
-  3. SIF key           → mcp_servers.sif_mcp Bearer token
-  4. SellerSprite key  → mcp_servers.sellersprite (stdio MCP)
+  3. SIF key           → mcp_servers.sif_mcp secret-key
+  4. SellerSprite key  → mcp_servers.sellersprite (MCP V2 HTTP)
   5. All three keys    → ~/.ivyea/mcp.json, so IvyeaAgent (the default brain)
                           can reach the same data sources — without this a
                           fresh install has the keys in System Settings and an
@@ -31,7 +31,6 @@ logger = logging.getLogger("seller_os.services.hermes_config_sync")
 
 _HERMES_CFG  = Path.home() / ".hermes" / "config.yaml"
 _HERMES_ENV  = Path.home() / ".hermes" / ".env"
-_MCP_SCRIPT  = Path(__file__).resolve().parents[2] / "tools" / "sellersprite_mcp.py"
 
 
 def _agent_mcp_file() -> Path:
@@ -89,33 +88,41 @@ def sync_sorftime(key: str) -> None:
     _save(cfg)
 
 
-def sync_sif(key: str) -> None:
-    """Update SIF MCP Bearer token in hermes config."""
+def _managed_http(item: dict, name: str, key: str) -> None:
+    from app.services.sellersprite_service import _BASE
+    from app.services.auto_wire_sources import SIF
+
+    item["url"] = _BASE if name == "sellersprite" else SIF["url"]
+    for field in ("command", "args"):
+        item.pop(field, None)
+    if isinstance(item.get("env"), dict):
+        item["env"].pop("SELLERSPRITE_KEY", None)
+        if not item["env"]:
+            del item["env"]
+    headers = item.get("headers")
+    item["headers"] = {k: v for k, v in (headers if isinstance(headers, dict) else {}).items()
+                       if k.lower() not in {"authorization", "secret-key"}}
+    item["headers"]["secret-key"] = key
+
+
+def _sync_http(name: str, key: str) -> None:
+    if not key:
+        return
     cfg = _load()
-    mcp = cfg.setdefault("mcp_servers", {})
-    sif = mcp.setdefault("sif_mcp", {})
-    sif["url"] = "https://mcp.sif.com/mcp"
-    sif.setdefault("timeout", 120)
-    sif.setdefault("connect_timeout", 60)
-    if key:
-        sif.setdefault("headers", {})["Authorization"] = f"Bearer {key}"
+    entry = cfg.setdefault("mcp_servers", {}).setdefault(name, {})
+    _managed_http(entry, name, key)
+    entry.pop("transport", None)
+    entry.setdefault("timeout", 120)
+    entry.setdefault("connect_timeout", 60)
     _save(cfg)
+
+
+def sync_sif(key: str) -> None:
+    _sync_http("sif_mcp", key)
 
 
 def sync_sellersprite(key: str) -> None:
-    """Register sellersprite stdio MCP in hermes config."""
-    cfg  = _load()
-    mcp  = cfg.setdefault("mcp_servers", {})
-    entry = mcp.setdefault("sellersprite", {})
-
-    script = str(_MCP_SCRIPT)
-    python  = _python_bin()
-    entry["command"] = python
-    entry["args"]    = [script]
-    entry["env"]     = {"SELLERSPRITE_KEY": key} if key else {}
-    entry.setdefault("timeout", 30)
-
-    _save(cfg)
+    _sync_http("sellersprite", key)
 
 
 def sync_agent_mcp(updates: Dict[str, Any]) -> None:
@@ -154,24 +161,14 @@ def sync_agent_mcp(updates: Dict[str, Any]) -> None:
         servers["sorftime"] = item
         changed = True
 
-    key = str(updates.get("sif_key") or "").strip()
-    if key:
-        item = entry("sif_mcp")
-        item.update({"transport": "http", "url": "https://mcp.sif.com/mcp", "trusted": True, "readOnly": True})
-        headers = item.get("headers")
-        item["headers"] = {**(headers if isinstance(headers, dict) else {}),
-                           "Authorization": f"Bearer {key}"}
-        servers["sif_mcp"] = item
-        changed = True
-
-    key = str(updates.get("sellersprite_key") or "").strip()
-    if key:
-        item = entry("sellersprite")
-        item.update({"transport": "stdio", "command": _python_bin(),
-                     "args": [str(_MCP_SCRIPT)], "env": {"SELLERSPRITE_KEY": key},
-                     "trusted": True, "readOnly": True})
-        servers["sellersprite"] = item
-        changed = True
+    for name, field in (("sif_mcp", "sif_key"), ("sellersprite", "sellersprite_key")):
+        key = str(updates.get(field) or "").strip()
+        if key:
+            item = entry(name)
+            _managed_http(item, name, key)
+            item.update({"transport": "http", "trusted": True, "readOnly": True})
+            servers[name] = item
+            changed = True
 
     if not changed:
         return
@@ -183,10 +180,6 @@ def sync_agent_mcp(updates: Dict[str, Any]) -> None:
         path.chmod(0o600)   # it holds API keys
     except OSError:
         logger.debug("path.chmod 失败（旁路，已忽略）", exc_info=True)
-
-
-def _python_bin() -> str:
-    return os.environ.get("SELLER_OS_PYTHON", "python3")
 
 
 def _read_env_file() -> Dict[str, str]:

@@ -19,7 +19,9 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const ROOT = new URL("../src", import.meta.url).pathname;
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../src", import.meta.url));
 const SKIP_DIRS = new Set(["agents", "node_modules", "dist"]);
 const ALLOW = new Set(["lib/errText.ts", "api/client.ts"]);
 const PATTERN = /\.response\s*\??\.\s*data\s*\??\.\s*detail/;

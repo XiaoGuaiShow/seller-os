@@ -1,7 +1,7 @@
 ---
 name: amazon-ad-campaign-optimization-xlsx
-description: Use when 用户需要把多份 Amazon SP/SB 搜索词报告 CSV 转成一份 8-sheet 的 Excel 广告优化方案（现状诊断 / 核心动作 / 新建 campaign / 否词 / 加码 / 预算重分配 / 执行 checklist / 风险），视觉效果对齐 5/12 FKPCAM 金标准模板，并用 SIF MCP 做关键词竞争与需求增强。
-version: 1.0.0
+description: Use when 用户需要把多份 Amazon SP/SB/SD 报告（CSV、XLSX、XLSM） 转成一份 8-sheet 的 Excel 广告优化方案（现状诊断 / 核心动作 / 新建 campaign / 否词 / 加码 / 预算重分配 / 执行 checklist / 风险），视觉效果对齐 5/12 FKPCAM 金标准模板，仅在单独授权时用 SIF MCP 做关键词竞争与需求增强。
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -17,13 +17,13 @@ metadata:
 ## When to Use
 
 触发条件（任一）：
-- 用户上传 Amazon SP/SB 搜索词报告 CSV，要求"出一份广告优化方案"
+- 用户上传 Amazon SP/SB/SD 报告（CSV、XLSX、XLSM），要求"出一份广告优化方案"
 - 用户上传多个按广告结构拆出的搜索词 CSV（如 自动 / 广泛 / 词组 / 核心 / 捡漏），要求判断哪些词该加码、降价、否定，或问是否需要新建广告活动
 - 用户说"按 FK50 那份格式做"/"复刻 5/12 那份 xlsx"/"做成 8 sheet 的 Excel"
 - 用户给定 ASIN+CSV+目标后要求"系统性诊断+重排预算+给执行 checklist"
 
 不要在以下场景调用：
-- 仅看销量/排名趋势 → 用 `mcp_sif_mcp_ops_get_asin_traffic_trend`
+- 仅看销量/排名趋势 → 在授权后按目录查找趋势工具
 - 仅做单 ASIN 全维度审计（非广告优化）→ 用 `amazon-asin-cosmo-rufus-audit`
 - 仅做搜索词分类（无需 xlsx）→ 用 `zach-search-term-report-analyzer`
 
@@ -46,32 +46,27 @@ metadata:
 - `volume` — 冲量，可容忍偏高 ACOS
 - `clearance` — 清货，aggressive 拉量
 - `launch` — 新品冲量+学习
-- `volume_with_top_of_search_push` — 冲量 + 必拿首页顶部坑位（要求新建 ToS-Only campaign）
+- `volume_with_top_of_search_push` — 冲量并提高顶部曝光机会，不承诺只展示在顶部
 
 ## Workflow
 
-### Step 1 — 解析 CSV
+以下命令在本次独立任务目录执行。SKILL_DIR 指本技能所在的绝对目录。用含 openpyxl 的 Python 3.12+ 环境。原始报告可以是 CSV、XLSX 或 XLSM，工作簿读取活动工作表。原始文件名应含独立的 SP、SB 或 SD 标记。用户指定的输出路径优先，禁止搜索共享缓存和复用旧表。
+SP 手动广告位加价范围为 0% 至 900%。取消加价设为 0%，基础竞价调整和动态竞价策略分别列出。
+
+### Step 1 — 解析报告
 ```bash
-python scripts/parse_csvs.py \
+python3 "$SKILL_DIR"/scripts/parse_csvs.py \
   --csv FILE1 FILE2 ... \
   --asin B0XXX --marketplace US \
   --start-date 2026-04-21 --end-date 2026-05-11 \
-  --out /tmp/ad-skill/{ASIN}_{ts}/aggregated.json
+  --out aggregated.json
 ```
 产出 `aggregated.json`：totals / by_campaign / by_keyword / top30_search_terms。
-中英列名兼容（见 `scripts/parse_csvs.py` 的 `COLUMN_ALIASES`）；陌生列名报错而不是静默丢弃。
+展示量、点击量、花费、订单和销售额均为必需列，缺失、歧义或数字无效时先停止并提示。额外列保留在源文件。
 
-### Step 2 — SIF 数据增强（顺序固定，可降级）
+### Step 2 — 可选的 SIF 数据增强
 
-按以下 5 工具依次调用。**每个调用失败标"未获取到"继续**，不阻断流程。
-
-1. `mcp_sif_mcp_ads_get_asin_ad_window_feature_profile` — 必跑，给广告画像
-2. `mcp_sif_mcp_market_get_asin_keyword_signals` — `topN=50, time_value=30`
-3. `mcp_sif_mcp_market_get_keyword_demand` — 保护词全跑（≤20 个）
-4. `mcp_sif_mcp_market_get_keyword_competition` — 取 top-3 花费词 + 保护词去重 ≤ **8 个**（这个工具单次 ASIN 不能超过 8 keyword）
-5. `mcp_sif_mcp_ads_get_asin_campaign_contribution_overview` — 只在 `aggregated.totals.acos > 0.4` 或 由用户指出的异常窗口才跑
-
-把所有响应合并成 `sif_data.json` 写到同一个 run 目录。
+默认只分析上传报告。仅在用户明确选择 SIF 并授权用量时，先核对当前工具目录、站点和入参，再在授权范围内取广告画像、关键词需求或竞争数据。不可硬编码工具前缀。将取到的证据写入 sif_data.json。未授权或失败时标记缺失，禁止从其他来源补取。
 
 ### Step 3 — LLM 出 plan.json
 
@@ -94,24 +89,24 @@ meta / diagnosis / actions / new_campaigns / negatives / boost / budget_redistri
 
 ### Step 4 — 渲染 xlsx
 ```bash
-python scripts/build_xlsx.py \
+python3 "$SKILL_DIR"/scripts/build_xlsx.py \
   --plan plan.json \
   --aggregated aggregated.json \
-  --risk-template templates/risk_text.md \
-  --out ~/.hermes/cache/{ASIN}_广告优化方案_{YYYYMMDD}.xlsx
+  --risk-template "$SKILL_DIR"/templates/risk_text.md \
+  --out plan.xlsx
 ```
-路径已存在时自动追加 `_v2/_v3`，绝不覆盖。
+必须使用新任务目录。首页 A1 包含独立的目标 ASIN。不得将旧任务产物改名交付。
 
 ### Step 5 — 自检
 ```bash
-python scripts/verify_xlsx.py ~/.hermes/cache/{ASIN}_广告优化方案_{YYYYMMDD}.xlsx
+python3 "$SKILL_DIR"/scripts/verify_xlsx.py plan.xlsx
 ```
 - HARD 失败（exit 1）：sheet 数 / 名 / 标题色 / 字体
 - SOFT 警告（exit 0）：行数偏少 / 合并区少 / 列宽漂移 / 保护词块缺 / R3 红字缺
 - 端到端 smoke 用 `--strict-soft` 把 SOFT 也升级成失败
 
 ### Step 6 — 交付
-- 把 xlsx 路径用 `MEDIA:` 前缀回给用户
+- 通过校验后，单独一行回传 MEDIA: 和本次 plan.xlsx 的绝对路径。失败时不标完成。
 - 简短摘要：今日 ACOS / 单量 / 黑洞词数 / 否词 / 加码数 / 新建 campaign 数 / 预期变化
 
 ## Files
@@ -132,7 +127,7 @@ python scripts/verify_xlsx.py ~/.hermes/cache/{ASIN}_广告优化方案_{YYYYMMD
 2. **不投 SBV / 不走 Vine** — `actions` / `new_campaigns` 中绝不出现 SBV 或 Vine 建议。
 3. **预设产品配置** — 不要默认产品有 4G/WiFi/电池/IP 等卖点；只用 `product_notes` 显式给的信息。
 4. **CSV 列名不识别** — 若缺的是常规字段（如 spend/orders），把列名加到 `COLUMN_ALIASES`，不要改业务逻辑；若导出的搜索词报告本身没有 `Campaign` 列，`parse_csvs.py` 现已回退到文件名 stem 作为 campaign，因此临时文件应尽量保留原始文件名（不要只传 `source_xxx.csv` 这类无语义名字）。
-5. **KeywordCompetition 超过 8 个** — SIF 工具单次 ASIN ≤8 keyword，记得去重。
+5. **额外用量** — 只有单独授权后才用 SIF，按当前工具目录核对输入上限。
 6. **SBV 词在保护词里** — 保护词不能带 "video" / "sbv" 类描述符；如用户提了，按视频流量过滤后再传入。
 7. **LLM 多生成字段** — 必须按 schema 严格出 JSON；多出字段或漏字段都丢回 LLM 重出，不要在 build_xlsx 里硬塞默认值。
 8. **金标准视觉漂移** — 改 build_xlsx.py 的 `class C` / `class H` / `SHEETS_CONFIG` 之前必须先核对 `references/visual_spec.md`，否则 verify_xlsx 报 H3/H4。

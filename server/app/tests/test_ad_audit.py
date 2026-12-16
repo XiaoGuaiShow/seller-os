@@ -64,17 +64,17 @@ def _xlsx_bytes(path: Path) -> bytes:
 # ---------- preview / detection ----------
 
 
-def test_detect_ad_type_sp_from_columns():
+def test_generic_search_term_does_not_identify_type():
     from app.services.ad_audit import _detect_ad_type
 
     cols = ["Date", "Customer Search Term", "Match Type", "Impressions"]
-    assert _detect_ad_type(cols, "report.xlsx") == "SP"
+    assert _detect_ad_type(cols, "report.xlsx") == ""
 
 
-def test_detect_ad_type_sd_wins_over_filename():
+def test_explicit_sd_wins_over_filename():
     from app.services.ad_audit import _detect_ad_type
 
-    cols = ["Date", "Viewable Impressions", "Clicks", "Spend"]
+    cols = ["Date", "Sponsored Display Campaign", "Viewable Impressions", "Clicks", "Spend"]
     # Filename says SP but columns say SD — columns win.
     assert _detect_ad_type(cols, "sp_report.xlsx") == "SD"
 
@@ -761,3 +761,77 @@ def test_download_html_renders_self_contained(tmp_path, monkeypatch):
     hp2 = ad_audit.download_path("htmljob", "html")
     assert hp2 is not None
     assert hp2.stat().st_mtime == first_mtime
+
+
+def test_xlsx_plan_input_types_and_numbers(tmp_path):
+    from app.services import ad_audit as ad
+    from openpyxl import Workbook
+    import pytest
+
+    parse = ad._bundled_script("parse_csvs.py")["parse_csv"]
+    source = tmp_path / "source_ab12.xlsx"
+    wb = Workbook()
+    wb.active.append(["Impressions", "Clicks", "Spend", "Orders", "Sales"])
+    wb.active.append([100, 1, 0, 0, 0])
+    wb.save(source)
+    meta = {"file_name": "SB_ad.xlsx", "campaign_name": "original"}
+    inputs = ad._prepare_plan_inputs([(meta, source)], tmp_path / "run")
+    rows, info = parse(inputs[0][1])
+    assert info["ad_type"] == "SB" and rows[0].campaign == "original"
+    assert rows[0].spend == 0 and rows[0].orders == 0
+    with pytest.raises(ValueError, match="广告类型"):
+        parse(source)
+    path = tmp_path / "SD_one.csv"
+    path.write_text("Clicks,Spend,Orders,Sales\n1,10,1,2")
+    with pytest.raises(ValueError, match="impressions"):
+        parse(path)
+    for spend in ("", "bad", "NaN", "1%", "—"):
+        path.write_text(f"Impressions,Clicks,Spend,Orders,Sales\n100,1,{spend},1,2")
+        with pytest.raises(ValueError, match="第 2 行 spend"):
+            parse(path)
+
+
+@pytest.mark.asyncio
+async def test_only_current_job_verified_plan_is_downloadable(tmp_path, monkeypatch):
+    from app.services import ad_audit as ad
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ad, "AD_AUDIT_ROOT", tmp_path)
+    job = ad.AdJob(job_id="abc", output_mode="xlsx_plan", asin="B012345678",
+                   sources=[{"file_name": "SB_input.csv", "source_id": "a", "file_ext": "csv"}])
+    ad._write_meta(job)
+    jd = tmp_path / job.job_id
+    source = jd / "source_a.csv"
+    source.write_text("Impressions,Clicks,Spend,Orders,Sales\n100,1,0,0,0")
+    (jd / "plan.xlsx").write_bytes(b"stale")
+    (jd / "report.json").write_text("{}")
+    monkeypatch.setattr(ad.audit_runner, "resolve", lambda _: (SimpleNamespace(label="local", runner="fake"), ""))
+    scenario = "wrong"
+
+    async def run(who, plan, **kw):
+        root = Path(plan.cwd)
+        assert "SB_1.csv" in plan.prompt
+        assert plan.skill == "amazon/amazon-ad-campaign-optimization-xlsx"
+        output = root / "plan.xlsx"
+        if scenario == "outside":
+            output = jd / "plan.xlsx"
+        elif scenario == "bad":
+            output.write_bytes(b"damaged")
+        else:
+            build = ad._bundled_script("build_xlsx.py")["build"]
+            asin = job.asin if scenario == "ok" else "B098765432"
+            template = Path(ad.__file__).resolve().parents[3] / "skills/amazon/amazon-ad-campaign-optimization-xlsx/templates/risk_text.md"
+            build({"meta": {"asin": asin, "title_subject": "Custom title"}}, {"meta": {"asin": asin}},
+                  template.read_text(), output)
+        return SimpleNamespace(text=f"MEDIA: {output}", events=[], cost_cny=0, session_id="local")
+
+    monkeypatch.setattr(ad.audit_runner, "run", run)
+    for scenario in ("wrong", "outside", "bad", "ok"):
+        await ad._run_agent(job)
+        if scenario == "ok":
+            assert job.status == "done", job.error
+            assert ad.download_path(job.job_id, "xlsx") == jd / "plan.xlsx"
+        else:
+            assert job.status == "failed" and ad.download_path(job.job_id, "xlsx") is None
+            if scenario == "wrong":
+                assert "ASIN" in job.error
