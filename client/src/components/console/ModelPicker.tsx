@@ -97,6 +97,7 @@ export default function ModelPicker({
   /** 某家 provider 现拉到的实时清单，覆盖内置那份。 */
   const [live, setLive] = useState<Record<string, string[]>>({});
   const [refreshing, setRefreshing] = useState("");
+  const [refreshError, setRefreshError] = useState<{ pid: string; message: string } | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   /** 「设为默认」的二次确认：全局的事不该点一下就生效。 */
@@ -157,12 +158,21 @@ export default function ModelPicker({
   }, [open]);
 
   const refreshProvider = async (pid: string) => {
+    if (refreshing) return;
     setRefreshing(pid);
+    setRefreshError(null);
     try {
-      const d = await ivyeaProviderModels(pid, true);
-      setLive((m) => ({ ...m, [pid]: d?.catalog?.models || [] }));
-    } catch {
-      // 拉不到就继续用内置清单 —— 面板绝不能因为一次取清单失败而变成空的。
+      const { ok, catalog } = await ivyeaProviderModels(pid, true);
+      // 旧版 agent 取不到实时数据也会把内置或缓存清单标成 ok。
+      if (!ok || !catalog?.ok || catalog.source !== "live" || !catalog.models?.length) {
+        setRefreshError({ pid, message: "未获取到实时模型清单" });
+        return;
+      }
+      setLive((m) => ({ ...m, [pid]: catalog.models }));
+      setQuery("");
+      setActive(0);
+    } catch (e) {
+      setRefreshError({ pid, message: errText(e, "刷新失败") });
     } finally {
       setRefreshing("");
     }
@@ -206,7 +216,7 @@ export default function ModelPicker({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(i + 1, flat.length - 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
-    else if (e.key === "Enter") {
+    else if (e.key === "Enter" && !(e.target as HTMLElement).closest("button")) {
       e.preventDefault();
       if (flat[active]) pick(flat[active].id);
     }
@@ -270,12 +280,17 @@ export default function ModelPicker({
             <div key={g.p.id} className="pop-group">
               <div className="pop-hd">
                 <span>{g.p.label || g.p.id}</span>
-                <button type="button" title="重新拉取这家的模型清单" aria-label="重新拉取模型清单" disabled={refreshing === g.p.id}
+                <button type="button" title="从当前连接获取实时清单" aria-label={`刷新 ${g.p.label || g.p.id} 模型清单`} disabled={!!refreshing}
                         className={refreshing === g.p.id ? "spin" : ""} onClick={() => void refreshProvider(g.p.id)}>
                   <Icon name="regenerate" size={13} />
+                  {refreshing === g.p.id ? "刷新中…" : "刷新"}
                 </button>
               </div>
-              {g.rows.length === 0 && <div className="pop-note">点右边的刷新拉一次清单</div>}
+              {refreshError?.pid === g.p.id ? (
+                <div className="pop-note bad" role="alert">{refreshError.message}，已保留原清单</div>
+              ) : refreshing !== g.p.id && live[g.p.id] ? (
+                <div className="pop-note" role="status">已刷新 · {live[g.p.id].length} 个模型</div>
+              ) : !g.rows.length && !refreshing && <div className="pop-note">点击刷新获取模型清单</div>}
               {g.rows.map((r) => {
                 const idx = flat.indexOf(r);
                 return (
