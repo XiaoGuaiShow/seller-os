@@ -108,9 +108,6 @@
     "createProjectFailed": "Impossibile creare il progetto. Riprova.",
     "createProjectError": "Errore durante la creazione del progetto. Riprova."
   },
-  "version": {
-    "updateAvailable": "Aggiornamento disponibile"
-  },
   "search": {
     "modeProjects": "Progetti",
     "modeConversations": "Conversazioni",

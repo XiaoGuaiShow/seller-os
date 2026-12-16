@@ -36,8 +36,6 @@ function BoardFallback() {
 import ManualModal from "../components/ManualModal";
 import SettingsDialog from "./SettingsDialog";
 import { OPEN_SETTINGS_EVENT } from "../lib/settingsNav";
-import UpdateModal from "../components/UpdateModal";
-import WhatsNew, { pendingRelease, type Release } from "../components/WhatsNew";
 import Tour from "../components/Tour";
 import IvyeaAgentDock from "./IvyeaAgentDock";
 import { FabAccessoryHost } from "../lib/fabAccessories";
@@ -49,8 +47,6 @@ import { TopbarSlotHost } from "../lib/uiSlots";
 import { BOARD_PREFS_EVENT, getPinnedBoards, pushRecentBoard } from "../lib/boardPrefs";
 import { TOURS, hasTour } from "../lib/tours";
 import { INBOX_CHANGED_EVENT, fetchInbox } from "../api/insights";
-import { getServerVersion } from "../api/settings";
-import { getUpdateInfo, type UpdateInfo } from "../api/setup";
 import { pageTone } from "../lib/pageTone";
 import BrandLogo from "../components/BrandLogo";
 
@@ -148,12 +144,6 @@ export default function MainLayout() {
     return () => { alive = false; window.removeEventListener("seller-os:pinned-changed", onChange); };
   }, []);
 
-  const [appVersion, setAppVersion] = useState("dev");
-  /* 升级后的一次性更新说明。在 state 初值里判定（只读 localStorage，不发请求），
-     这样它和第一帧一起出现，不会先让人看半秒界面再糊上来一个弹窗。 */
-  const [release, setRelease] = useState<Release | null>(() => pendingRelease(role === "admin"));
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const [updating, setUpdating] = useState(false);
   // 主题清单、图标、中文名、圆点色全部来自 lib/themes —— 这里曾经是五张手抄表，
   // 其中四套主题的强调色和 CSS 里的 --acc 已经对不上（选择器圆点和真实界面两个色）。
   const [theme, setTheme] = useState<string>(() => {
@@ -291,52 +281,6 @@ export default function MainLayout() {
     }
   }, [location.pathname]);
 
-  useEffect(() => {
-    let alive = true;
-    getServerVersion()
-      .then((v) => {
-        if (alive && v) setAppVersion(v);
-      })
-      .catch(() => void 0);
-    return () => { alive = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!isAdmin) return;
-    let alive = true;
-    const checkUpdate = async () => {
-      try {
-        const data = await getUpdateInfo(8000);
-        if (!alive) return;
-        setUpdateInfo(data);
-        if (data.current) setAppVersion(data.current);
-      } catch {
-        // Silent: a blocked GitHub/network check should not distract normal use.
-      }
-    };
-    checkUpdate();
-    const timer = window.setInterval(checkUpdate, 6 * 60 * 60 * 1000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [isAdmin]);
-
-  const startUpdate = async () => {
-    if (updating) return;
-    if (updateInfo && !updateInfo.update_available) {
-      alert(updateInfo.detail || "当前没有可用的 SellerOS 发布包。");
-      return;
-    }
-    if (updateInfo && !updateInfo.platform_update_supported) {
-      alert(updateInfo.detail || "当前平台暂不支持应用内自动更新，将打开 Release 页面。");
-      window.open(BRAND.releases, "_blank", "noopener,noreferrer");
-      return;
-    }
-    // In-app modal drives the whole flow: download w/ progress → install → poll
-    // health until the new version answers. No external WinForms window.
-    setUpdating(true);
-  };
   const [manualOpen, setManualOpen] = useState(false);
   // 系统配置改成对话框（见 components/AppDialog）。用全局事件而不是层层传回调：
   // 触发点散在账户菜单、花费芯片、任务台的模型行、能力市场的"去填密钥"里，
@@ -446,12 +390,6 @@ export default function MainLayout() {
   useEffect(() => {
     if (location.pathname === "/console") setLastConsoleSession(activeSessionId);
   }, [location.pathname, activeSessionId]);
-
-  const versionLabel = appVersion.startsWith("v") ? appVersion : `v${appVersion}`;
-  const hasUpdate = !!updateInfo?.update_available;
-  const updateTitle = updateInfo
-    ? updateInfo.detail
-    : "检测更新";
 
   const renderNavItem = (b: BoardEntry) => (
     <NavLink
@@ -628,19 +566,12 @@ export default function MainLayout() {
             </>
           )}
         </nav>
-        {/* 左下角账户区 —— 顶栏那 8 个常驻按钮和原来的版本行都收进了它的菜单。
-            版本号在副标题里常驻，有更新时头像挂红点。 */}
         <AccountMenu
           collapsed={railCollapsed}
           username={username}
           isAdmin={isAdmin}
           theme={theme}
           onSelectTheme={selectTheme}
-          versionLabel={versionLabel}
-          hasUpdate={hasUpdate}
-          updateTitle={updateTitle}
-          updating={updating}
-          onUpdate={startUpdate}
           isConsoleShell={isConsoleShell}
           onToggleShell={toggleShell}
           onManual={() => setManualOpen(true)}
@@ -726,8 +657,6 @@ export default function MainLayout() {
       {settingsSection !== null && (
         <SettingsDialog section={settingsSection || undefined} onClose={() => setSettingsSection(null)} />
       )}
-      {updating && <UpdateModal currentVersion={appVersion} onClose={() => setUpdating(false)} />}
-      {release && <WhatsNew release={release} onClose={() => setRelease(null)} />}
       {tourOn && hasTour(location.pathname) && (
         <Tour steps={TOURS[location.pathname]} onClose={() => setTourOn(false)} />
       )}

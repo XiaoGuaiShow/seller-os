@@ -108,9 +108,6 @@
     "createProjectFailed": "Projekt konnte nicht erstellt werden. Bitte erneut versuchen.",
     "createProjectError": "Fehler beim Erstellen des Projekts. Bitte erneut versuchen."
   },
-  "version": {
-    "updateAvailable": "Update verfügbar"
-  },
   "search": {
     "modeProjects": "Projekte",
     "modeConversations": "Unterhaltungen",

@@ -1,4 +1,4 @@
-"""首次运行向导 + 应用内更新的业务层（路由在 routers/setup.py，只解析参数、包响应）。
+"""首次运行向导的业务层（路由在 routers/setup.py，只解析参数、包响应）。
 
 安装流产出纯文本行，``data:`` 帧由路由加（2026-12-08 解耦整改，见 ADR-0062）。
 
@@ -21,28 +21,16 @@ Design notes
 """
 from __future__ import annotations
 
-from app.core.brand import RELEASE_API, RELEASES, WINDOWS_ASSET
-from app.core.errors import ServiceError
 from app.core.proc import no_window_kwargs
 import asyncio
-import logging
-import json
 import os
 import shlex
 import shutil
-import subprocess
 import sys
-import tempfile
-import threading
-import urllib.error
-import urllib.request
-import zipfile
 from pathlib import Path
 from typing import AsyncGenerator
 from app.core import hub_settings as _hs
-from app.core.version import app_version
 
-logger = logging.getLogger("seller_os.services.setup_service")
 
 # Mapping from the agent name the frontend sends to the npm package to install.
 _INSTALLABLE: dict[str, str] = {
@@ -50,28 +38,6 @@ _INSTALLABLE: dict[str, str] = {
     "claude": "@anthropic-ai/claude-code",
 }
 _COMPONENTS = {"ivyea-agent", "legacy", "hermes", "codex", "claude", "all"}
-_LATEST_RELEASE_API = RELEASE_API
-
-
-def _version_tuple(value: str) -> tuple[int, int, int] | None:
-    text = (value or "").strip().lstrip("vV")
-    parts = text.split(".")
-    if len(parts) < 3:
-        return None
-    nums: list[int] = []
-    for p in parts[:3]:
-        digits = ""
-        for ch in p:
-            if ch.isdigit():
-                digits += ch
-            else:
-                break
-        if not digits:
-            return None
-        nums.append(int(digits))
-    return nums[0], nums[1], nums[2]
-
-
 # ---------------------------------------------------------------------------
 # Agent install — SSE stream
 # ---------------------------------------------------------------------------
@@ -98,16 +64,6 @@ def _powershell_bin() -> str | None:
 
 
 def _runtime_root() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-
-    candidates = [
-        Path.cwd(),
-        Path(__file__).resolve().parents[3],
-    ]
-    for root in candidates:
-        if (root / "scripts" / "install-components.ps1").is_file():
-            return root
     return Path(__file__).resolve().parents[3]
 
 
@@ -154,73 +110,6 @@ def _ivyea_install_shell(root: Path) -> str:
         f"({ivyea} retrieval sync --json >/dev/null 2>&1 || true) && "
         f"({ivyea} self service-start --host 127.0.0.1 --port 8765 || true)"
     )
-
-
-def _windows_update_supported(root: Path) -> bool:
-    return (
-        sys.platform.startswith("win")
-        and (root / "SellerOS.exe").is_file()
-        and (root / "scripts" / "windows-action-gui.ps1").is_file()
-    )
-
-
-# ── In-app update with real progress (Windows x64) ───────────────────────────
-# Two-phase flow driven by an in-app modal instead of the external WinForms
-# window: (1) the backend downloads the zip itself, exposing live progress;
-# (2) "install" spawns the detached updater with the pre-downloaded zip — it
-# stops this backend, copies files, restarts. The frontend then polls
-# /api/health until the new version is up.
-
-_UPDATE_LOCK = threading.Lock()
-_UPDATE_STATE: dict = {"phase": "idle", "percent": 0, "downloaded": 0, "total": 0,
-                       "error": "", "zip_path": "", "target": ""}
-_UPDATE_ZIP_URL = f"{RELEASES}/latest/download/{WINDOWS_ASSET}"
-
-
-def _update_download_worker(url: str, dest: Path) -> None:
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "SellerOS-updater"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            total = int(resp.headers.get("Content-Length") or 0)
-            _UPDATE_STATE.update(total=total)
-            done = 0
-            with open(dest, "wb") as fh:
-                while True:
-                    chunk = resp.read(256 * 1024)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    done += len(chunk)
-                    _UPDATE_STATE.update(
-                        downloaded=done,
-                        percent=round(100 * done / total, 1) if total else 0)
-        # Integrity gate — a truncated/corrupt download must NEVER reach robocopy,
-        # or it installs a broken onefile exe whose python3xx.dll fails to load
-        # ("找不到指定的模块"). Three checks, cheap → definitive:
-        size = dest.stat().st_size
-        if size < 1024 * 1024:  # sanity: a real bundle is ~90MB
-            raise RuntimeError("下载文件异常偏小，可能不是有效安装包")
-        if total and size != total:  # byte count must match Content-Length exactly
-            raise RuntimeError(
-                f"下载不完整（{size}/{total} 字节），请重试更新")
-        # Full CRC scan of the archive — catches silent truncation/corruption that
-        # a size match alone can miss, and confirms the exe entry is present.
-        try:
-            with zipfile.ZipFile(dest) as zf:
-                bad = zf.testzip()
-                if bad is not None:
-                    raise RuntimeError(f"安装包损坏（{bad} 校验失败），请重试更新")
-                if not any(n in {"SellerOS.exe", "SellerOS/SellerOS.exe"} for n in zf.namelist()):
-                    raise RuntimeError("安装包内未找到 SellerOS.exe，下载可能损坏")
-        except zipfile.BadZipFile:
-            raise RuntimeError("下载的文件不是有效的 zip 安装包，请重试更新")
-        _UPDATE_STATE.update(phase="downloaded", percent=100, zip_path=str(dest))
-    except Exception as exc:  # noqa: BLE001
-        _UPDATE_STATE.update(phase="error", error=f"下载失败：{exc}")
-        try:
-            dest.unlink(missing_ok=True)
-        except OSError:
-            logger.debug("dest.unlink 失败（旁路，已忽略）", exc_info=True)
 
 
 # GBrain 的安装脚本已移除。知识库现在由 IvyeaAgent 自带，GBrain 只剩尚未迁完的
@@ -395,202 +284,7 @@ def setup_status():
     }
 
 
-def update_info():
-    current = app_version()
-    root = _runtime_root()
-    supported = _windows_update_supported(root)
-    fallback_url = f"{RELEASES}/latest"
-    result = {
-        "current": current,
-        "latest": "",
-        "update_available": False,
-        "release_url": fallback_url,
-        "platform_update_supported": supported,
-        "detail": "已是最新版本",
-    }
-
-    try:
-        req = urllib.request.Request(
-            _LATEST_RELEASE_API,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "SellerOS-update-check",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
-    except urllib.error.HTTPError as exc:
-        result["detail"] = ("SellerOS 暂无可访问的发布版本。" if exc.code == 404
-                            else f"暂时无法检测新版本：HTTP {exc.code}")
-        return result
-    except Exception as exc:
-        result["detail"] = f"暂时无法检测新版本：{exc}"
-        return result
-
-    latest = str(data.get("tag_name") or "")
-    release_url = str(data.get("html_url") or fallback_url)
-    if not release_url.startswith(RELEASES + "/"):
-        result["detail"] = "发布地址与 SellerOS 仓库不符，已停止更新。"
-        return result
-    if not latest or (supported and not any(
-        a.get("name") == WINDOWS_ASSET for a in data.get("assets", [])
-    )):
-        result["detail"] = "当前没有适用的 SellerOS 发布包。"
-        return result
-    result["latest"] = latest
-    result["release_url"] = release_url
-
-    current_v = _version_tuple(current)
-    latest_v = _version_tuple(latest)
-    available = bool(current_v and latest_v and latest_v > current_v)
-    result["update_available"] = available
-    if available:
-        if supported:
-            result["detail"] = f"发现新版本 {latest}"
-        else:
-            result["detail"] = f"发现新版本 {latest}，当前平台请查看 Release 手动更新"
-    return result
-
-
-def start_windows_update():
-    """Launch the Windows x64 updater GUI from inside the running app.
-
-    The updater stops this backend process, so this endpoint only starts the
-    detached updater and returns immediately.
-    """
-    root = _runtime_root()
-    if not _windows_update_supported(root):
-        raise ServiceError(400, "应用内更新仅支持 Windows x64 免 Python 包。")
-
-    script = root / "scripts" / "windows-action-gui.ps1"
-    if not script.is_file():
-        raise ServiceError(404, f"更新窗口脚本不存在：{script}")
-
-    ps = _powershell_bin()
-    if not ps:
-        raise ServiceError(500, "PowerShell 不可用，无法启动更新窗口。")
-
-    # The updater is a *visible* WinForms window (it shows the progress bar) and
-    # it STOPS this backend mid-way. So it must be:
-    #   - visible: do NOT pass -WindowStyle Hidden / CREATE_NO_WINDOW, or the
-    #     progress window never appears.
-    #   - detached: DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP so killing this
-    #     backend doesn't kill the updater (previously CREATE_NO_WINDOW kept it as
-    #     a child, so stopping the service also stopped the updater — no progress,
-    #     service never actually stopped/updated).
-    cmd = [
-        ps,
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        str(script),
-        "-Mode",
-        "update",
-    ]
-    creationflags = 0
-    if sys.platform == "win32":
-        creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:
-        subprocess.Popen(
-            cmd,
-            cwd=str(root),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            close_fds=True,
-            creationflags=creationflags,
-        )
-    except Exception as exc:
-        raise ServiceError(500, f"启动更新失败：{exc}") from exc
-
-    return {"ok": True, "detail": "更新窗口已启动。"}
-
-
-def update_download():
-    """Start downloading the latest Windows x64 bundle in the background."""
-    root = _runtime_root()
-    if not _windows_update_supported(root):
-        raise ServiceError(400, "应用内更新仅支持 Windows x64 免 Python 包。")
-    with _UPDATE_LOCK:
-        if _UPDATE_STATE["phase"] == "downloading":
-            return {"ok": True, "detail": "已在下载中"}
-        release = update_info()
-        if not release["update_available"]:
-            raise ServiceError(409, release["detail"])
-        target = release["latest"]
-        dest = Path(tempfile.gettempdir()) / "SellerOS-update.zip"
-        _UPDATE_STATE.update(phase="downloading", percent=0, downloaded=0, total=0,
-                             error="", zip_path="", target=target)
-        threading.Thread(target=_update_download_worker, args=(_UPDATE_ZIP_URL, dest),
-                         daemon=True, name="seller-os-update-download").start()
-    return {"ok": True, "target": target}
-
-
-def update_install():
-    """Spawn the detached updater using the pre-downloaded zip. It stops this
-    backend, copies program files (keeping data/config), and restarts — the
-    frontend keeps polling /api/health until the new version answers."""
-    root = _runtime_root()
-    if not _windows_update_supported(root):
-        raise ServiceError(400, "应用内更新仅支持 Windows x64 免 Python 包。")
-    # Guard against a double-install: two concurrent updaters race on
-    # SellerOS.exe — the 2nd hits a sharing violation (robocopy exit 11) and
-    # reports a scary failure even though the 1st succeeded. Atomically flip to
-    # "installing" so a second call is a no-op.
-    with _UPDATE_LOCK:
-        if _UPDATE_STATE["phase"] == "installing":
-            return {"ok": True, "detail": "已在安装中"}
-        if _UPDATE_STATE["phase"] != "downloaded" or not _UPDATE_STATE["zip_path"]:
-            raise ServiceError(400, "安装包尚未下载完成。")
-        _UPDATE_STATE["phase"] = "installing"
-    script = root / "scripts" / "update-exe.ps1"
-    if not script.is_file():
-        raise ServiceError(404, f"更新脚本不存在：{script}")
-    ps = _powershell_bin()
-    if not ps:
-        raise ServiceError(500, "PowerShell 不可用。")
-
-    # Breadcrumb: record that install was triggered BEFORE spawning, so even if the
-    # updater process never starts there's evidence (the earlier "no update.log at
-    # all" meant the updater never ran — invisible/swallowed).
-    log_path = root / "logs" / "update.log"
-    try:
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(f"\n[update_install] triggered; ps={ps}; script={script}; "
-                     f"zip={_UPDATE_STATE['zip_path']}\n")
-    except Exception:
-        logger.debug("log_path.parent.mkdir 失败（旁路，已忽略）", exc_info=True)
-
-    # Launch via `cmd /c start` rather than a hidden detached Popen: `start` makes
-    # the updater a brand-new independent process (survives this backend being
-    # stopped mid-update — a hidden DETACHED child could be cascade-killed by a job
-    # object), and it runs in a VISIBLE window WITHOUT -NonInteractive, so on error
-    # it pauses on screen instead of vanishing silently. The in-app modal still
-    # polls /api/health for completion.
-    inner = (f'"{ps}" -NoProfile -ExecutionPolicy Bypass -File "{script}" '
-             f'-ZipPath "{_UPDATE_STATE["zip_path"]}"')
-    try:
-        if sys.platform == "win32":
-            # `start "<title>" /min <cmd>` — cmd's start launches powershell as an
-            # independent process in its own (minimized) window, then cmd exits.
-            subprocess.Popen(f'start "SellerOS 更新" /min {inner}', cwd=str(root), shell=True)
-        else:
-            subprocess.Popen([ps, "-File", str(script), "-ZipPath", _UPDATE_STATE["zip_path"]],
-                             cwd=str(root))
-    except Exception as exc:  # noqa: BLE001
-        _UPDATE_STATE["phase"] = "downloaded"  # let the user retry
-        raise ServiceError(500, f"启动安装失败：{exc}") from exc
-    return {"ok": True, "detail": "正在安装，服务即将重启。"}
-
-
 def setup_complete():
     """Mark the first-run wizard as complete."""
     _hs.save({"setup_done": True})
     return {"ok": True}
-
-
-def update_progress() -> dict:
-    """下载 / 安装进度的快照（前端轮询）。"""
-    return dict(_UPDATE_STATE)

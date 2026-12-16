@@ -1,8 +1,6 @@
 """Compatibility tests use only disposable credentials, cookies and paths."""
 from __future__ import annotations
 
-import io
-import json
 import os
 import subprocess
 import sys
@@ -13,9 +11,7 @@ from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 
 from app.core import brand, security
-from app.core.errors import ServiceError
 from app.routers import auth
-from app.services import setup_service as setup
 
 
 @pytest.mark.parametrize("prefix", ["IVYEA_OPS_", "SELLER_OS_"])
@@ -74,38 +70,6 @@ def test_old_session_http_and_socket_and_logout():
         removed = client.post("/logout").headers.get_list("set-cookie")
         for key in (settings.session_cookie_name, brand.LEGACY_COOKIE):
             assert any(h.startswith(key + "=") and "Max-Age=0" in h for h in removed)
-
-
-def test_updates_only_from_own_release(monkeypatch):
-    monkeypatch.setattr(setup, "_windows_update_supported", lambda root: True)
-    monkeypatch.setattr(setup, "app_version", lambda: "v1.0.0")
-    entry = {"tag_name": "v2.0.0", "html_url": brand.RELEASES + "/tag/v2.0.0",
-             "assets": [{"name": brand.WINDOWS_ASSET}]}
-
-    def fake(req, **kw):
-        assert req.full_url == "https://api.github.com/repos/XiaoGuaiShow/seller-os/releases/latest"
-        return io.BytesIO(json.dumps(entry).encode())
-
-    monkeypatch.setattr(setup.urllib.request, "urlopen", fake)
-    assert setup.update_info()["update_available"]
-    assert setup._UPDATE_ZIP_URL == brand.RELEASES + "/latest/download/SellerOS-Windows-x64.zip"
-    entry["html_url"] = "https://github.com/other/project/releases/latest"
-    assert not setup.update_info()["update_available"]
-    entry.pop("html_url")
-    entry["assets"] = []
-    with pytest.raises(ServiceError, match="发布包"):
-        setup.update_download()
-
-
-def test_unpublished_channel_has_no_fallback(monkeypatch):
-    def no_release(req, **kw):
-        raise setup.urllib.error.HTTPError(req.full_url, 404, "missing", {}, None)
-
-    monkeypatch.setattr(setup.urllib.request, "urlopen", no_release)
-    data = setup.update_info()
-    assert not data["update_available"]
-    assert data["release_url"] == brand.RELEASES + "/latest"
-    assert "暂无" in data["detail"]
 
 
 def test_existing_shared_registration_is_not_duplicated(monkeypatch):

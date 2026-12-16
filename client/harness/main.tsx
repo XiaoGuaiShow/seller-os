@@ -42,14 +42,8 @@ if (theme.startsWith("mig:")) {
 localStorage.setItem("seller-os.sidebar.collapsed",
   q.get("sb") === "collapsed" ? "1" : "0");
 
-// ?wn=1 —— 装成"刚升级上来的老用户"：清掉版本更新说明的已读记录，让它再弹一次。
-// ?wn=fresh —— 装成"全新安装第一次打开"：连同这个站写下的全部使用痕迹一起清掉，
-//   并且**不再补写** tour 标记（补了就又变成老用户了）。这一档专门验"新装不该弹"。
-const wn = q.get("wn");
-const fresh = wn === "fresh";
-if (wn) {
-  localStorage.removeItem("seller-os.whatsnew");
-}
+// 模拟首次访问，跳过验证台预设的偏好和引导记录。
+const fresh = q.get("wn") === "fresh";
 if (fresh) {
   for (const k of ["lingxing.ui.v1", "seller-os-home-tab", "seller-os.theme",
                    "seller-os.shell", "seller-os-tour:/dashboard", "seller-os-tour:/console"]) {
@@ -140,19 +134,6 @@ if (q.get("overflow") === "1") {
 // 写进 localStorage：applyAppearance() 是在 src/main 里同步跑的，晚一步就来不及。
 const font = q.get("font");
 if (font) localStorage.setItem("seller-os.ui.font", font);
-
-// 版本更新说明：**默认标成"看过了"**。
-//
-// 上面为了钉主题写了 seller-os.theme、为了跳过引导写了 seller-os-tour:*，而 WhatsNew
-// 正是靠这些痕迹判断"这是个升级上来的老用户"（见 looksLikeReturningUser）——
-// 于是每个全新的浏览器配置一打开任务台，就被一张 .app-dialog 盖在最上面。
-// 它挡的正是输入框：E2E 里 `click(".cc-input")` 点到的是弹层，随后 insertText
-// 一个字也没进输入框，表现为"这一轮跑不起来"（live-turn / followups 都栽在这里，
-// 而且看起来像产品坏了）。?wn=1 / ?wn=fresh 那两档要的就是它弹出来，所以不写。
-if (!wn) {
-  const { RELEASES } = await import("../src/components/WhatsNew");
-  localStorage.setItem("seller-os.whatsnew", JSON.stringify(RELEASES.map((r) => r.id)));
-}
 
 // 灯箱直通车：`window.__openLightbox(src)`。
 //

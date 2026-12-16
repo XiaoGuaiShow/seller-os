@@ -784,10 +784,6 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     ? { needs_setup: true, setup_done: false,
         checks: { password_set: true, any_agent_found: true, agents: { "ivyea-agent": true }, image_set: false } }
     : { needs_setup: false, checks: {} })],
-  ["/setup/update-info", {
-    current: "1.6.1", latest: "1.7.0", update_available: true,
-    release_url: "", platform_update_supported: true, detail: "发现新版本 1.7.0",
-  }],
   ["/budget/summary", {
     known: true, total_tokens: 13_900_000, spend_usd: 42.7, enabled: false,
     limit_usd: 0, ratio: 0, level: "ok", age_seconds: 30,

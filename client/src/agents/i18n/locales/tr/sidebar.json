@@ -108,9 +108,6 @@
     "createProjectFailed": "Proje oluşturulamadı. Lütfen tekrar dene.",
     "createProjectError": "Proje oluşturulurken hata oluştu. Lütfen tekrar dene."
   },
-  "version": {
-    "updateAvailable": "Güncelleme mevcut"
-  },
   "search": {
     "modeProjects": "Projeler",
     "modeConversations": "Konuşmalar",

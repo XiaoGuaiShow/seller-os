@@ -50,4 +50,3 @@ def test_status_shape(monkeypatch):
     out = R.setup_status("u")
     assert set(out) == {"needs_setup", "setup_done", "checks"}
     assert out["checks"]["agents"]["ivyea-agent"] is True and out["checks"]["any_agent_found"] is True
-    assert S.update_progress() == dict(S._UPDATE_STATE)

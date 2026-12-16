@@ -64,9 +64,6 @@ function apiPayload(url, method) {
   if (pathname === "/api/auth/me") return { username: "e2e-admin", role: "admin", permissions: [] };
   if (pathname === "/api/setup/status") return { needs_setup: false, setup_done: true, checks: {} };
   if (pathname === "/api/health") return { ok: true, version: "e2e" };
-  if (pathname === "/api/setup/update-info") {
-    return { current: "e2e", latest: "e2e", update_available: false, platform_update_supported: false };
-  }
   if (pathname === "/api/skill-tools/pinned") return [];
   if (pathname === "/api/autofix/status") return { enabled: false, job: null };
   if (pathname === "/api/ivyea-agent/knowledge/governance") return governance;

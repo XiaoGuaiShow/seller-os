@@ -408,12 +408,6 @@ export async function amazonAction(action: string): Promise<AmazonVerifyResp> {
   return data;
 }
 
-/** 服务端版本号（GET /api/health，免登录）；拿不到返回空串。 */
-export async function getServerVersion(timeout?: number): Promise<string> {
-  const { data } = await api.get<{ version?: string }>("/health", timeout ? { timeout } : undefined);
-  return data?.version ? String(data.version) : "";
-}
-
 // ── 网页搜索（Agent 的 web_search 用哪一家）────────────────────────────────
 
 export type SearchChoice = { id: string; label: string };

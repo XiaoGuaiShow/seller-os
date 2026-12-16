@@ -5,10 +5,6 @@ import os
 from typing import Mapping, MutableMapping, Optional
 
 PRODUCT = "SellerOS"
-REPOSITORY = "XiaoGuaiShow/seller-os"
-RELEASES = f"https://github.com/{REPOSITORY}/releases"
-RELEASE_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
-WINDOWS_ASSET = "SellerOS-Windows-x64.zip"
 LEGACY_COOKIE = "ivyea_ops_session"
 LEGACY_PREFIX = "IVYEA_OPS_"
 PREFIX = "SELLER_OS_"
