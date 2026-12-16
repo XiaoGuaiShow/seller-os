@@ -72,7 +72,7 @@ def _item(card):
 
 def status(history: bool = False):
     repo, token = source.configuration()
-    result = {"configured": bool(repo and token), "repo": repo, "items": [], "history": []}
+    result = {"configured": bool(repo and (token or source.ssh_directory())), "repo": repo, "items": [], "history": []}
     try:
         k = _agent()
     except ServiceError as e:

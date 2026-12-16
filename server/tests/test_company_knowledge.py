@@ -265,3 +265,65 @@ def test_reject_unverified_agent_and_branch_move(agent, repo, monkeypatch):
     with pytest.raises(ServiceError, match="重新预览"):
         apply(plan)
     assert not agent._sources_file().exists()
+
+
+def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from pathlib import Path
+
+    monkeypatch.setenv("SELLER_OS_COMPANY_KB_SSH_DIR", str(tmp_path))
+    monkeypatch.setenv("SSH_AUTH_SOCK", "unrelated")
+    monkeypatch.setenv("GH_TOKEN", "unrelated")
+    monkeypatch.setattr(source, "configuration", lambda: (REPO, ""))
+    for name in ["id_ed25519", "known_hosts"]:
+        (tmp_path / name).touch()
+    paths = {"index.jsonl": json.dumps(row()), row()["path"]: "sample"}
+    files = {}
+    for path, text in paths.items():
+        data = text.encode()
+        sha = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+        files[sha] = (path, data)
+
+    def run(args, *, env, cwd, input, **kwargs):
+        assert "SSH_AUTH_SOCK" not in env and "GH_TOKEN" not in env
+        assert "StrictHostKeyChecking=yes" in env["GIT_SSH_COMMAND"]
+        assert env["GIT_ALLOW_PROTOCOL"] == "ssh"
+        if "clone" in args:
+            assert "--filter=blob:none" in args and f"git@github.com:{REPO}.git" in args
+            (Path(cwd) / "repo").mkdir()
+            return SimpleNamespace(stdout=b"")
+        if "rev-parse" in args:
+            return SimpleNamespace(stdout=b"a" * 40)
+        if "ls-remote" in args:
+            return SimpleNamespace(stdout=b"b" * 40 + b"\trefs/heads/main\n")
+        if "ls-tree" in args:
+            assert set(args[args.index("--") + 1:]) == {
+                "index.jsonl", "sop/inventory/", "rules/inventory/", "sop/operations/", "rules/operations/"}
+            return SimpleNamespace(stdout="".join(
+                f"100644 blob {sha}\t{path}\0" for sha, (path, _) in files.items()).encode())
+        if "fetch" in args:
+            assert set(input.decode().splitlines()) == set(files)
+            return SimpleNamespace(stdout=b"")
+        if "--batch-check" in args:
+            return SimpleNamespace(stdout="".join(
+                f"{sha} blob {len(data)}\n" for sha, (_, data) in files.items()).encode())
+        assert args[1:3] == ["cat-file", "blob"]
+        return SimpleNamespace(stdout=files[args[-1]][1])
+
+    monkeypatch.setattr(source.proc, "run", run)
+    with source.connect() as gh:
+        rows = gh.catalog(gh.head())
+        assert gh.bodies(list(rows.values())) == {"N01": ("sample\n", "测试")}
+        assert gh.head() == "b" * 40
+        directory = Path(gh.cwd)
+    assert not directory.exists()
+
+
+def test_no_credential_fallback(tmp_path, monkeypatch):
+    monkeypatch.setenv("SELLER_OS_COMPANY_KB_SSH_DIR", str(tmp_path))
+    monkeypatch.setattr(source, "configuration", lambda: (REPO, "fixture"))
+    with pytest.raises(ServiceError, match="一种"), source.connect():
+        pytest.fail()
+    monkeypatch.setattr(source, "configuration", lambda: (REPO, ""))
+    with pytest.raises(ServiceError, match="指纹"), source.connect():
+        pytest.fail()

@@ -5,13 +5,17 @@ import hashlib
 import json
 import os
 import re
+import shlex
+import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-from app.core import secret_env
+from app.core import proc, secret_env
 from app.core.errors import ServiceError
 
 PREFIX = "company."
@@ -38,6 +42,10 @@ def configuration() -> tuple[str, str]:
     return repo, secret_env.get(prefix + "TOKEN").strip()
 
 
+def ssh_directory() -> str:
+    return os.getenv("SELLER_OS_COMPANY_KB_SSH_DIR", "").strip()
+
+
 def _check(valid, message="GitHub 返回的知识库数据不完整，已中止同步。"):
     if not valid:
         raise ServiceError(502, message)
@@ -46,15 +54,24 @@ def _check(valid, message="GitHub 返回的知识库数据不完整，已中止�
 @contextmanager
 def connect():
     repo, token = configuration()
-    if not repo or not token:
+    directory = ssh_directory()
+    if token and directory:
+        raise ServiceError(409, "企业知识只能配置一种只读凭据。")
+    if not repo or not (token or directory):
         raise ServiceError(409, "请先在服务器配置知识仓库和只读凭据。")
     try:
+        if directory:
+            with tempfile.TemporaryDirectory(prefix="company-kb-") as tmp:
+                yield GitHubSSH(repo, Path(directory), tmp)
+            return
         with httpx.Client(
             base_url=f"https://api.github.com/repos/{repo}/",
             headers={"Authorization": f"Bearer {token}"},
             follow_redirects=False, timeout=12, trust_env=False,
         ) as client:
             yield GitHub(repo, client)
+    except (OSError, subprocess.SubprocessError):
+        raise ServiceError(502, "GitHub 只读连接失败，请检查网络、部署密钥及主机指纹。") from None
     except httpx.HTTPStatusError as exc:
         raise ServiceError(502, f"GitHub 读取失败（{exc.response.status_code}），请检查仓库、只读凭据及请求额度。") from None
     except httpx.HTTPError:
@@ -73,18 +90,24 @@ class GitHub:
         _check(SHA.fullmatch(sha))
         return sha
 
+    def _raw(self, sha: str) -> bytes:
+        res = self.client.get(f"git/blobs/{sha}", headers={"Accept": "application/vnd.github.raw+json"})
+        return res.raise_for_status().content
+
     def blob(self, sha: str) -> str:
         _check(SHA.fullmatch(sha))
-        res = self.client.get(f"git/blobs/{sha}", headers={"Accept": "application/vnd.github.raw+json"})
-        data = res.raise_for_status().content
+        data = self._raw(sha)
         digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
         _check(digest == sha, "原文未通过 Git 文件校验，请重新预览。")
         return data.decode("utf-8-sig")
 
-    def catalog(self, commit: str) -> dict[str, dict]:
+    def _files(self, commit: str) -> dict[str, dict]:
         tree = self.client.get(f"git/trees/{commit}?recursive=1").raise_for_status().json()
         _check(tree["truncated"] is False)
-        files = {x["path"]: x for x in tree["tree"] if x["type"] == "blob"}
+        return {x["path"]: x for x in tree["tree"] if x["type"] == "blob"}
+
+    def catalog(self, commit: str) -> dict[str, dict]:
+        files = self._files(commit)
         prefixes = tuple(f"{s}/{t}/" for s in SECTIONS for t in TOPICS)
         expected = {p for p in files if p.startswith(prefixes) and p.endswith(".md")}
         _check(0 < len(expected) <= 1000, "未找到有效的运营或库存知识清单，已停止同步。")
@@ -140,6 +163,72 @@ class GitHub:
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             return dict(pool.map(read, changes))
+
+
+class GitHubSSH(GitHub):
+    """A repository-specific deploy key, without a checkout or inherited Git credentials."""
+
+    def __init__(self, repo: str, directory: Path, tmp: str):
+        self.repo = repo
+        self.cwd = tmp
+        self.cloned = False
+        key, hosts = directory / "id_ed25519", directory / "known_hosts"
+        if not (directory.is_absolute() and key.is_file() and hosts.is_file()):
+            raise ServiceError(409, "请检查只读部署密钥和 GitHub 主机指纹文件。")
+        self.env = {
+            "HOME": tmp, "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "ssh",
+            "GIT_SSH_COMMAND": shlex.join([
+                "ssh", "-F", os.devnull, "-i", str(key), "-o", "BatchMode=yes",
+                "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "ConnectTimeout=12",
+                "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={hosts}",
+                "-o", f"GlobalKnownHostsFile={os.devnull}", "-o", "HostKeyAlgorithms=ssh-ed25519",
+            ]),
+        }
+
+    def _git(self, *args, data=b"") -> bytes:
+        # No command payloads or private file paths in audit logs. The sync records versions.
+        return proc.run(["git", *args], cwd=self.cwd, env=self.env, input=data,
+                        timeout=25, capture_output=True, check=True, audit=False).stdout
+
+    def head(self) -> str:
+        if not self.cloned:
+            self._git("clone", "--bare", "--depth=1", "--single-branch", "--no-tags",
+                      "--branch=main", "--filter=blob:none", f"git@github.com:{self.repo}.git", "repo")
+            self.cwd = str(Path(self.cwd) / "repo")
+            self.cloned = True
+            sha = self._git("rev-parse", "HEAD").decode().strip()
+        else:
+            sha = self._git("ls-remote", "--exit-code", "origin", "refs/heads/main").decode().partition("\t")[0]
+        _check(SHA.fullmatch(sha))
+        return sha
+
+    def _files(self, commit: str) -> dict[str, dict]:
+        prefixes = tuple(f"{s}/{t}/" for s in SECTIONS for t in TOPICS)
+        files = {}
+        for entry in self._git("ls-tree", "-rz", commit, "--", "index.jsonl", *prefixes).decode().split("\0"):
+            meta, _, path = entry.partition("\t")
+            if path != "index.jsonl" and not path.endswith(".md"):
+                continue
+            mode, kind, sha = meta.split()
+            _check(kind == "blob" and mode in {"100644", "100755"} and SHA.fullmatch(sha))
+            files[path] = {"mode": mode, "sha": sha}
+        _check("index.jsonl" in files and 1 < len(files) <= 1001)
+        # Fetch selected objects in one round trip. Do not run filters or materialize paths.
+        ids = "".join(sha + "\n" for sha in sorted({x["sha"] for x in files.values()})).encode()
+        self._git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags",
+                  "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", data=ids)
+        sizes = {}
+        for line in self._git("cat-file", "--batch-check", data=ids).decode().splitlines():
+            sha, kind, size = line.split()
+            _check(kind == "blob")
+            sizes[sha] = int(size)
+        for file in files.values():
+            file["size"] = sizes[file["sha"]]
+        return files
+
+    def _raw(self, sha: str) -> bytes:
+        return self._git("cat-file", "blob", sha)
 
 
 def source_url(repo: str, commit: str, row: dict) -> str:
