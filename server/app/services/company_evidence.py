@@ -8,6 +8,7 @@ import re
 from app.core.errors import ServiceError
 from app.services import company_knowledge as company
 from app.services import company_knowledge_source as source
+from app.services import product_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -106,9 +107,14 @@ def attach(payload: dict, question: str, *, topics: list[tuple[str, ...]] | None
     """追加一次性的参考资料，保留用户原话、原生检索、已有系统上下文和审批档位。"""
     if not payload.get("inject_retrieval", True):
         return
+    model = product_evidence.attach(payload, question)
     if topics is None:
         topics = _topics(question)
-    numbers = list(dict.fromkeys(_NUMBER.findall(question)))
+        if model:
+            topics.append(("型号", "规格证据"))
+            if re.search(r"认证|证书|\b(?:UL|ETL|CSA)\b", question, re.I):
+                topics.append(("认证范围", "市场准入"))
+    numbers = [n for n in dict.fromkeys(_NUMBER.findall(question)) if n.casefold() != model.casefold()]
     if not (topics or numbers or _BUSINESS.search(question) or _OBJECT.search(question)):
         return
     try:
