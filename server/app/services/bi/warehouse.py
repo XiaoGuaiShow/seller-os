@@ -14,6 +14,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 
@@ -76,12 +77,34 @@ _SCHEMA = [
 _inited: set = set()
 
 
+_reader: ContextVar[Optional[sqlite3.Connection]] = ContextVar("bi_reader", default=None)
+
+
+@contextmanager
+def snapshot():
+    """同一次总览、导出或诊断的查询使用同一个 SQLite 读事务。"""
+    if _reader.get() is not None:
+        yield
+        return
+    with connect() as conn:
+        conn.execute("BEGIN")
+        token = _reader.set(conn)
+        try:
+            yield
+        finally:
+            _reader.reset(token)
+
+
 def db_path() -> Path:
     return Path(settings.data_dir) / "bi.sqlite3"
 
 
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
+    reader = _reader.get()
+    if reader is not None:
+        yield reader
+        return
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), timeout=15.0)
@@ -115,7 +138,7 @@ def replace_day(sid: int, day: str, currency: str, rows: List[Dict[str, Any]]) -
         for r in rows:
             vals = [day, sid, r["asin"], r.get("parent_asin") or "", r.get("item_name") or "",
                     r.get("image") or "", currency]
-            vals += [float(r.get(m) or 0) for m in SUM_METRICS]
+            vals += [float(r[m]) for m in SUM_METRICS]
             vals += [r.get(m) for m in POINT_METRICS]
             conn.execute(sql, vals)
         conn.execute(
