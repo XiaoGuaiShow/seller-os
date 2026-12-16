@@ -1,6 +1,6 @@
 # SellerOS 协作规约
 
-工作台命名、发布渠道和旧版兼容边界见 [ADR-0075](docs/decisions/0075-selleros.md)。
+工作台命名和旧版兼容边界见 [ADR-0075](docs/decisions/0075-selleros.md)，网页交付方式见 [ADR-0076](docs/decisions/0076-web-only.md)。
 
 面向在这个仓库里干活的**任何** AI 编码助手（Claude Code / Codex / Hermes / Cursor / Kiro …），
 以及未来的自己。
@@ -10,11 +10,11 @@
 
 ## 这是什么
 
-自托管的 Amazon 运营工作台。用户在自己的服务器 / Windows / macOS 上部署，浏览器访问。
+自托管的 Amazon 运营工作台。由管理员在服务器部署，用户只通过浏览器访问。
 AGPL-3.0。前端 React + Vite + Tailwind（`client/`），后端 FastAPI（`server/`）。
 
-AI 能力统一由 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 提供，它随本项目一起
-打包分发。
+默认 AI 服务为 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent)，由服务器管理员维护。
+保留连接检测、自动启动和可插拔智能体协议。网页和服务启动过程均不检查、下载或安装软件更新。
 
 ## 常用命令
 
@@ -78,7 +78,7 @@ systemctl restart seller-os     # 改后端后重启生效
 - 本机改 + 构建 + 重启自测 + 本地 commit 可以不问。
 - `main` 受 ruleset 保护：禁删、禁 force push、须走 PR（审批数 0，可自合）。自动化一律
   建分支 + PR，不要直推。
-- 发版要带上 IvyeaAgent 的 release tag，解析不到就让构建失败，不能悄悄回退 main。
+- 新部署的 IvyeaAgent 依赖默认由 `deploy/ivyea-agent.ref` 固定。变更依赖时核实兼容性，禁止自动回退到 main。
 
 ## 几条容易再犯的坑
 

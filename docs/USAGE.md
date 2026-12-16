@@ -1,6 +1,8 @@
 # SellerOS 使用手册（各板块说明）
 
-本手册逐个说明 SellerOS 控制台的各功能板块：用途、怎么用、需要哪些配置。
+在浏览器中打开管理员提供的 SellerOS 地址并登录。管理员部署新功能后，保存手头的内容并刷新页面即可。
+
+本手册介绍各功能板块的用途、操作和配置。
 安装与部署见 [`INSTALL.md`](INSTALL.md)，配置项参考见 [`CONFIG.md`](CONFIG.md)，
 外部集成见 [`INTEGRATIONS.md`](INTEGRATIONS.md)。
 

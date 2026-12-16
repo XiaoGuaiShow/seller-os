@@ -1,6 +1,6 @@
-# 升级到 SellerOS
+# 从旧部署迁移到 SellerOS 网页版
 
-SellerOS 的代码、安装包和更新渠道统一使用 `XiaoGuaiShow/seller-os`。只有目标仓库和对应资产可访问后，下载及更新入口才可用。旧版的自动更新仍会访问原项目，首次切换请使用已核对来源的 SellerOS 版本。
+本文供管理员迁移原 IvyeaOps 或早期 SellerOS 实例时使用。团队成员使用管理员提供的网址即可。切换前先确认源代码来自 `XiaoGuaiShow/seller-os` 并记录选定的提交。
 
 ## 切换前
 
@@ -15,15 +15,15 @@ SellerOS 的代码、安装包和更新渠道统一使用 `XiaoGuaiShow/seller-o
 - 浏览器在同一站点首次载入时复制旧版偏好，保留原值，不覆盖新设置。待发指令沿用同一队列，避免重复发送。一次性交接消息不会复制，升级前请完成交接。
 - 原有备份仍可在列表中查看。新备份使用 `seller-os-backup-` 前缀，自动清理只处理新前缀。
 
-## 按平台切换
+## 核对原有部署
 
-| 平台 | 检查要点 |
+旧桌面程序可能把配置或数据留在程序目录中。Windows 上先检查原目录中的 `server\.env`、`data\` 和 `logs\`。macOS 上还要检查旧应用内的 `Contents/Resources/server/.env`、`Contents/Resources/data` 和 `Contents/MacOS/data`。以实际使用的路径为准，完整保留原目录、隐藏文件和独立的 IvyeaAgent 数据。先用副本验证，再按[部署指南](INSTALL.md)连接到目标服务，避免以空配置启动。
+
+| 目标环境 | 检查要点 |
 |---|---|
-| Windows | 核对原目录的 `server\.env`、`data\` 和 `logs\`。保留这些内容，改用 `SellerOS.exe` 或相应的 SellerOS 启动脚本。多个副本并存时，核对快捷方式的目标路径。 |
-| macOS | 新包为 `SellerOS.app`。旧包内可能存在 `Contents/Resources/server/.env`、`Contents/Resources/data` 或 `Contents/MacOS/data`。先核实实际使用的目录并保留完整旧包，再将原配置和数据接入新包。不要在空配置下直接首次启动。 |
 | Linux | 旧目录可继续用。按原路径填写 `deploy/install.conf`，重新渲染模板，核对 `seller-os.service`、反向代理和定时任务，停用重复入口。新装默认路径为 `/opt/seller-os`。 |
 | Docker Compose | 原 `.env` 不包含新版卷选项时，使用外部卷 `<原项目名>_ivyea-ops-data`。项目改名时在根目录 `.env` 中明确设置 `SELLER_OS_VOLUME=原物理卷全名` 和 `SELLER_OS_EXTERNAL_VOLUME=true`。按下方命令核对物理卷名。卷不存在时停止，勿以创建空卷替代。 |
-| Docker 全新安装 | 安装器或 `.env.example` 中的 `SELLER_OS_VOLUME_SUFFIX=seller-os-data` 与 `SELLER_OS_EXTERNAL_VOLUME=false` 允许创建新卷。旧安装不要用示例文件覆盖原 `.env`。 |
+| Docker 全新安装 | 全新部署的 `.env.example` 中的 `SELLER_OS_VOLUME_SUFFIX=seller-os-data` 与 `SELLER_OS_EXTERNAL_VOLUME=false` 允许创建新卷。旧安装不要用示例文件覆盖原 `.env`。 |
 
 ### 核对 Docker 物理卷
 

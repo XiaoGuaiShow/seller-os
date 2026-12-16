@@ -3,9 +3,8 @@
 **AI 驱动的电商运营平台**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/XiaoGuaiShow/seller-os?label=release)](https://github.com/XiaoGuaiShow/seller-os/releases/latest)
 [![Stars](https://img.shields.io/github/stars/XiaoGuaiShow/seller-os?style=flat&logo=github)](https://github.com/XiaoGuaiShow/seller-os/stargazers)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Platform](https://img.shields.io/badge/platform-Web-lightgrey)
 
 SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与优化、Listing 整套主图、市场调研、知识库，
 用一句话交给 AI 去做；动真实店铺的每一步都要你点头。数据和密钥只留在你自己的机器上。
@@ -19,8 +18,8 @@ SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与�
 - **经营分析**：销售、流量、广告、利润按天存在本机，任意时间段对比上一期，按 ASIN / 店铺下钻，可导出。
 - **广告**：经领星官方 OpenAPI 接入，多店铺广告看板、优化引擎、搜索词巡检；改竞价、加否词先进待审批，人工确认才执行。
 - **Listing**：一张白底图锁定产品真值，整套主图 / A+ 一次直出，逐张质检、人工复核后交付；一键翻译成多站点语言。
-- **数据私有**：装在自己的电脑或服务器上，不经过任何第三方 SaaS。
-- **开箱即用**：Windows / macOS 有免环境安装包，双击就能用。
+- **自托管**。管理员在服务器上部署一次，团队通过浏览器使用同一个工作台。业务数据由部署方管理。
+- **浏览器访问**。管理员完成部署后，保存手头的工作并刷新页面即可使用新功能。
 
 ---
 
@@ -92,25 +91,21 @@ SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与�
 
 ## 快速开始
 
-从 IvyeaOps 升级请先阅读[旧安装迁移与回退](docs/SELLEROS-UPGRADE.md)。以下下载方式需要目标仓库已发布对应安装包。没有可用版本时请使用本地源码构建，切勿用其他项目的安装包覆盖。
+**团队成员**直接打开管理员提供的网址，使用自己的账号登录，无需在电脑上安装 SellerOS。
 
-**Windows**：到 [Releases](https://github.com/XiaoGuaiShow/seller-os/releases/latest) 下载
-`SellerOS-Windows-x64.zip`，解压后双击 **`SellerOS.exe`**，不用装 Python / Node。
-
-**macOS**：下载 `SellerOS-macOS.zip`，解压后双击 **`SellerOS.app`**。首次被拦截时右键 →「打开」一次即可。
-
-**Linux**：
+**管理员**初次部署可以在 Linux 或 macOS 上运行以下命令。请准备好 Git、Python 3.9+ 和 Node.js 18+。
 
 ```bash
-curl -fL https://github.com/XiaoGuaiShow/seller-os/releases/latest/download/SellerOS.zip -o SellerOS.zip
-unzip SellerOS.zip && cd SellerOS
-bash scripts/install.sh && bash scripts/start.sh
+git clone https://github.com/XiaoGuaiShow/seller-os.git
+cd seller-os
+bash scripts/install.sh
+bash scripts/start.sh
 ```
 
-浏览器打开 **http://127.0.0.1:8001**，首启向导会带你配好模型和密钥。
+在同一台机器上打开 **http://127.0.0.1:8001**。登录后在「系统配置 → 连接」中设置 AI 模型和所需的数据源。
 
-> 服务器部署（nginx / HTTPS / systemd）、局域网共享、从源码构建见 [`docs/INSTALL.md`](docs/INSTALL.md)；
-> 装不上先看 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)。
+- 已有 IvyeaOps 实例请先阅读[迁移与回退](docs/SELLEROS-UPGRADE.md)，保留登录配置和原始数据。
+- 团队共享和容器部署见[部署指南](docs/INSTALL.md)。遇到问题可查阅[故障排查](docs/TROUBLESHOOTING.md)。
 
 ---
 
@@ -121,7 +116,7 @@ bash scripts/install.sh && bash scripts/start.sh
 - **审计流水**：谁在哪个板块做了什么都有记录，凭据自动脱敏。
 - **写操作护栏**：领星写操作默认关闭；开启后受店铺白名单、单次改动幅度上限、多模型复核与人工确认约束。
 
-配置项、模型接入、领星对接、备份与升级见 [`docs/CONFIG.md`](docs/CONFIG.md)、
+配置项、模型接入、领星对接、备份与部署见 [`docs/CONFIG.md`](docs/CONFIG.md)、
 [`docs/lingxing-erp-guide.md`](docs/lingxing-erp-guide.md)、[`docs/OPERATIONS.md`](docs/OPERATIONS.md)。
 
 ---
@@ -136,7 +131,7 @@ bash scripts/install.sh && bash scripts/start.sh
 
 ## 交流与反馈
 
-请先查阅[故障排查](docs/TROUBLESHOOTING.md)。报告问题时，请附上版本号、运行平台和复现步骤，去掉账号、密钥与业务数据。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+请先查阅[故障排查](docs/TROUBLESHOOTING.md)。报告问题时，请附上浏览器、复现步骤和可选的服务器构建信息，去掉账号、密钥与业务数据。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ---
 
@@ -150,7 +145,7 @@ bash scripts/install.sh && bash scripts/start.sh
 
 ## 致谢
 
-SellerOS 基于 [Hector-xue / IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 独立维护，保留原作者和贡献者的工作记录。内置智能体 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 由其上游单独维护。
+SellerOS 基于 [Hector-xue / IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 独立维护，保留原作者和贡献者的工作记录。默认智能体 [IvyeaAgent](https://github.com/Hector-xue/ivyea-agent) 由其上游单独维护。
 
 - CloudCLI UI (https://github.com/siteboon/claudecodeui) —— 「外部智能体」板块移植自该项目（AGPL-3.0）。本项目对其做了修改，并非 CloudCLI UI 原版。
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent)（NousResearch）—— 可选的外部智能体，作为独立程序调用，未内置其源码。

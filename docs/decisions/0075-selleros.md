@@ -2,6 +2,8 @@
 
 日期 2026-12-16 · 已采纳
 
+> 桌面分发、应用更新和依赖管理部分已由 [ADR-0076](0076-web-only.md) 取代。
+
 ## 背景
 
 本项目从 [Hector-xue/IvyeaOps](https://github.com/Hector-xue/IvyeaOps) 独立维护。过去工作台名称也用在本地配置、会话签名、浏览器存储、部署路径和外部工具协议中。直接改掉所有字符串会让旧安装找不到数据，或者让智能体找不到工具。
@@ -9,7 +11,7 @@
 ## 决定
 
 - 产品名称统一为 **SellerOS · 卖家操作系统**，简介为「AI 驱动的电商运营平台」。采用「流线 S」，以 [selleros.svg](../../client/public/selleros.svg) 为图形源。网页、主题蒙版、PNG、浏览器和 Windows 的 ICO、macOS 的 ICNS 使用同一轮廓。
-- 仓库、服务和路径使用 `seller-os`，Python 标识和日志使用 `seller_os`，新配置使用 `SELLER_OS_*`。桌面打包入口为 [selleros_server.py](../../server/selleros_server.py)。
+- 仓库、服务和路径使用 `seller-os`，Python 标识和日志使用 `seller_os`，新配置使用 `SELLER_OS_*`。桌面打包入口为 `server/selleros_server.py`（已移除）。
 - 工作台安装、更新和发布统一指向 `XiaoGuaiShow/seller-os`。目标仓库或对应版本的安装包不可用时，提示用户并停止更新，禁止从原项目下载替代包。源码更名、远端仓库改名和发布安装包分别执行。
 - 内置智能体 IvyeaAgent 及其他外部服务沿用各自的名称、图标、地址和接口。工作台发版仍需解析 IvyeaAgent 的发布标签。
 
