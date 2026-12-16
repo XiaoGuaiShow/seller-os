@@ -2,7 +2,7 @@
 //
 // 用法：`npx vite --config vite.harness.config.ts`，然后
 //   http://127.0.0.1:5199/?t=quiet-light&r=/console
-//   ?t = 主题 id（默认 quiet-light）
+//   ?t = 主题 id（默认 ivy-light，stored 使用浏览器已有偏好）
 //   ?r = 初始路由（默认 /console）
 //
 // 和产品的唯一差别是 mockApi 换掉了 axios 适配器与 /api 的 fetch。
@@ -28,19 +28,20 @@ const theme = q.get("t") || "ivy-light";
 // ?t=mig:<主题> —— 装成停在某个旧默认上、还没跑过这次迁移的老用户：看换默认主题的一次性提示条
 if (theme.startsWith("mig:")) {
   localStorage.setItem("seller-os.theme", theme.slice(4));
-  localStorage.removeItem("seller-os.theme.v");
+  localStorage.removeItem(MIGRATION_KEY);
 } else if (theme === "none") {
   localStorage.removeItem("seller-os.theme");
-  localStorage.removeItem("seller-os.theme.v");
-} else {
+  localStorage.removeItem(MIGRATION_KEY);
+} else if (theme !== "stored") {
   localStorage.setItem("seller-os.theme", theme);
   // 写**当前**迁移版本号（以前写死 "3"：每推一版迁移，钉的 ?t=ivy-light 就被迁移换走，截到的其实是新默认）
   localStorage.setItem(MIGRATION_KEY, MIGRATION);
 }
 // 侧栏默认展开，否则截图里全是收起态；?sb=collapsed 用来验收起态
 // （收起态有自己一套 .sb.collapsed 规则，点一下按钮再截图只会拍到动画中间帧）。
-localStorage.setItem("seller-os.sidebar.collapsed",
-  q.get("sb") === "collapsed" ? "1" : "0");
+if (theme !== "stored") {
+  localStorage.setItem("seller-os.sidebar.collapsed", q.get("sb") === "collapsed" ? "1" : "0");
+}
 
 // 模拟首次访问，跳过验证台预设的偏好和引导记录。
 const fresh = q.get("wn") === "fresh";
@@ -59,8 +60,6 @@ if (!fresh) {
     localStorage.setItem("seller-os-tour:" + p, "1");
   }
 }
-// 换主题提示条同理：一次性的，不该出现在每张截图里。
-if (theme !== "none" && !theme.startsWith("mig:")) localStorage.setItem(MIGRATION_KEY, MIGRATION);
 
 // ?open=tools —— 页面稳定后按一下 ⌘K 把「全部工具」浮层打开。
 // 不做这个就只能验首页，而上一轮改坏的搜索框恰恰在浮层里。

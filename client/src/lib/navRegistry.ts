@@ -321,6 +321,8 @@ export const CONSOLE_NEW_EVENT = "seller-os:console-new";
 // ---------------------------------------------------------------------------
 export type ShellMode = "console" | "classic";
 export const SHELL_KEY = "seller-os.shell";
+export const SIDEBAR_COLLAPSED_KEY = "seller-os.sidebar.collapsed";
+export const TOOLS_OPEN_KEY = "seller-os.sidebar.tools-open";
 
 export function readShellMode(): ShellMode {
   try {

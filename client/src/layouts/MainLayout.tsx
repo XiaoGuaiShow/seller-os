@@ -5,11 +5,13 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../api/client";
 import { useAuth } from "../App";
 import { resetBodyScrollLock } from "../lib/scrollLock";
-import { DEFAULT_THEME, applyThemeAttrs, getTheme, isThemeId } from "../lib/themes";
+import { DEFAULT_THEME, THEME_KEY, applyThemeAttrs, getTheme, isThemeId } from "../lib/themes";
 import {
   CONSOLE_NEW_EVENT,
   KEEP_ALIVE_PATHS,
   PERSISTENT_PATHS,
+  SIDEBAR_COLLAPSED_KEY,
+  TOOLS_OPEN_KEY,
   boardPath,
   classicSections,
   isFullPage,
@@ -73,9 +75,6 @@ const PERSISTENT_BOARDS: Record<string, () => ReactElement> = {
 
 /** 手机抽屉宽度。桌面默认 264，手机窄一点但要装得下导航项。 */
 const MOBILE_SB_W = 272;
-
-/** 「全部工具」分组的展开状态（本机偏好）。 */
-const TOOLS_OPEN_KEY = "seller-os.sidebar.tools-open";
 
 const HIDDEN_STYLE: CSSProperties = {
   position: "absolute", width: 0, height: 0, overflow: "hidden", opacity: 0, pointerEvents: "none",
@@ -147,7 +146,7 @@ export default function MainLayout() {
   // 主题清单、图标、中文名、圆点色全部来自 lib/themes —— 这里曾经是五张手抄表，
   // 其中四套主题的强调色和 CSS 里的 --acc 已经对不上（选择器圆点和真实界面两个色）。
   const [theme, setTheme] = useState<string>(() => {
-    const saved = localStorage.getItem("seller-os.theme");
+    const saved = localStorage.getItem(THEME_KEY);
     return isThemeId(saved) ? saved : DEFAULT_THEME;
   });
   // 主题选择器整块搬进了左下角的账户菜单（components/AccountMenu），
@@ -166,7 +165,7 @@ export default function MainLayout() {
   }, [theme]);
 
   const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem("seller-os.sidebar.collapsed") === "1" || window.innerWidth <= 680,
+    () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1" || window.innerWidth <= 680,
   );
 
   // ── 侧栏拖宽 ──────────────────────────────────────────────────────────
@@ -318,14 +317,15 @@ export default function MainLayout() {
   const selectTheme = (t: string) => {
     setTheme(t);
     applyThemeAttrs(t);
-    localStorage.setItem("seller-os.theme", t);
+    setThemeMigrated(null);
+    localStorage.setItem(THEME_KEY, t);
     window.dispatchEvent(new CustomEvent("seller-os:theme-changed", { detail: t }));
   };
 
   const toggleSidebar = () => {
     const next = !collapsed;
     setCollapsed(next);
-    localStorage.setItem("seller-os.sidebar.collapsed", next ? "1" : "0");
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
   };
 
   const toggleShell = () => {
@@ -660,8 +660,7 @@ export default function MainLayout() {
       {tourOn && hasTour(location.pathname) && (
         <Tour steps={TOURS[location.pathname]} onClose={() => setTourOn(false)} />
       )}
-      {/* 默认主题换成门道之后，给老用户的一次性告知。
-          不用 toast：ToastProvider 是各页面自己挂的，外壳这一层拿不到。 */}
+      {/* 旧用户可从提示条直接切回之前的配色。 */}
       {themeMigrated && (
         // 底部居中（右下角是可拖的智能体球和额度条，会盖住它）；字一整行在上、按钮一行在下，不挤成窄窄一列
         <div className="wb-toast theme-migrated-note" role="status"
@@ -670,8 +669,8 @@ export default function MainLayout() {
                       padding: "12px 14px", width: "max-content", maxWidth: "min(520px, calc(100vw - 32px))",
                       border: "1px solid var(--b)", background: "var(--bg1)",
                       color: "var(--t)", fontSize: "var(--fs-12)" }}>
-            <span style={{ flex: "1 1 100%" }}>已换成新的默认主题「{getTheme(DEFAULT_THEME).name}」。想用原来的「{getTheme(themeMigrated).name}」，左下角账户菜单里随时可以换回。</span>
-            <button className="tbtn" onClick={() => { selectTheme(themeMigrated); setThemeMigrated(null); }}>
+            <span style={{ flex: "1 1 100%" }}>已启用「{getTheme(DEFAULT_THEME).name}」和任务台布局。可在左下角账户菜单中更改。</span>
+            <button className="tbtn" onClick={() => selectTheme(themeMigrated)}>
               换回{getTheme(themeMigrated).name}
             </button>
             <button className="tbtn" onClick={() => setThemeMigrated(null)}>知道了</button>

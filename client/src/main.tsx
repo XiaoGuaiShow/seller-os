@@ -39,7 +39,7 @@ import "./styles/browser-tabs.css";
 import "./styles/brand-logo.css";
 import { applyAppearance } from "./lib/appearance";
 import "./widgets";
-import { DEFAULT_THEME, THEME_KEY, applyThemeAttrs, isThemeId, migrateTheme } from "./lib/themes";
+import { DEFAULT_THEME, THEME_KEY, applyThemeAttrs, isThemeId, migrateWorkbenchDefaults } from "./lib/themes";
 
 document.title = BRAND.title;
 
@@ -51,24 +51,16 @@ document.title = BRAND.title;
   document.documentElement.setAttribute("data-os", os);
 }
 
-// 挂载前先把主题打上，避免先画错一帧再翻过来。
-//
-// 这里以前有一份**只列了 6 个主题**的 VALID_THEMES 硬编码副本，而 MainLayout
-// 有 16 个：选了后 10 套中任意一套的用户，每次刷新都会先看到一下暗夜绿
-// （校验失败 → 回落 dark），再被 MainLayout 的 useEffect 纠正回去。
-// 现在两边都从 lib/themes 读，这类漂移不可能再发生。
-// data-skin 也必须在这里同步写 —— 只写 data-theme 的话，门道主题会先按
-// 圆角+背景画画一帧，再被 React 挂载后的 useEffect 抹平，肉眼能看见那一闪。
-// 一次性迁移必须在读取之前跑：默认主题现在是「静谧·浅」（上一轮是「门道·浅」），
-// 而老用户的 localStorage 里存着旧值，不迁的话他们永远看不到新默认。
-// 迁移只在这台浏览器第一次跑到这行时发生一次，之后手动选的主题不会被碰。
-const migrated = migrateTheme();
+// 在品牌偏好复制之后、路由和首帧渲染之前，统一应用默认主题和布局。
+const migrated = migrateWorkbenchDefaults();
 const saved = localStorage.getItem(THEME_KEY);
 applyThemeAttrs(isThemeId(saved) ? saved : DEFAULT_THEME);
-if (migrated) {
-  // 提示交给 React 那边渲染（此刻还没挂载）。用全局标记而不是事件：
-  // 事件在监听器注册之前发出去就丢了。值是换走的那套主题 id（提示里「换回某某」用）。
-  (window as unknown as { __sellerOsThemeMigrated?: string }).__sellerOsThemeMigrated = migrated;
+// 只切换经典布局原来的默认首页，保留具体业务链接和已打开的会话。
+if (migrated?.wasClassic && location.pathname === "/dashboard" && !location.search && !location.hash) {
+  history.replaceState(history.state, "", "/console");
+}
+if (migrated?.previousTheme) {
+  (window as unknown as { __sellerOsThemeMigrated?: string }).__sellerOsThemeMigrated = migrated.previousTheme;
 }
 
 // Apply persisted appearance (user font override + global zoom) before mount,
