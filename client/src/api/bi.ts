@@ -39,6 +39,7 @@ export interface BiDay extends BiMetrics {
 }
 
 export interface BiRow extends BiMetrics {
+  pending?: boolean;
   sid: number;
   store: string;
   country: string;
@@ -56,7 +57,25 @@ export interface BiRow extends BiMetrics {
   amount_change?: number | null;
 }
 
+export type SyncMode = "missing" | "refresh" | "retry";
+type Scope = { start: string; end: string; currency: string; sids: number[] };
+export interface BiStore {
+  sid: number; name: string; country: string; currency: string; group_key?: string; group_name?: string;
+  erp_name?: string; verified?: boolean; erp_account_name?: string; real_sid?: number; tz?: string; last_day?: string;
+}
+export interface StoreDay {
+  sid: number; day: string; currency: string; error: string; last_success: number | null; read?: boolean;
+  state: "complete" | "retained" | "failed" | "missing" | "other_currency";
+}
+export interface BiPreview {
+  scope: Scope; stores: BiStore[]; days: StoreDay[]; total: number; mode: SyncMode; preview_id: string;
+}
+export interface BiCoverage {
+  available: number; total: number; complete: number; comparable: boolean; reason: string;
+  days: StoreDay[]; previous_gaps: StoreDay[];
+}
 export interface BiOverview {
+  coverage: BiCoverage;
   start: string;
   end: string;
   currency: string;
@@ -70,6 +89,7 @@ export interface BiOverview {
 }
 
 export interface BiTable {
+  coverage: BiCoverage;
   dim: "asin" | "parent" | "store";
   total: number;
   rows: BiRow[];
@@ -85,14 +105,15 @@ export interface BiStatus {
   connection: { ok: boolean | null; error: string; checked_at: number; hint: string };
   currency: string;
   backfill_days: number;
-  progress: { running: boolean; done: number; total: number; started_at: number; finished_at: number; last_error: string; trigger: string };
+  catalog_error: string;
+  progress: { scope?: Scope; unattempted?: [number, string][]; failed?: [number, string][]; retained?: [number, string][]; running: boolean; done: number; total: number; started_at: number; finished_at: number; last_error: string; trigger: string };
   coverage: {
     stores: { sid: number; first: string; last: string; days: number; synced_at: number }[];
     rows: number;
     currency: string;
     last_error: { sid: number; day: string; error: string; synced_at: number } | null;
   };
-  stores: { sid: number; name: string; country: string; currency: string; group_key?: string; group_name?: string; erp_name?: string }[];
+  stores: BiStore[];
 }
 
 export type BiFilter = { start: string; end: string; sids: number[]; compare: boolean };
@@ -106,8 +127,14 @@ export async function biStatus() {
   return data;
 }
 
-export async function biSync(enable = false) {
-  const { data } = await api.post<{ ok: boolean; status: BiStatus }>("/bi/sync", { enable });
+export async function biPreview({ start, end, sids }: BiFilter, mode: SyncMode) {
+  const { data } = await api.post<BiPreview>("/bi/sync", { start, end, sids, mode });
+  return data;
+}
+
+export async function biSync({ scope: { start, end, sids }, mode, preview_id }: BiPreview) {
+  const { data } = await api.post<{ ok: boolean; progress: BiStatus["progress"] }>("/bi/sync",
+    { start, end, sids, mode, preview_id });
   return data;
 }
 
@@ -124,6 +151,6 @@ export async function biTable(f: BiFilter, opts: { dim: BiTable["dim"]; sort: st
 }
 
 export function biExportUrl(f: BiFilter, dim: BiTable["dim"], sort: string, q = ""): string {
-  const p = new URLSearchParams({ start: f.start, end: f.end, sids: f.sids.join(","), dim, sort, q });
+  const p = new URLSearchParams({ start: f.start, end: f.end, sids: f.sids.join(","), compare: String(f.compare), dim, sort, q });
   return `/api/bi/export?${p}`;
 }

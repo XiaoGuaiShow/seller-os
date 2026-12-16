@@ -32,6 +32,8 @@ def _doc_row(asin="B085M7NH7K", sid="109", **over):
         "avg_star": "0.0", "reviews_count": 0, "cate_rank": 0, "afn_fulfillable_quantity": 0,
         "available_days": 0, "ads_sp_cost": "0.00", "shared_ads_sb_cost": "0.00", "ads_sd_cost": "0.00",
     }
+    # 隔离成功样本显式提供其余非空列，不推断真实接口缺省值。
+    row.update(b2b_amount=0, promotion_amount=0, promotion_discount=0, return_goods_count=0)
     row.update(over)
     return row
 
@@ -185,7 +187,7 @@ def test_incomplete_day_flagged():
     _seed()
     s = q.series("2026-11-04", "2026-11-05", None)
     assert s[0]["complete"] is True
-    assert s[1]["complete"] is False and s[1]["amount"] == 0   # 没同步到，不是真的 0
+    assert s[1]["complete"] is False and s[1]["amount"] is None   # 没同步到，不是真的 0
 
 
 def test_table_sort_filters_and_points():

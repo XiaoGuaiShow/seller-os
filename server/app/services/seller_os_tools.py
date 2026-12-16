@@ -569,14 +569,8 @@ async def _store_profit(args: dict[str, Any]) -> Any:
 async def _bi_query(args: dict[str, Any]) -> Any:
     """经营分析数据仓（本地库，不现查领星）。view=overview 给总览，其余给明细表。"""
     from app.services.bi import query as bi_q
-    from app.services.bi import sync as bi_sync
-    start, end = bi_q.parse_range(str(args.get("start") or ""), str(args.get("end") or ""))
-    sids = [int(x) for x in str(args.get("sids") or "").replace("，", ",").split(",") if x.strip().isdigit()] or None
+    start, end, sids = bi_q.filters(str(args.get("start") or ""), str(args.get("end") or ""), args.get("sids"))
     view = str(args.get("view") or "overview")
-    cov = bi_sync.status()["coverage"]
-    if not cov.get("rows"):
-        return {"empty": True, "note": "经营分析数据仓还是空的：到「经营分析」页开启自动同步，或领星连接失败（看 connection）。",
-                "connection": bi_sync.status()["connection"]}
     if view == "overview":
         res = bi_q.overview(start, end, sids)
         res["series"] = [{k: d.get(k) for k in ("day", "amount", "order_items", "sessions_total", "spend",
@@ -643,13 +637,9 @@ async def _keyword_strategy(args: dict[str, Any]) -> Any:
 async def _bi_margin_diagnosis(args: dict[str, Any]) -> Any:
     """毛利率为什么变了：经营分析数据仓里把本期 vs 上一期的毛利率变化拆到 ASIN。只读、不扣点。"""
     from app.services.bi import diagnose
-    from app.services.bi import sync as bi_sync
-    if not bi_sync.status()["coverage"].get("rows"):
-        return {"empty": True, "note": "经营分析数据仓还是空的：到「经营分析」页开启自动同步，或领星连接失败（看 connection）。",
-                "connection": bi_sync.status()["connection"]}
-    sids = [int(x) for x in str(args.get("sids") or "").replace("，", ",").split(",") if x.strip().isdigit()] or None
-    res = diagnose.margin_diagnosis(str(args.get("start") or ""), str(args.get("end") or ""), sids,
-                                    top=int(args.get("top") or 8))
+    from app.services.bi import query as bi_q
+    start, end, sids = bi_q.filters(str(args.get("start") or ""), str(args.get("end") or ""), args.get("sids"))
+    res = diagnose.margin_diagnosis(start, end, sids, top=int(args.get("top") or 8))
     return _limit(res)
 
 
@@ -926,7 +916,7 @@ TOOLS: tuple[OpsTool, ...] = (
     OpsTool("monitor_token_usage", "servmon", "Token 用量", "读取 Token 用量和模型成本概览。", _obj(), _monitor_token_usage),
     OpsTool("skill_tools_list", "skill-hub", "Skill 工具列表", "列出 Skill Tools 板块可运行工具。", _obj(query=_str("搜索词"), category=_str("分类"), limit=_int(default=30)), _skill_tools_list),
     OpsTool("lingxing_status", "lingxing", "领星状态", "读取领星集成开关和后端配置状态。", _obj(), _lingxing_status),
-    OpsTool("bi_query", "lingxing", "经营分析查询", "查本地经营分析数据仓（领星产品表现按天入库）：view=overview 给区间总览（本期/上期/每日趋势/按店铺/涨跌贡献最大的 ASIN），view=asin|parent|store 给明细表（可 sort=amount|spend|acos|tacos|cvr|margin|refund_rate|amount_delta，order=asc|desc，q 搜 ASIN/标题）。金额已统一折算币种。比率均为「总和÷总和」。", _obj(view=_str("overview / asin / parent / store", default="overview"), start=_str("YYYY-MM-DD，空=截至昨天近30天"), end=_str("YYYY-MM-DD"), sids=_str("逗号分隔 SID，空=全部"), sort=_str(default="amount"), order=_str(default="desc"), limit=_int(default=50), q=_str("搜索 ASIN/标题")), _bi_query),
+    OpsTool("bi_query", "lingxing", "经营分析查询", "查本地经营分析数据仓（领星产品表现按天入库）：view=overview 给区间总览（本期/上期/每日趋势/按店铺/涨跌贡献最大的 ASIN），view=asin|parent|store 给明细表（可 sort=amount|spend|acos|tacos|cvr|margin|refund_rate|amount_delta，order=asc|desc，q 搜 ASIN/标题）。先看 coverage，数据不全禁止推算整体涨跌，pending 商品待核。金额按当前折算币种。比率均为「总和÷总和」。", _obj(view=_str("overview / asin / parent / store", default="overview"), start=_str("YYYY-MM-DD，空=截至昨天近30天"), end=_str("YYYY-MM-DD"), sids=_str("逗号分隔 SID，空=全部"), sort=_str(default="amount"), order=_str(default="desc"), limit=_int(default=50), q=_str("搜索 ASIN/标题")), _bi_query),
     OpsTool("bi_margin_diagnosis", "lingxing", "毛利率变化拆解",
             "回答「利润率 / 毛利率为什么降了（或涨了）」：用经营分析数据仓把本期与上一期（等长）的毛利率变化逐 ASIN 拆成"
             "「单品毛利率效应」和「结构效应」（两者相加正好等于总变化），列出拖累 / 拉动最多的 ASIN 和店铺，"

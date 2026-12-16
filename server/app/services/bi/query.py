@@ -19,10 +19,12 @@ from __future__ import annotations
 import csv
 import io
 import re
+from contextvars import ContextVar
+from functools import wraps
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.services.bi import warehouse
+from app.services.bi import scope, warehouse
 from app.services.bi.warehouse import SUM_METRICS
 
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -53,6 +55,26 @@ def parse_range(start: str, end: str) -> Tuple[str, str]:
     return start, end
 
 
+def filters(start: str, end: str, raw: Optional[str]) -> tuple:
+    """网页和 AI 共用。仅省略筛选时查询全部历史，不能丢弃坏编号后扩大范围。"""
+    if ((start and not _DAY_RE.fullmatch(start)) or (end and not _DAY_RE.fullmatch(end))
+            or (start and end and start > end)):
+        raise ValueError("请核对起止日期")
+    try:
+        s, e = parse_range(start, end)
+        prev_range(s, e)
+    except (ValueError, OverflowError):
+        raise ValueError("日期无效") from None
+    if (start and start != s) or (end and end != e):
+        raise ValueError("请按先后顺序选择不超过 366 天的日期")
+    if raw is None or raw == "":
+        return s, e, None
+    parts = [x.strip() for x in str(raw).replace("，", ",").split(",")]
+    if not all(re.fullmatch(r"[1-9][0-9]{0,15}", x) for x in parts) or len(set(parts)) != len(parts):
+        raise ValueError("店铺编号无效或重复")
+    return s, e, [int(x) for x in parts]
+
+
 def prev_range(start: str, end: str) -> Tuple[str, str]:
     """紧挨着的上一段，等长。"""
     s, e = date.fromisoformat(start), date.fromisoformat(end)
@@ -60,9 +82,24 @@ def prev_range(start: str, end: str) -> Tuple[str, str]:
     return (s - timedelta(days=n)).isoformat(), (s - timedelta(days=1)).isoformat()
 
 
+_unit: ContextVar[str] = ContextVar("bi_currency", default="")
+
+
+def snapshot(fn):
+    @wraps(fn)
+    def run(*args, **kwargs):
+        token = _unit.set(_current_currency())
+        try:
+            with warehouse.snapshot():
+                return fn(*args, **kwargs)
+        finally:
+            _unit.reset(token)
+    return run
+
+
 def _current_currency() -> str:
     from app.services.bi import sync   # 延迟导入：sync 会拉起领星客户端
-    return sync.currency()
+    return _unit.get() or sync.currency()
 
 
 def _where(start: str, end: str, sids: Optional[List[int]], alias: str = "") -> Tuple[str, List[Any]]:
@@ -70,7 +107,9 @@ def _where(start: str, end: str, sids: Optional[List[int]], alias: str = "") -> 
     a = f"{alias}." if alias else ""
     sql = f"{a}day >= ? AND {a}day <= ? AND {a}currency = ?"
     params: List[Any] = [start, end, _current_currency()]
-    if sids:
+    if sids is not None:
+        if not sids:
+            raise ValueError("店铺范围不能为空")
         sql += f" AND {a}sid IN ({','.join('?' * len(sids))})"
         params += list(sids)
     return sql, params
@@ -133,7 +172,37 @@ def totals(start: str, end: str, sids: Optional[List[int]]) -> Dict[str, Any]:
 
 
 def _expected_sids(sids: Optional[List[int]]) -> List[int]:
-    return list(sids) if sids else list(warehouse.stores().keys())
+    if sids is not None:
+        return list(sids)
+    return [r["sid"] for r in warehouse.query("SELECT sid FROM bi_stores UNION SELECT sid FROM bi_sync_days")]
+
+
+def coverage(start: str, end: str, sids: Optional[List[int]], compare: bool = True) -> dict:
+    ids = _expected_sids(sids)
+    first = date.fromisoformat(start)
+    count = (date.fromisoformat(end) - first).days + 1
+
+    def period(begin):
+        days = [(begin + timedelta(days=i)).isoformat() for i in range(count)]
+        return scope.daily(ids, days, _current_currency())
+
+    entries = period(first)
+    previous = period(first - timedelta(days=count)) if compare else []
+    missing = [r for r in entries if r["state"] != "complete"]
+    gaps = [r for r in previous if r["state"] != "complete"]
+    available = sum(r["state"] in ("complete", "retained") for r in entries)
+    reason = ""
+    if not available:
+        reason = "所选范围尚未同步"
+    elif missing:
+        reason = f"本期 {len(missing)} 个店铺日缺失、失败或币种不符，仅展示已同步数据"
+    elif gaps:
+        reason = f"上期 {len(gaps)} 个店铺日不完整"
+    if reason and compare:
+        reason += "，暂不计算环比和涨跌榜"
+    return {"sids": ids, "available": available, "total": len(entries), "complete": len(entries) - len(missing),
+            "comparable": compare and not reason, "reason": reason, "days": entries, "previous_gaps": gaps}
+
 
 
 def series(start: str, end: str, sids: Optional[List[int]]) -> List[Dict[str, Any]]:
@@ -142,16 +211,20 @@ def series(start: str, end: str, sids: Optional[List[int]]) -> List[Dict[str, An
         f"SELECT day, {_SUMS} FROM bi_asin_daily WHERE {w} GROUP BY day", p)}
     exp = _expected_sids(sids)
     ok = {}
+    available = set()
     if exp:
         sw, sp = _where(start, end, exp)
         for r in warehouse.query(
-                f"SELECT day, COUNT(*) AS n FROM bi_sync_days WHERE status='ok' AND {sw} GROUP BY day", sp):
+                f"SELECT day, SUM(error='') AS n FROM bi_sync_days WHERE status='ok' AND {sw} GROUP BY day", sp):
             ok[r["day"]] = r["n"]
+            available.add(r["day"])
     out = []
     d, e = date.fromisoformat(start), date.fromisoformat(end)
     while d <= e:
         k = d.isoformat()
         m = derive(rows.get(k, {"day": k}))
+        if k not in available:
+            m.update(dict.fromkeys(SUM_METRICS))
         m["day"] = k
         m["complete"] = bool(exp) and ok.get(k, 0) >= len(exp)
         m["synced_stores"] = ok.get(k, 0)
@@ -188,7 +261,7 @@ def _latest_points(start: str, end: str, sids: Optional[List[int]], key_sql: str
 
 def _table_rows(dim: str, start: str, end: str, sids: Optional[List[int]], *,
                 sort: str = "amount", desc: bool = True, q: str = "",
-                compare: bool = True) -> List[Dict[str, Any]]:
+                compare: bool = True, pending: bool = False) -> List[Dict[str, Any]]:
     """明细的**全部**行（已排序）。分页在 table() 里切；涨跌榜和导出直接用全量，
     不能先截断再找 —— 截掉的恰好可能是跌得最多的那批。"""
     dim = dim if dim in DIMS else "asin"
@@ -196,24 +269,22 @@ def _table_rows(dim: str, start: str, end: str, sids: Optional[List[int]], *,
     key = {"asin": "d.asin", "parent": "CASE WHEN d.parent_asin != '' THEN d.parent_asin ELSE d.asin END",
            "store": "''"}[dim]
     w, p = _where(start, end, sids, "d")
-    if q.strip():
-        w += " AND (d.asin LIKE ? OR d.parent_asin LIKE ? OR d.item_name LIKE ?)"
-        like = f"%{q.strip()}%"
-        p += [like, like, like]
+
     sums = _sums("d")
     rows = warehouse.query(
         f"SELECT d.sid AS sid, {key} AS k, MAX(d.item_name) AS item_name, MAX(d.image) AS image,"
         f" MAX(d.parent_asin) AS parent_asin, {sums}"
         f" FROM bi_asin_daily d WHERE {w} GROUP BY d.sid, k", p)
     stores = warehouse.stores()
-    prev: Dict[tuple, float] = {}
-    if compare:
+    prev: Dict[tuple, dict] = {}
+    if compare or (pending and dim != "store"):
         ps, pe = prev_range(start, end)
         pw, pp = _where(ps, pe, sids, "d")
         for r in warehouse.query(
-                f"SELECT d.sid AS sid, {key} AS k, SUM(d.amount) AS amount FROM bi_asin_daily d"
+                f"SELECT d.sid AS sid, {key} AS k, SUM(d.amount) AS amount, MAX(d.item_name) AS item_name"
+                f" FROM bi_asin_daily d"
                 f" WHERE {pw} GROUP BY d.sid, k", pp):
-            prev[(r["sid"], r["k"])] = float(r["amount"] or 0)
+            prev[(r["sid"], r["k"])] = dict(r)
     points = _latest_points(start, end, sids, key) if dim != "store" else {}
     out = []
     for r in rows:
@@ -228,19 +299,33 @@ def _table_rows(dim: str, start: str, end: str, sids: Optional[List[int]], *,
         pt = points.get((r["sid"], r["k"]), {})
         for f in ("avg_star", "reviews_count", "cate_rank", "afn_fulfillable_quantity", "available_days"):
             m[f] = pt.get(f)
-        if compare:
-            before = prev.get((r["sid"], r["k"]), 0.0)
+        prior = prev.pop((r["sid"], r["k"]), None)
+        if prior and compare:
+            before = float(prior["amount"])
             m["amount_prev"] = round(before, 2)
             m["amount_delta"] = round(float(m.get("amount") or 0) - before, 2)
             m["amount_change"] = _div(float(m.get("amount") or 0) - before, before)
         m.pop("k", None)
         out.append(m)
+    if dim != "store":
+        for (sid, key_value), prior in prev.items():
+            st = stores.get(sid, {})
+            out.append({"sid": sid, "store": st.get("name") or str(sid), "country": st.get("country") or "",
+                        "asin" if dim == "asin" else "parent_asin": key_value, "item_name": prior["item_name"],
+                        "amount": None, "pending": True,
+                        **({"amount_prev": round(prior["amount"], 2)} if compare else {})})
+    # 按稳定业务键配对后再搜索，避免两期标题不一致时把商品误报为缺行。
+    if q.strip():
+        needle = q.strip().casefold()
+        out = [r for r in out if any(needle in str(r.get(k) or "").casefold()
+                                     for k in ("asin", "parent_asin", "item_name"))]
     # 没有值的（比如没广告的 ACOS）不管升降序都排最后
     has = [x for x in out if x.get(sort) is not None]
     has.sort(key=lambda x: x[sort], reverse=desc)
     return has + [x for x in out if x.get(sort) is None]
 
 
+@snapshot
 def table(dim: str, start: str, end: str, sids: Optional[List[int]], *,
           sort: str = "amount", desc: bool = True, limit: int = 200, offset: int = 0,
           q: str = "", compare: bool = True) -> Dict[str, Any]:
@@ -248,14 +333,18 @@ def table(dim: str, start: str, end: str, sids: Optional[List[int]], *,
     sort = sort if sort in SORTABLE else "amount"
     limit = max(1, min(int(limit or 200), 5000))
     offset = max(0, int(offset or 0))
-    out = _table_rows(dim, start, end, sids, sort=sort, desc=desc, q=q, compare=compare)
-    return {"dim": dim, "total": len(out), "rows": out[offset:offset + limit],
+    cov = coverage(start, end, sids, compare)
+    out = _table_rows(dim, start, end, sids, sort=sort, desc=desc, q=q, compare=cov["comparable"], pending=compare)
+    return {"coverage": cov, "dim": dim, "total": len(out), "rows": out[offset:offset + limit],
             "currency": _currency(), "start": start, "end": end}
 
 
+@snapshot
 def movers(start: str, end: str, sids: Optional[List[int]], n: int = 5) -> Dict[str, List[Dict[str, Any]]]:
     """销售额变化最大的 ASIN：拉动最多的、拖累最多的（按绝对额，不按百分比 ——
     小基数的 +500% 没有意义）。"""
+    if not coverage(start, end, sids)["comparable"]:
+        return {"up": [], "down": []}
     t = _table_rows("asin", start, end, sids, sort="amount_delta", desc=True)
     up = [r for r in t if (r.get("amount_delta") or 0) > 0][:n]
     down = [r for r in reversed(t) if (r.get("amount_delta") or 0) < 0][:n]
@@ -267,12 +356,16 @@ def _currency() -> str:
     return _current_currency()
 
 
+@snapshot
 def overview(start: str, end: str, sids: Optional[List[int]], compare: bool = True) -> Dict[str, Any]:
+    cov = coverage(start, end, sids, compare)
     cur = totals(start, end, sids)
-    res: Dict[str, Any] = {"start": start, "end": end, "currency": _currency(), "totals": cur,
+    if not cov["available"]:
+        cur.update(dict.fromkeys(SUM_METRICS))
+    res: Dict[str, Any] = {"coverage": cov, "start": start, "end": end, "currency": _currency(), "totals": cur,
                            "series": series(start, end, sids),
-                           "stores": table("store", start, end, sids, compare=compare, limit=500)["rows"]}
-    if compare:
+                           "stores": _table_rows("store", start, end, sids, compare=cov["comparable"])}
+    if cov["comparable"]:
         ps, pe = prev_range(start, end)
         prev = totals(ps, pe, sids)
         res["prev"] = {"start": ps, "end": pe, "totals": prev, "series": series(ps, pe, sids)}
@@ -296,12 +389,20 @@ _EXPORT_COLS = [
 ]
 
 
+@snapshot
 def export_csv(dim: str, start: str, end: str, sids: Optional[List[int]], sort: str = "amount",
-               q: str = "") -> str:
+               q: str = "", compare: bool = True) -> str:
     dim = dim if dim in DIMS else "asin"
     sort = sort if sort in SORTABLE else "amount"
     # 导出全部匹配的行，不受页面分页 / 5000 行上限影响
-    t = {"currency": _currency(), "rows": _table_rows(dim, start, end, sids, sort=sort, q=q)}
+    cov = coverage(start, end, sids, compare)
+    t = {"currency": _currency(), "rows": _table_rows(dim, start, end, sids, sort=sort, q=q,
+                                                     compare=cov["comparable"], pending=compare)}
+    note = cov["reason"] or ("两期完整" if compare else "本期完整，未开启对比")
+    affected = sorted({r["sid"] for r in cov["days"] if r["state"] != "complete"})
+    previous = sorted({r["sid"] for r in cov["previous_gaps"]})
+    info = [start, end, ",".join(map(str, cov["sids"])), f'{cov["complete"]}/{cov["total"]}', note,
+            ",".join(map(str, affected)), ",".join(map(str, previous))]
     cols = [c for c in _EXPORT_COLS if dim == "asin" or c[0] not in ("asin",)]
     if dim == "store":
         cols = [c for c in cols if c[0] not in ("asin", "parent_asin", "item_name", "avg_star",
@@ -313,7 +414,8 @@ def export_csv(dim: str, start: str, end: str, sids: Optional[List[int]], sort: 
     w.writerow([f"{label}" + (f"（{t['currency']}）" if k in ("amount", "spend", "ad_sales_amount",
                                                               "predict_gross_profit", "gross_profit",
                                                               "aov", "amount_prev") and t["currency"] else "")
-                for k, label in cols])
-    for r in t["rows"]:
-        w.writerow(["" if r.get(k) is None else r.get(k) for k, _ in cols])
+                for k, label in cols] + ["开始日期", "结束日期", "所选店铺编号", "完整店铺日", "数据范围", "本期缺口店铺", "上期缺口店铺", "状态", "店铺编号"])
+    for r in t["rows"] or [{}]:
+        state = "本期缺行，待核" if r.get("pending") else ("" if r else "无匹配记录")
+        w.writerow([r.get(k) for k, _ in cols] + info + [state, r.get("sid")])
     return buf.getvalue()
