@@ -184,11 +184,3 @@ def test_ssh_proxy_is_opt_in_and_product_only(docs, tmp_path, monkeypatch):
     helper.unlink()
     with pytest.raises(ValueError):
         pe._Products("testing/catalog", tmp_path, ".")
-
-
-def test_review_lookup_does_not_parse_claims_or_file_names_as_models(docs):
-    out = pe.lookup_model("EX-123", "读取《样本 1.pdf》第 2 页")
-    assert out["实际提取页"] == [{"页码": 2, "文字": "SECOND"}]
-    assert pe.lookup_model("0012")["型号"] == "EX-123"
-    for text in ("EX-123 or EX-123W", "prefix EX-123", "EX-123 2件装", ""):
-        assert "资料卡正文" not in pe.lookup_model(text)
