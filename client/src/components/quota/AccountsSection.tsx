@@ -44,6 +44,7 @@ export default function AccountsSection({ acc, synced, thresholds, onSwitched }:
         </button>
         <small>{synced.length ? "自动续跑只使用服务端账号。本机账号不参与自动切换。" : "额度用完时，有别的号就换号接着做，没有就等重置后接着做"}</small>
       </div>
+      {acc.err && <div className="qp-alert" role="alert">{acc.err}</div>}
       {view.providers.map((p) => (
         <ProviderAccounts key={p.id} p={p} acc={acc} thresholds={thresholds}
                           synced={synced.filter((q) => q.id.split(":")[1] === p.id)}
@@ -202,7 +203,6 @@ function ProviderAccounts({ p, acc, synced, onHostSwitched, thresholds, onAdd, o
       {synced.length > 0 && <SyncedAccounts items={synced} onSwitched={onHostSwitched} />}
       {p.unsupported ? <p className="acx-empty">{p.unsupported}</p> : (
         <>
-          {acc.err && <div className="qp-alert">{acc.err}</div>}
           {done && <div className="acx-done"><Icon name="circle-check" size={14} /><span>{done}</span></div>}
           {last?.reverted && active && (
             <div className="qp-alert">
