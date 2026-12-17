@@ -1,7 +1,7 @@
 """GET /api/settings  ·  PATCH /api/settings  ·  GET /api/settings/health"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from app.core import hub_settings as _hs
 from app.core.security import require_user
 from app.services.settings_center import (
@@ -28,6 +28,14 @@ async def get_settings(_u: str = Depends(require_user)):
 
 @router.patch("/settings")
 async def patch_settings(body: SettingsPatch, _u: str = Depends(require_user)):
+    if "bi_currency" in body.settings:
+        from app.services.bi import sync
+        cur = str(body.settings["bi_currency"]).strip().upper()
+        if cur not in ("USD", "CNY"):
+            raise HTTPException(400, "经营分析币种仅支持 USD 和 CNY")
+        if sync.running() and cur != sync.currency():
+            raise HTTPException(409, "经营数据正在同步，请在同步结束后切换币种")
+        body.settings["bi_currency"] = cur
     return await _svc.patch_settings(body=body)
 
 

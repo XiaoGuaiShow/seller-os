@@ -135,7 +135,7 @@ try {
   assert.equal(await read(() => document.querySelector(".bi-page .dsx-search input").value), "B0DEMO0002");
 
   // 等数据卡片撑起滚动区，避免把系统滚动条出现时的 3px 宽差计入按钮位移。
-  await go("/bi", ".bi-page .dsx-metric", 1440, 900);
+  await go("/bi", "button.bi-overview-metric", 1440, 900);
   await read(() => document.querySelector(".dsx-range").focus());
   for (const type of ["keyDown", "keyUp"]) {
     await send("Input.dispatchKeyEvent", { type, key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75 });
@@ -179,7 +179,7 @@ try {
   assert.ok(await read(() => document.activeElement.matches(".dsx-range-presets button")));
   await key("Escape");
   assert.ok(await read(() => document.activeElement.matches(".dsx-range") && !document.querySelector(".dsx-pop")));
-  await click(send, ".dsx-head-actions button");
+  await click(send, ".dsx-head-actions button[aria-haspopup=dialog]");
   await delay(250);
   for (const back of [true, false, true]) {
     await key("Tab", back);
@@ -196,9 +196,9 @@ try {
   await key("Escape");
   assert.ok(await read(() => document.activeElement.matches(".bi-sync-stores .dsx-picker") && !document.querySelector(".bi-sync-stores .dsx-menu")));
   await key("Escape");
-  assert.ok(await read(() => !document.querySelector(".app-dialog") && document.activeElement.matches(".dsx-head-actions button")));
+  assert.ok(await read(() => !document.querySelector(".app-dialog") && document.activeElement.matches(".dsx-head-actions button[aria-haspopup=dialog]")));
 
-  await go("/bi", ".bi-page .dsx-metric", 670, 375);
+  await go("/bi", "button.bi-overview-metric", 670, 375);
   await checkPicker(".dsx-range");
   const comparison = () => read(() => document.querySelector(".dsx-range-compare button").getAttribute("aria-checked"));
   const initial = await comparison();

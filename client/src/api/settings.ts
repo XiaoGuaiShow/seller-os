@@ -130,6 +130,7 @@ export interface HubSettings {
   cockpit_sync_enabled?: boolean;
   cockpit_sync_minutes?: number;
   cockpit_sync_days?: number;
+  bi_currency?: "USD" | "CNY";
 }
 
 export interface SettingsResp {
