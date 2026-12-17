@@ -1,4 +1,4 @@
-.bi-scope { display: grid; gap: 12px; min-width: 0; padding: 18px 20px; overflow-y: auto; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); font-size: var(--fs-13); color: var(--t2); }
+.bi-scope { display: grid; gap: 12px; min-width: 0; padding: 18px 20px; overflow-y: auto; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); font-size: var(--type-body); color: var(--t2); }
 .bi-scope strong { color: var(--t); }
 .bi-scope-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bi-scope-actions .dsx-seg { flex-wrap: wrap; height: auto; }
@@ -9,8 +9,8 @@
 .bi-scope summary { cursor: pointer; color: var(--t2); }
 .bi-detail-coverage { padding: 0 16px 12px; }
 .bi-sync-body { overflow-y: auto; min-height: 0; }
-.bi-sync-stores { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; border: 0; min-width: 0; margin: 0; padding: 18px 20px 0; font-size: 14px; color: var(--x-ink); }
-.bi-sync-stores > span { font-size: 12px; color: var(--x-ink-3); }
+.bi-sync-stores { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; border: 0; min-width: 0; margin: 0; padding: 18px 20px 0; font-size: var(--type-body); color: var(--x-ink); }
+.bi-sync-stores > span { font-size: var(--type-caption); color: var(--x-ink-3); }
 .bi-sync-stores .dsx-multi { flex-direction: column; align-items: flex-start; min-width: 0; }
 .bi-sync-stores .dsx-menu { position: static; max-height: min(34vh, 300px); width: 100%; margin-top: 6px; box-shadow: none; }
 
@@ -23,7 +23,7 @@
   border-radius: var(--x-r-card);
   background: var(--x-card);
   color: var(--x-ink-2);
-  font-size: var(--fs-13);
+  font-size: var(--type-body);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }

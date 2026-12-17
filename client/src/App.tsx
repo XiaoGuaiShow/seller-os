@@ -127,7 +127,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
           height: "100%",
           background: "var(--bg)",
           color: "var(--t3)",
-          fontSize: 11,
+          fontSize: "var(--type-caption)",
           letterSpacing: ".1em",
         }}
       >
@@ -143,8 +143,8 @@ function RequireAuth({ children }: { children: JSX.Element }) {
     return (
       <div style={{ display: "grid", placeItems: "center", height: "100%", background: "var(--bg)", padding: 24 }}>
         <div style={{ textAlign: "center", maxWidth: 360 }}>
-          <div style={{ fontSize: 16, fontWeight: 600, color: "var(--t)", marginBottom: 8 }}>暂时连不上服务器</div>
-          <div style={{ fontSize: 13, color: "var(--t3)", lineHeight: 1.7, marginBottom: 16 }}>
+          <div style={{ fontSize: "var(--type-section)", fontWeight: 600, color: "var(--t)", marginBottom: 8 }}>暂时连不上服务器</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", lineHeight: 1.7, marginBottom: 16 }}>
             可能是网络波动，或服务正在重启。你的登录状态没有丢失，恢复后会自动进入。
           </div>
           <button className="tbtn" onClick={() => { setState("loading"); setAttempt((n) => n + 1); }}>立即重试</button>

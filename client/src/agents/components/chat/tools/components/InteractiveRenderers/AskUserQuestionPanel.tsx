@@ -169,11 +169,11 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
             </div>
 
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="text-[length:var(--fs-10)] font-medium uppercase tracking-wide text-gray-400">
+              <span className="text-[length:var(--type-label)] font-medium uppercase tracking-wide text-gray-400">
                 Claude needs your input
               </span>
               {q.header && (
-                <span className="inline-flex items-center rounded border border-blue-100 bg-blue-50 px-1.5 py-px text-[length:var(--fs-9)] font-semibold uppercase tracking-wider text-blue-600">
+                <span className="inline-flex items-center rounded border border-blue-100 bg-blue-50 px-1.5 py-px text-xs font-semibold uppercase tracking-wider text-blue-600">
                   {q.header}
                 </span>
               )}
@@ -181,7 +181,7 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
 
             {/* Step counter */}
             {!isSingle && (
-              <span className="flex-shrink-0 text-[length:var(--fs-10)] tabular-nums text-gray-400">
+              <span className="flex-shrink-0 text-[length:var(--type-label)] tabular-nums text-gray-400">
                 {currentStep + 1}/{total}
               </span>
             )}
@@ -208,11 +208,11 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
           )}
 
           {/* Question text */}
-          <p className="text-[length:var(--fs-14)] font-medium leading-snug text-gray-900">
+          <p className="text-lg font-medium leading-snug text-gray-900">
             {q.question}
           </p>
           {multi && (
-            <span className="text-[length:var(--fs-10)] text-gray-400">Select all that apply</span>
+            <span className="text-[length:var(--type-label)] text-gray-400">Select all that apply</span>
           )}
         </div>
 
@@ -233,7 +233,7 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
                   }`}
                 >
                   {/* Keyboard hint */}
-                  <kbd className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded font-mono text-[length:var(--fs-10)] transition-all duration-150 ${
+                  <kbd className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded font-mono text-[length:var(--type-label)] transition-all duration-150 ${
                     isSelected
                       ? 'bg-blue-500 font-semibold text-white'
                       : 'border border-gray-200 bg-gray-100 text-gray-400 group-hover:border-gray-300'
@@ -242,7 +242,7 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
                   </kbd>
 
                   <div className="min-w-0 flex-1">
-                    <div className={`text-[length:var(--fs-13)] leading-tight transition-colors duration-150 ${
+                    <div className={`text-sm leading-tight transition-colors duration-150 ${
                       isSelected
                         ? 'font-medium text-gray-900'
                         : 'text-gray-700'
@@ -250,7 +250,7 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
                       {opt.label}
                     </div>
                     {opt.description && (
-                      <div className={`text-[length:var(--fs-11)] leading-snug transition-colors duration-150 ${
+                      <div className={`text-sm leading-snug transition-colors duration-150 ${
                         isSelected
                           ? 'text-blue-600/70'
                           : 'text-gray-400'
@@ -280,14 +280,14 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
                   : 'border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/60'
               }`}
             >
-              <kbd className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded font-mono text-[length:var(--fs-10)] transition-all duration-150 ${
+              <kbd className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded font-mono text-[length:var(--type-label)] transition-all duration-150 ${
                 isOtherOn
                   ? 'bg-blue-500 font-semibold text-white'
                   : 'border border-gray-200 bg-gray-100 text-gray-400 group-hover:border-gray-300'
               }`}>
                 0
               </kbd>
-              <span className={`text-[length:var(--fs-13)] leading-tight transition-colors ${
+              <span className={`text-sm leading-tight transition-colors ${
                 isOtherOn
                   ? 'font-medium text-gray-900'
                   : 'text-gray-500'
@@ -320,9 +320,9 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
                       e.stopPropagation();
                     }}
                     placeholder="Type your answer..."
-                    className="w-full rounded-lg border-0 bg-gray-50 px-3 py-1.5 text-[length:var(--fs-13)] text-gray-900 outline-none ring-1 ring-gray-200 transition-shadow duration-200 placeholder:text-gray-400 focus:ring-2 focus:ring-blue-400"
+                    className="w-full rounded-lg border-0 bg-gray-50 px-3 py-1.5 text-sm text-gray-900 outline-none ring-1 ring-gray-200 transition-shadow duration-200 placeholder:text-gray-400 focus:ring-2 focus:ring-blue-400"
                   />
-                  <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-gray-200 bg-gray-100 px-1 py-0.5 font-mono text-[length:var(--fs-9)] text-gray-300">
+                  <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-gray-200 bg-gray-100 px-1 py-0.5 font-mono text-xs text-gray-300">
                     Enter
                   </kbd>
                 </div>
@@ -336,10 +336,10 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
           <button
             type="button"
             onClick={handleSkip}
-            className="text-[length:var(--fs-11)] text-gray-400 transition-colors hover:text-gray-600"
+            className="text-sm text-gray-400 transition-colors hover:text-gray-600"
           >
             {isSingle ? 'Skip' : 'Skip all'}
-            <span className="ml-1 text-[length:var(--fs-9)] text-gray-300">Esc</span>
+            <span className="ml-1 text-xs text-gray-300">Esc</span>
           </button>
 
           <div className="flex items-center gap-1.5">
@@ -347,7 +347,7 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setCurrentStep(s => s - 1)}
-                className="inline-flex items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[length:var(--fs-11)] font-medium text-gray-600 transition-all duration-150 hover:bg-gray-100"
+                className="inline-flex items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-all duration-150 hover:bg-gray-100"
               >
                 <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -361,19 +361,19 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
                 type="button"
                 onClick={handleSubmit}
                 disabled={!hasCurrentSelection && !Object.keys(buildAnswers()).length}
-                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3.5 py-1.5 text-[length:var(--fs-11)] font-semibold text-white shadow-sm transition-all duration-200 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
+                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
               >
                 Submit
-                <span className="ml-0.5 font-mono text-[length:var(--fs-9)] opacity-70">Enter</span>
+                <span className="ml-0.5 font-mono text-xs opacity-70">Enter</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setCurrentStep(s => s + 1)}
-                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3.5 py-1.5 text-[length:var(--fs-11)] font-semibold text-white shadow-sm transition-all duration-200 hover:shadow-md"
+                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:shadow-md"
               >
                 Next
-                <span className="ml-0.5 font-mono text-[length:var(--fs-9)] opacity-70">Enter</span>
+                <span className="ml-0.5 font-mono text-xs opacity-70">Enter</span>
               </button>
             )}
           </div>

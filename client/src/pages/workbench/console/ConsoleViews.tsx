@@ -6,7 +6,6 @@ import type { ReactNode, RefObject } from "react";
 import Icon from "../../../components/Icon";
 import CollapseAllFeeds from "../../../components/console/CollapseAllFeeds";
 import ContextMeter from "../../../components/console/ContextMeter";
-import DockMeta from "../../../components/console/DockMeta";
 import FollowUps from "../../../components/console/FollowUps";
 import LiveDock from "../../../components/console/LiveDock";
 import StatsBar from "../../../components/console/StatsBar";
@@ -18,6 +17,7 @@ import { isExternalSession, previousQuestion } from "./derive";
 import { AssistantTurnView, UserTurnView } from "./TurnViews";
 import type { Earlier } from "./useSessionState";
 import BrandLogo from "../../../components/BrandLogo";
+import "./thread.css";
 
 type Scene = { label: string; prompt: string; icon: string };
 
@@ -89,10 +89,7 @@ export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, fo
         */}
       <div className={"cc-thread-wrap" + (atBottom ? "" : " scrolled")}>
         <div className="cc-thread scroll-thin" ref={bodyRef}>
-          {/*
-            * 内层这一圈是为了**把内容顶到底部**（margin-top:auto）。对话短的时候，正在跑的
-            * 执行叙述长在最下面，内容不满一屏时贴底，超过一屏时 auto 失效、照常滚动。
-            */}
+          {/* 阅读列从顶部排起，流式追加时已显示的行保持原位。 */}
           <div className="cc-thread-inner">
             {earlier.hasMore && (
               <div className="cc-earlier">
@@ -147,14 +144,12 @@ export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, fo
           onStop={act.stop}
         />
         {composer}
-        {/* 进度条和统计条同一行：它们回答的是同一类问题（这轮花了多少）。DockMeta 保证这一行
-            **永远不换行**（装不下就缩字号）—— 折行会把输入框整块往上顶。 */}
-        <DockMeta>
+        <div className="cc-dock-meta">
           <ContextMeter usage={ctxUsage} />
           <StatsBar stats={sessionStats} />
           {/* 一键收起所有轮次的执行过程。摆在这一行是因为它从头到尾都在视野里。 */}
           <CollapseAllFeeds />
-        </DockMeta>
+        </div>
       </div>
     </>
   );

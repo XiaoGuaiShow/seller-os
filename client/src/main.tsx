@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 // 基础形状在前，材质和排版在后。相同权重的规则按此顺序覆盖。
 import "./styles/lucent-tokens.css";
+import "./styles/typography.css";
 import "./styles/workbench.css";
 import "./styles/base-skin.css";
 import "./styles/lucent-skin.css";

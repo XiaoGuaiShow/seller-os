@@ -283,7 +283,7 @@ function AsinAuditPanel() {
       {historyOpen && (
         <div className="tlx-history">
           {history.length === 0 ? (
-            <div style={{ padding: 12, fontSize: "var(--fs-10)", color: "var(--t3)" }}>暂无历史任务</div>
+            <div style={{ padding: 12, fontSize: "var(--type-label)", color: "var(--t3)" }}>暂无历史任务</div>
           ) : (
             <>
             <div
@@ -298,7 +298,7 @@ function AsinAuditPanel() {
                 zIndex: 1,
               }}
             >
-              <span style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>
+              <span style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>
                 共 {history.length} 条，失败 {history.filter((h) => h.status === "failed" || h.status === "cancelled").length} 条
               </span>
               <button
@@ -390,7 +390,7 @@ function AsinAuditPanel() {
             style={{
               maxHeight: 200,
               overflow: "auto",
-              fontSize: "var(--fs-10)",
+              fontSize: "var(--type-label)",
               padding: 10,
               background: "var(--bg3)",
               border: "1px solid var(--b)",
@@ -469,10 +469,10 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
         }}
       >
         <span className="tag tg">✓ 完成</span>
-        <span style={{ fontSize: "var(--fs-11)", color: "var(--t)" }}>
+        <span style={{ fontSize: "var(--type-body)", color: "var(--t)" }}>
           {data.asin} · {data.marketplace}
         </span>
-        <span style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>
+        <span style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>
           {data.finished_at && `· ${new Date(data.finished_at).toLocaleString("zh-CN")}`}
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
@@ -518,7 +518,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
         <div
           style={{
             padding: 10,
-            fontSize: "var(--fs-10)",
+            fontSize: "var(--type-label)",
             color: "var(--t3)",
             background: "var(--bg3)",
             border: "1px solid var(--b)",
@@ -559,7 +559,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
       {/* Raw markdown collapsed */}
       {data.raw_md && (
         <details style={{ marginTop: 14 }}>
-          <summary style={{ fontSize: "var(--fs-10)", color: "var(--t3)", cursor: "pointer" }}>
+          <summary style={{ fontSize: "var(--type-label)", color: "var(--t3)", cursor: "pointer" }}>
             查看原始 Markdown 报告
           </summary>
           <pre
@@ -567,7 +567,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
               marginTop: 6,
               maxHeight: 500,
               overflow: "auto",
-              fontSize: "var(--fs-10)",
+              fontSize: "var(--type-label)",
               padding: 10,
               background: "var(--bg3)",
               border: "1px solid var(--b)",
@@ -599,7 +599,7 @@ function ScoreBar({ score }: { score: number }) {
       >
         <div style={{ width: `${pct}%`, height: "100%", background: color }} />
       </div>
-      <span style={{ fontSize: "var(--fs-10)", color, minWidth: 22 }}>{s.toFixed(1)}</span>
+      <span style={{ fontSize: "var(--type-label)", color, minWidth: 22 }}>{s.toFixed(1)}</span>
     </div>
   );
 }
@@ -638,7 +638,7 @@ function ListingProfile({
 }) {
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: "var(--fs-12)", color: "var(--t)", marginBottom: 10, fontWeight: 600 }}>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 10, fontWeight: 600 }}>
         📋 Listing 全景画像
       </div>
 
@@ -658,15 +658,15 @@ function ListingProfile({
       {/* Scorecard */}
       {scorecard && scorecard.length > 0 && (
         <>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", marginBottom: 4 }}>评分卡</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", marginBottom: 4 }}>评分卡</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 6, marginBottom: 10 }}>
             {scorecard.map((it) => (
               <div key={it.dimension} style={{ padding: "6px 8px", background: "var(--bg3)", borderRadius: "var(--r)", border: "1px solid var(--b)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
-                  <span style={{ fontSize: "var(--fs-10)", color: "var(--t)" }}>{it.dimension}</span>
+                  <span style={{ fontSize: "var(--type-label)", color: "var(--t)" }}>{it.dimension}</span>
                   <ScoreBar score={it.score} />
                 </div>
-                <div style={{ fontSize: "var(--fs-9)", color: "var(--t3)", lineHeight: 1.4 }}>{it.note}</div>
+                <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", lineHeight: 1.4 }}>{it.note}</div>
               </div>
             ))}
           </div>
@@ -681,13 +681,13 @@ function ListingProfile({
       {/* COSMO nodes (板块④ A+内容) */}
       {cosmoNodes && cosmoNodes.length > 0 && (
         <>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", margin: "8px 0 4px" }}>🧠 COSMO 知识图谱</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>🧠 COSMO 知识图谱</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 6, marginBottom: 8 }}>
             {cosmoNodes.map((n) => (
               <div key={n.node} style={{ padding: "6px 8px", background: "var(--bg3)", borderRadius: "var(--r)", border: "1px solid var(--b)" }}>
-                <div style={{ fontSize: "var(--fs-10)", color: "var(--acc)", marginBottom: 3 }}>{n.node} · {n.label_cn}</div>
+                <div style={{ fontSize: "var(--type-label)", color: "var(--acc)", marginBottom: 3 }}>{n.node} · {n.label_cn}</div>
                 {n.bullets.map((b, i) => (
-                  <div key={i} style={{ fontSize: "var(--fs-9)", color: b.label === "推断建议" ? "var(--amber)" : "var(--t3)", marginBottom: 2 }}>
+                  <div key={i} style={{ fontSize: "var(--type-caption)", color: b.label === "推断建议" ? "var(--amber)" : "var(--t3)", marginBottom: 2 }}>
                     <span style={{ opacity: 0.7 }}>[{b.label}]</span> {b.text}
                   </div>
                 ))}
@@ -700,15 +700,15 @@ function ListingProfile({
       {/* Rufus Q&A (板块⑤) */}
       {rufusQa && rufusQa.length > 0 && (
         <>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", margin: "8px 0 4px" }}>🤖 Rufus 问答能力</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>🤖 Rufus 问答能力</div>
           <table className="tbl" style={{ marginBottom: 8 }}>
             <thead><tr><th>问题</th><th style={{ width: 50 }}>判定</th><th>证据</th></tr></thead>
             <tbody>
               {rufusQa.map((r, i) => (
                 <tr key={i}>
-                  <td style={{ fontSize: "var(--fs-10)" }}>{r.question}</td>
+                  <td style={{ fontSize: "var(--type-label)" }}>{r.question}</td>
                   <td><span className={`tag ${r.verdict === "能" ? "tg" : r.verdict === "不能" ? "tr" : "ta"}`}>{r.verdict}</span></td>
-                  <td style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>{r.evidence}</td>
+                  <td style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{r.evidence}</td>
                 </tr>
               ))}
             </tbody>
@@ -729,8 +729,8 @@ function ListingProfile({
       {/* Rewrites preview */}
       {rewrites && (
         <details style={{ marginTop: 8 }}>
-          <summary style={{ fontSize: "var(--fs-10)", color: "var(--t3)", cursor: "pointer" }}>✍️ 改写建议（标题 / 五点 / A+ / 后台词）</summary>
-          <div style={{ marginTop: 6, padding: 8, background: "var(--bg3)", borderRadius: "var(--r)", fontSize: "var(--fs-10)" }}>
+          <summary style={{ fontSize: "var(--type-label)", color: "var(--t3)", cursor: "pointer" }}>✍️ 改写建议（标题 / 五点 / A+ / 后台词）</summary>
+          <div style={{ marginTop: 6, padding: 8, background: "var(--bg3)", borderRadius: "var(--r)", fontSize: "var(--type-label)" }}>
             {rewrites.title && <div style={{ marginBottom: 4 }}><b>标题：</b>{rewrites.title}</div>}
             {rewrites.bullets && rewrites.bullets.length > 0 && (
               <div style={{ marginBottom: 4 }}><b>五点：</b><ul style={{ margin: "2px 0", paddingLeft: 16 }}>{rewrites.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul></div>
@@ -749,7 +749,7 @@ function ListingProfile({
 function VisualReport({ imagePlan }: { imagePlan: NonNullable<NonNullable<AuditStructured["rewrites"]>["image_plan"]> }) {
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: "var(--fs-12)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
         🖼️ 视觉与图片方案
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 10 }}>
@@ -770,10 +770,10 @@ function VisualReport({ imagePlan }: { imagePlan: NonNullable<NonNullable<AuditS
 function ImageColumn({ title, icon, items }: { title: string; icon: string; items: string[] }) {
   return (
     <div style={{ padding: "8px 10px", background: "var(--bg3)", borderRadius: "var(--r)", border: "1px solid var(--b)" }}>
-      <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", marginBottom: 4 }}>{icon} {title}</div>
+      <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", marginBottom: 4 }}>{icon} {title}</div>
       <ol style={{ margin: 0, paddingLeft: 16 }}>
         {items.map((it, i) => (
-          <li key={i} style={{ fontSize: "var(--fs-9)", color: "var(--t3)", marginBottom: 3, lineHeight: 1.4 }}>{it}</li>
+          <li key={i} style={{ fontSize: "var(--type-caption)", color: "var(--t3)", marginBottom: 3, lineHeight: 1.4 }}>{it}</li>
         ))}
       </ol>
     </div>
@@ -785,7 +785,7 @@ function TrafficStructureChart({ scorecard }: { scorecard: NonNullable<AuditStru
   const max = 10;
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: "var(--fs-12)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
         📈 流量结构 · 7 维雷达
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -794,10 +794,10 @@ function TrafficStructureChart({ scorecard }: { scorecard: NonNullable<AuditStru
           const color = it.score >= 8 ? "var(--x-good)" : it.score >= 5 ? "var(--amber)" : "var(--red)";
           return (
             <div key={it.dimension} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)", width: 90, textAlign: "right", flexShrink: 0 }}>{it.dimension}</span>
+              <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", width: 90, textAlign: "right", flexShrink: 0 }}>{it.dimension}</span>
               <div style={{ flex: 1, height: 12, background: "var(--bg3)", borderRadius: 3, overflow: "hidden", position: "relative" }}>
                 <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: 3, transition: "width .3s" }} />
-                <span style={{ position: "absolute", right: 4, top: 0, fontSize: "var(--fs-8)", lineHeight: "12px", color: "var(--t3)" }}>{it.score.toFixed(1)}</span>
+                <span style={{ position: "absolute", right: 4, top: 0, fontSize: "var(--type-caption)", lineHeight: "12px", color: "var(--t3)" }}>{it.score.toFixed(1)}</span>
               </div>
             </div>
           );
@@ -817,18 +817,18 @@ function KeywordPositionMatrix({ adPlan }: { adPlan: NonNullable<AuditStructured
 
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: "var(--fs-12)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
         🎯 关键词阵地矩阵
       </div>
-      {adPlan.objective && <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", marginBottom: 8 }}>目标：{adPlan.objective}</div>}
+      {adPlan.objective && <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", marginBottom: 8 }}>目标：{adPlan.objective}</div>}
 
       {/* Campaigns */}
       {adPlan.campaigns && adPlan.campaigns.length > 0 && (
         <div style={{ marginBottom: 8 }}>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginBottom: 4 }}>广告活动</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginBottom: 4 }}>广告活动</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 6 }}>
             {adPlan.campaigns.map((c, i) => (
-              <div key={i} style={{ padding: "6px 8px", background: "var(--bg3)", borderRadius: "var(--r)", border: "1px solid var(--b)", fontSize: "var(--fs-9)" }}>
+              <div key={i} style={{ padding: "6px 8px", background: "var(--bg3)", borderRadius: "var(--r)", border: "1px solid var(--b)", fontSize: "var(--type-caption)" }}>
                 <div style={{ color: "var(--t)", marginBottom: 2 }}>{c.name}</div>
                 <div style={{ color: "var(--t3)" }}>{c.type} · {c.targeting} · {c.bid_range} · {c.budget}</div>
               </div>
@@ -843,10 +843,10 @@ function KeywordPositionMatrix({ adPlan }: { adPlan: NonNullable<AuditStructured
           <thead><tr><th>关键词</th><th style={{ width: 60 }}>出价</th><th style={{ width: 50 }}>类型</th><th>理由</th></tr></thead>
           <tbody>
             {exact.map((k, i) => (
-              <tr key={`e${i}`}><td style={{ fontSize: "var(--fs-10)" }}>{k.keyword}</td><td>{k.bid}</td><td><span className="tag tg" style={{ fontSize: "var(--fs-8)" }}>精准</span></td><td style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>{k.reason}</td></tr>
+              <tr key={`e${i}`}><td style={{ fontSize: "var(--type-label)" }}>{k.keyword}</td><td>{k.bid}</td><td><span className="tag tg" style={{ fontSize: "var(--type-caption)" }}>精准</span></td><td style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{k.reason}</td></tr>
             ))}
             {broad.map((k, i) => (
-              <tr key={`b${i}`}><td style={{ fontSize: "var(--fs-10)" }}>{k.keyword}</td><td>{k.bid}</td><td><span className="tag tp" style={{ fontSize: "var(--fs-8)" }}>扩量</span></td><td style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>{k.reason}</td></tr>
+              <tr key={`b${i}`}><td style={{ fontSize: "var(--type-label)" }}>{k.keyword}</td><td>{k.bid}</td><td><span className="tag tp" style={{ fontSize: "var(--type-caption)" }}>扩量</span></td><td style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{k.reason}</td></tr>
             ))}
           </tbody>
         </table>
@@ -856,10 +856,10 @@ function KeywordPositionMatrix({ adPlan }: { adPlan: NonNullable<AuditStructured
       {(negImm.length > 0 || negWatch.length > 0) && (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           {negImm.length > 0 && (
-            <div><span style={{ fontSize: "var(--fs-9)", color: "var(--red)" }}>🚫 立即否定：</span><span style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>{negImm.join("、")}</span></div>
+            <div><span style={{ fontSize: "var(--type-caption)", color: "var(--red)" }}>🚫 立即否定：</span><span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{negImm.join("、")}</span></div>
           )}
           {negWatch.length > 0 && (
-            <div><span style={{ fontSize: "var(--fs-9)", color: "var(--amber)" }}>👁 观察否定：</span><span style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>{negWatch.join("、")}</span></div>
+            <div><span style={{ fontSize: "var(--type-caption)", color: "var(--amber)" }}>👁 观察否定：</span><span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{negWatch.join("、")}</span></div>
           )}
         </div>
       )}
@@ -874,7 +874,7 @@ function RiskSignalBoard({ priorities }: { priorities: NonNullable<AuditStructur
 
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: "var(--fs-12)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
         <Icon name="alert" size={13} className="rf-ic-inline" />风险信号看板
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 8 }}>
@@ -889,12 +889,12 @@ function RiskSignalBoard({ priorities }: { priorities: NonNullable<AuditStructur
 function RiskColumn({ level, color, items }: { level: string; color: string; items: NonNullable<AuditStructured["priorities"]> }) {
   return (
     <div style={{ padding: "8px 10px", background: "var(--bg3)", borderRadius: "var(--r)", border: `1px solid ${color}22` }}>
-      <div style={{ fontSize: "var(--fs-10)", color, fontWeight: 600, marginBottom: 6 }}>{level} · {items.length} 项</div>
+      <div style={{ fontSize: "var(--type-label)", color, fontWeight: 600, marginBottom: 6 }}>{level} · {items.length} 项</div>
       {items.map((it, i) => (
         <div key={i} style={{ marginBottom: 6, paddingBottom: 6, borderBottom: i < items.length - 1 ? "1px solid var(--b)" : "none" }}>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--t)", marginBottom: 2 }}>{it.issue}</div>
-          <div style={{ fontSize: "var(--fs-9)", color: "var(--t3)", marginBottom: 2 }}>{it.evidence}</div>
-          <div style={{ fontSize: "var(--fs-9)", color: "var(--acc)" }}>→ {it.action}</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t)", marginBottom: 2 }}>{it.issue}</div>
+          <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", marginBottom: 2 }}>{it.evidence}</div>
+          <div style={{ fontSize: "var(--type-caption)", color: "var(--acc)" }}>→ {it.action}</div>
         </div>
       ))}
     </div>
@@ -904,14 +904,14 @@ function RiskColumn({ level, color, items }: { level: string; color: string; ite
 function EvidenceSection({ title, groups, groupKey }: { title: string; groups: EvidenceGroup[]; groupKey: string }) {
   return (
     <>
-      <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", margin: "8px 0 4px" }}>{title}</div>
+      <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>{title}</div>
       {groups.map((g, gi) => {
         const label = (g as any)[groupKey] || `#${gi + 1}`;
         return (
           <div key={gi} style={{ marginBottom: 6, paddingLeft: 8, borderLeft: "2px solid var(--b)" }}>
-            <div style={{ fontSize: "var(--fs-10)", color: "var(--t)", marginBottom: 2 }}>{label}</div>
+            <div style={{ fontSize: "var(--type-label)", color: "var(--t)", marginBottom: 2 }}>{label}</div>
             {g.bullets.map((b, bi) => (
-              <div key={bi} style={{ fontSize: "var(--fs-9)", color: b.label === "推断建议" ? "var(--amber)" : "var(--t3)", marginBottom: 1 }}>
+              <div key={bi} style={{ fontSize: "var(--type-caption)", color: b.label === "推断建议" ? "var(--amber)" : "var(--t3)", marginBottom: 1 }}>
                 <span style={{ opacity: 0.6 }}>[{b.label}]</span> {b.text}
               </div>
             ))}

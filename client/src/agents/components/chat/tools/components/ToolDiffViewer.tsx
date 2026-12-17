@@ -49,22 +49,22 @@ export const ToolDiffViewer: React.FC<ToolDiffViewerProps> = ({
         {onFileClick ? (
           <button
             onClick={onFileClick}
-            className="cursor-pointer truncate font-mono text-[length:var(--fs-11)] text-blue-600 transition-colors hover:text-blue-700"
+            className="cursor-pointer truncate font-mono text-sm text-blue-600 transition-colors hover:text-blue-700"
           >
             {filePath}
           </button>
         ) : (
-          <span className="truncate font-mono text-[length:var(--fs-11)] text-gray-600">
+          <span className="truncate font-mono text-sm text-gray-600">
             {filePath}
           </span>
         )}
-        <span className={`rounded px-1.5 py-px text-[length:var(--fs-10)] font-medium ${badgeClasses} ml-2 flex-shrink-0`}>
+        <span className={`rounded px-1.5 py-px text-[length:var(--type-label)] font-medium ${badgeClasses} ml-2 flex-shrink-0`}>
           {badge}
         </span>
       </div>
 
       {/* Diff lines */}
-      <div className="font-mono text-[length:var(--fs-11)] leading-[18px]">
+      <div className="font-mono text-sm leading-[18px]">
         {diffLines.map((diffLine, i) => (
           <div key={i} className="flex">
             <span

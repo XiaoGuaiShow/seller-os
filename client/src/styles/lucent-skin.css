@@ -295,19 +295,7 @@ html[data-family="ivy"] .wb-toast {
 
 
 
-/* ── ⑥ 排版：分量 ────────────────────────────────────────────────────────
- *
- * 上一版琉璃被评价为"和静谧没什么变化，就是颜色差一点点"——**是对的**。
- * 因为形状层复用了静谧，而排版又照抄了静谧的刻度，那剩下的区别就只有色温了。
- * 排版才是这套语汇最有辨识度的一半，这一段专门做它。
- *
- *   1. **正文用墨色，不用次级色。** 大段正文挂在 --t2 上是"发灰"的直接来源：
- *      次级色的用途是"这条信息次要"，不是"这是正文"。
- *   2. **标题大、重、字距紧。** 静谧的 md-h1 是 17px/700，和正文只差两档；
- *      这里的层级靠**尺寸跨度**拉开 —— 标题跳到 26/21/17，且字距收紧，
- *      这是大号字才有的处理（小字收字距会糊）。
- */
-
+/* ── ⑥ 对话与文档 ── */
 /* 6.1 正文回墨色。点名的都是**成段落读**的地方，不是元信息。 */
 html[data-family="ivy"] .cc-answer,
 html[data-family="ivy"] .md-p,
@@ -316,28 +304,14 @@ html[data-family="ivy"] .agent-msg.assistant,
 html[data-family="ivy"] .tbl td {
   color: var(--t) !important;
 }
-/* 段落再松一档。16px 的中文正文按 1.8 排，行距 28.8px —— 苹果的正文行距
-   在 1.45~1.6 之间，但那是拉丁字母；中文字面满、需要更多行距才不挤，
-   1.75 是并排比出来的落点。 */
 html[data-family="ivy"] .cc-answer,
 html[data-family="ivy"] .md-p { line-height: 1.75; }
 
-/* 6.2 大标题。**这是整套语汇里最有辨识度的一件事** ——
-   系统设置、邮件、备忘录的页面标题都是又大又重、字距收紧的一行，
-   下面直接是内容，中间不放分隔线。 */
-/* **大字轻、小字重** —— 这是这套主题的排版规则，不是两次拍脑袋的结果。
-   同一个字重，字号越大看起来越重（笔画变粗是等比的，但眼睛感知的"黑度"
-   是按面积走的）。所以要让一屏上所有标题的**视觉重量**齐平，大字就得用
-   更轻的字重去补偿。落到档位上：
-     ≥21px 用 500（Windows 上 = Regular，靠尺寸站住）
-     <21px 用 600（Windows 上 = Bold，小字必须靠字重才分得出层级）
-   这条界线不能再往下挪：16px 的小标题掉到 Regular，就和 16px 的正文
-   完全一样了，在 Windows 上没有中间档可以退。 */
 html[data-family="ivy"] .hs-header-title,
 html[data-family="ivy"] .md-h1,
 html[data-family="ivy"] .ws-main-h1 {
-  font-size: 26px !important;
-  font-weight: 500 !important;
+  font-size: var(--type-title) !important;
+  font-weight: 600 !important;
   letter-spacing: normal !important;   /* 同上：中文标题不收字距 */
   line-height: 1.22 !important;
   color: var(--t) !important;
@@ -346,16 +320,16 @@ html[data-family="ivy"] .ws-main-h1 {
   margin-bottom: 6px !important;
 }
 html[data-family="ivy"] .hs-header-sub {
-  font-size: 15px !important;
+  font-size: var(--type-card) !important;
   color: var(--t2) !important;
   line-height: 1.55;
 }
 html[data-family="ivy"] .md-h2 {
-  font-size: 21px !important; font-weight: 500 !important;   /* 21px：踩在界线上，归大字 */
+  font-size: var(--type-section) !important; font-weight: 600 !important;
   letter-spacing: normal !important; color: var(--t) !important; margin-top: 26px !important;
 }
 html[data-family="ivy"] .md-h3 {
-  font-size: 17px !important; font-weight: 600 !important;
+  font-size: var(--type-card) !important; font-weight: 600 !important;
   letter-spacing: normal !important; color: var(--t) !important;
 }
 /* 首屏那句 slogan 是整个产品的门面。
@@ -364,26 +338,20 @@ html[data-family="ivy"] .md-h3 {
    配上粗体笔画会直接糊在一起。这里给一点**正**字距让它透气。
    分量靠字号，不靠字重 + 挤压。 */
 html[data-family="ivy"] .cc-hero-title {
-  font-size: 34px !important;
-  /* **500 不是"比 600 轻一点"，在 Windows 上是"跨过一整档"。**
-     微软雅黑只有 Light/Regular/Bold：600 向上取到 Bold(700)，500 向下取到
-     Regular(400)，中间没有档位。所以这行的实际效果分两种平台：
-       · Windows：Regular —— 明显清瘦，靠 34px 的字号和很深的墨色撑住分量
-       · macOS：苹方有 Medium(500)，就是真的 Medium
-     两边都成立，因为这句话的分量本来就该由字号承担，不由字重承担。 */
+  font-size: var(--type-hero) !important;
   font-weight: 500 !important;
   letter-spacing: .01em !important;
 }
 /* 给左侧标志和间距留出空间。放大界面时优先在逗号处换行。 */
 @media (max-width: 900px) {
   html[data-family="ivy"] .cc-hero-title {
-    font-size: clamp(19px, 8vw - 7px, 24px) !important;
+    font-size: var(--type-metric-compact) !important;
     word-break: keep-all;
     overflow-wrap: anywhere;
   }
 }
-/* 悬浮球面板里的 Hero 只要一行小字（见 ivyea-agent-dock.css），同理被 34px 盖掉。 */
-html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--fs-14) !important; }
+/* 悬浮球面板里的 Hero 只要一行小字（见 ivyea-agent-dock.css）。 */
+html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--type-section) !important; }
 /* 卡片/分组的小标题：不靠字号，靠字重和墨色站住（尺寸留给大标题）。 */
 html[data-family="ivy"] .hs-section-title,
 html[data-family="ivy"] .m-title,
@@ -439,7 +407,7 @@ html[data-family="ivy"] .ni.active .nb { color: var(--acc-ink) !important; }
    .sb-sect-title / .sb-ws-title 三个名字，全是不存在的 —— CSS 里选择器写错
    不报错，只是静默不生效，所以这类东西必须去 markup 里核实，不能凭印象。 */
 html[data-family="ivy"] .sb-ws-head > span {
-  font-size: 12px !important;
+  font-size: var(--type-caption) !important;
   font-weight: 600 !important;
   letter-spacing: .05em !important;
   color: var(--t3) !important;

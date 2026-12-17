@@ -253,7 +253,7 @@ function renderInline(text: string): React.ReactNode {
     } else if (m[5] !== undefined) {
       parts.push(<strong key={m.index} style={{ color: "var(--t)", fontWeight: 600 }}>{m[5]}</strong>);
     } else if (m[6] !== undefined) {
-      parts.push(<code key={m.index} style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 3, fontSize: "0.88em", border: "1px solid var(--b)" }}>{m[6]}</code>);
+      parts.push(<code key={m.index} style={{ background: "var(--bg3)", padding: "1px 5px", borderRadius: 3, fontSize: "var(--type-code)", border: "1px solid var(--b)" }}>{m[6]}</code>);
     } else if (m[7] !== undefined) {
       parts.push(<em key={m.index} style={{ color: "var(--t2)", fontStyle: "italic" }}>{m[7]}</em>);
     } else if (m[8] !== undefined) {

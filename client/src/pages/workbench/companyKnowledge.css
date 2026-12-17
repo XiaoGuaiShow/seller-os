@@ -15,5 +15,5 @@
 @media (max-width: 600px) {
   .brx-company-box { padding: 12px; }
   .brx-company-row { gap: 8px; }
-  .brx-company-row .brx-dim { font-size: 12px; }
+  .brx-company-row .brx-dim { font-size: var(--type-caption); }
 }

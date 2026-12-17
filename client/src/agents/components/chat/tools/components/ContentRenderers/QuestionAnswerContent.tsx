@@ -57,12 +57,12 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {q.header && (
-                    <span className="inline-flex items-center rounded border border-blue-100/80 bg-blue-50 px-1.5 py-0.5 text-[length:var(--fs-9)] font-semibold uppercase tracking-wider text-blue-600">
+                    <span className="inline-flex items-center rounded border border-blue-100/80 bg-blue-50 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-blue-600">
                       {q.header}
                     </span>
                   )}
                   {total > 1 && (
-                    <span className="text-[length:var(--fs-10)] tabular-nums text-gray-400">
+                    <span className="text-[length:var(--type-label)] tabular-nums text-gray-400">
                       {idx + 1}/{total}
                     </span>
                   )}
@@ -78,11 +78,11 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
                       return (
                         <span
                           key={lbl}
-                          className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[length:var(--fs-11)] font-medium text-blue-700"
+                          className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-sm font-medium text-blue-700"
                         >
                           {lbl}
                           {isCustom && (
-                            <span className="text-[length:var(--fs-9)] font-normal text-blue-400">(custom)</span>
+                            <span className="text-xs font-normal text-blue-400">(custom)</span>
                           )}
                         </span>
                       );
@@ -91,7 +91,7 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
                 )}
 
                 {!isExpanded && skipped && hasAnyAnswer && (
-                  <span className="mt-1 inline-block text-[length:var(--fs-10)] italic text-gray-400">
+                  <span className="mt-1 inline-block text-[length:var(--type-label)] italic text-gray-400">
                     Skipped
                   </span>
                 )}
@@ -115,7 +115,7 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
                     return (
                       <div
                         key={opt.label}
-                        className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-[length:var(--fs-12)] ${
+                        className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-sm ${
                           wasSelected
                             ? 'border border-blue-200/60 bg-blue-50/80'
                             : 'text-gray-400'
@@ -137,7 +137,7 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
                             {opt.label}
                           </span>
                           {opt.description && (
-                            <span className={`mt-0.5 block text-[length:var(--fs-11)] ${
+                            <span className={`mt-0.5 block text-sm ${
                               wasSelected ? 'text-blue-600/70' : 'text-gray-400'
                             }`}>
                               {opt.description}
@@ -151,7 +151,7 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
                   {answerLabels.filter(lbl => !q.options.some(o => o.label === lbl)).map(lbl => (
                     <div
                       key={lbl}
-                      className="flex items-start gap-2 rounded-lg border border-blue-200/60 bg-blue-50/80 px-2.5 py-1.5 text-[length:var(--fs-12)]"
+                      className="flex items-start gap-2 rounded-lg border border-blue-200/60 bg-blue-50/80 px-2.5 py-1.5 text-sm"
                     >
                       <div className={`mt-0.5 h-3.5 w-3.5 flex-shrink-0 ${q.multiSelect ? 'rounded-[3px]' : 'rounded-full'} flex items-center justify-center border-[1.5px] border-blue-500 bg-blue-500`}>
                         <svg className="h-2 w-2 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={3}>
@@ -160,13 +160,13 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <span className="font-medium text-gray-900">{lbl}</span>
-                        <span className="ml-1 text-[length:var(--fs-10)] text-blue-500">(custom)</span>
+                        <span className="ml-1 text-[length:var(--type-label)] text-blue-500">(custom)</span>
                       </div>
                     </div>
                   ))}
 
                   {skipped && hasAnyAnswer && (
-                    <div className="px-2.5 py-1 text-[length:var(--fs-11)] italic text-gray-400">
+                    <div className="px-2.5 py-1 text-sm italic text-gray-400">
                       No answer provided
                     </div>
                   )}
@@ -178,7 +178,7 @@ export const QuestionAnswerContent: React.FC<QuestionAnswerContentProps> = ({
       })}
 
       {!hasAnyAnswer && total === 1 && (
-        <div className="text-[length:var(--fs-11)] italic text-gray-400">
+        <div className="text-sm italic text-gray-400">
           Skipped
         </div>
       )}

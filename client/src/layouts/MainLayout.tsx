@@ -28,7 +28,7 @@ const KeywordStrategy = lazyRetry(() => import("../pages/workbench/KeywordStrate
 const Tools = lazyRetry(() => import("../pages/workbench/Tools"));
 
 function BoardFallback() {
-  return <div style={{ padding: 40, textAlign: "center", color: "var(--t3)", fontSize: "var(--fs-13)" }}>加载中…</div>;
+  return <div style={{ padding: 40, textAlign: "center", color: "var(--t3)", fontSize: "var(--type-body)" }}>加载中…</div>;
 }
 import ManualModal from "../components/ManualModal";
 import SettingsDialog from "./SettingsDialog";
@@ -369,7 +369,7 @@ export default function MainLayout() {
   const pinnedGroup = (pinnedTools.length > 0 || pinnedBoardItems.length > 0) && (
     <div>
       {divider}
-      {!railCollapsed && <div style={{ fontSize: "var(--fs-9)", color: "var(--t3)", padding: "4px 16px 2px", letterSpacing: ".08em" }}>我的工具</div>}
+      {!railCollapsed && <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", padding: "4px 16px 2px", letterSpacing: ".08em" }}>我的工具</div>}
       {pinnedBoardItems.map(renderNavItem)}
       {pinnedTools.map((pt) => {
         const to = `/skill-tools?tool=${encodeURIComponent(pt.name)}`;

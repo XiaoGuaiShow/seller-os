@@ -1,0 +1,45 @@
+/* 网页排版的唯一字阶。保持浏览器的 rem 基准，不按像素密度放大文字。
+   组件按用途取值，独立下载的文档不加载这里的样式。 */
+/* Inter 仅覆盖基础拉丁字符，中文标点继续使用系统中文字体。 */
+@font-face{
+  font-family:"Inter Web";
+  src:url("/fonts/inter-latin-var.woff2") format("woff2-variations");
+  font-weight:100 900;font-style:normal;font-display:swap;
+  unicode-range:U+0020-007E,U+00A0-00FF;
+}
+
+/* 数字列使用包含横线与负号的字形。
+   "Inter Web" 的 unicode-range 故意卡在 Latin-1，中文里的「——」才不会变成拉丁长横。
+   但表格里的占位「—」交给中文字体时，思源 / 雅黑把它画得贴着底线，像下划线。
+   这里另声明一个族，只多覆盖几个横线和负号，只在 --x-num 里用。 */
+@font-face {
+  font-family: "Inter Num";
+  src: url("/fonts/inter-latin-var.woff2") format("woff2-variations");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2012-2015, U+2212, U+2026;
+}
+
+:root {
+  /* 优先使用本机 Segoe UI，缺少时拉丁字符回退到 Inter。 */
+  --font: "Segoe UI", "Inter Web", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+  --x-num: "Segoe UI", "Inter Num", var(--font);
+
+  --type-count: 11px;
+  --type-caption: 12px;
+  --type-label: 13px;
+  --type-body: 14px;
+  --type-card: 15px;
+  --type-section: 16px;
+  --type-title: 18px;
+  --type-metric-compact: 20px;
+  --type-metric: 26px;
+  --type-display: 34px;
+
+  --type-code: var(--type-label);
+  --type-touch: var(--type-section);
+  --type-hero: var(--type-metric);
+}
+
+/* 原生控件的浏览器默认值各不相同，紧凑控件可以在组件内覆盖。 */
+:where(button, input, select, textarea) { font-family: inherit; font-size: inherit; }

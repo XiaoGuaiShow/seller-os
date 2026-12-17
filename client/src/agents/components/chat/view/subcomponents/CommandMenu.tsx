@@ -248,9 +248,9 @@ export default function CommandMenu({
       {orderedNamespaces.map((namespace) => (
         <div key={namespace} className="command-group">
           {orderedNamespaces.length > 1 && (
-            <div className="flex items-center justify-between px-2 pb-1.5 pt-2 text-[length:var(--fs-10)] font-semibold uppercase tracking-wide text-gray-500">
+            <div className="flex items-center justify-between px-2 pb-1.5 pt-2 text-[length:var(--type-label)] font-semibold uppercase tracking-wide text-gray-500">
               <span>{namespaceLabels[namespace] || namespace}</span>
-              <span className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[length:var(--fs-10)] text-gray-500">
+              <span className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[length:var(--type-label)] text-gray-500">
                 {(groupedCommands[namespace] || []).length}
               </span>
             </div>
@@ -284,20 +284,20 @@ export default function CommandMenu({
                 <div className="min-w-0 flex-1 pr-1">
                   <div className={`flex min-w-0 items-center gap-2 ${command.description ? 'mb-1' : 'mb-0'}`}>
                     <span
-                      className="min-w-0 truncate font-mono text-[length:var(--fs-13)] font-semibold text-gray-950"
+                      className="min-w-0 truncate font-mono text-sm font-semibold text-gray-950"
                       title={command.name}
                     >
                       {command.name}
                     </span>
                     {command.metadata?.type && (
-                      <span className="command-metadata-badge shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[length:var(--fs-10)] font-medium text-gray-500 shadow-sm">
+                      <span className="command-metadata-badge shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[length:var(--type-label)] font-medium text-gray-500 shadow-sm">
                         {command.metadata.type}
                       </span>
                     )}
                   </div>
                   {command.description && (
                     <div
-                      className="truncate whitespace-nowrap text-[length:var(--fs-12)] leading-4 text-gray-500"
+                      className="truncate whitespace-nowrap text-sm leading-4 text-gray-500"
                       title={command.description}
                     >
                       {command.description}

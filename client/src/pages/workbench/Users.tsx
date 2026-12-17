@@ -164,10 +164,10 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
       {editing && catalog && createPortal(
         <AppDialog title="授权板块" width={500} dismissible={!saving} onClose={() => setEditing(null)}>
           <div className="permission-body">
-            <div style={{ fontSize: "var(--fs-12)", color: "var(--t3)", marginBottom: 16 }}>{editing.email}</div>
+            <div style={{ fontSize: "var(--type-body)", color: "var(--t3)", marginBottom: 16 }}>{editing.email}</div>
 
             <div style={{ marginBottom: 14 }}>
-              <label style={{ fontSize: "var(--fs-12)", color: "var(--t2)", display: "block", marginBottom: 6 }}>按职位套用预设</label>
+              <label style={{ fontSize: "var(--type-body)", color: "var(--t2)", display: "block", marginBottom: 6 }}>按职位套用预设</label>
               <SheetSelect value={editPos} onChange={applyPreset} title="按职位套用预设"
                 className="dsx-input" style={{ width: "100%" }}
                 options={[
@@ -176,13 +176,13 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
                 ]} />
             </div>
 
-            <div style={{ fontSize: "var(--fs-12)", color: "var(--t2)", marginBottom: 8 }}>可访问板块（基础板块默认全员可用，这里只授权更高权限板块）</div>
+            <div style={{ fontSize: "var(--type-body)", color: "var(--t2)", marginBottom: 8 }}>可访问板块（基础板块默认全员可用，这里只授权更高权限板块）</div>
             <div className="permission-grid">
               {catalog.modules.map((m) => (
-                <label key={m.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer", padding: "6px 8px", border: "1px solid var(--x-line)", borderRadius: "var(--x-r-ctl)" }}>
+                <label key={m.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--type-body)", cursor: "pointer", padding: "6px 8px", border: "1px solid var(--x-line)", borderRadius: "var(--x-r-ctl)" }}>
                   <input type="checkbox" checked={editPerms.includes(m.key)} onChange={() => togglePerm(m.key)} />
                   <span>{m.label}</span>
-                  {m.sensitive && <span title="敏感板块" style={{ fontSize: "var(--fs-10)", color: "var(--red, #c0392b)", border: "1px solid currentColor", borderRadius: 3, padding: "0 4px" }}>敏感</span>}
+                  {m.sensitive && <span title="敏感板块" style={{ fontSize: "var(--type-label)", color: "var(--red, #c0392b)", border: "1px solid currentColor", borderRadius: 3, padding: "0 4px" }}>敏感</span>}
                 </label>
               ))}
             </div>

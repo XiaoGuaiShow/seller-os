@@ -37,7 +37,7 @@ export default function PrdEditorBody({
       extensions={extensions}
       height="100%"
       style={{
-        fontSize: '14px',
+        fontSize: 'var(--type-body)',
         height: '100%',
       }}
       basicSetup={{

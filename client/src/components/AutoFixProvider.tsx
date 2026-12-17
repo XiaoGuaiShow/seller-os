@@ -243,7 +243,7 @@ export default function AutoFixProvider({ children }: { children: React.ReactNod
               <Title>修复方案（请审核）</Title>
               <Detail>{job.summary || "（无说明）"}</Detail>
               {job.changed_files.length > 0 && (
-                <div style={{ margin: "8px 0", fontSize: "var(--fs-11)", color: "var(--t2)" }}>
+                <div style={{ margin: "8px 0", fontSize: "var(--type-body)", color: "var(--t2)" }}>
                   改动文件：{job.changed_files.join("、")}
                   {job.needs_restart ? " · 需重启后端" : ""}
                   {job.needs_rebuild ? " · 需重建前端" : ""}
@@ -362,7 +362,7 @@ const Detail = ({ children }: { children: React.ReactNode }) => (
       border: "1px solid var(--b)",
       borderRadius: "var(--r)",
       padding: 10,
-      fontSize: "var(--fs-11)",
+      fontSize: "var(--type-body)",
       color: "var(--t3)",
       whiteSpace: "pre-wrap",
       wordBreak: "break-word",
@@ -388,13 +388,13 @@ function Diff({ text }: { text: string }) {
         border: "1px solid var(--b)",
         borderRadius: "var(--r)",
         padding: 10,
-        fontSize: "var(--fs-105)",
+        fontSize: "var(--type-label)",
         whiteSpace: "pre-wrap",
         wordBreak: "break-word",
         maxHeight: 320,
         overflow: "auto",
         margin: "0 0 10px",
-        fontFamily: "var(--mono, monospace)",
+        fontFamily: "var(--mono)",
       }}
     >
       {lines.map((l, i) => (

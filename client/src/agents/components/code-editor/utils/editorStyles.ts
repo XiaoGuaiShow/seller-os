@@ -46,7 +46,7 @@ export const editorStyles = `
       background-color: #ffffff;
       border-bottom: 1px solid #e5e7eb;
       color: #374151;
-      font-size: 12px;
+      font-size:var(--type-caption);
     }
 
     .cm-diff-nav-btn,

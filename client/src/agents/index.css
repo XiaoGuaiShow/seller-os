@@ -115,11 +115,11 @@
     height: 100%;
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-family: var(--font, 'Inter', system-ui, -apple-system, sans-serif);
-    font-size: 13px;
+    font-family: var(--font);
+    font-size: var(--type-body);
     line-height: 1.5;
     -webkit-text-size-adjust: 100%;
-    -webkit-font-smoothing: antialiased;
+    -webkit-font-smoothing: auto;
   }
 
   /* 标题/段落/列表 margin 归零(preflight 行为) */
@@ -165,8 +165,8 @@
   #agents-root a { color: inherit; text-decoration: inherit; }
   #agents-root b, #agents-root strong { font-weight: bolder; }
   #agents-root code, #agents-root kbd, #agents-root samp, #agents-root pre {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 1em;
+    font-family: var(--mono);
+    font-size: var(--type-code);
   }
   #agents-root table { text-indent: 0; border-color: inherit; border-collapse: collapse; }
   #agents-root :where(input, textarea)::placeholder { opacity: 1; color: hsl(var(--muted-foreground)); }
@@ -609,7 +609,7 @@
   /* Fix mobile select dropdown styling */
   @supports (-webkit-touch-callout: none) {
     #agents-root select {
-      font-size: 16px !important;
+      font-size: var(--type-touch) !important;
       -webkit-appearance: none;
     }
   }
@@ -627,7 +627,7 @@
   
   /* Fix select option text in mobile */
   #agents-root select option {
-    font-size: 16px !important;
+    font-size: var(--type-touch) !important;
     padding: 8px !important;
     background-color: var(--background) !important;
     color: var(--foreground) !important;
@@ -671,4 +671,14 @@
       background-color: transparent;
     }
   }
+}
+
+/* 智能体的 Markdown 使用与任务台相同的正文、标题和代码字阶。 */
+#agents-root .prose { font-size: var(--type-body); }
+#agents-root .prose :where(h1) { font-size: var(--type-title); }
+#agents-root .prose :where(h2) { font-size: var(--type-section); }
+#agents-root .prose :where(h3, h4) { font-size: var(--type-card); }
+#agents-root .prose :where(pre, code), #agents-root .cm-scroller {
+  font-family: var(--mono);
+  font-size: var(--type-code);
 }

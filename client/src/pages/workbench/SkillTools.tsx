@@ -20,7 +20,7 @@ const S = {
   // thin section divider
   divider: { height: 1, background: "var(--b)", margin: "12px 0" } as React.CSSProperties,
   // section label (like .sl in CSS but without extra top margin here)
-  sectionLabel: { fontSize: "var(--fs-9)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase" as const, marginBottom: 6 },
+  sectionLabel: { fontSize: "var(--type-caption)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase" as const, marginBottom: 6 },
 };
 
 // ── Kind badge (uses the existing .tag colour variants) ──────────────────────
@@ -186,7 +186,7 @@ export default function SkillTools({ embedded }: { embedded?: boolean } = {}) {
         {/* Topbar row */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
           <button className="tbtn" onClick={() => setActiveTool(null)}>← 返回</button>
-          <span style={{ fontSize: "var(--fs-10)", color: "var(--t3)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ fontSize: "var(--type-label)", color: "var(--t3)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             运营商店 / <span style={{ color: "var(--t2)" }}>{activeTool.name.split("/").pop()}</span>
           </span>
           <button
@@ -397,12 +397,12 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
         <label style={{
           display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
           padding: "7px 10px", background: "var(--bg2)", border: "1px solid var(--b)",
-          borderRadius: "var(--r)", fontSize: "var(--fs-11)", color: "var(--t2)", transition: "border-color .1s",
+          borderRadius: "var(--r)", fontSize: "var(--type-body)", color: "var(--t2)", transition: "border-color .1s",
         }}
           onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--b2)")}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--b)")}
         >
-          <span style={{ fontSize: "var(--fs-14)" }}>📎</span>
+          <span style={{ fontSize: "var(--type-section)" }}>📎</span>
           <span>{val ? "已选择图片 ✓" : (inp.placeholder || "点击选择图片…")}</span>
           <input type="file" accept="image/*,application/pdf" style={{ display: "none" }}
             onChange={async (e) => {
@@ -416,7 +416,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
             {val.startsWith("data:image/") && (
               <img src={val} alt="" style={{ height: 48, borderRadius: 3, border: "1px solid var(--b)", objectFit: "cover" }} />
             )}
-            <button className="tbtn" style={{ fontSize: "var(--fs-9)" }} onClick={() => set("")}>移除</button>
+            <button className="tbtn" style={{ fontSize: "var(--type-caption)" }} onClick={() => set("")}>移除</button>
           </div>
         )}
       </div>
@@ -434,7 +434,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
         placeholder={inp.placeholder} style={{ resize: "vertical", fontFamily: "inherit" }} />
     );
     if (inp.type === "boolean") return (
-      <label style={{ fontSize: "var(--fs-11)", color: "var(--t2)", display: "flex", alignItems: "center", gap: 7, cursor: "pointer" }}>
+      <label style={{ fontSize: "var(--type-body)", color: "var(--t2)", display: "flex", alignItems: "center", gap: 7, cursor: "pointer" }}>
         <input type="checkbox" checked={val === "true"} onChange={(e) => set(e.target.checked ? "true" : "false")} /> 是
       </label>
     );
@@ -570,13 +570,13 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <IconBox size={34}>{tool.icon}</IconBox>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: "var(--fs-13)", fontWeight: 600, color: "var(--t)", marginBottom: 3 }}>
+            <div style={{ fontSize: "var(--type-body)", fontWeight: 600, color: "var(--t)", marginBottom: 3 }}>
               {tool.name.split("/").pop()}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <KindBadge tool={tool} />
               {tool.category && (
-                <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>{tool.category}</span>
+                <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{tool.category}</span>
               )}
             </div>
           </div>
@@ -584,7 +584,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
             className="tbtn"
             onClick={togglePin}
             disabled={pinning}
-            style={{ fontSize: "var(--fs-10)", color: pinned ? "var(--acc)" : "var(--t3)", borderColor: pinned ? "color-mix(in srgb, var(--acc) 40%, transparent)" : "var(--b)", background: pinned ? "color-mix(in srgb, var(--acc) 6%, transparent)" : "transparent" }}
+            style={{ fontSize: "var(--type-label)", color: pinned ? "var(--acc)" : "var(--t3)", borderColor: pinned ? "color-mix(in srgb, var(--acc) 40%, transparent)" : "var(--b)", background: pinned ? "color-mix(in srgb, var(--acc) 6%, transparent)" : "transparent" }}
             title={pinned ? "从侧边栏移除" : "固定到侧边栏"}
           >
             {pinned ? "★ 已固定" : "☆ 固定"}
@@ -594,7 +594,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
         {(tool.description_zh || tool.description) && (
           <>
             <div style={S.divider} />
-            <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", lineHeight: 1.65 }}>
+            <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", lineHeight: 1.65 }}>
               {tool.description_zh || tool.description}
             </div>
           </>
@@ -603,7 +603,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
 
       {/* ── Agent-execution notice for doc-style skills ── */}
       {needsTask && (
-        <div style={{ fontSize: "var(--fs-10)", color: "var(--t2)", background: "color-mix(in srgb, var(--blue) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--blue) 22%, transparent)", borderLeft: "3px solid var(--blue)", borderRadius: "var(--r)", padding: "10px 12px", marginBottom: 14, lineHeight: 1.7 }}>
+        <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", background: "color-mix(in srgb, var(--blue) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--blue) 22%, transparent)", borderLeft: "3px solid var(--blue)", borderRadius: "var(--r)", padding: "10px 12px", marginBottom: 14, lineHeight: 1.7 }}>
           🤖 这是一个文档型技能，没有参数表单——在下面描述你的任务，Agent 会按该技能的文档来执行。
           需要固定参数表单的话，可在「管理」中编辑该 Skill 补充 inputs。
         </div>
@@ -616,11 +616,11 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {tool.inputs.map((inp: SkillInput) => (
               <div key={inp.name}>
-                <label style={{ fontSize: "var(--fs-10)", color: "var(--t2)", display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                <label style={{ fontSize: "var(--type-label)", color: "var(--t2)", display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
                   {inp.label}
-                  {inp.required && <span style={{ color: "var(--red)", fontSize: "var(--fs-10)" }}>*</span>}
+                  {inp.required && <span style={{ color: "var(--red)", fontSize: "var(--type-label)" }}>*</span>}
                   {inp.placeholder && inp.type !== "select" && (
-                    <span style={{ color: "var(--t3)", fontSize: "var(--fs-9)", fontWeight: 400, marginLeft: 2 }}>— {inp.placeholder}</span>
+                    <span style={{ color: "var(--t3)", fontSize: "var(--type-caption)", fontWeight: 400, marginLeft: 2 }}>— {inp.placeholder}</span>
                   )}
                 </label>
                 {renderControl(inp)}
@@ -643,7 +643,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
                 onClick={doEnrich}
                 disabled={enriching || loading}
                 title="让 AI 分析该技能文档，生成固定参数表单（审核后应用），把它变成填参数即用的可视化工具"
-                style={{ fontSize: "var(--fs-9)", color: "var(--acc)", borderColor: "color-mix(in srgb, var(--acc) 35%, transparent)" }}
+                style={{ fontSize: "var(--type-caption)", color: "var(--acc)", borderColor: "color-mix(in srgb, var(--acc) 35%, transparent)" }}
               >
                 {enriching ? <><span className="spin" style={{ marginRight: 4 }} />分析中…</> : "⚡ AI 工具化（生成参数表单）"}
               </button>
@@ -669,15 +669,15 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
           className="btn-acc"
           onClick={() => run()}
           disabled={loading || (needsTask && !task.trim())}
-          style={{ fontSize: "var(--fs-11)", padding: "6px 16px", display: "flex", alignItems: "center", gap: 6 }}
+          style={{ fontSize: "var(--type-body)", padding: "6px 16px", display: "flex", alignItems: "center", gap: 6 }}
         >
           {loading ? <><span className="spin" />执行中…</> : needsTask ? "▷ 交给 Agent 执行" : "▷ 执行"}
         </button>
         {hasSample && !loading && (
-          <button className="tbtn" onClick={fillSample} style={{ fontSize: "var(--fs-10)" }}>填充示例</button>
+          <button className="tbtn" onClick={fillSample} style={{ fontSize: "var(--type-label)" }}>填充示例</button>
         )}
         {loading && (
-          <button className="tbtn" onClick={() => abortRef.current?.abort()} style={{ fontSize: "var(--fs-10)", color: "var(--red)", borderColor: "rgba(248,113,113,.35)" }}>
+          <button className="tbtn" onClick={() => abortRef.current?.abort()} style={{ fontSize: "var(--type-label)", color: "var(--red)", borderColor: "rgba(248,113,113,.35)" }}>
             停止
           </button>
         )}
@@ -687,12 +687,12 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       {interruption && <div role="status" style={{ marginTop: 12, color: "var(--t2)" }}>{interruption}</div>}
       {error && (
         <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--red)", background: "rgba(248,113,113,.07)", border: "1px solid rgba(248,113,113,.25)", borderLeft: "3px solid var(--red)", borderRadius: "var(--r)", padding: "8px 12px", lineHeight: 1.65 }}>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--red)", background: "rgba(248,113,113,.07)", border: "1px solid rgba(248,113,113,.25)", borderLeft: "3px solid var(--red)", borderRadius: "var(--r)", padding: "8px 12px", lineHeight: 1.65 }}>
             {error}
           </div>
           {!repair && (
             <button className="tbtn" onClick={doRepair} disabled={repairing}
-              style={{ fontSize: "var(--fs-10)", marginTop: 6, color: "var(--amber)", borderColor: "rgba(251,191,36,.35)" }}>
+              style={{ fontSize: "var(--type-label)", marginTop: 6, color: "var(--amber)", borderColor: "rgba(251,191,36,.35)" }}>
               {repairing ? <><span className="spin" style={{ marginRight: 5 }} />AI 分析中…</> : "🛠 让 AI 修复此工具"}
             </button>
           )}
@@ -702,29 +702,29 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       {/* ── 工具化 proposal ── */}
       {enrich && (
         <div style={{ marginTop: 12, background: "var(--bg2)", border: "1px solid color-mix(in srgb, var(--acc) 30%, transparent)", borderLeft: "3px solid var(--acc)", borderRadius: "var(--r)", padding: "10px 12px" }}>
-          <div style={{ fontSize: "var(--fs-10)", fontWeight: 600, color: "var(--acc)", marginBottom: 4 }}>
+          <div style={{ fontSize: "var(--type-label)", fontWeight: 600, color: "var(--acc)", marginBottom: 4 }}>
             ⚡ AI 提议的参数表单（审核后应用）
           </div>
-          <div style={{ fontSize: "var(--fs-9)", color: "var(--t3)", marginBottom: 8 }}>
+          <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", marginBottom: 8 }}>
             提炼出 {(enrich.frontmatter as any)?.inputs?.length ?? 0} 个参数
             {(enrich.frontmatter as any)?.tool?.kind ? ` · 类型 ${(enrich.frontmatter as any).tool.kind}` : ""}
             {(enrich.frontmatter as any)?.tool?.runtime ? ` · 运行时 ${(enrich.frontmatter as any).tool.runtime}` : ""}
             ；应用后该技能变为填参数即用的可视化工具，原文档内容保留。
           </div>
           {!enrich.validation.ok && (
-            <div style={{ fontSize: "var(--fs-9)", color: "var(--red)", marginBottom: 8 }}>
+            <div style={{ fontSize: "var(--type-caption)", color: "var(--red)", marginBottom: 8 }}>
               仍有问题：{enrich.validation.errors.join("；")}
             </div>
           )}
-          <pre style={{ fontSize: "var(--fs-10)", lineHeight: 1.6, maxHeight: 260, overflow: "auto", padding: 10, background: "var(--bg1)", borderRadius: "var(--r)", whiteSpace: "pre-wrap", wordBreak: "break-word", border: "1px solid var(--b)" }}>
+          <pre style={{ fontSize: "var(--type-label)", lineHeight: 1.6, maxHeight: 260, overflow: "auto", padding: 10, background: "var(--bg1)", borderRadius: "var(--r)", whiteSpace: "pre-wrap", wordBreak: "break-word", border: "1px solid var(--b)" }}>
             {enrich.preview}
           </pre>
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <button className="btn-acc" onClick={applyEnrich} disabled={applyingEnrich || !enrich.validation.ok}
-              style={{ fontSize: "var(--fs-10)", padding: "5px 12px" }}>
+              style={{ fontSize: "var(--type-label)", padding: "5px 12px" }}>
               {applyingEnrich ? "应用中…" : "✓ 应用，变成参数化工具"}
             </button>
-            <button className="tbtn" onClick={() => setEnrich(null)} style={{ fontSize: "var(--fs-10)" }}>取消</button>
+            <button className="tbtn" onClick={() => setEnrich(null)} style={{ fontSize: "var(--type-label)" }}>取消</button>
           </div>
         </div>
       )}
@@ -732,21 +732,21 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       {/* ── Repair proposal ── */}
       {repair && (
         <div style={{ marginTop: 12, background: "var(--bg2)", border: "1px solid rgba(251,191,36,.30)", borderLeft: "3px solid var(--amber)", borderRadius: "var(--r)", padding: "10px 12px" }}>
-          <div style={{ fontSize: "var(--fs-10)", fontWeight: 600, color: "var(--amber)", marginBottom: 8 }}>AI 提议的修复（审核后应用）</div>
+          <div style={{ fontSize: "var(--type-label)", fontWeight: 600, color: "var(--amber)", marginBottom: 8 }}>AI 提议的修复（审核后应用）</div>
           {!repair.validation.ok && (
-            <div style={{ fontSize: "var(--fs-9)", color: "var(--red)", marginBottom: 8 }}>
+            <div style={{ fontSize: "var(--type-caption)", color: "var(--red)", marginBottom: 8 }}>
               仍有问题：{repair.validation.errors.join("；")}
             </div>
           )}
-          <pre style={{ fontSize: "var(--fs-10)", lineHeight: 1.6, maxHeight: 260, overflow: "auto", padding: 10, background: "var(--bg1)", borderRadius: "var(--r)", whiteSpace: "pre-wrap", wordBreak: "break-word", border: "1px solid var(--b)" }}>
+          <pre style={{ fontSize: "var(--type-label)", lineHeight: 1.6, maxHeight: 260, overflow: "auto", padding: 10, background: "var(--bg1)", borderRadius: "var(--r)", whiteSpace: "pre-wrap", wordBreak: "break-word", border: "1px solid var(--b)" }}>
             {repair.preview}
           </pre>
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <button className="btn-acc" onClick={applyRepair} disabled={applying}
-              style={{ fontSize: "var(--fs-10)", padding: "5px 12px" }}>
+              style={{ fontSize: "var(--type-label)", padding: "5px 12px" }}>
               {applying ? "应用中…" : "✓ 应用并重试"}
             </button>
-            <button className="tbtn" onClick={() => setRepair(null)} style={{ fontSize: "var(--fs-10)" }}>取消</button>
+            <button className="tbtn" onClick={() => setRepair(null)} style={{ fontSize: "var(--type-label)" }}>取消</button>
           </div>
         </div>
       )}
@@ -756,20 +756,20 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
         <div style={{ marginTop: 14 }}>
           {/* Output header */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, ...S.accentBar }}>
-            <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase", flex: 1 }}>
+            <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase", flex: 1 }}>
               {loading ? <><span className="spin" style={{ marginRight: 4 }} />生成中…</> : "输出结果"}
             </span>
-            {provider && <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>via {provider}</span>}
+            {provider && <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>via {provider}</span>}
             {!loading && output && (
               <span style={{ display: "flex", gap: 6 }}>
-                <button className="tbtn" onClick={copyOut} style={{ fontSize: "var(--fs-9)" }}>复制</button>
-                <button className="tbtn" onClick={exportOut} style={{ fontSize: "var(--fs-9)" }}>导出 .md</button>
+                <button className="tbtn" onClick={copyOut} style={{ fontSize: "var(--type-caption)" }}>复制</button>
+                <button className="tbtn" onClick={exportOut} style={{ fontSize: "var(--type-caption)" }}>导出 .md</button>
               </span>
             )}
           </div>
           {/* Output body */}
           <div
-            style={{ background: "var(--bg1)", border: "1px solid var(--b)", borderRadius: "var(--r)", padding: "12px 14px", fontSize: "var(--fs-11)", lineHeight: 1.8, color: "var(--t2)", overflowX: "auto" }}
+            style={{ background: "var(--bg1)", border: "1px solid var(--b)", borderRadius: "var(--r)", padding: "12px 14px", fontSize: "var(--type-body)", lineHeight: 1.8, color: "var(--t2)", overflowX: "auto" }}
             dangerouslySetInnerHTML={{ __html: renderMarkdown(output) }}
           />
         </div>
@@ -783,11 +783,11 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
             onClick={() => setShowHistory((v) => !v)}
             style={{ background: "transparent", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", gap: 6 }}
           >
-            <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase" }}>
+            <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase" }}>
               历史记录
             </span>
-            <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)" }}>({runs.length})</span>
-            <span style={{ fontSize: "var(--fs-8)", color: "var(--t3)", transform: showHistory ? "none" : "rotate(-90deg)", transition: "transform .14s", display: "inline-block" }}>▼</span>
+            <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>({runs.length})</span>
+            <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", transform: showHistory ? "none" : "rotate(-90deg)", transition: "transform .14s", display: "inline-block" }}>▼</span>
           </button>
 
           {showHistory && (
@@ -804,19 +804,19 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
                 <tbody>
                   {runs.map((r) => (
                     <tr key={r.id}>
-                      <td style={{ color: "var(--t3)", fontSize: "var(--fs-10)" }}>{r.started_at}</td>
+                      <td style={{ color: "var(--t3)", fontSize: "var(--type-label)" }}>{r.started_at}</td>
                       <td>
-                        <span style={{ fontSize: "var(--fs-10)", color: r.status === "error" ? "var(--red)" : "var(--x-good)" }}>
+                        <span style={{ fontSize: "var(--type-label)", color: r.status === "error" ? "var(--red)" : "var(--x-good)" }}>
                           {r.status === "error" ? "✕ 失败" : "✓ 完成"}
                         </span>
-                        {r.elapsed_s > 0 && <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)", marginLeft: 4 }}>{r.elapsed_s}s</span>}
+                        {r.elapsed_s > 0 && <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", marginLeft: 4 }}>{r.elapsed_s}s</span>}
                       </td>
-                      <td style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>{r.provider}</td>
+                      <td style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>{r.provider}</td>
                       <td style={{ textAlign: "right" }}>
                         <span style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-                          <button className="tbtn" disabled={loading} style={{ fontSize: "var(--fs-9)" }} onClick={() => viewRun(r.id)}>查看</button>
-                          <button className="tbtn" disabled={loading} style={{ fontSize: "var(--fs-9)" }} onClick={() => run(Object.fromEntries(Object.entries(r.params).map(([k, v]) => [k, String(v)])))}>重跑</button>
-                          <button className="tbtn" style={{ fontSize: "var(--fs-9)" }} onClick={() => removeRun(r.id)}>删</button>
+                          <button className="tbtn" disabled={loading} style={{ fontSize: "var(--type-caption)" }} onClick={() => viewRun(r.id)}>查看</button>
+                          <button className="tbtn" disabled={loading} style={{ fontSize: "var(--type-caption)" }} onClick={() => run(Object.fromEntries(Object.entries(r.params).map(([k, v]) => [k, String(v)])))}>重跑</button>
+                          <button className="tbtn" style={{ fontSize: "var(--type-caption)" }} onClick={() => removeRun(r.id)}>删</button>
                         </span>
                       </td>
                     </tr>
@@ -845,7 +845,7 @@ function renderMarkdown(md: string): string {
     esc(s)
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/\*(.+?)\*/g, "<em>$1</em>")
-      .replace(/`([^`]+)`/g, '<code style="background:var(--bg3);padding:1px 5px;border-radius:2px;font-size:10px">$1</code>')
+      .replace(/`([^`]+)`/g, '<code style="background:var(--bg3);padding:1px 5px;border-radius:2px;font-size:var(--type-code)">$1</code>')
       .replace(citationSource, " — [$1]($1)")
       .replace(markdownSource,
         '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">$1</a>');
@@ -859,9 +859,9 @@ function renderMarkdown(md: string): string {
     const line = lines[i];
 
     // heading
-    if (/^### /.test(line)) { if (inTable) { out.push("</table>"); inTable = false; } out.push(`<div style="font-size:12px;font-weight:700;color:var(--t);margin:12px 0 5px">${inlineFormat(line.slice(4))}</div>`); continue; }
-    if (/^## /.test(line))  { if (inTable) { out.push("</table>"); inTable = false; } out.push(`<div style="font-size:13px;font-weight:700;color:var(--t);margin:14px 0 6px">${inlineFormat(line.slice(3))}</div>`); continue; }
-    if (/^# /.test(line))   { if (inTable) { out.push("</table>"); inTable = false; } out.push(`<div style="font-size:14px;font-weight:700;color:var(--t);margin:16px 0 7px">${inlineFormat(line.slice(2))}</div>`); continue; }
+    if (/^### /.test(line)) { if (inTable) { out.push("</table>"); inTable = false; } out.push(`<div style="font-size:var(--type-card);font-weight:700;color:var(--t);margin:12px 0 5px">${inlineFormat(line.slice(4))}</div>`); continue; }
+    if (/^## /.test(line))  { if (inTable) { out.push("</table>"); inTable = false; } out.push(`<div style="font-size:var(--type-section);font-weight:700;color:var(--t);margin:14px 0 6px">${inlineFormat(line.slice(3))}</div>`); continue; }
+    if (/^# /.test(line))   { if (inTable) { out.push("</table>"); inTable = false; } out.push(`<div style="font-size:var(--type-title);font-weight:700;color:var(--t);margin:16px 0 7px">${inlineFormat(line.slice(2))}</div>`); continue; }
 
     // hr
     if (/^---+$/.test(line.trim())) { if (inTable) { out.push("</table>"); inTable = false; } out.push('<hr style="border:none;border-top:1px solid var(--b);margin:10px 0">'); continue; }
@@ -872,7 +872,7 @@ function renderMarkdown(md: string): string {
       const isSep = cells.every((c) => /^[-: ]+$/.test(c));
       if (isSep) { /* skip separator row */ continue; }
       if (!inTable) {
-        out.push(`<table style="width:100%;border-collapse:collapse;font-size:10px;margin:8px 0">`);
+        out.push(`<table style="width:100%;border-collapse:collapse;font-size:var(--type-body);margin:8px 0">`);
         inTable = true;
       }
       const tag = (!inTable || out[out.length - 1]?.includes("<table")) ? "th" : "td";
@@ -887,8 +887,8 @@ function renderMarkdown(md: string): string {
     if (inTable) { out.push("</table>"); inTable = false; }
 
     // list item
-    if (/^[*-] /.test(line)) { out.push(`<div style="padding:1px 0 1px 14px;color:var(--t2);font-size:11px">· ${inlineFormat(line.slice(2))}</div>`); continue; }
-    if (/^\d+\. /.test(line)) { out.push(`<div style="padding:1px 0 1px 14px;color:var(--t2);font-size:11px">${inlineFormat(line)}</div>`); continue; }
+    if (/^[*-] /.test(line)) { out.push(`<div style="padding:1px 0 1px 14px;color:var(--t2);font-size:var(--type-body)">· ${inlineFormat(line.slice(2))}</div>`); continue; }
+    if (/^\d+\. /.test(line)) { out.push(`<div style="padding:1px 0 1px 14px;color:var(--t2);font-size:var(--type-body)">${inlineFormat(line)}</div>`); continue; }
 
     // blank line
     if (!line.trim()) { out.push('<div style="height:6px"></div>'); continue; }

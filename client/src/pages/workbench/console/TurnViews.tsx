@@ -3,6 +3,7 @@
  * 从 Console.tsx 拆出（2026-12-09），各段为什么这么摆的说明跟着搬过来了。
  */
 import Icon from "../../../components/Icon";
+import BrandLogo from "../../../components/BrandLogo";
 import TurnBody from "../../../components/console/TurnBody";
 import AnswerActions from "../../../components/console/AnswerActions";
 import AnswerFiles from "../../../components/console/AnswerFiles";
@@ -91,6 +92,7 @@ export function AssistantTurnView({
 }) {
   return (
     <div className="cc-ai wb-enter">
+      <BrandLogo className="cc-reply-logo" alt="SellerOS" />
       {/* 目标模式的验收清单摆在这一轮最上面：它是总纲（什么时候才算完）。 */}
       {!!t.goal?.criteria?.length && <GoalCard goal={t.goal} />}
       {/* 正文与执行过程按发生顺序交错，见 components/console/TurnBody。 */}

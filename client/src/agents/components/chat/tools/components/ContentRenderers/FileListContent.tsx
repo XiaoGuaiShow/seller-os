@@ -23,7 +23,7 @@ export const FileListContent: React.FC<FileListContentProps> = ({
   return (
     <div>
       {title && (
-        <div className="mb-1 text-[length:var(--fs-11)] text-gray-500">
+        <div className="mb-1 text-sm text-gray-500">
           {title}
         </div>
       )}
@@ -39,13 +39,13 @@ export const FileListContent: React.FC<FileListContentProps> = ({
             <span key={index} className="inline-flex items-center">
               <button
                 onClick={handleClick}
-                className="font-mono text-[length:var(--fs-11)] text-blue-600 transition-colors hover:text-blue-700 hover:underline"
+                className="font-mono text-sm text-blue-600 transition-colors hover:text-blue-700 hover:underline"
                 title={filePath}
               >
                 {fileName}
               </button>
               {index < files.length - 1 && (
-                <span className="ml-1 text-[length:var(--fs-10)] text-gray-300">,</span>
+                <span className="ml-1 text-[length:var(--type-label)] text-gray-300">,</span>
               )}
             </span>
           );

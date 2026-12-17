@@ -41,7 +41,7 @@ html[data-family="ivy"] :is(
   .mk-modal-head b, .mem-modal-box .mem-card-h strong, .cp-drawer-title, .confirm-title, .tour-title, .fix-title
 ) {
   min-width: 0;
-  font-size: 17px;
+  font-size: var(--type-title);
   font-weight: 600;
   line-height: 1.45;
   letter-spacing: normal;
@@ -87,7 +87,7 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
   border-radius: 9px;
   background: var(--bg1);
   color: var(--t2);
-  font: 500 14px/20px var(--sans);
+  font: 500 var(--type-body)/20px var(--font);
   cursor: pointer;
   transition: background-color .14s, color .14s;
 }
@@ -129,7 +129,7 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
   white-space: nowrap;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--type-label);
   line-height: 20px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -138,7 +138,7 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
 }
 .tour-body, .confirm-msg, .fix-dialog {
   color: var(--t2);
-  font-size: 14px;
+  font-size: var(--type-body);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -182,9 +182,9 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
 .provider-option {
   display: grid; grid-template-columns: 1fr minmax(0, 45%) 14px; align-items: center; gap: 8px;
   width: 100%; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent;
-  color: var(--t); cursor: pointer; font: 500 14px/1.5 var(--sans); text-align: left; overflow-wrap: anywhere;
+  color: var(--t); cursor: pointer; font: 500 var(--type-body)/1.5 var(--font); text-align: left; overflow-wrap: anywhere;
 }
-.provider-option small { grid-column: 2; font-size: 13px; color: var(--t3); text-align: right; }
+.provider-option small { grid-column: 2; font-size: var(--type-label); color: var(--t3); text-align: right; }
 .provider-option span:last-child { grid-column: 3; }
 .provider-option:is(:hover, :focus-visible) { background: var(--bg2); }
 .provider-option[aria-pressed=true] { background: var(--lc-brand-soft); color: var(--acc-ink); }
@@ -236,7 +236,7 @@ html[data-family="ivy"] #agents-root .agent-dialog {
 }
 html[data-family="ivy"] #agents-root .agent-dialog.fixed { width: calc(100% - 24px); }
 html[data-family="ivy"] #agents-root .agent-dialog > .border-b:first-child { padding: 14px var(--dialog-pad); border-color: var(--b); }
-html[data-family="ivy"] #agents-root .agent-dialog :is(h2, h3):not(.sr-only) { font-size: 17px; line-height: 1.45; font-weight: 600; color: var(--t); }
+html[data-family="ivy"] #agents-root .agent-dialog :is(h2, h3):not(.sr-only) { font-size: var(--type-title); line-height: 1.45; font-weight: 600; color: var(--t); }
 html[data-family="ivy"] #agents-root .agent-actions { flex-wrap: wrap; }
 html[data-family="ivy"] #agents-root .agent-actions button { min-height: 36px; border-radius: 9px; font-weight: 500; }
 html[data-family="ivy"] #agents-root .agent-actions button:first-child { border: 1px solid var(--b2); color: var(--t2); }

@@ -102,7 +102,7 @@
 }
 
 .ivyea-agent-title {
-  font-size: var(--fs-13);
+  font-size: var(--type-body);
   font-weight: 700;
   color: var(--t);
 }
@@ -113,7 +113,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-10);
+  font-size: var(--type-label);
   color: var(--t3);
 }
 
@@ -156,7 +156,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
 }
 
 .ivyea-agent-tabs button.active,
@@ -173,7 +173,7 @@
   background: color-mix(in srgb, var(--red) 10%, transparent);
   padding: 7px 9px;
   border-radius: 6px;
-  font-size: var(--fs-11);
+  font-size: var(--type-body);
   line-height: 1.5;
 }
 
@@ -214,7 +214,7 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--b);
   color: var(--t);
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -225,7 +225,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--t2);
-  font-size: var(--fs-11);
+  font-size: var(--type-body);
   font-weight: 500;
 }
 
@@ -297,7 +297,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   font-weight: 600;
 }
 
@@ -305,7 +305,7 @@
 .ivyea-agent-history-empty {
   color: var(--t3);
   font-style: normal;
-  font-size: var(--fs-10);
+  font-size: var(--type-label);
 }
 
 .ivyea-agent-history-empty {
@@ -339,7 +339,7 @@
   gap: 10px;
   color: var(--t3);
   text-align: center;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
 }
 
 .ivyea-agent-msg {
@@ -348,7 +348,7 @@
   padding: 9px 10px;
   border: 1px solid var(--b);
   border-radius: 8px;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
@@ -394,7 +394,7 @@
   border-radius: 6px;
   padding: 9px 10px;
   font: inherit;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   line-height: 1.5;
 }
 
@@ -435,7 +435,7 @@
 
 .ivyea-agent-kb-stat b {
   display: block;
-  font-size: var(--fs-16);
+  font-size: var(--type-title);
   color: var(--t);
 }
 
@@ -443,7 +443,7 @@
 .ivyea-agent-status-card span {
   display: block;
   margin-top: 2px;
-  font-size: var(--fs-10);
+  font-size: var(--type-label);
   color: var(--t3);
 }
 
@@ -466,14 +466,14 @@
 .ivyea-agent-kb-pill b {
   display: block;
   color: var(--t);
-  font-size: var(--fs-11);
+  font-size: var(--type-body);
 }
 
 .ivyea-agent-kb-pill span {
   display: block;
   margin-top: 3px;
   color: var(--t3);
-  font-size: var(--fs-10);
+  font-size: var(--type-label);
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -494,7 +494,7 @@
   gap: 7px;
   margin-bottom: 8px;
   color: var(--t);
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   font-weight: 700;
 }
 
@@ -527,7 +527,7 @@
   color: var(--t);
   border-radius: 5px;
   padding: 0 10px;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
 }
 
 .ivyea-agent-file-picker em {
@@ -537,7 +537,7 @@
   white-space: nowrap;
   color: var(--t3);
   font-style: normal;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
 }
 
 .ivyea-agent-input {
@@ -549,7 +549,7 @@
   border-radius: 6px;
   padding: 7px 9px;
   font: inherit;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   margin-bottom: 8px;
 }
 
@@ -573,7 +573,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
 }
 
 a.ivyea-agent-mini-btn {
@@ -585,7 +585,7 @@ a.ivyea-agent-mini-btn {
   gap: 4px;
   margin-bottom: 8px;
   color: var(--t3);
-  font-size: var(--fs-105);
+  font-size: var(--type-label);
   line-height: 1.45;
   word-break: break-word;
 }
@@ -612,7 +612,7 @@ a.ivyea-agent-mini-btn {
   justify-content: space-between;
   gap: 10px;
   color: var(--t2);
-  font-size: var(--fs-11);
+  font-size: var(--type-body);
   margin-bottom: 6px;
 }
 
@@ -626,14 +626,14 @@ a.ivyea-agent-mini-btn {
   background: var(--ivyea-agent-surface);
   border-radius: 6px;
   padding: 8px;
-  font-size: var(--fs-105);
+  font-size: var(--type-label);
   line-height: 1.5;
 }
 
 .ivyea-agent-warn {
   margin-bottom: 6px;
   color: var(--amber);
-  font-size: var(--fs-10);
+  font-size: var(--type-label);
   line-height: 1.5;
 }
 
@@ -660,7 +660,7 @@ a.ivyea-agent-mini-btn {
 .ivyea-agent-result b,
 .ivyea-agent-file span {
   color: var(--t);
-  font-size: var(--fs-115);
+  font-size: var(--type-body);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -671,7 +671,7 @@ a.ivyea-agent-mini-btn {
 .ivyea-agent-file em {
   color: var(--t3);
   font-style: normal;
-  font-size: var(--fs-10);
+  font-size: var(--type-label);
   line-height: 1.45;
 }
 
@@ -685,7 +685,7 @@ a.ivyea-agent-mini-btn {
   display: block;
   margin-top: 4px;
   color: var(--t);
-  font-size: var(--fs-12);
+  font-size: var(--type-body);
   word-break: break-word;
 }
 
@@ -780,7 +780,7 @@ a.ivyea-agent-mini-btn {
 .ivyea-agent-body .cc-thread { padding: 12px 12px 4px; }
 .ivyea-agent-body .cc-dock { padding: 10px 12px 12px; }
 .ivyea-agent-body .cc-hero { padding: 18px 12px; }
-.ivyea-agent-body .cc-hero-title { font-size: var(--fs-14); }
+.ivyea-agent-body .cc-hero-title { font-size: var(--type-section); }
 .ivyea-agent-body .cc-bubble { max-width: 94%; }
 
 /* 历史列表：浮层，盖住对话但不卸载它 */
@@ -841,8 +841,8 @@ body > section.ivyea-agent-panel .ivyea-agent-head { height: 56px; padding: 0 8p
 .ivyea-agent-brand { gap: 10px; }
 .ivyea-agent-logo { width: 22px; height: 22px; object-fit: contain; flex-shrink: 0; }
 .ivyea-agent-brand-tx { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-body > section.ivyea-agent-panel .ivyea-agent-title { font-size: 15px; font-weight: 600; line-height: 20px; color: var(--ag-ink); letter-spacing: 0; }
-body > section.ivyea-agent-panel .ivyea-agent-sub { margin: 0; max-width: 200px; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--ag-ink-3); }
+body > section.ivyea-agent-panel .ivyea-agent-title { font-size: var(--type-card); font-weight: 600; line-height: 20px; color: var(--ag-ink); letter-spacing: 0; }
+body > section.ivyea-agent-panel .ivyea-agent-sub { margin: 0; max-width: 200px; display: flex; align-items: center; gap: 6px; font-size: var(--type-caption); line-height: 16px; color: var(--ag-ink-3); }
 body > section.ivyea-agent-panel .ivyea-agent-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ivyea-agent-sub-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ag-ink-3); flex-shrink: 0; opacity: .6; }
 .ivyea-agent-sub.ok .ivyea-agent-sub-dot { background: var(--ag-brand); opacity: 1; }
@@ -859,7 +859,7 @@ body > section.ivyea-agent-panel .ivyea-agent-icon-btn:focus-visible { outline: 
 /* 提示条（未连接 / 出错） */
 .ivyea-agent-note {
   display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 16px; flex-shrink: 0;
-  font-size: 13px; line-height: 1.5; color: var(--x-warn, var(--amber));
+  font-size: var(--type-label); line-height: 1.5; color: var(--x-warn, var(--amber));
   background: color-mix(in srgb, var(--x-warn, var(--amber)) 8%, var(--ag-surface, #fff));
   border-bottom: 1px solid color-mix(in srgb, var(--x-warn, var(--amber)) 18%, transparent);
 }
@@ -873,12 +873,12 @@ body > section.ivyea-agent-panel .cc-hero { display: flex; flex-direction: colum
 body > section.ivyea-agent-panel .cc-hero-brand { order: 1; margin-top: auto; justify-content: center; text-align: center; }
 body > section.ivyea-agent-panel .cc-hero .cc-scenes { order: 2; margin: 16px 0 auto; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 8px; }
 body > section.ivyea-agent-panel .cc-hero-composer { order: 3; margin-top: 16px; max-width: none; width: 100%; }
-body > section.ivyea-agent-panel .cc-hero-title { font-size: 17px !important; font-weight: 600 !important; line-height: 24px; letter-spacing: 0 !important; color: var(--ag-ink); margin: 0; }
+body > section.ivyea-agent-panel .cc-hero-title { font-size: var(--type-section) !important; font-weight: 600 !important; line-height: 24px; letter-spacing: 0 !important; color: var(--ag-ink); margin: 0; }
 /* 任务台整页版的场景是无框文字链（皮肤里带 !important）；窗口里空间小、问候只有一句，要明确是「可点的芯片」 */
 body > section.ivyea-agent-panel .cc-scene {
   height: 30px !important; padding: 0 12px !important; border-radius: 999px !important;
   border: 1px solid var(--x-line-2, var(--b)) !important; background: var(--ag-surface) !important; box-shadow: none !important;
-  font-size: 13px !important; font-weight: 400 !important; color: var(--ag-ink-2) !important; gap: 6px; display: inline-flex; align-items: center;
+  font-size: var(--type-label) !important; font-weight: 400 !important; color: var(--ag-ink-2) !important; gap: 6px; display: inline-flex; align-items: center;
 }
 body > section.ivyea-agent-panel .cc-scene:hover { border-color: color-mix(in srgb, var(--ag-ink) 24%, transparent) !important; color: var(--ag-ink) !important; }
 body > section.ivyea-agent-panel .cc-hero { background: none !important; }
@@ -893,7 +893,7 @@ body > section.ivyea-agent-panel .cc-chip-model :is(.cc-chip-label, .cc-chip-che
 body > section.ivyea-agent-panel .ivyea-agent-history-view { background: var(--ag-surface); }
 body > section.ivyea-agent-panel .ivyea-agent-history-head {
   min-height: 48px; padding: 0 8px 0 16px; justify-content: space-between; border-bottom: 1px solid var(--ag-line);
-  font-size: 14px; font-weight: 600; color: var(--ag-ink);
+  font-size: var(--type-body); font-weight: 600; color: var(--ag-ink);
 }
 body > section.ivyea-agent-panel .ivyea-agent-history-list { padding: 6px 8px 12px; }
 body > section.ivyea-agent-panel .ivyea-agent-history-row { gap: 0; align-items: center; border-radius: 8px; position: relative; }
@@ -904,9 +904,9 @@ body > section.ivyea-agent-panel .ivyea-agent-history-item {
   border: 0; background: transparent; box-shadow: none; min-height: 0; padding: 10px 40px 10px 12px; gap: 2px; border-radius: 8px;
 }
 body > section.ivyea-agent-panel .ivyea-agent-history-item:hover { background: transparent; }
-body > section.ivyea-agent-panel .ivyea-agent-history-item span { font-size: 14px; font-weight: 500; color: var(--ag-ink); }
+body > section.ivyea-agent-panel .ivyea-agent-history-item span { font-size: var(--type-body); font-weight: 500; color: var(--ag-ink); }
 body > section.ivyea-agent-panel .ivyea-agent-history-row.active .ivyea-agent-history-item span { color: var(--x-brand-ink, var(--ag-brand)); }
-body > section.ivyea-agent-panel .ivyea-agent-history-item em { font-size: 12px; color: var(--ag-ink-3); font-family: var(--x-num, inherit); }
+body > section.ivyea-agent-panel .ivyea-agent-history-item em { font-size: var(--type-caption); color: var(--ag-ink-3); font-family: var(--x-num); }
 body > section.ivyea-agent-panel .ivyea-agent-history-del {
   position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px;
   border: 0; background: transparent; border-radius: 6px; color: var(--ag-ink-3); opacity: 0; transition: opacity .12s;
@@ -914,7 +914,7 @@ body > section.ivyea-agent-panel .ivyea-agent-history-del {
 body > section.ivyea-agent-panel .ivyea-agent-history-row:hover .ivyea-agent-history-del,
 body > section.ivyea-agent-panel .ivyea-agent-history-del:focus-visible { opacity: 1; }
 body > section.ivyea-agent-panel .ivyea-agent-history-del:hover { color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); border: 0; }
-body > section.ivyea-agent-panel .ivyea-agent-history-empty { padding: 32px 12px; text-align: center; font-size: 13px; color: var(--ag-ink-3); }
+body > section.ivyea-agent-panel .ivyea-agent-history-empty { padding: 32px 12px; text-align: center; font-size: var(--type-label); color: var(--ag-ink-3); }
 
 /* ── 手机（≤640）：底部升起的面板 ── */
 @media (max-width: 640px) {
@@ -934,7 +934,7 @@ body > section.ivyea-agent-panel .ivyea-agent-history-empty { padding: 32px 12px
   body > section.ivyea-agent-panel .ivyea-agent-sub { max-width: calc(100vw - 230px); }
   body > section.ivyea-agent-panel .cc-dock, body > section.ivyea-agent-panel .cc-hero { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   /* iOS 输入框字号小于 16px 会在聚焦时自动放大整页 */
-  body > section.ivyea-agent-panel .cc-input { font-size: 16px !important; }
+  body > section.ivyea-agent-panel .cc-input { font-size: var(--type-touch) !important; }
   body > section.ivyea-agent-panel .ivyea-agent-history-del { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {

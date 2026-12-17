@@ -49,26 +49,26 @@ function RawRows({ loadTrace, target }: { loadTrace: LoadTrace; target: string }
   if (!res && !err) {
     return (
       <button type="button" className="tbtn" onClick={load} disabled={busy}
-              style={{ fontSize: "var(--fs-11)", padding: "1px 7px" }}>
+              style={{ fontSize: "var(--type-body)", padding: "1px 7px" }}>
         {busy ? "查找中…" : "看原始数据"}
       </button>
     );
   }
-  if (err) return <span style={{ fontSize: "var(--fs-11)", color: "var(--red)" }}>{err}</span>;
+  if (err) return <span style={{ fontSize: "var(--type-body)", color: "var(--red)" }}>{err}</span>;
 
   // **溯源失败和"没有证据"是两件事**，必须分开说。回一个空表格会让人以为
   // 这条结论本来就没依据。
   if (!res!.ok) {
-    return <span style={{ fontSize: "var(--fs-11)", color: "var(--amber)" }}>{res!.reason}</span>;
+    return <span style={{ fontSize: "var(--type-body)", color: "var(--amber)" }}>{res!.reason}</span>;
   }
 
   return (
     <div style={{ marginTop: 6, overflowX: "auto", border: "1px solid #e3e7e4", borderRadius: 6 }}>
-      <div style={{ fontSize: "var(--fs-11)", color: "var(--t3)", padding: "5px 8px" }}>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t3)", padding: "5px 8px" }}>
         {res!.file} · 命中 {res!.total} 行
         {res!.truncated ? `（只显示前 ${res!.rows!.length} 行）` : ""}
       </div>
-      <table style={{ borderCollapse: "collapse", fontSize: "var(--fs-115)", minWidth: 520 }}>
+      <table style={{ borderCollapse: "collapse", fontSize: "var(--type-body)", minWidth: 520 }}>
         <thead>
           <tr>
             {(res!.columns || []).map((c, i) => (
@@ -108,7 +108,7 @@ function EvidenceRow({ e, loadTrace }: {
         {e.unit ? <span style={{ color: "var(--t3)", fontWeight: 400 }}> {e.unit}</span> : null}
       </td>
       <td style={{ padding: "4px 10px 4px 0", color: "var(--t2)" }}>{e.target || "—"}</td>
-      <td style={{ padding: "4px 0", color: "var(--t3)", fontSize: "var(--fs-12)" }}>
+      <td style={{ padding: "4px 0", color: "var(--t3)", fontSize: "var(--type-body)" }}>
         {[e.source, e.as_of].filter(Boolean).join(" · ") || "—"}
         {loadTrace && e.target ? (
           <div style={{ marginTop: 3 }}>
@@ -141,15 +141,15 @@ function FindingCard({ item, unsupported, loadTrace }: {
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <span
           style={{
-            fontSize: "var(--fs-11)", fontWeight: 700, color: sev.color, background: sev.bg,
+            fontSize: "var(--type-body)", fontWeight: 700, color: sev.color, background: sev.bg,
             padding: "2px 7px", borderRadius: 2, whiteSpace: "nowrap",
           }}
         >
           {sev.label}
         </span>
-        <span style={{ fontWeight: 700, fontSize: "var(--fs-15)" }}>{item.title}</span>
+        <span style={{ fontWeight: 700, fontSize: "var(--type-title)" }}>{item.title}</span>
         {typeof item.priority_score === "number" && item.priority_score > 0 && (
-          <span style={{ fontSize: "var(--fs-12)", color: "var(--t3)", fontVariantNumeric: "tabular-nums" }}>
+          <span style={{ fontSize: "var(--type-body)", color: "var(--t3)", fontVariantNumeric: "tabular-nums" }}>
             优先级 {item.priority_score}
           </span>
         )}
@@ -157,7 +157,7 @@ function FindingCard({ item, unsupported, loadTrace }: {
           <span
             title="这条结论没有附任何可核对的数据"
             style={{
-              fontSize: "var(--fs-11)", color: "var(--amber)", background: "color-mix(in srgb, var(--amber) 12%, transparent)",
+              fontSize: "var(--type-body)", color: "var(--amber)", background: "color-mix(in srgb, var(--amber) 12%, transparent)",
               padding: "2px 7px", borderRadius: 2,
             }}
           >
@@ -167,7 +167,7 @@ function FindingCard({ item, unsupported, loadTrace }: {
       </div>
 
       {item.reasoning && (
-        <div style={{ marginTop: 6, fontSize: "var(--fs-135)", color: "var(--t)", lineHeight: 1.6 }}>
+        <div style={{ marginTop: 6, fontSize: "var(--type-card)", color: "var(--t)", lineHeight: 1.6 }}>
           {item.reasoning}
         </div>
       )}
@@ -175,7 +175,7 @@ function FindingCard({ item, unsupported, loadTrace }: {
       {actions.length > 0 && (
         <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
           {actions.map((a, i) => (
-            <div key={i} style={{ fontSize: "var(--fs-135)", display: "flex", gap: 8, alignItems: "baseline" }}>
+            <div key={i} style={{ fontSize: "var(--type-card)", display: "flex", gap: 8, alignItems: "baseline" }}>
               <span style={{ color: "var(--cyan)", fontWeight: 600, whiteSpace: "nowrap" }}>
                 {a.type}
               </span>
@@ -184,10 +184,10 @@ function FindingCard({ item, unsupported, loadTrace }: {
                 {a.target && a.detail ? " — " : ""}
                 {a.detail}
                 {a.guardrail && (
-                  <span style={{ color: "var(--t3)", fontSize: "var(--fs-12)" }}>（前提：{a.guardrail}）</span>
+                  <span style={{ color: "var(--t3)", fontSize: "var(--type-body)" }}>（前提：{a.guardrail}）</span>
                 )}
                 {a.reversible === false && (
-                  <span style={{ color: "var(--red)", fontSize: "var(--fs-12)" }}> · 不可回滚</span>
+                  <span style={{ color: "var(--red)", fontSize: "var(--type-body)" }}> · 不可回滚</span>
                 )}
               </span>
             </div>
@@ -201,13 +201,13 @@ function FindingCard({ item, unsupported, loadTrace }: {
             type="button"
             className="tbtn"
             onClick={() => setOpen((v) => !v)}
-            style={{ fontSize: "var(--fs-12)", padding: "3px 9px" }}
+            style={{ fontSize: "var(--type-body)", padding: "3px 9px" }}
           >
             {open ? "收起证据" : `证据 ${evidence.length} 条`}
           </button>
           {open && (
             <div style={{ overflowX: "auto", marginTop: 8 }}>
-              <table style={{ borderCollapse: "collapse", fontSize: "var(--fs-13)", minWidth: 420 }}>
+              <table style={{ borderCollapse: "collapse", fontSize: "var(--type-body)", minWidth: 420 }}>
                 <tbody>
                   {evidence.map((e, i) => (
                     <EvidenceRow key={i} e={e} loadTrace={loadTrace} />
@@ -234,8 +234,8 @@ export default function FindingCards({ data, loadTrace }: {
   return (
     <div style={{ marginTop: 16 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 8 }}>
-        <h3 style={{ margin: 0, fontSize: "var(--fs-15)" }}>结论</h3>
-        <span style={{ fontSize: "var(--fs-12)", color: "var(--t3)" }}>
+        <h3 style={{ margin: 0, fontSize: "var(--type-title)" }}>结论</h3>
+        <span style={{ fontSize: "var(--type-body)", color: "var(--t3)" }}>
           {findings.length} 条
           {unsupported.size > 0 && ` · 其中 ${unsupported.size} 条无证据`}
         </span>
@@ -251,7 +251,7 @@ export default function FindingCards({ data, loadTrace }: {
         ))}
       </div>
       {data?.data_notes && (
-        <div style={{ marginTop: 8, fontSize: "var(--fs-12)", color: "var(--t3)" }}>{data.data_notes}</div>
+        <div style={{ marginTop: 8, fontSize: "var(--type-body)", color: "var(--t3)" }}>{data.data_notes}</div>
       )}
     </div>
   );

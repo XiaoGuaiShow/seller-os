@@ -35,7 +35,7 @@ export default function CodeEditorSurface({
       onChange={onChange}
       extensions={extensions}
       height="100%"
-      style={{ fontSize: '12px', height: '100%' }}
+      style={{ fontSize: 'var(--type-code)', height: '100%' }}
       basicSetup={{
         lineNumbers: showLineNumbers,
         foldGutter: true,

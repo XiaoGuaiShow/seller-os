@@ -55,14 +55,14 @@ export default class ErrorBoundary extends Component<Props, State> {
           padding: 24,
           maxWidth: 640,
           margin: "40px auto",
-          fontSize: "var(--fs-12)",
+          fontSize: "var(--type-body)",
           color: "var(--t2)",
           lineHeight: 1.7,
         }}
       >
         <div
           style={{
-            fontSize: 28,
+            fontSize: "var(--type-title)",
             color: "var(--amber)",
             fontFamily: "var(--font)",
             marginBottom: 10,
@@ -70,7 +70,7 @@ export default class ErrorBoundary extends Component<Props, State> {
         >
           <Icon name="alert" size={28} />
         </div>
-        <div style={{ fontSize: "var(--fs-13)", color: "var(--t)", marginBottom: 8 }}>
+        <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8 }}>
           {chunk ? "页面没加载完整" : "页面渲染出错"}
         </div>
         {chunk && (
@@ -82,7 +82,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             border: "1px solid var(--b)",
             borderRadius: "var(--r)",
             padding: 10,
-            fontSize: "var(--fs-10)",
+            fontSize: "var(--type-label)",
             color: "var(--t3)",
             whiteSpace: "pre-wrap",
             wordBreak: "break-word",
