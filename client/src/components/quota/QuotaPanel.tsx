@@ -38,18 +38,19 @@ export default function QuotaPanel() {
     [providers, live, pick]);
   const fw = focus ? tightest(focus.windows) : null;
   const thr = view?.thresholds || [20, 10, 5];
-  const neverRead = !!view && !view.refreshed_at;
+  const hasOrca = providers.some((p) => p.id.startsWith("orca:"));
+  const neverRead = !!view && !view.refreshed_at && !hasOrca;
 
   return (
     <section className="qp" id="quota">
       <div className="smx-section-hd qp-hd">
         <div>
           <h2>AI 额度</h2>
-          <p>经各家官方命令行读取订阅额度，不花额度</p>
+          <p>{hasOrca ? "Orca 额度只读，按卡片标注的时间更新。刷新设置、提醒和账号操作仅适用于 SellerOS 命令行。" : "经各家官方命令行读取订阅额度，不花额度"}</p>
         </div>
         <div className="qp-actions">
           <span className="qp-meta">
-            {view?.refreshed_at ? `${ago(view.refreshed_at)}更新` : "还没读过"}
+            {hasOrca && "服务端 "}{view?.refreshed_at ? `${ago(view.refreshed_at)}更新` : "还没读过"}
             {view?.auto && view.next_at ? ` · 下次约 ${clock(view.next_at).slice(6)}` : ""}
           </span>
           <button type="button" className={"qp-chip" + (view?.auto ? " on" : "")} disabled={!view}
