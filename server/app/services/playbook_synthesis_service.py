@@ -1,85 +1,10 @@
-"""White-hat Amazon launch-playbook synthesis.
-
-Sibling of ``ai_synthesis_service`` but with a different deliverable: instead of
-a market-research report it produces a *copy-ready, on-site-only (纯白帽) launch
-playbook* for a given product + target price.
-
-Reuses the low-level streaming machinery from ``ai_synthesis_service`` — only the prompts and the two
-public generators are new.
-
-Two entry points, mirroring the market module:
-  • ``synthesize_native``  — ivyea-agent calls the Sorftime MCP tools itself,
-                              then writes the playbook in one pass (preferred).
-  • ``synthesize``         — fallback: caller pre-fetches the selected source, we feed
-                              it to the main brain.
-"""
+"""打法推荐根据服务端已采集的数据生成手册，复用全局智能体的文本输出。"""
 from __future__ import annotations
 
 from typing import Any, AsyncGenerator, Dict
 
-from app.services.ai_synthesis_service import (
-    _NATIVE_SYSTEM,
-    _stream_or_error,
-    run_native,
-)
+from app.services.ai_synthesis_service import _stream_or_error
 
-# ── Sorftime data-collection instructions (MCP-native path only) ──────────────
-# Identical tool sequence to the market module, so the agent gathers the same
-# rich category / competitor / review / CPC data the playbook reasons over.
-
-_COLLECT_KEYWORD = """## 第一阶段：数据采集（必须全部完成，不得跳过任何一步）
-
-**重要：在调用完下列全部10个工具之前，禁止输出任何手册内容。先把数据收齐，再写打法。**
-
-你的工具列表中有 `mcp_sorftime_*` 系列工具，请**严格按顺序**依次调用：
-
-**步骤 1** — `mcp_sorftime_keyword_detail`  参数 keyword="__QUERY__", keyword_support_site="__MKT__"
-  目的：月搜索量、CPC、转化率等核心指标（用于广告竞价与流量判断）
-**步骤 2** — `mcp_sorftime_keyword_trend`  参数 keyword="__QUERY__", keyword_support_site="__MKT__"
-  目的：12个月搜索趋势（用于上架时机与备货节奏）
-**步骤 3** — `mcp_sorftime_keyword_extends`  参数 keyword="__QUERY__", keyword_support_site="__MKT__"
-  目的：长尾词扩展（用于自然流量关键词布局与广告分组）
-**步骤 4** — `mcp_sorftime_keyword_search_results`  参数 keyword="__QUERY__", keyword_support_site="__MKT__"
-  目的：首页竞品格局；**记录返回结果中前2个产品的 asin 字段，步骤9、10要用**
-**步骤 5** — `mcp_sorftime_category_search_from_product_name`  参数 product_name="__QUERY__", amz_site="__MKT__"
-  目的：品类节点；**记录返回的 node_id 字段，步骤6要用**
-**步骤 6** — `mcp_sorftime_category_report`  参数 node_id=<步骤5的node_id>, amz_site="__MKT__"
-  目的：该品类 TOP100 产品（价格带分布、销量分布、评论门槛、垄断度）
-**步骤 7** — `mcp_sorftime_similar_product_feature`  参数 product_name="__QUERY__", amz_site="__MKT__"
-  目的：同类产品共性特征与差异点（用于差异化卖点）
-**步骤 8** — `mcp_sorftime_potential_product`  参数 search_name="__QUERY__", amz_site="__MKT__"
-  目的：潜力产品列表
-**步骤 9** — `mcp_sorftime_product_detail`  参数 asin=<步骤4第1个ASIN>, amz_site="__MKT__"
-  目的：首页第一名竞品详情（价格/评分/评论数/卖点）
-**步骤 10** — `mcp_sorftime_product_detail`  参数 asin=<步骤4第2个ASIN>, amz_site="__MKT__"
-  目的：首页第二名竞品详情
-"""
-
-_COLLECT_ASIN = """## 第一阶段：数据采集（必须全部完成，不得跳过任何一步）
-
-**重要：在调用完下列全部8个工具之前，禁止输出任何手册内容。先把数据收齐，再写打法。**
-
-你的工具列表中有 `mcp_sorftime_*` 系列工具，请**严格按顺序**依次调用：
-
-**步骤 1** — `mcp_sorftime_product_detail`  参数 asin="__QUERY__", amz_site="__MKT__"
-  目的：对标竞品画像、月销量、价格、评分、BSR
-**步骤 2** — `mcp_sorftime_product_trend`  参数 asin="__QUERY__", amz_site="__MKT__"
-  目的：最近12个月销量与价格趋势
-**步骤 3** — `mcp_sorftime_product_traffic_terms`  参数 asin="__QUERY__", amz_site="__MKT__"
-  目的：该竞品主要流量词；**记录搜索量最大的关键词，步骤6、7要用**
-**步骤 4** — `mcp_sorftime_product_reviews`  参数 asin="__QUERY__", amz_site="__MKT__"
-  目的：好评/差评分布与高频痛点（用于差异化与补评策略）
-**步骤 5** — `mcp_sorftime_product_variations`  参数 asin="__QUERY__", amz_site="__MKT__"
-  目的：变体结构与各变体销量占比
-**步骤 6** — `mcp_sorftime_keyword_detail`  参数 keyword=<步骤3最大流量词>, keyword_support_site="__MKT__"
-  目的：主流量词月搜索量、CPC、竞争强度
-**步骤 7** — `mcp_sorftime_keyword_search_results`  参数 keyword=<步骤3最大流量词>, keyword_support_site="__MKT__"
-  目的：主流量词首页竞品格局与价格带
-**步骤 8** — `mcp_sorftime_competitor_product_keywords`  参数 asin="__QUERY__", keyword_support_site="__MKT__"
-  目的：竞品词机会（自然/广告布词盲区）
-"""
-
-# ── Playbook report template (shared by native + fallback paths) ──────────────
 
 _PLAYBOOK_TEMPLATE = """# 「__QUERY__」白帽站内打法手册（亚马逊 __MKT__ 站）
 
@@ -252,15 +177,8 @@ def _fill(text: str, query: str, marketplace: str, price: str, cost: str) -> str
     )
 
 
-def _native_prompt(mode: str, query: str, marketplace: str, price: str, cost: str) -> str:
-    collect = _COLLECT_KEYWORD if mode == "keyword" else _COLLECT_ASIN
-    head = "你是亚马逊跨境电商运营操盘专家，只用纯白帽、站内合规手段把新品推起来。\n\n"
-    bridge = "\n---\n\n## 第二阶段：生成打法手册\n**以上工具全部调用完毕后**，根据真实数据填写下方手册模板。\n\n"
-    return _fill(head + collect + bridge + _PLAYBOOK_TEMPLATE, query, marketplace, price, cost)
-
-
-def _fallback_prompt(
-    mode: str, query: str, marketplace: str, price: str, cost: str, data: Dict[str, Any],
+def _build_prompt(
+    query: str, marketplace: str, price: str, cost: str, data: Dict[str, Any],
     source: str = "Sorftime", extra: str = "",
 ) -> str:
     from app.services.sorftime_service import summarize_for_prompt
@@ -274,32 +192,6 @@ def _fallback_prompt(
     return f"{head}{body}\n\n---\n原始数据（来自{source}）：\n{data_summary}{extra}"
 
 
-async def synthesize_native(
-    mode: str,
-    query: str,
-    marketplace: str,
-    price: str,
-    cost: str,
-) -> AsyncGenerator[tuple[str, str], None]:
-    """MCP-native path: the agent fetches Sorftime data via MCP, then writes the
-    playbook. Yields (provider, chunk); on failure yields ('error', detail).
-
-    跑在全局智能体上，和 ``ai_synthesis_service.synthesize_native`` 同一条路。"""
-    from app.services.agent_backends import registry
-    backend = registry.current()
-    prompt = _native_prompt(mode, query, marketplace, price, cost)
-    try:
-        report = await run_native(prompt, _NATIVE_SYSTEM.format(
-            role="打法生成智能体", deliv="打法手册"))
-    except Exception as exc:  # noqa: BLE001
-        yield "error", f"{backend.label} 自己取数没成：{exc}"
-        return
-    if not report:
-        yield "error", f"{backend.label} 没有输出"
-        return
-    yield backend.id, report
-
-
 async def synthesize(
     mode: str,
     query: str,
@@ -311,6 +203,6 @@ async def synthesize(
     extra: str = "",
 ) -> AsyncGenerator[tuple[str, str], None]:
     """用已经取好的数据写打法手册。yield (provider, 文本)，失败 yield ('error', 原因)。"""
-    prompt = _fallback_prompt(mode, query, marketplace, price, cost, data, source=source, extra=extra)
+    prompt = _build_prompt(query, marketplace, price, cost, data, source=source, extra=extra)
     async for prov, chunk in _stream_or_error(prompt):
         yield prov, chunk
