@@ -1,10 +1,6 @@
 """一键图片翻译 (One-click Image Translation) —— 业务层（2026-12-08 从 routers 拆出，见 ADR-0062）。
 
-For multi-marketplace sellers: one set of images → translated into many languages
-→ reused across sites. Text on an image (title/callouts/labels) is translated and
-re-rendered onto the image via gpt-image-2 image-to-image (reference image +
-input_fidelity:high + a translate-only instruction), reusing the already-configured
-Apimart channel — no new API keys required.
+翻译使用系统选择的生图来源。自定义接口按语言并发，本机按语言顺序生成。
 
 The "图片工作区" (image workspace) is NOT a separate board: it is this board's
 sub-area. Images land here from three sources:
@@ -32,18 +28,6 @@ from app.core.errors import ServiceError
 from app.services import image_model as _im
 
 logger = logging.getLogger("seller_os.services.image_translate")
-
-
-def _img_base() -> str:
-    return _im.cfg()["base_url"]
-
-
-def _img_key() -> str:
-    return _im.cfg()["api_key"]
-
-
-def _img_model() -> str:
-    return _im.cfg()["model"]
 
 
 WORKSPACE_DIR = settings.data_dir / "image_workspace"
@@ -210,15 +194,15 @@ def _translate_prompt(lang: str, locale: str) -> str:
     )
 
 
-async def _poll_task(client: httpx.AsyncClient, task_id: str, max_polls: int = 54, interval: float = 5.0) -> str:
+async def _poll_task(client: httpx.AsyncClient, task_id: str, target: dict, max_polls: int = 54, interval: float = 5.0) -> str:
     """Poll the generation task until completed; return the result image URL.
     Budget 270s, under the nginx 300s proxy timeout."""
     last_status = "unknown"
     for _ in range(max_polls):
         await asyncio.sleep(interval)
         poll = await client.get(
-            f"{_img_base()}/tasks/{task_id}",
-            headers={"Authorization": f"Bearer {_img_key()}"},
+            f"{target['base_url']}/tasks/{task_id}",
+            headers={"Authorization": f"Bearer {target['api_key']}"},
         )
         if poll.status_code != 200:
             continue
@@ -235,14 +219,25 @@ async def _poll_task(client: httpx.AsyncClient, task_id: str, max_polls: int = 5
     raise RuntimeError(f"翻译超时（最后状态: {last_status}）")
 
 
-async def _translate_one(data_uri: str, size: str, code: str, parent_id: str, folder_id: str = "") -> dict:
+async def _translate_one(data_uri: str, size: str, code: str, parent_id: str, folder_id: str,
+                         target: dict) -> dict:
     """Translate the source image into one language and store the result."""
     meta = TARGET_LANGS.get(code)
     if not meta:
         return {"code": code, "error": f"不支持的语言: {code}"}
+    prompt = _translate_prompt(meta["lang"], meta["locale"])
+    if _im.is_local(target):
+        try:
+            raw = await _im.local_png(target, prompt, size, [data_uri])
+            item = save_bytes_to_workspace(raw, source="translation", lang=code, parent_id=parent_id, folder_id=folder_id)
+            return {"code": code, **item}
+        except ServiceError as exc:
+            return {"code": code, "error": exc.detail}
+        except Exception:
+            return {"code": code, "error": "本机图片保存失败，请核对结果"}
     body = {
-        "model": _img_model(),
-        "prompt": _translate_prompt(meta["lang"], meta["locale"]),
+        "model": target["model"],
+        "prompt": prompt,
         "n": 1,
         "size": size,
         "image_urls": [data_uri],
@@ -254,8 +249,8 @@ async def _translate_one(data_uri: str, size: str, code: str, parent_id: str, fo
             resp = None
             for attempt in attempts:
                 resp = await client.post(
-                    f"{_img_base()}/images/generations",
-                    headers={"Authorization": f"Bearer {_img_key()}", "Content-Type": "application/json"},
+                    f"{target['base_url']}/images/generations",
+                    headers={"Authorization": f"Bearer {target['api_key']}", "Content-Type": "application/json"},
                     json=attempt,
                 )
                 if resp.status_code == 200:
@@ -266,7 +261,7 @@ async def _translate_one(data_uri: str, size: str, code: str, parent_id: str, fo
             if not task_id:
                 return {"code": code, "error": "生图接口既没返回任务号也没返回图片"}
             local = _im.sync_result(task_id)
-            raw, url = local if local is not None else (b"", await _poll_task(client, task_id))
+            raw, url = local if local is not None else (b"", await _poll_task(client, task_id, target))
             if not raw:
                 dl = await client.get(url)
                 if dl.status_code != 200 or not dl.content:
@@ -291,6 +286,7 @@ class MoveReq(BaseModel):
 class TranslateReq(BaseModel):
     image_id: str
     target_langs: list[str]
+    image_source: str | None = None
 
 
 # ── 路由用的业务入口（路由函数体原样下沉）──────────────────────────────
@@ -385,8 +381,9 @@ def move_image(image_id: str, body: MoveReq):
 
 
 async def translate_image(body: TranslateReq):
-    if not _img_key():
-        raise ServiceError(400, "还没配生图模型：到 系统配置 → 生图模型 填接口地址和密钥")
+    target = _im.require()
+    if body.image_source is not None and body.image_source != target.get("source", "api"):
+        raise ServiceError(409, "生图来源已切换，请刷新后重新选择")
     if not body.target_langs:
         raise ServiceError(400, "请至少选择一个目标语言/站点")
 
@@ -404,18 +401,16 @@ async def translate_image(body: TranslateReq):
     size = _nearest_size(raw)
     folder_id = (row["folder_id"] if "folder_id" in row.keys() else "") or ""
 
-    # Translate every requested language concurrently. (Batch over multiple source
-    # images is orchestrated by the frontend calling this once per image, so each
-    # request stays well under the nginx 300s proxy timeout.)
-    results = await asyncio.gather(
-        *[_translate_one(data_uri, size, code, body.image_id, folder_id) for code in body.target_langs]
-    )
+    # 网页对本机按语言分开发起请求，避免累计超出代理超时。其他调用方也不能并发占用宿主。
+    tasks = (_translate_one(data_uri, size, code, body.image_id, folder_id, target) for code in body.target_langs)
+    results = [await task for task in tasks] if _im.is_local(target) else await asyncio.gather(*tasks)
     return {"results": results}
 
 
 def list_langs() -> dict:
     """Available target languages/marketplaces for the picker."""
-    return {"langs": [{"code": k, **v} for k, v in TARGET_LANGS.items()]}
+    return {"langs": [{"code": k, **v} for k, v in TARGET_LANGS.items()],
+            "image_source": _im.cfg().get("source", "api")}
 
 
 def upload_to_workspace(raw: bytes, original_name: str = "") -> dict:

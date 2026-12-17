@@ -112,9 +112,23 @@ function pointsOf(series: BiDay[], key: MetricKey) {
     .map((d) => ({ day: d.day, value: Number(d[key] ?? 0) }));
 }
 
+/** 本期和上期按区间内的序号对齐。缺失的记录保留空位，不当成 0。 */
+export function metricSeries(def: MetricDef, series: BiDay[], prevSeries: BiDay[] | undefined, currency: string): TrendSeries[] {
+  const fmt = (n: number) => fmtMetric(def, n, currency);
+  const out: TrendSeries[] = [{ name: def.label, fmt, points: pointsOf(series, def.key), color: metricColor(def) }];
+  // 上一期按「第几天」对齐到本期的日期上
+  if (prevSeries && prevSeries.length === series.length) {
+    out.push({
+      name: `上期`, dashed: true, fmt, color: prevColor(),
+      points: series.flatMap((d, i) => !prevSeries[i]?.complete || prevSeries[i][def.key] == null ? [] : [{ day: d.day, value: Number(prevSeries[i][def.key]) }]),
+    });
+  }
+  return out;
+}
+
 /**
  * 指标面板 + 按天走势：左列指标，选中哪个右边画哪个，叠上期灰色虚线。
- * 这是经营分析每个标签的「首屏」—— KPI 和图表是同一件东西。
+ * 用于销售与流量、广告、利润三个专题页。
  */
 export function BiMetricBoard({ groups, cur, prev, series, prevSeries, currency, footnote }: {
   /** 指标按组排：每组一个小标题（只有一组时不写标题）。分组按这一页的阅读顺序人工编排。 */
@@ -128,30 +142,19 @@ export function BiMetricBoard({ groups, cur, prev, series, prevSeries, currency,
     [groups, cur, prev, currency, series]);
   const color = metricColor(def);
   const kind = chartKind(def);
-  const chart: TrendSeries[] = useMemo(() => {
-    const fmt = (n: number) => fmtMetric(def, n, currency);
-    const out: TrendSeries[] = [{ name: def.label, fmt, points: pointsOf(series, def.key), color: metricColor(def) }];
-    // 上一期按「第几天」对齐到本期的日期上
-    if (prevSeries && prevSeries.length === series.length) {
-      out.push({
-        name: `上期`, dashed: true, fmt, color: prevColor(),
-        points: series.flatMap((d, i) => prevSeries[i]?.[def.key] == null ? [] : [{ day: d.day, value: Number(prevSeries[i][def.key]) }]),
-      });
-    }
-    return out;
-  }, [def, series, prevSeries, currency]);
+  const chart = useMemo(() => metricSeries(def, series, prevSeries, currency), [def, series, prevSeries, currency]);
   const hasPrev = chart.length > 1;
   return (
     <MetricBoard
       items={items} selected={def.key} onSelect={setSel}
-      chartTitle={<>{def.label}<small>每日</small></>}
+      chartTitle={<>{def.label}<small>每日{def.kind === "money" && ` · ${currency}`}</small></>}
       chartAside={<Legend items={[
         { label: "本期", color, square: kind === "bar" },
         ...(hasPrev ? [{ label: "上一期", color: prevColor(), dashed: true }] : []),
       ]} />}
       footnote={footnote}
     >
-      {series.length ? <TrendChart series={chart} height={260} legend={false} fill kind={kind} /> : null}
+      {series.length ? <TrendChart series={chart} height={200} legend={false} fill kind={kind} /> : null}
     </MetricBoard>
   );
 }
@@ -176,7 +179,7 @@ export function rowLabel(r: BiRow, dim: "asin" | "parent" | "store") {
 
 export function BiTableView({ rows, cols, dim, sort, desc, onSort, restoreSortFocus, currency, compare }: {
   rows: BiRow[]; cols: Col[]; dim: "asin" | "parent" | "store"; sort: string; desc: boolean;
-  onSort: (key: string) => void; currency: string; compare: boolean;
+  onSort?: (key: string) => void; currency: string; compare: boolean;
   restoreSortFocus?: React.MutableRefObject<boolean>;
 }) {
   // 排序请求期间 useLoad 会卸载表格。只在键盘操作后且焦点没有移到别处时接回焦点。
@@ -187,9 +190,9 @@ export function BiTableView({ rows, cols, dim, sort, desc, onSort, restoreSortFo
     if (document.activeElement === document.body) sorted.current?.focus();
   }, [restoreSortFocus]);
   const head = (key: string, label: string, hint?: string, can = true) => (
-    <th key={key} className={"num" + (can ? " sortable" : "") + (sort === key ? " on" : "")}
+    <th key={key} className={"num" + (can && onSort ? " sortable" : "") + (sort === key ? " on" : "")}
         title={hint} aria-sort={sort === key ? (desc ? "descending" : "ascending") : undefined}>
-      {can ? (
+      {can && onSort ? (
         <button type="button" className="dsx-sort-button" ref={sort === key ? sorted : undefined}
                 onFocus={e => {
                   if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });

@@ -16,6 +16,7 @@ export interface HubSettings {
   ivyea_agent_model: string;
   ivyea_agent_api_key: string;
   ivyea_agent_base_url: string;
+  image_source?: "api" | "local";
   image_model: string;
   image_api_key: string;
   image_base_url: string;
@@ -129,6 +130,7 @@ export interface HubSettings {
   cockpit_sync_enabled?: boolean;
   cockpit_sync_minutes?: number;
   cockpit_sync_days?: number;
+  bi_currency?: "USD" | "CNY";
 }
 
 export interface SettingsResp {

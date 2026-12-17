@@ -23,6 +23,8 @@ RETIRED: Dict[str, Any] = {
     "audit_default_runner": "",
 }
 
+DEFAULT_BI_CURRENCY = "USD"
+
 _DEFAULTS: Dict[str, Any] = {
     # ── 模型只有三槽：主脑（ivyea_agent_*）、看图（vision_*）、生图（image_*）──
     # 看图：主脑自己能看图时可以空着。Listing 成图质检、竞品套图分析用它。
@@ -42,6 +44,7 @@ _DEFAULTS: Dict[str, Any] = {
     "ivyea_agent_api_key": "",
     "ivyea_agent_base_url": "",
     # 生图：任务台作图、图片翻译、Listing 出图共用（services/image_model.py）
+    "image_source": "api",  # 切换到本机时保留已有接口参数
     "image_model": "",
     "image_api_key": "",
     "image_base_url": "",
@@ -242,7 +245,7 @@ _DEFAULTS: Dict[str, Any] = {
     # 账号所有应用共享**的（官方文档原话），后台拉数会挤占你其他系统的配额，得你点头。
     "bi_sync_enabled": False,
     "bi_backfill_days": 90,               # 回填多少天（领星单次跨度上限 92 天，这里按天调，不受限）
-    "bi_currency": "CNY",                 # 金额折算币种：CNY / USD（领星按它的汇率折算）
+    "bi_currency": DEFAULT_BI_CURRENCY,   # 金额折算币种：CNY / USD（领星按它的汇率折算）
     # --- 买家来信（邮箱接入，ADR-0044）---------------------------------------
     # 只填地址 + 授权码；服务器按后缀 / MX 推断（services/mail_providers）。端口 0 = 自动。
     # 默认关：mail_enabled 在用户点「连接」成功后才打开 —— 装上不动它就什么都不会发生。

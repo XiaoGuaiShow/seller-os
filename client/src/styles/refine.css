@@ -29,6 +29,7 @@
   --rf-line: var(--lc-hair);
   --rf-line-2: var(--lc-rule);
   --rf-line-3: rgb(var(--ag-n400));
+  --rf-field-ring: 0 0 0 3px rgb(var(--lc-c-brand) / .14);
   --rf-canvas: var(--lc-canvas);
   --rf-card: var(--lc-paper);
   --rf-wash: var(--lc-wash);
@@ -156,7 +157,7 @@ html[data-family="ivy"] .content :is(h2, h3):not(.dsx-title):not(#rf) { letter-s
 /* 次要（默认） */
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .hs-refresh-btn, .hs-autodetect-btn, .ap-btn, .sl-btn, .drawer-btn, .market-history-btn, .fm-btn, .ds-btn, .cds-btn,
-  .hs-model-btn, .xc-btn, .market-btn-copy, .market-btn-dl, .rf-btn):not(#rf):not(#rf2) {
+  .xc-btn, .market-btn-copy, .market-btn-dl, .rf-btn):not(#rf):not(#rf2) {
   height: var(--dsx-action-height, 32px) !important; min-height: 32px !important; padding: 0 14px !important;
   display: inline-flex !important; align-items: center; justify-content: center; gap: 6px;
   border-radius: 8px !important;
@@ -170,7 +171,7 @@ html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-sc
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .hs-refresh-btn, .hs-autodetect-btn, .ap-btn, .sl-btn, .drawer-btn, .market-history-btn, .fm-btn, .ds-btn, .cds-btn,
-  .hs-model-btn, .rf-btn):not(#rf):not(#rf2):hover:not(:disabled) {
+  .rf-btn):not(#rf):not(#rf2):hover:not(:disabled) {
   background: var(--rf-wash) !important; border-color: var(--rf-line-3) !important; color: var(--rf-ink-1) !important;
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .lst-btn, .market-btn, .mk-btn, .ds-btn, .rf-btn):not(#rf):not(#rf2):active:not(:disabled) {
@@ -238,7 +239,7 @@ html[data-family="ivy"] .content :is(.ov-link-btn, .ds-link, .rf-link, .dsx-link
 html[data-family="ivy"] .content :is(.ov-link-btn, .ds-link, .rf-link, .dsx-link):not(#rf):hover { text-decoration: underline; text-underline-offset: 3px; color: var(--lc-brand-text) !important; }
 
 /* 键盘焦点独立于投影，主按钮和侧栏条目的阴影规则不会覆盖它。 */
-html[data-family="ivy"] :is(button, a, [role=button], [role=tab], input, select, textarea):focus-visible:not(#rf) {
+html[data-family="ivy"] :is(button, a, [role=button], [role=tab], input, select, textarea):focus-visible:not(#rf):not(:where(.cc-input, .tv-search, .xterm-helper-textarea)) {
   outline: 2px solid var(--x-brand) !important; outline-offset: 2px;
 }
 
@@ -253,10 +254,23 @@ html[data-family="ivy"] .content :is(input[type=text], input[type=search], input
   box-shadow: none !important;
   transition: border-color .12s, box-shadow .12s !important;
 }
-html[data-family="ivy"] .content :is(input, select, textarea):not(#rf):not(#rf2)::placeholder { color: var(--rf-ink-4) !important; opacity: 1; font-weight: 400; }
-html[data-family="ivy"] .content :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not(.cc-input):not(#rf):not(#rf2):hover:not(:disabled):not(:focus) { border-color: var(--rf-line-3) !important; }
-html[data-family="ivy"] .content :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not(.cc-input):not(#rf):not(#rf2):focus {
-  border-color: var(--lc-brand) !important; box-shadow: 0 0 0 3px rgb(var(--lc-c-brand) / .14) !important; outline: none !important;
+html[data-family="ivy"] :is(.content, .app-dialog, .confirm-card, .rf-scope, .hs-page) :is(input, textarea):not(#rf):not(#rf2)::placeholder {
+  color: var(--rf-ink-4) !important; opacity: 1; font-weight: 400;
+}
+/* 输入框和弹窗共用一圈焦点提示。带操作按钮的输入框由外框承接焦点。 */
+html[data-family="ivy"] :is(.content, .app-dialog, .confirm-card, .rf-scope, .hs-page) :is(input, select, textarea):not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], .cc-input, .tv-search, .xterm-helper-textarea, .hs-control > input):not(#rf):not(#rf2),
+html[data-family="ivy"] :is(.hs-control, .hs-pp, .dsx-picker, .xsel-wrap:is(.hs-input, .inp, .dsx-input, .xsel-compact)):not(#rf):not(#rf2) {
+  &:hover:where(:not(:disabled, [aria-disabled="true"], :focus-within, .open, [aria-expanded="true"])) {
+    border-color: var(--rf-line-3) !important;
+  }
+  &:is(:focus-within, .open, [aria-expanded="true"], :where(.hs-control:has(> [aria-expanded="true"]))) {
+    border-color: var(--lc-brand) !important; box-shadow: var(--rf-field-ring) !important; outline: none !important;
+    @media (forced-colors: active) { outline: 2px solid Highlight !important; outline-offset: 2px; }
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--x-bad) !important;
+    --rf-field-ring: 0 0 0 3px var(--x-bad-soft);
+  }
 }
 html[data-family="ivy"] .content :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not(#rf):not(#rf2):disabled {
   background-color: var(--rf-wash) !important; color: var(--rf-ink-4) !important;
@@ -590,10 +604,28 @@ html[data-family="ivy"] .hs-page .hsf-chev:not(#rf) { color: var(--rf-ink-4); }
 /* ── 控件高度统一：中号 32；页面首要搜索（市场调研 / 打法推荐那一行）大号 40 ── */
 html[data-family="ivy"] .content :is(.dsx-input, .inp, .lst-input, .sks-input):not(textarea):not(#rf):not(#rf2),
 html[data-family="ivy"] .content :is(.cap-form, .cap-preset-form, .tlx-f) :is(.inp, input, select):not([type=checkbox]):not([type=radio]):not(#rf):not(#rf2),
-html[data-family="ivy"] .content :is(input[type=text], input[type=search], input[type=number], input[type=email], input[type=password], input[type=url], input[type=date], input:not([type]), select):not(.xterm-helper-textarea):not(#rf):not(#rf2) {
+html[data-family="ivy"] .content :is(input[type=text], input[type=search], input[type=number], input[type=email], input[type=password], input[type=url], input[type=date], input:not([type]), select):not(.xterm-helper-textarea, .hs-page .hs-input):not(#rf):not(#rf2) {
   height: 32px !important; min-height: 32px;
 }
 html[data-family="ivy"] .content .dsx-picker:not(#rf):not(#rf2) { height: 32px !important; }
+/* 设置弹窗和独立设置页使用相同的单行尺寸，保留表格中的紧凑改名框。 */
+html[data-family="ivy"] .hs-page { --hs-control-height: 36px; }
+html[data-family="ivy"] .hs-page :is(.hs-key-inline, .cnx-mkt-row) { --dsx-action-height: var(--hs-control-height); }
+html[data-family="ivy"] .hs-page :is(.hs-input:not(textarea, .lxa-name), .hs-pp, .hs-control):not(#rf):not(#rf2) {
+  box-sizing: border-box; min-width: 0; height: var(--hs-control-height) !important;
+  font-size: 14px !important; line-height: 20px; font-weight: 400;
+}
+html[data-family="ivy"] .hs-page :is(.hs-input, .hs-pp, .hs-control):not(#rf):not(#rf2) {
+  border-color: var(--rf-line-2) !important; border-radius: var(--x-r-ctl); background-color: var(--rf-card);
+  transition: border-color .12s, box-shadow .12s;
+}
+html[data-family="ivy"] .hs-page input.hs-input:not(.lxa-name):not(#rf):not(#rf2) { padding: 0 10px !important; }
+html[data-family="ivy"] .hs-page .hs-control > input.hs-input:not(#rf):not(#rf2) {
+  flex: 1 1 0%; width: 0; height: auto !important; min-height: 0;
+  background: transparent !important; border: 0 !important; border-radius: inherit !important;
+  box-shadow: none !important; outline: none !important;
+}
+html[data-family="ivy"] .hs-control > button:focus-visible:not(#rf) { outline-offset: -3px; }
 html[data-family="ivy"] .content :is(.mkx-q, .mkx-num) input.dsx-input:not(#rf):not(#rf2):not(#rf3) {
   height: 40px !important; font-size: 15px !important; border-radius: 10px !important;
 }

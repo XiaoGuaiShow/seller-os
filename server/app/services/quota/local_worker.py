@@ -1,6 +1,7 @@
-"""Mac 用户启动的可选文本执行器。只接受固定 CLI 的文本和当前目录里的模型标识。"""
+"""Mac 用户启动的可选执行器。命令、文件路径和参数均由宿主控制。"""
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,9 @@ BASE = runpy.run_path(str(ROOT / "orca_host.py"))
 HOME = Path.home()
 BIN = HOME / ".local/bin"
 LIMIT = 1024 * 1024
+IMAGE_LIMIT = 32 * LIMIT
+MAX_IMAGE = 20 * LIMIT
+PNG = b"\x89PNG\r\n\x1a\n"
 NAMES = {"codex": "codex", "claude": "claude", "antigravity": "agy"}
 # 只让本机的固定命令继承用户登录环境，网页内容通过标准输入传递。
 CLAUDE = ["/bin/zsh", "-lic", 'exec "$HOME/.local/bin/claude" "$@"', "seller-os"]
@@ -63,7 +67,9 @@ def discover(name, data):
         home = codex_home(current)
         row["login"] = home.is_dir()
         card = BASE["export"](data).get("codex:current") or {}
-        row["account"] = "当前 · " + (card.get("plan") or "订阅")
+        # 旧执行器没有 image 字段，按量付费登录不能作为本机订阅使用。
+        row["image"] = not card.get("api")
+        row["account"] = "当前 · " + ("按量计费" if card.get("api") else card.get("plan") or "订阅")
         # CLI 按账号维护公开的选择器缓存。绝不拿上一位的目录补空。
         cache = home / "models_cache.json"
         if cache.is_file() and cache.stat().st_size <= 16 * LIMIT:
@@ -128,11 +134,65 @@ def command(name, identity, model, prompt, directory):
     return argv, env, prompt.encode()
 
 
-def execute(name, identity, model, prompt, seconds, control):
+def _attach_images(argv, refs, folder):
+    if not isinstance(refs, list) or len(refs) > 4:
+        raise ValueError("invalid references")
+    total = 0
+    for index, encoded in enumerate(refs):
+        raw = base64.b64decode(encoded, validate=True)
+        total += len(raw)
+        if total > MAX_IMAGE:
+            raise ValueError("large references")
+        if raw.startswith(PNG):
+            ext = "png"
+        elif raw.startswith(b"\xff\xd8\xff"):
+            ext = "jpg"
+        elif raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+            ext = "webp"
+        else:
+            raise ValueError("invalid image")
+        path = Path(folder) / f"reference-{index}.{ext}"
+        path.write_bytes(raw)
+        argv.extend(["--image", str(path)])
+    argv.extend(["--disable", "view_image", "--enable", "image_generation", "--json", "-"])
+
+
+def _generated_png(response, home, started):
+    """只信 CLI 的会话事件。绝不解析模型正文中的路径，也不搜索其他会话。"""
+    try:
+        events = [json.loads(line) for line in response.splitlines() if line.strip()]
+        ids = [ev["thread_id"] for ev in events if ev["type"] == "thread.started"]
+        if (len(ids) != 1 or not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", ids[0])
+                or not any(ev["type"] == "turn.completed" for ev in events)
+                or any(ev["type"] == "turn.failed" for ev in events)):
+            return {"error": "failed"}
+        directory = Path(home) / "generated_images" / ids[0]
+        if directory.is_symlink() or not directory.is_dir():
+            return {"error": "missing"}
+        files = [p for p in directory.glob("*.png") if not p.is_symlink() and p.is_file()
+                 and p.stat().st_mtime_ns >= started]
+        if len(files) != 1:
+            return {"error": "missing"}
+        with files[0].open("rb") as stream:
+            raw = stream.read(MAX_IMAGE + 1)
+        if len(raw) > MAX_IMAGE:
+            return {"error": "large"}
+        if not raw.startswith(PNG):
+            return {"error": "missing"}
+        return {"png": base64.b64encode(raw).decode("ascii")}
+    except (OSError, KeyError, TypeError, ValueError):
+        return {"error": "failed"}
+
+
+def execute(name, identity, model, prompt, seconds, control, refs=None):
     with tempfile.TemporaryDirectory(prefix="seller-text-") as folder, tempfile.TemporaryFile() as out:
         argv, env, raw = command(name, identity, model, prompt, folder)
+        if refs is not None:
+            argv.pop()  # 把 stdin 标记放在图片参数后
+            _attach_images(argv, refs, folder)
         if select.select([control], [], [], 0)[0]:
             return {"error": "cancelled"}
+        started = time.time_ns()
         with subprocess.Popen(argv, cwd=folder, env=env, start_new_session=True, stdin=subprocess.PIPE,
                               stdout=out, stderr=subprocess.DEVNULL) as proc:
             end = time.monotonic() + seconds
@@ -157,8 +217,12 @@ def execute(name, identity, model, prompt, seconds, control):
                         pass
             out.seek(0)
             response = out.read(LIMIT)
-            if proc.returncode or not response.strip() or len(response) >= LIMIT // 2:
+            if proc.returncode or not response.strip() or len(response) >= LIMIT:
                 return {"error": "failed"}
+            if refs is not None:
+                return _generated_png(response, env["CODEX_HOME"], started)
+            if len(response) >= LIMIT // 2:
+                return {"error": "large"}
             return {"text": response.decode("utf-8").strip()}
 
 
@@ -187,17 +251,27 @@ class Worker:
                     items["local-" + name] = {"problem": "登录状态或模型目录读取失败", "installed": True}
             return {"items": items}
         name = req["agent"][6:]
-        if req["action"] != "text" or req["agent"] != "local-" + name or name not in NAMES:
+        image = req["action"] == "image" and name == "codex"
+        if (not image and req["action"] != "text") or req["agent"] != "local-" + name or name not in NAMES:
             return {"error": "changed"}
         row = self.update(name, data)
         model = req["model"]
-        if (not row["login"] or not row["models"] or req.get("key") != row["key"]
+        if (not row["login"] or not row["models"] or not row.get("key") or req.get("key") != row["key"]
                 or not isinstance(model, str) or (model and model not in row["models"])):
             return {"error": "changed"}
         seconds = min(300, max(1, int(req["timeout"])))
-        prompt = "仅根据下列文字回答，不使用工具或访问文件。\n" + req["system"] + "\n" + req["prompt"]
+        if image:
+            if not row.get("image") or not isinstance(req.get("refs"), list):
+                return {"error": "changed"}
+            prompt = ("必须使用内置 image_generation 工具按以下设计要求生成一张 PNG，有参考图时以附图为准。"
+                      "只调用一次。禁止使用其他工具、脚本或 API，不读取或写入其他文件。完成后只回复结果状态。\n"
+                      + req["prompt"])
+        else:
+            prompt = "仅根据下列文字回答，不使用工具或访问文件。\n" + req["system"] + "\n" + req["prompt"]
         if len(prompt.encode()) > 450000 or "\x00" in prompt:
             return {"error": "large"}
+        if image:
+            return execute(name, self.current[name][0], model, prompt, seconds, control, req["refs"])
         return execute(name, self.current[name][0], model, prompt, seconds, control)
 
 
@@ -209,10 +283,13 @@ def main(container):
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         try:
             while select.select([proc.stdout], [], [], 90)[0]:
-                raw = proc.stdout.readline(LIMIT)
-                if not raw or len(raw) >= LIMIT:
+                raw = proc.stdout.readline(IMAGE_LIMIT)
+                if not raw or len(raw) >= IMAGE_LIMIT:
                     break
                 req = json.loads(raw)
+                limit = IMAGE_LIMIT if req.get("action") == "image" else LIMIT
+                if len(raw) >= limit:
+                    break
                 if req.get("action") == "cancel":
                     continue
                 try:
@@ -221,7 +298,7 @@ def main(container):
                     answer = {"error": "failed", "items": {}} if req.get("action") == "sync" else {"error": "failed"}
                 answer["id"] = req.get("id")
                 tx = json.dumps(answer, ensure_ascii=False).encode()
-                if len(tx) >= LIMIT or ("items" in answer and b"@" in tx):
+                if len(tx) >= limit or ("items" in answer and b"@" in tx):
                     break
                 proc.stdin.write(tx + b"\n")
                 proc.stdin.flush()

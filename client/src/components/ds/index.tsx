@@ -254,8 +254,14 @@ export function Segmented<T extends string>({ value, onChange, options, size }: 
 
 /* ── 下拉选择（菜单式，替代原生 select 的外观）────────────────────────────── */
 
+type OptionGroup = {
+  group?: string;
+  /** 选中后默认在按钮上带组名。选项已有完整名称时可传空字符串省略前缀。 */
+  selectedPrefix?: string;
+};
+
 /** 选项分组：同一 group 的连续选项上方画一行组名（店铺选择器按「卖家账号 → 站点」分两层就靠它）。 */
-function groupStarts<O extends { group?: string }>(options: O[]): Set<number> {
+function groupStarts(options: OptionGroup[]): Set<number> {
   const out = new Set<number>();
   if (!options.some((o) => o.group)) return out;
   options.forEach((o, i) => { if (i === 0 || options[i - 1].group !== o.group) out.add(i); });
@@ -265,18 +271,19 @@ function groupStarts<O extends { group?: string }>(options: O[]): Set<number> {
 export function Select<T extends string | number>({ value, onChange, options, icon, label, width }: {
   value: T; onChange: (v: T) => void;
   /** disabled：列出来但不能选（没就绪的数据源 / 智能体），原因写在 sub 里 */
-  options: { value: T; label: ReactNode; sub?: ReactNode; group?: string; disabled?: boolean }[];
+  options: (OptionGroup & { value: T; label: ReactNode; sub?: ReactNode; disabled?: boolean })[];
   icon?: string; label?: ReactNode; width?: number;
 }) {
   const { ref, open, toggleOpen, close } = usePicker();
   const cur = options.find((o) => o.value === value);
+  const prefix = cur?.selectedPrefix ?? cur?.group;
   return (
     <div className="dsx-pop-wrap" ref={ref}>
       <button type="button" className={"dsx-picker" + (open ? " open" : "")} onClick={toggleOpen}
               aria-expanded={open} aria-haspopup="listbox"
               style={width ? { minWidth: width } : undefined}>
         {icon && <Icon name={icon} size={15} />}
-        <span className="dsx-picker-label">{label ?? (cur?.group ? <>{cur.group} · {cur.label}</> : cur?.label)}</span>
+        <span className="dsx-picker-label">{label ?? (prefix ? <>{prefix} · {cur?.label}</> : cur?.label)}</span>
         <Icon name="chev-down" size={14} className="dsx-picker-chev" />
       </button>
       {open && (
@@ -304,14 +311,16 @@ export function Select<T extends string | number>({ value, onChange, options, ic
 
 /** 多选下拉（店铺这类）。空数组 = 全部。 */
 export function MultiSelect<T extends string | number>({ value, onChange, options, allLabel, allHint, icon, unit = "个" }: {
-  value: T[]; onChange: (v: T[]) => void; options: { value: T; label: string; group?: string }[];
+  value: T[]; onChange: (v: T[]) => void; options: (OptionGroup & { value: T; label: string })[];
   allLabel: string; allHint?: string; icon?: string; unit?: string;
 }) {
   const { ref, open, toggleOpen } = usePicker();
   const label = value.length === 0 ? allLabel
     : value.length === 1 ? (() => {
         const o = options.find((x) => x.value === value[0]);
-        return o ? (o.group ? `${o.group} · ${o.label}` : o.label) : `1 ${unit}`;
+        if (!o) return `1 ${unit}`;
+        const prefix = o.selectedPrefix ?? o.group;
+        return prefix ? `${prefix} · ${o.label}` : o.label;
       })() : `${value.length} ${unit}`;
   const toggle = (v: T) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
   return (

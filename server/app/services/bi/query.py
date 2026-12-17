@@ -197,6 +197,8 @@ def coverage(start: str, end: str, sids: Optional[List[int]], compare: bool = Tr
     reason = ""
     if not available:
         reason = "所选范围尚未同步"
+        if any(r["state"] == "other_currency" for r in entries):
+            reason = f"所选范围尚无 {_current_currency()} 数据，可切回原币种查看，或选择店铺和日期后预览同步"
     elif missing:
         reason = f"本期 {len(missing)} 个店铺日缺失、失败或币种不符，仅展示已同步数据"
     elif gaps:

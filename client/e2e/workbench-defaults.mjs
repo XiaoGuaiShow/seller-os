@@ -78,9 +78,9 @@ try {
   assert.equal(await color(".inv-board thead th"), "rgb(246, 248, 252)");
 
   await open("/bi");
-  await waitFor(send, "!!document.querySelector('.bi-hero-viz i')", "经营分析销售总览");
-  assert.equal(await color(".bi-hero"), white);
-  assert.equal(await color(".bi-hero", "backgroundImage"), "none");
+  await waitFor(send, "!!document.querySelector('.bi-daily .lc-svg')", "经营分析销售总览");
+  assert.equal(await color(".bi-daily"), white);
+  assert.equal(await color(".bi-daily", "backgroundImage"), "none");
   assert.equal(await color(".dsx-delta.good", "color"), "rgb(8, 113, 78)");
 
   // 旧版配色与经典布局不再生效。侧栏、分组仍按设备保存。
@@ -123,7 +123,59 @@ try {
   assert.deepEqual(await read(`Array.from(document.querySelectorAll(".hs-in-dialog #more > .hsf-list > .hsf[id]"), e => e.id)`),
     ["vision", "image", "search", "notify", "ai-optional", "mcp", "users", "password"]);
   assert.doesNotMatch(await read("document.querySelector('.hs-in-dialog').innerText"), /Logo 颜色|编辑器主题/);
+  // 混排标签、长提示和组合输入框共用一行时，检查实际边框和键盘焦点。
+  await click("#image .hsf-hd");
+  await waitFor(send, "!!document.querySelector('#image .hs-model-row input')", "生图设置");
+  const imageLayout = () => read(`(() => {
+    const rect = selector => document.querySelector("#image " + selector).getBoundingClientRect();
+    const url = rect(".hs-field > input"), key = rect(".hs-secret-row"), model = rect(".hs-model-row");
+    return {
+      aligned: Math.abs(url.top - key.top) < 1,
+      stacked: key.top >= url.bottom && Math.abs(url.left - key.left) < 1,
+      heights: [url.height, key.height, model.height],
+      fullRow: Math.abs(model.left - url.left) < 1 && Math.abs(model.right - key.right) < 1,
+      buttonFits: rect(".hs-model-btn").height === rect(".hs-model-row input").height,
+    };
+  })()`);
+  const desktopForm = {
+    aligned: true, stacked: false, heights: [36, 36, 36], fullRow: true, buttonFits: true,
+  };
+  assert.deepEqual(await imageLayout(), desktopForm);
+  for (const row of ["#image .hs-model-row", "#image .hs-secret-row"]) {
+    await read(`document.querySelector('${row} input').focus()`);
+    assert.equal(await color(row, "borderColor"), indigo);
+    assert.notEqual(await color(row, "boxShadow"), "none");
+    assert.equal(await color(row + " input", "boxShadow"), "none");
+    assert.equal(await color(row + " input", "outlineStyle"), "none");
+    for (const type of ["keyDown", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    }
+    assert.ok(await read(`document.activeElement.matches('${row} button:focus-visible')`));
+    assert.notEqual(await color(row + " button", "outlineStyle"), "none");
+  }
+  for (const type of ["text", "password"]) {
+    await click("#image .hs-eye");
+    assert.equal(await read("document.querySelector('#image .hs-secret-row input').type"), type);
+  }
+  await open("/hub-settings", "&tab=more");
+  await click("#image .hsf-hd");
+  await waitFor(send, "!!document.querySelector('#image .hs-model-row input')", "独立设置页");
+  assert.deepEqual(await imageLayout(), desktopForm);
+  // 同一排含必填标记、密钥按钮和下拉框，三者的外框应等高对齐。
+  const feishu = `Array.from(document.querySelectorAll(".cnx-card .cnx-name")).find(el => el.textContent === "飞书")`;
+  await waitFor(send, "!!" + feishu, "飞书连接入口");
+  await read(feishu + ".closest('button').click()");
+  await waitFor(send, "!!document.querySelector('.cnx-panel .hs-row3 .xsel-wrap')", "飞书域名");
+  assert.ok(await read(`(() => {
+    const row = document.querySelector(".cnx-panel .hs-row3");
+    const boxes = [...row.querySelectorAll(".hs-field > :is(.hs-input, .hs-control)")].map(el => el.getBoundingClientRect());
+    return boxes.length === 3 && boxes.every(box => box.height === 36 && Math.abs(box.top - boxes[0].top) < 1);
+  })()`), "必填标记或下拉框导致三栏错位");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await waitFor(send, "window.innerWidth === 390", "切换到手机宽度");
+  assert.deepEqual(await imageLayout(), {
+    aligned: false, stacked: true, heights: [36, 36, 36], fullRow: true, buttonFits: true,
+  });
   await open();
   await click('[aria-label="打开侧边栏"]');
   await waitFor(send, "document.querySelector('.sb').getBoundingClientRect().left === 0", "手机抽屉展开");

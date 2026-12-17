@@ -6,17 +6,19 @@ import {
   biExportUrl, biOverview, biStatus, biTable,
   type BiFilter, type BiOverview, type BiRow, type BiStatus, type BiStore, type BiTable,
 } from "../../../api/bi";
+import { patchSettings } from "../../../api/settings";
 import { errText } from "../../../lib/errText";
 import { saveUrl } from "../../../lib/saveBlob";
 import Icon from "../../../components/Icon";
 import AppDialog from "../../../components/AppDialog";
+import { useConfirm } from "../../../components/ConfirmDialog";
 import {
   Button, Card, DateRangePicker, EmptyState, InfoTip, MetaItem, MultiSelect, Notice,
-  PageHeader, ProductCell, Segmented, Skeleton, ShareBar,
+  PageHeader, ProductCell, Segmented, Select, Skeleton,
 } from "../../../components/ds";
-import { BiMetricBoard, BiTableView, M, deltaOf, fmtHeadline, type Col, type MetricDef, type MetricGroup } from "./biShared";
+import { BiMetricBoard, BiTableView, M, fmtHeadline, type Col, type MetricDef, type MetricGroup } from "./biShared";
 import { CoverageNotice, SyncScope } from "./SyncScope";
-import { seriesColor } from "../../../components/TrendChart";
+import { OverviewBoard, OverviewLoading } from "./OverviewBoard";
 
 /**
  * 经营分析（BI）—— 生意整体怎么样、为什么这样。
@@ -94,6 +96,8 @@ export default function BiPage() {
     [r.start, r.end, sids, compare]);
 
   const [statusErr, setStatusErr] = useState("");
+  const [changingCurrency, setChangingCurrency] = useState(false);
+  const confirm = useConfirm();
   const [syncOpen, setSyncOpen] = useState(false);
   const closeSync = useCallback(() => setSyncOpen(false), []);
   const loadStatus = useCallback(async () => {
@@ -101,6 +105,26 @@ export default function BiPage() {
     catch (e) { setStatusErr(errText(e, "读取同步状态失败")); }
   }, []);
   useEffect(() => { void loadStatus(); }, [loadStatus]);
+  async function changeCurrency(next: BiStatus["currency"]) {
+    if (!status || next === status.currency || changingCurrency || status.progress.running) return;
+    const accepted = await confirm({
+      title: `将经营分析从 ${status.currency} 切换到 ${next}？`,
+      message: `所有用户的经营分析、导出和后续同步都将使用 ${next}。切换只保存设置，原币种记录会隐藏。后续同步成功后，会替换同一店铺同一天的记录。` +
+        (status.enabled ? `自动同步已开启，将按最近 ${status.backfill_days} 天的范围分批更新。` : "手动同步前请重新核验店铺目录。"),
+      confirmText: `切换为 ${next}`,
+    });
+    if (!accepted) return;
+    setChangingCurrency(true);
+    try {
+      const saved = await patchSettings({ bi_currency: next });
+      if (saved.settings.bi_currency !== next) throw new Error("币种未保存，请刷新后重试");
+      // 重新读取服务端的币种和覆盖范围，避免旧报表套用新单位。
+      setStatus(null);
+      await loadStatus();
+    } catch (e) {
+      setStatusErr(errText(e, "切换币种失败，请刷新后核对"));
+    } finally { setChangingCurrency(false); }
+  }
   // 同步进行中时每 5 秒看一次进度，完了就停
   useEffect(() => {
     if (!status?.progress.running) return;
@@ -118,7 +142,6 @@ export default function BiPage() {
   }, [status?.progress.running]);
 
   const yesterday = lastDay || rangeOf("7", custom).end;
-  const showControls = !!status;
   const storePicker = storeList.length > 0 && (
     <MultiSelect<number> icon="store" allLabel="全部店铺" allHint="仅查历史" unit="个店铺" value={sids} onChange={setSids}
                          options={groupedStoreOptions(storeList, (s) => Number(s.sid)).map((o) => ({
@@ -130,23 +153,23 @@ export default function BiPage() {
     <div className="bi-page dsx-enter">
       <PageHeader<Tab>
         title="经营分析"
-        meta={status && <>
-          <SyncMeta status={status} />
-          {showControls && (
-            // 金额单位是「这页数字怎么读」的状态，不是要操作的控件：放状态行，给页头那一行腾地方
-            <span className="bi-currency">
-              金额 {status.currency || status.coverage.currency || "CNY"}
-              <InfoTip>各店铺的金额由领星按它的汇率折算成同一币种后再相加。比率一律按「总和 ÷ 总和」重算，不是把每天的比率求平均。</InfoTip>
-            </span>
-          )}
-        </>}
-        tabs={showControls ? TABS : undefined} tab={tab} onTab={setTab}
+        meta={status && <SyncMeta status={status} />}
+        tabs={status ? TABS : undefined} tab={tab} onTab={setTab}
         actions={status && (
-          <Button icon="regenerate" title="同步数据" aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
-            同步
-          </Button>
+          <>
+            <div className="bi-currency">
+              {changingCurrency || status.progress.running
+                ? <span title="同步或保存期间不能切换币种">{changingCurrency ? "保存中…" : status.currency}</span>
+                : <Select<BiStatus["currency"]> value={status.currency} label={`统一币种 ${status.currency}`} onChange={changeCurrency}
+                    options={[{ value: "USD", label: "美元 USD" }, { value: "CNY", label: "人民币 CNY" }]} />}
+              <InfoTip>领星按其汇率折算各店铺金额后汇总。切换币种会影响所有用户的经营分析和后续同步。比率按总和相除计算。</InfoTip>
+            </div>
+            <Button icon="regenerate" title="同步数据" disabled={changingCurrency} aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
+              同步
+            </Button>
+          </>
         )}
-        toolbar={showControls && (
+        toolbar={status && (
           <>
             <DateRangePicker presets={PRESETS} value={range} start={r.start} end={r.end} maxDate={yesterday}
                              onChange={(k) => setRange(k as RangeKey)}
@@ -171,7 +194,7 @@ export default function BiPage() {
       {!status && !statusErr && <Card><Skeleton rows={4} /></Card>}
       {status && needsDates && <Notice tone="warn">部分店铺的业务日无法确定，请核对店铺或自选历史日期。</Notice>}
       {status && !needsDates && (
-        <div className="dsx-stack dsx-enter" key={tab + JSON.stringify(filter)}>
+        <div className="dsx-stack dsx-enter" key={tab + status.currency + JSON.stringify(filter)}>
           {tab === "overview" && <OverviewTab filter={filter} tick={dataTick} stores={storeList} />}
           {tab === "sales" && <FocusTab filter={filter} tick={dataTick} stores={storeList} focus="sales" />}
           {tab === "ads" && <FocusTab filter={filter} tick={dataTick} stores={storeList} focus="ads" />}
@@ -237,15 +260,10 @@ function Incomplete({ ov }: { ov: BiOverview }) {
 
 /* ── 总览 ─────────────────────────────────────────────────────────────────── */
 
-const OVERVIEW_KPIS: MetricGroup[] = [
-  { label: "销售", defs: [M.amount, M.order_items, M.aov, M.cvr] },
-  { label: "广告与利润", defs: [M.spend, M.tacos, M.predict_gross_profit, M.margin] },
-];
-
 function OverviewTab({ filter, tick, stores }: { filter: BiFilter; tick: number; stores: BiStore[] }) {
   const { data: ov, err, loading } = useLoad(() => biOverview(filter), [filter, tick]);
   if (err) return <Notice tone="bad">{err}</Notice>;
-  if (loading && !ov) return <LoadingBoard />;
+  if (loading && !ov) return <OverviewLoading />;
   if (!ov) return null;
   const cur = ov.currency;
   const notice = <CoverageNotice coverage={ov.coverage} stores={stores} />;
@@ -253,77 +271,15 @@ function OverviewTab({ filter, tick, stores }: { filter: BiFilter; tick: number;
   return (
     <>
       {notice}
-      <OverviewHero ov={ov} />
-      <BiMetricBoard groups={OVERVIEW_KPIS} cur={ov.totals} prev={ov.prev?.totals} series={ov.series}
-                     prevSeries={ov.prev?.series} currency={cur} footnote={<Incomplete ov={ov} />} />
+      <OverviewBoard ov={ov} />
       {ov.movers && (ov.movers.up.length > 0 || ov.movers.down.length > 0) && (
         <div className="dsx-grid c2">
-          <Movers title="拉动最多" desc="销售额比上一期增加最多的商品" rows={ov.movers.up} currency={cur} />
-          <Movers title="拖累最多" desc="销售额比上一期减少最多的商品" rows={ov.movers.down} currency={cur} />
+          <Movers title="销售额增长最多的商品" desc="按比上期增加的金额排序" rows={ov.movers.up} currency={cur} />
+          <Movers title="销售额下降最多的商品" desc="按比上期减少的金额排序" rows={ov.movers.down} currency={cur} />
         </div>
       )}
-      <Card title="按店铺" desc="各店本期表现，金额已折算成同一币种" flush>
-        <ShareBar label="各店销售额占比" fmt={(v) => fmtHeadline(M.amount, v, cur)} parts={storeShare(ov.stores)} />
-        <BiTableView rows={ov.stores} dim="store" sort="amount" desc onSort={() => undefined} currency={cur}
-                     compare={!!ov.prev}
-                     cols={[M.amount, M.order_items, M.cvr, M.spend, M.tacos, M.predict_gross_profit, M.margin, M.refund_rate]
-                       .map((d) => ({ key: d.key, label: d.label, def: d, sortable: false }))} />
-      </Card>
     </>
   );
-}
-
-/**
- * 总览顶部的汇总条：全站唯一一块深墨绿（参照 Helium 10 首屏的深海军蓝，ADR-0054）。
- * 只放这段时间最要紧的一个数（销售额）+ 环比 + 三个副数，右边一排按天的亮绿柱。
- * 全是 0 时柱子换成浅色占位并说一句「还没有销售数据」，不画一排贴底的线。
- */
-function OverviewHero({ ov }: { ov: BiOverview }) {
-  const cur = ov.currency, t = ov.totals, p = ov.prev?.totals;
-  const d = deltaOf(M.amount, t.amount, p?.amount);
-  const vals = ov.series.map((x) => (x.complete && Number.isFinite(x.amount as number) ? (x.amount as number) : 0));
-  const max = Math.max(0, ...vals);
-  const empty = !(max > 0);
-  const subs: [string, MetricDef][] = [["订单", M.order_items], ["订单预估毛利", M.predict_gross_profit], ["预估毛利率", M.margin]];
-  return (
-    <section className="bi-hero" aria-label="本期汇总">
-      <div className="bi-hero-main">
-        <div className="bi-hero-label">{ov.complete_days < ov.days && "已同步"}销售额 · {ov.start.slice(5)} ~ {ov.end.slice(5)}</div>
-        <div className="bi-hero-row">
-          <span className="bi-hero-num dsx-num">{fmtHeadline(M.amount, t.amount, cur)}</span>
-          {d && <span className={"bi-hero-delta " + d.tone}>{d.tone !== "flat" && <Icon name={d.up ? "arrow-up" : "arrow-down"} size={13} />}{d.text}{d.tone !== "flat" && <small>比上一期</small>}</span>}
-        </div>
-        <div className="bi-hero-subs">
-          {subs.map(([label, def]) => (
-            <span key={def.key}><small>{label}</small><b className="dsx-num">{fmtHeadline(def, t[def.key as keyof typeof t] as number | null, cur)}</b></span>
-          ))}
-        </div>
-      </div>
-      <div className={"bi-hero-viz" + (empty ? " empty" : "")} aria-hidden>
-        {vals.map((v, i) => (
-          <i key={i} style={{ visibility: ov.series[i].complete ? undefined : "hidden", height: empty ? `${28 + 16 * Math.sin(i / 2.6) + 10 * Math.sin(i / 1.3 + 1)}%` : `${Math.max(3, (v / max) * 100)}%` }}
-             className={!empty && i === vals.length - 1 ? "last" : undefined} />
-        ))}
-        {empty && <span className="bi-hero-empty">{ov.complete_days < ov.days ? "仅展示完整业务日" : "本期销售额为零"}</span>}
-      </div>
-    </section>
-  );
-}
-
-/**
- * 店铺占比条的块：颜色按店铺 ID 的固定顺序取（不按销售额排名 —— 排名变了颜色不能跟着换）。
- * 分类色只有四个能保证彼此分得清：超过四家店时，销售额最小的几家并成「其他」（灰）。
- */
-function storeShare(stores: BiRow[]) {
-  const bySid = [...stores].sort((a, b) => a.sid - b.sid);
-  const keep = new Set((stores.length > 4 ? [...stores].sort((a, b) => (b.amount || 0) - (a.amount || 0)).slice(0, 3) : stores).map((r) => r.sid));
-  const parts = bySid.filter((r) => keep.has(r.sid)).map((r, i) => ({
-    key: String(r.sid), label: r.store || String(r.sid), value: Math.max(0, r.amount || 0),
-    color: seriesColor(i), ink: (i === 3 ? "light" : "dark") as "light" | "dark",
-  }));
-  const rest = stores.filter((r) => !keep.has(r.sid)).reduce((a, r) => a + Math.max(0, r.amount || 0), 0);
-  if (rest > 0) parts.push({ key: "rest", label: "其他", value: rest, color: "var(--ds-series-prev)", ink: "dark" });
-  return parts;
 }
 
 function Movers({ title, desc, rows, currency }: { title: string; desc: string; rows: BiRow[]; currency: string }) {
