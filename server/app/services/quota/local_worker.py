@@ -93,12 +93,138 @@ def discover(name, data):
             row["login"] = bool(local and cfg.get("agyInstalled") and cfg.get("chatUsesAgy") and
                                 cfg.get("chatAgySignedOut") is False)
             identity = (account.get("subject"), account.get("email"))
-            row["account"] = "系统默认"
+            row["account"] = "系统默认 · 可按桌面权限使用工具"
+            row["notice"] = "仅发送文本，独立会话可按桌面权限使用工具，可能保留对话记录。"
+            try:
+                chat_workspace()
+            except (OSError, ValueError):
+                row.update(login=False, problem="请检查桌面客户端和专用空工作区")
+                return row, None
         answer = query([BASE["CLI"], "agent", "models", "--agent", name, "--environment", "local", "--json"])
         row["models"] = valid(m.get("id") for m in answer["result"]["models"])
     if not row["login"]:
         row["problem"] = "请核对当前登录"
     return row, identity
+
+
+# 用安装包自带的解释器和 CLI 入口。只传入固定参数和会话编号，正文不经过 argv 或 shell。
+APP = Path("/Applications/Orca.app/Contents")
+NODE = APP / "Helpers/Orca Agents.app/Contents/MacOS/Orca Agents"
+ENTRY = APP / "Resources/app.asar.unpacked/out/cli/index.js"
+SEND = """const text = require('node:fs').readFileSync(0, 'utf8');
+require(process.argv[1]).main(['agent', 'send', '--id', process.argv[2], '--text', text,
+  '--environment', 'local', '--json']).catch(() => { process.exitCode = 1 });"""
+
+
+def chat_workspace():
+    # 管理员显式创建的私有空目录才可用。切勿退回当前工作目录或业务项目。
+    folder = HOME / "orca/workspaces/SellerOS-Antigravity"
+    if (folder.resolve() != folder or not folder.is_dir() or folder.stat().st_uid != os.getuid()
+            or folder.stat().st_mode & 0o077 or any(folder.iterdir())
+            or not os.access(NODE, os.X_OK) or not ENTRY.is_file()):
+        raise ValueError("chat workspace")
+    return folder
+
+
+def chat_call(folder, end, control, *args, text=None):
+    if text is None:
+        argv = [BASE["CLI"], "agent", *args, "--environment", "local", "--json"]
+    else:
+        sid, = args
+        argv = [str(NODE), "-e", SEND, str(ENTRY), sid]
+    raw = text.encode() if text is not None else None
+    if select.select([control], [], [], 0)[0]:
+        raise InterruptedError
+    if time.monotonic() >= end:
+        raise TimeoutError
+    with tempfile.TemporaryFile() as out, subprocess.Popen(
+            argv, cwd=folder, env=BASE["_env"](), start_new_session=True, stdin=subprocess.PIPE,
+            stdout=out, stderr=subprocess.DEVNULL) as proc:
+        try:
+            while True:
+                try:
+                    proc.communicate(raw, timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    raw = None
+                    if select.select([control], [], [], 0)[0]:
+                        raise InterruptedError
+                    if time.monotonic() >= end:
+                        raise TimeoutError
+                    if out.tell() >= LIMIT:
+                        raise OverflowError
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        if out.tell() >= LIMIT:
+            raise OverflowError
+        out.seek(0)
+        doc = json.load(out)
+        if doc.get("ok") is not True:
+            raise ValueError("chat command")
+        result = doc["result"]
+        if result.get("status") == "timed_out":
+            raise TimeoutError
+        if proc.returncode:
+            raise ValueError("chat command")
+        return result
+
+
+def chat_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}", value):
+        raise ValueError("chat id")
+    return value
+
+
+def chat_turn(model, prompt, seconds, control):
+    folder = chat_workspace()
+    end = time.monotonic() + seconds
+
+    def call(*args, **kwargs):
+        return chat_call(folder, end, control, *args, **kwargs)
+
+    # 先空启动。桌面端即使回退到终端也不会收到正文。
+    launch = call("launch", "--worktree", "path:" + str(folder), "--surface", "chat",
+                  "--agent", "antigravity", *(["--model", model] if model else []))
+    if (launch["outcome"]["kind"] != "structured" or launch["receipt"]["mode"] != "structured"
+            or not launch["worktreeId"].endswith("::" + str(folder))):
+        return {"error": "chat"}
+    sid = chat_id(launch["outcome"]["sessionId"])
+    target = "orca_session_id:" + sid
+
+    def history():
+        doc = call("read", target, "--limit", "100")
+        if (doc["orcaSessionId"] != sid or doc["agent"] != "antigravity" or doc["kind"] != "chat"
+                or doc["source"] != "chat" or doc["limited"] is not False or doc.get("state") == "working"):
+            raise ValueError("chat history")
+        return doc["entries"]
+
+    if history() != [] or chat_workspace() != folder:
+        return {"error": "chat"}
+    # 每次只发一次。等待超时或连接中断时，已接收的桌面任务仍可能运行。
+    prompt = prompt.strip()
+    reply = call(target, text=prompt)
+    if reply["status"] != "accepted" or reply["receipt"]["orcaSessionId"] != sid:
+        return {"error": "chat"}
+    request = chat_id(reply["receipt"]["requestId"])
+    done = call("wait", request, "--timeout", str(max(1, int(end - time.monotonic()))))
+    if (done["status"] != "done" or done["outcome"] != "success" or done.get("turn") == "shared"
+            or done.get("requestId", request) != request or done.get("orcaSessionId", sid) != sid):
+        return {"error": "chat"}
+    entries = history()
+    if any(e.get("shortened") or e["kind"] == "error" or e.get("pending") for e in entries):
+        return {"error": "chat"}
+    messages = [e for e in entries if e["kind"] == "message"]
+    if ([e["text"] for e in messages if e["role"] == "user"] != [prompt]
+            or messages[0]["role"] != "user" or messages[-1]["role"] != "assistant"):
+        return {"error": "chat"}
+    text = messages[-1]["text"].strip()
+    if not text:
+        return {"error": "chat"}
+    return {"text": text} if len(text.encode()) < LIMIT // 2 else {"error": "large"}
 
 
 def command(name, identity, model, prompt, directory):
@@ -115,20 +241,6 @@ def command(name, identity, model, prompt, directory):
         argv = [*CLAUDE, "--print", "--tools", "", "--no-session-persistence", "--disable-slash-commands",
                 "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", '{"disableAllHooks":true}',
                 "--permission-mode", "dontAsk", *model_arg]
-    elif name == "antigravity":
-        # 除 CLI 自身的工具禁用和终端沙箱，再限制进程启动、用户文件读写。
-        policy = """(version 1)(allow default)
-            (deny process-exec)(allow process-exec (literal (param "CLI")))
-            (deny file-read* file-write* (subpath (param "HOME")))
-            (allow file-read* (literal (param "CLI")))
-            (allow file-read* file-write* (subpath (param "AGY")) (subpath (param "TMP")))
-            (deny file-write* (subpath "/Users") (subpath "/Volumes"))
-            (allow file-write* (subpath (param "AGY")))"""
-        cli = str((BIN / "agy").resolve())
-        argv = ["/usr/bin/sandbox-exec", "-D", "CLI=" + cli, "-D", "HOME=" + str(HOME), "-D",
-                "AGY=" + str(HOME / ".gemini/antigravity-cli"), "-D", "TMP=" + directory,
-                "-p", policy, cli, "--sandbox", "--disable-slash-commands", "--settings",
-                '{"permissions":{"deny":["*"]},"disableAllHooks":true}', *model_arg, "--print"]
     else:
         raise ValueError("unknown agent")
     return argv, env, prompt.encode()
@@ -185,6 +297,19 @@ def _generated_png(response, home, started):
 
 
 def execute(name, identity, model, prompt, seconds, control, refs=None):
+    if name == "antigravity":
+        if refs is not None:
+            return {"error": "changed"}
+        try:
+            return chat_turn(model, prompt, seconds, control)
+        except InterruptedError:
+            return {"error": "cancelled"}
+        except TimeoutError:
+            return {"error": "chat_timeout"}
+        except OverflowError:
+            return {"error": "large"}
+        except (OSError, ValueError, AttributeError, KeyError, TypeError, IndexError):
+            return {"error": "chat"}
     with tempfile.TemporaryDirectory(prefix="seller-text-") as folder, tempfile.TemporaryFile() as out:
         argv, env, raw = command(name, identity, model, prompt, folder)
         if refs is not None:

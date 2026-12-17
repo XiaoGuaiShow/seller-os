@@ -66,7 +66,7 @@ export default function AgentsSection({ onOverview }: {
   const select = (r: AgentRow) => run(r.id, "select", async () => {
     if (r.capabilities.local_text && !await confirm({
       title: "将文本智能体设为全局默认？", confirmText: "设为全局",
-      message: `${r.label} 仅供管理员处理文本。新任务会使用当前账号，可能消耗订阅额度或 API 费用。该模式不调用工具，普通用户无法使用此账号。已有会话保留原智能体。`,
+      message: `${r.label} 仅供管理员处理文本。新任务会使用当前账号，可能消耗订阅额度或 API 费用。已有会话保留原智能体。${r.notice || "工具权限以所选智能体为准。"}`,
     })) return;
     const res = await selectGlobalAgent(r.id);
     setData(res.overview);

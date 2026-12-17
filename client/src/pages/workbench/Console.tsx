@@ -151,7 +151,7 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
     }
     setOverride(source ? { sid: source === textAgent ? sessionId : "", value } : undefined);
     if (!source) input.setModelPick(value);
-    else notify("info", "仅发送对话文本，使用当前账号额度。不调用工具或读取工作区。");
+    else notify("info", "仅发送对话文本，使用当前账号额度。工具权限以所选智能体为准。");
   };
   const { send, pendingTopRef } = useSendTurn({
     session, live, notify, composer, setComposer, modelPick, modelSwitchable, agentTakesAttachments,

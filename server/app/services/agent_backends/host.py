@@ -18,6 +18,8 @@ from .settings import agent_model
 
 _ERRORS = {"busy": "智能体正在处理其他请求，请稍后再试", "changed": "账号或模型已变化，请重新探测",
            "timeout": "智能体响应超时，未重试", "failed": "调用失败，请核对登录、模型和可用额度",
+           "chat": "未能确认独立会话的回复，请检查桌面端会话和授权。未自动重发",
+           "chat_timeout": "等待超时，桌面端会话可能仍在运行，请先核对再决定是否重发",
            "offline": "文本服务未连接", "large": "内容过长，请缩短后再试"}
 
 
@@ -61,7 +63,7 @@ class HostBackend:
         return Detection(self.id, self.label, installed=bool(row.get("installed")), logged_in=row.get("login"),
                          model=override or "", account=row.get("account", ""), models=models,
                          capabilities=self.capabilities(), ready=not message and bool(row.get("login")),
-                         problem=message, notice="仅文本 · 使用当前账号 · 不执行文件操作")
+                         problem=message, notice=row.get("notice") or "仅文本 · 使用当前账号 · 不执行文件操作")
 
     async def complete(self, prompt: str, system: str, timeout: float, model: str = "") -> str:
         if not allowed():
