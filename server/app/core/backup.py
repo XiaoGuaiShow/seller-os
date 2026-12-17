@@ -235,7 +235,8 @@ def create(
 
 
 def prune(keep: int = 7, dest_dir: Optional[Path] = None,
-          data_dir: Optional[Path] = None, *, daily: bool = False, sealed: bool = False) -> int:
+          data_dir: Optional[Path] = None, *, daily: bool = False, sealed: bool = False,
+          published: Optional[Path] = None) -> int:
     """仅轮换同组的新格式文件名。旧包来源不明，损坏的包也不占有效名额。"""
     from app.core.config import settings
 
@@ -247,12 +248,17 @@ def prune(keep: int = 7, dest_dir: Optional[Path] = None,
     pattern = re.compile(rf"seller-os-backup-{group}-[0-9]{{8}}-[0-9]{{6}}-[0-9a-f]{{32}}\.zip")
     files = [p for p in out_dir.glob(f"seller-os-backup-{group}-*.zip")
              if pattern.fullmatch(p.name) and not p.is_symlink() and p.is_file()]
+    # 刚发布的包优先。旧包可能被拷回或触碰过，修改时间比新包还晚。
+    if published is not None and published not in files:
+        raise RuntimeError("本次备份已不可用，停止轮换")
     if len(files) <= keep:
         return 0
     valid = removed = 0
-    for old in sorted(files, key=lambda p: p.stat().st_mtime_ns, reverse=True):
+    for old in sorted(files, key=lambda p: (p == published, p.stat().st_mtime_ns), reverse=True):
         info = inspect(old)
         if not info["ok"] or info["master_key_included"] != sealed:
+            if old == published:
+                raise RuntimeError("本次备份未通过校验，停止轮换")
             continue
         valid += 1
         if valid <= keep:
@@ -261,6 +267,8 @@ def prune(keep: int = 7, dest_dir: Optional[Path] = None,
             old.unlink()
             removed += 1
         except OSError as exc:
+            if published is not None:
+                raise RuntimeError(f"已保存新备份，删除旧备份失败 {old.name}") from exc
             logger.warning("删除旧备份失败 %s：%s", old.name, exc)
     return removed
 
