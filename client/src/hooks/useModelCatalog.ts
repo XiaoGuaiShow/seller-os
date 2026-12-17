@@ -11,12 +11,11 @@ export function useModelCatalog(enabled: boolean, manage = false) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState("");
-  const [refreshed, setRefreshed] = useState("");
   const sequence = useRef(0);
 
   const load = useCallback(async (row?: IvyeaProvider) => {
     const id = ++sequence.current;
-    setError(""); setRefreshed(""); setRefreshing(row?.id || "");
+    setError(""); setRefreshing(row?.id || "");
     if (!row) { setLoading(true); setData(undefined); }
     try {
       if (row && !row.catalog_source && !row.text_only) {
@@ -34,7 +33,6 @@ export function useModelCatalog(enabled: boolean, manage = false) {
         setData(next);
         setError(next.directory_warning || "");
       }
-      setRefreshed(row?.id || "");
     } catch (e) {
       if (sequence.current !== id) return;
       if (!row || row.catalog_source || row.text_only) setData(undefined);
@@ -60,7 +58,7 @@ export function useModelCatalog(enabled: boolean, manage = false) {
 
   return { management: data?.management ?? [], configAliases: data?.config_aliases ?? {},
     textAgents: data?.text_agents ?? [], allProviders: [...(data?.providers ?? []), ...(data?.text_agents ?? [])],
-    providers: data?.providers ?? [], active: data?.active, loading, error, refreshing, refreshed, load };
+    providers: data?.providers ?? [], active: data?.active, loading, error, refreshing, load };
 }
 
 export function catalogNote(p: IvyeaProvider) {
@@ -75,10 +73,9 @@ export function useBusinessModels() {
   const { allProviders } = useModelCatalog(true);
   return allProviders.flatMap(p => {
     if (!providerKeyReady(String(p.key_status || ""))) return [];
-    const source = [p.label || p.id, p.text_only && "对话", p.account].filter(Boolean).join(" · ");
     return (p.models || []).map(model => ({
       value: (p.text_only ? p.id : "model/" + p.id) + ":" + model,
-      label: model, sub: source,
+      label: model, sub: p.label || p.id,
     }));
   });
 }
