@@ -154,7 +154,9 @@ export function BiMetricBoard({ groups, cur, prev, series, prevSeries, currency,
       ]} />}
       footnote={footnote}
     >
-      {series.length ? <TrendChart series={chart} height={200} legend={false} fill kind={kind} /> : null}
+      {chart.some((s) => s.points.length)
+        ? <TrendChart series={chart} dayAxis={series.map((d) => d.day)} height={200} legend={false} fill kind={kind} />
+        : <div className="bi-no-trend">{series.some((d) => d.complete) ? "这段时间暂无可用的每日数据" : "暂无完整业务日"}</div>}
     </MetricBoard>
   );
 }

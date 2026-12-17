@@ -73,9 +73,45 @@ try {
   await click(".confirm-foot button:last-child");
   await waitFor(send, 'document.querySelector(".bi-page")?.innerText.includes("尚无 USD 数据")', "美元待同步");
   assert.ok(await read('!document.querySelector(".bi-overview")'));
+  assert.match(await read('document.querySelector(".bi-page").innerText'), /等待自动同步/);
 
+  // 加快验证台的状态轮询。进度只改样本，不导航、不点击同步或刷新。
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    const timer = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => timer(fn, ms === 20000 || ms === 5000 ? 450 : ms, ...args);
+  ` });
   await open("zero", 390);
   assert.ok(await read('!!document.querySelector(".bi-daily .lc-zero-note") && !document.querySelector(".lc-ghost")'));
+  const advance = (stage) => read(`history.replaceState(history.state, "", "?r=/bi&bi=progress&done=${stage}")`);
+  const progress = 'document.querySelector(".bi-sync-progress")';
+  await advance("0");
+  await waitFor(send, `${progress}?.innerText.includes("0/30 天") && !document.querySelector(".bi-overview")`, "自动发现新批次");
+  assert.match(await read(`${progress}.innerText`), /正在估算/);
+  await advance("4&failed=1");
+  await waitFor(send, `${progress}?.innerText.includes("1/30 天") && !!document.querySelector(".bi-daily .lc-svg")`, "有一个完整日期就出图");
+  const summary = await read(`${progress}.innerText`);
+  assert.match(summary, /成功 3 · 失败 1/);
+  assert.match(summary, /预计本轮.*分钟/);
+  assert.match(summary, /最新完整日 \d{4}-\d{2}-\d{2}/);
+  assert.ok(await read(`(() => {
+    const el = ${progress}, bar = el.querySelector("progress");
+    return el.scrollWidth <= el.clientWidth && bar.clientWidth > 200 && bar.value === 4 && bar.max === 60;
+  })()`));
+  await click(".bi-overview-metric:nth-child(3)");
+  await click(".bi-daily [role=tab]:last-child");
+  await read('void (window.beforeSync = document.querySelector(".bi-daily"))');
+  await advance("10&failed=1");
+  await waitFor(send, 'document.querySelectorAll(".bi-daily .lc-bars path").length === 4', "运行中更新趋势，失败日期留空");
+  await advance("60&failed=1");
+  await waitFor(send, `!${progress} && document.querySelectorAll(".bi-daily .lc-bars path").length === 29`, "本轮结束刷新图表");
+  assert.match(await read('document.querySelector(".bi-page").innerText'), /上轮同步异常/);
+  assert.ok(await read('window.beforeSync === document.querySelector(".bi-daily")'));
+  assert.match(await read('document.querySelector(".bi-daily h2").innerText'), /订单预估毛利/);
+  await advance("60&interrupted=1");
+  await waitFor(send, 'document.querySelector(".bi-page").innerText.includes("刷新失败")', "错过运行态也能识别下一轮入库");
+  assert.equal(await read('document.querySelectorAll(".bi-daily .lc-bars path").length'), 29);
+  await advance("60");
+  await waitFor(send, 'document.querySelectorAll(".bi-daily .lc-bars path").length === 30', "进度不再变化时，网络恢复后也能自动补上最后一次刷新");
   console.log("bi-overview: OK");
 } finally {
   chrome?.kill("SIGTERM");
