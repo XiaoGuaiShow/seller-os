@@ -11,8 +11,12 @@ import time
 from datetime import date
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from app.core import audit, hub_settings
 from app.core.config import settings
+from app.routers import hub_settings as settings_router
 from app.services import lingxing_service as lx
 from app.services.bi import query as q
 from app.services.bi import source, sync, warehouse
@@ -41,8 +45,49 @@ def _doc_row(asin="B085M7NH7K", sid="109", **over):
 @pytest.fixture(autouse=True)
 def bi_db(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
+    audit.init_db()
     warehouse._inited.clear()
     yield tmp_path
+
+
+def test_default_currency_and_switch_preserve_history(monkeypatch):
+    monkeypatch.setattr(sync, "_progress", {"running": False})
+    monkeypatch.setattr(sync._openapi, "is_configured", lambda: False)
+    monkeypatch.setattr(source, "fetch_store_day", lambda *a, **kw: pytest.fail("切换币种不能触发同步"))
+    app = FastAPI()
+    app.include_router(settings_router.router)
+    app.dependency_overrides[settings_router.require_user] = lambda: "test"
+    day = "2026-11-01"
+    warehouse.replace_day(1, day, "CNY", [source.normalize_row(_doc_row(amount="700"))])
+    warehouse.replace_day(2, day, "USD", [source.normalize_row(_doc_row(currency_code="USD", amount="100"))])
+    assert hub_settings.get("bi_currency") == sync.currency() == "USD"
+    assert sync.status()["coverage"]["rows"] == 1
+    assert [s["sid"] for s in sync.status()["coverage"]["stores"]] == [2]
+    assert q.overview(day, day, None)["totals"]["amount"] == 100
+    assert "销售额（USD）" in q.export_csv("asin", day, day, None)
+    unavailable = q.overview(day, day, [1])
+    assert unavailable["totals"]["amount"] is None and "USD" in unavailable["coverage"]["reason"]
+
+    with TestClient(app) as client:
+        def switch(cur):
+            return client.patch("/settings", json={"settings": {"bi_currency": cur}})
+
+        assert switch("CNY").status_code == 200
+        hub_settings.save({"bi_backfill_days": 30})
+        assert sync.status()["currency"] == "CNY"
+        assert q.table("asin", day, day, None)["rows"][0]["amount"] == 700
+        assert switch("EUR").status_code == 400
+        sync._progress["running"] = True
+        assert switch("USD").status_code == 409
+        assert sync.currency() == "CNY"
+        sync._progress["running"] = False
+        assert switch("USD").json()["settings"]["bi_currency"] == "USD"
+        assert [r["target"] for r in audit.query(module="settings")] == [
+            "bi_currency", "bi_backfill_days", "bi_currency",
+        ]
+        assert q.overview(day, day, None)["totals"]["amount"] == 100
+        assert not sync.status()["enabled"] and sync.backfill_days() == 30
+        assert warehouse.sync_states([1], [day])[(1, day)]["currency"] == "CNY"
 
 
 # ── 数据源解析 ──────────────────────────────────────────────────────────────
@@ -146,6 +191,7 @@ def test_sync_stops_when_connection_broken(monkeypatch):
 # ── 聚合口径 ────────────────────────────────────────────────────────────────
 
 def _seed():
+    hub_settings.save({"bi_currency": "CNY"})
     warehouse.save_stores([{"sid": 1, "name": "欧洲-UK", "country": "UK"}, {"sid": 2, "name": "欧洲-DE", "country": "DE"}])
     # 上一期（11-01~11-02）与本期（11-03~11-04）
     for day, a, b in (("2026-11-01", 100, 50), ("2026-11-02", 100, 50), ("2026-11-03", 300, 20), ("2026-11-04", 100, 20)):
@@ -233,6 +279,7 @@ def test_switching_currency_never_mixes_rows(monkeypatch):
 
 def test_movers_and_export_see_rows_beyond_page_cap(monkeypatch):
     """涨跌榜和导出用全量：超过 5000 行时，跌得最多的那批和尾部的行都不能丢。"""
+    hub_settings.save({"bi_currency": "CNY"})
     warehouse.save_stores([{"sid": 1, "name": "UK", "country": "UK"}])
     n = 5003
     cur = [source.normalize_row(_doc_row(asin=f"B0{i:08d}", amount=str(100 + i))) for i in range(n)]

@@ -46,8 +46,12 @@ _manual_task: Optional[asyncio.Task] = None
 
 
 def currency() -> str:
-    c = str(_hs.get("bi_currency") or "CNY").upper()
-    return c if c in ("CNY", "USD") else "CNY"
+    c = str(_hs.get("bi_currency")).strip().upper()
+    return c if c in ("CNY", "USD") else _hs.DEFAULT_BI_CURRENCY
+
+
+def running() -> bool:
+    return _lock.locked() or _progress["running"]
 
 
 def backfill_days() -> int:
@@ -113,6 +117,7 @@ async def _store_list() -> List[Dict[str, Any]]:
 
 
 def status() -> Dict[str, Any]:
+    cur = currency()
     conn = _openapi.connection_state()
     stores, problem = scope.report_stores()
     return {
@@ -120,10 +125,10 @@ def status() -> Dict[str, Any]:
         "lingxing_configured": _openapi.is_configured(),
         "lingxing_enabled": _gw.is_master_enabled(),
         "connection": conn,
-        "currency": currency(),
+        "currency": cur,
         "backfill_days": backfill_days(),
         "progress": {**_progress, "unattempted": []} if _progress["running"] else dict(_progress),
-        "coverage": warehouse.coverage(),
+        "coverage": warehouse.coverage(cur),
         "stores": list(stores.values()), "catalog_error": problem,
     }
 
@@ -131,7 +136,7 @@ def status() -> Dict[str, Any]:
 def manual(sids: list, start: str, end: str, mode: str, preview_id: Optional[str]) -> Dict[str, Any]:
     """在同一事件循环中重新核验并预占本轮，不在检查和预占之间让出执行权。"""
     global _manual_task
-    if _lock.locked() or _progress["running"]:
+    if running():
         raise RuntimeError("已有同步正在运行，请结束后重新预览")
     batch = scope.preview(sids, start, end, mode, currency(), _progress)
     if preview_id is None:
@@ -155,7 +160,7 @@ async def sync_once(*, trigger: str = "scheduled", max_calls: int = _MAX_CALLS_P
     """定时任务继续使用全局配置。手动任务只能通过预览确认入口。"""
     if trigger == "manual":
         raise ValueError("请在经营分析中选择范围并预览")
-    if _lock.locked() or _progress["running"]:
+    if running():
         return {"skipped": "running", "progress": dict(_progress)}
     _start(trigger, 0)
     return await _run(None, max_calls)
