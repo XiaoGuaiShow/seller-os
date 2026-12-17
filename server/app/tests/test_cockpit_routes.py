@@ -149,15 +149,28 @@ def test_ads_contract(admin_client):
 def test_ads_cold_read_continues_only_when_requested(admin_client, monkeypatch):
     from app.services import ads_board_service as ads
 
+    rounds = []
     async def cold(sids, **kwargs):
-        if kwargs["deadline"]:
+        if kwargs["preview"]:
+            assert kwargs["deadline"] is None and kwargs["since"] is None
+            raise ads.CacheMiss
+        if kwargs["deadline"] and kwargs["since"] not in rounds:
+            rounds.append(kwargs["since"])
             raise ads.BoardWarming
         return {"full": True}
 
     monkeypatch.setattr(ads, "board", cold)
     url = "/api/cockpit/ads"
     assert admin_client.get(url + "?sliced=true").status_code == 202
-    assert admin_client.get(url + "?sliced=true&force=true").json() == {"full": True}
+    assert admin_client.get(url + "?preview=true").json() == {}
+    assert admin_client.get(url + "?preview=true&force=true").status_code == 400
+    params = {"sliced": "true", "force": "true"}
+    first = admin_client.get(url, params=params)
+    assert first.status_code == 202 and first.headers["cache-control"] == "no-store"
+    assert first.json()["since"] == rounds[-1].isoformat()
+    assert admin_client.get(url, params=dict(params, **first.json())).json() == {"full": True}
+    for bad in ("2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "2026-12-17T12:00:00"):
+        assert admin_client.get(url, params=dict(params, since=bad)).status_code == 400
     assert admin_client.get(url).json() == {"full": True}
 
 

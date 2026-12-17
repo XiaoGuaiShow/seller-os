@@ -67,14 +67,21 @@ def status() -> Dict[str, Any]:
             age = None
     return {
         "enabled": bool(_hs.get("cockpit_sync_enabled")),
-        "interval_minutes": int(_hs.get("cockpit_sync_minutes") or 30),
-        "days": int(_hs.get("cockpit_sync_days") or 7),
+        "interval_minutes": max(5, int(_hs.get("cockpit_sync_minutes") or 30)),
+        "days": _priority_days(),
         "last_started_at": state.get("last_started_at"),
         "last_finished_at": last,
         "age_minutes": age,
         "last_result": state.get("last_result"),
-        "running": bool(state.get("running")),
+        "running": _lock.locked(),
+        "ads_ready_at": state.get("ads_ready_at"),
+        "ads_ready_days": state.get("ads_ready_days"),
     }
+
+
+def _priority_days() -> int:
+    from app.services.ads_board_service import BOARD_MAX_DAYS
+    return max(1, min(BOARD_MAX_DAYS, int(_hs.get("cockpit_sync_days") or 7)))
 
 
 async def sync_once(trigger: str = "scheduled") -> Dict[str, Any]:
@@ -103,25 +110,40 @@ async def sync_once(trigger: str = "scheduled") -> Dict[str, Any]:
             if not _gw.is_master_enabled():
                 raise _gw.LingXingError("领星集成未启用（总开关关闭）")
 
-            days = int(_hs.get("cockpit_sync_days") or 7)
-            promo = await _promo.board(force=True)
-            result["steps"].append({
-                "step": "promotions", "ok": True,
-                "items": len(promo.get("items") or []),
-                "stale": bool((promo.get("freshness") or {}).get("stale")),
-            })
+            try:
+                promo = await _promo.board(force=True)
+                result["steps"].append({
+                    "step": "promotions", "ok": True,
+                    "items": len(promo.get("items") or []),
+                    "stale": bool((promo.get("freshness") or {}).get("stale")),
+                })
+            except Exception as exc:
+                result.update(ok=False, error=f"促销预热失败，{exc}")
+                result["steps"].append({"step": "promotions", "ok": False})
 
-            ads = await _ads.board(days=days, force=True)
-            result["steps"].append({
-                "step": "ads", "ok": True,
-                "campaigns": ads.get("campaign_count", 0),
-                "stores": ads.get("scope", {}).get("store_count", 0),
-                "skipped_stores": len(ads.get("scope", {}).get("skipped") or []),
-                "anomalies": len(ads.get("anomalies") or []),
-            })
+            # 先让常用窗口可读，再覆盖 30 天及环比。第二段复用第一段已核齐的日报。
+            priority = _priority_days()
+            for days in dict.fromkeys((priority, _ads.BOARD_MAX_DAYS)):
+                if trigger == "scheduled" and not _hs.get("cockpit_sync_enabled"):
+                    raise _gw.LingXingError("预热已关闭，停止后续读取")
+                ads = await _ads.board(days=days, ad_type="all", caller="cockpit_sync")
+                if (ads.get("totals") is None or ads.get("prev_totals") is None
+                        or any(s["gaps"] for s in ads["coverage"]) or any(ads["exchange"]["missing"].values())):
+                    raise _gw.LingXingError(f"近 {days} 天或环比期的广告数据不完整")
+                result["steps"].append({
+                    "step": "ads" if days == priority else "ads_history", "ok": True,
+                    "days": days, "campaigns": ads["campaign_count"],
+                    "stores": ads["scope"]["store_count"],
+                    "skipped_stores": len(ads["scope"]["skipped"]),
+                    "anomalies": len(ads["anomalies"]),
+                })
+                state.update(ads_ready_at=datetime.now(timezone.utc).isoformat(), ads_ready_days=days)
+                _write_state(state)
+            result["ads_ok"] = True
         except Exception as exc:  # noqa: BLE001 — 见 docstring
             result["ok"] = False
-            result["error"] = f"{type(exc).__name__}: {exc}"
+            result["ads_ok"] = False
+            result["error"] = str(exc) or type(exc).__name__
             logger.warning("驾驶舱预热失败（已忽略）：%s", exc)
 
         result["seconds"] = round(time.monotonic() - t0, 1)
