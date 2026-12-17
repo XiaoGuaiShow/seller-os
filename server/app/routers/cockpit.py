@@ -5,14 +5,13 @@
 驾驶舱的其余标签页（大盘/关键词/竞品）对所有登录用户开放，不受影响；前端按角色
 决定显不显示这两个标签，后端这道是真闸。
 
-**为什么读的是缓存**：广告看板冷启动实测 9 个店 × 1 天要 24.7 秒（领星限流
-340ms/次）。页面直连没法用，所以后台预热（``cockpit_sync``）把数据灌进
-``lingxing_cache``，这里永远读缓存；``force=1`` 才现拉，留给"我刚改完想立刻看"。
+广告看板先只读预览已有的完整日报，再从本轮起点逐批核对本期和环比期。
 """
 from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -54,17 +53,31 @@ async def promotions(sids: str = "", horizon_days: int = 30,
 async def ads(response: Response, sids: str = "", days: int = 7, top: int = 25,
               force: bool = False, currency: Literal["USD", "CNY"] = _ads.DEFAULT_CURRENCY,
               ad_type: Literal["all", "sp", "sb", "sd"] = _ads.DEFAULT_AD_TYPE,
-              sliced: bool = False) -> Dict[str, Any]:
+              sliced: bool = False, preview: bool = False,
+              since: Optional[datetime] = None) -> Dict[str, Any]:
     """广告看板：总览 / 分店 / 分活动 / 趋势 / 异常。"""
     try:
-        # 网页冷启动跨几百页时按完整日报分段，常规调用仍一次返回。主动刷新只执行一次。
-        deadline = time.monotonic() + 55 if sliced and not force else None
-        return await _ads.board(_sids(sids), days=days, top=top, force=force, currency=currency,
-                                ad_type=ad_type, deadline=deadline)
+        response.headers["Cache-Control"] = "no-store"
+        now = datetime.now(timezone.utc)
+        if preview and force:
+            raise HTTPException(400, "缓存预览不能同时刷新")
+        if since is not None and (not force or not sliced or since.tzinfo is None
+                                  or not now - timedelta(hours=1) <= since <= now):
+            raise HTTPException(400, "广告核对范围已失效，请重新刷新")
+        # force 是网页全期核对。内部巡检仍沿用自己的近期预热范围。
+        start = (since or now) if force else None
+        deadline = time.monotonic() + 55 if sliced and not preview else None
+        return await _ads.board(_sids(sids), days=days, top=top, currency=currency, ad_type=ad_type,
+                                deadline=deadline, preview=preview, since=start, refresh_stores=force and since is None)
+    except _ads.CacheMiss:
+        return {}
     except _ads.BoardWarming:
         response.status_code = 202
-        return {}
+        return {"since": start.isoformat()} if start else {}
     except _gw.LingXingError as exc:
+        if preview:
+            # 旧店铺目录或账号范围失效时不展示缓存，交给本轮查询核实权限和范围。
+            return {}
         raise _guard(exc) from exc
 
 

@@ -322,6 +322,31 @@ def test_fx_previous_gap_does_not_hide_current(fx_board):
     assert b["exchange"]["missing"]["previous"] and not b["exchange"]["missing"]["current"]
 
 
+def test_verification_refetches_each_month_once_then_reuses_this_round(fx_board, monkeypatch):
+    from datetime import datetime, timezone
+
+    calls, rates = fx_board
+    cache = {}
+
+    def save(ds, key, scope, body):
+        stamp = datetime.now(timezone.utc).isoformat()
+        cache[key] = {"payload": body, "synced_at": stamp}
+        return stamp
+
+    monkeypatch.setattr(ab._data, "_cache_get", lambda ds, key, ttl: cache.get(key))
+    monkeypatch.setattr(ab._data, "_cache_put", save)
+    for m in rates:
+        _run(ab._load_rates("main", m, False))
+    rates.update({"2026-11": "3", "2026-12": "5"})
+    calls.clear()
+    start = datetime.now(timezone.utc)
+    for m, old in (("2026-11", 2), ("2026-12", 4)):
+        assert _run(ab._load_rates("main", m, False, preview=True))["CAD"] == old
+        for _ in range(2):
+            assert _run(ab._load_rates("main", m, False, since=start))["CAD"] == old + 1
+    assert calls == [("main", "2026-11"), ("main", "2026-12")]
+
+
 def test_fx_tables_cache_per_account_and_month(fx_board, monkeypatch):
     calls, rates = fx_board
     cache = {}
