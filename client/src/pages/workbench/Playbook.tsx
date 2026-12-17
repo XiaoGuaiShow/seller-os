@@ -2,7 +2,7 @@ import ReportHistory, { toggleHistory } from "../../components/ReportHistory";
 import MarketplacePicker from "../../components/MarketplacePicker";
 import { Button, MetaItem, Notice, PageHeader, Segmented } from "../../components/ds";
 import Icon from "../../components/Icon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   fetchHistory,
   saveHistoryEntry,
@@ -10,58 +10,20 @@ import {
   clearHistory as apiClearHistory,
   type HistoryEntry,
 } from "../../api/playbook";
-import {
-  MarkdownReport,
-  triggerDownload,
-  markdownToCsv,
-  markdownToHtmlPage,
-  extractCsvBlock,
-  relativeTime,
-} from "../../lib/reportFormat";
 import { getDataSource, setDataSource, dataSourceMeta, useDataSources, type DataSourceId } from "../../lib/dataSource";
 import DataSourcePicker from "../../components/DataSourcePicker";
 import { AgentPicker, useInsightOptions } from "../../components/insight/AnalysisPickers";
 import { useAllSources } from "../../components/CrossCheck";
 import { allSourcesChoice } from "../../lib/sourceScope";
 import type { ReportMode } from "../../api/reportStream";
+import { isLiveJob, reportHistoryItems, ReportResult } from "./ReportPanels";
 import { ReportStatus, useReportStream } from "./ReportStream";
-import { FLAG_URL, currencyOf } from "../../lib/marketplaces";
+import { MARKETPLACES, currencyOf } from "../../lib/marketplaces";
 import DeepAnalysisPanel, { type DeepAnalysisType } from "../../components/DeepAnalysisPanel";
 import {
   insightDelete, insightError, insightJobs, insightKinds, insightStart, type InsightJob, type InsightJobMeta,
 } from "../../api/insight";
 import JobView from "./insight/JobView";
-
-interface LocalHistoryEntry {
-  id: string;
-  mode: ReportMode;
-  query: string;
-  marketplace: string;
-  price: string;
-  cost: string;
-  provider: string;
-  data_source: string;
-  elapsedS: number;
-  ts: number;
-  report: string;
-}
-
-function toLocal(e: HistoryEntry): LocalHistoryEntry {
-  return { ...e, elapsedS: e.elapsed_s };
-}
-
-const MARKETPLACES: { code: string; name: string }[] = [
-  { code: "US", name: "美国" },
-  { code: "UK", name: "英国" },
-  { code: "DE", name: "德国" },
-  { code: "FR", name: "法国" },
-  { code: "CA", name: "加拿大" },
-  { code: "JP", name: "日本" },
-  { code: "ES", name: "西班牙" },
-  { code: "IT", name: "意大利" },
-  { code: "MX", name: "墨西哥" },
-  { code: "AU", name: "澳大利亚" },
-];
 
 const EXAMPLE_QUERIES: Record<ReportMode, string[]> = {
   keyword: ["wireless earbuds", "yoga mat", "air fryer", "led desk lamp"],
@@ -112,12 +74,9 @@ export default function Playbook() {
   const changeDataSource = (id: DataSourceId) => { setDataSource(id); setDataSourceState(id); all.setOn(false); };
   const dsReady = dataSourceMeta(dataSource, "playbook").ready;
   const stream = useReportStream("playbook", dataSource);
-  const { phase, provider, actualDataSource, actualSourceLabel, report, reportRef, elapsedS, liveTimer, isRunning } = stream;
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [copyLabel, setCopyLabel] = useState("复制");
-  const [dlMenuOpen, setDlMenuOpen] = useState(false);
+  const { phase, provider, actualDataSource, report, elapsedS, liveTimer, isRunning } = stream;
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [history, setHistory] = useState<LocalHistoryEntry[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   // Sorftime 走统一报告任务：利润、ACoS、出价、预算全由程序按公式算（可在报告里逐行核对），AI 只解读
   const [insightOn, setInsightOn] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -127,29 +86,6 @@ export default function Playbook() {
   const cur = currencyOf(marketplace);
   // 新流程售价可不填（程序按对标竞品现价 / 主流价格带中位价算）；老流程（AI 直接写）仍然必填
   const priceOk = viaInsight ? (!price.trim() || Number(price) > 0) : !!price.trim();
-
-  const pickerRef = useRef<HTMLDivElement>(null);
-  const dlMenuRef = useRef<HTMLDivElement>(null);
-
-  const hasCsvBlock = !!extractCsvBlock(report);
-
-  useEffect(() => {
-    if (!pickerOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setPickerOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [pickerOpen]);
-
-  useEffect(() => {
-    if (!dlMenuOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (dlMenuRef.current && !dlMenuRef.current.contains(e.target as Node)) setDlMenuOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [dlMenuOpen]);
 
   const handleSubmit = async () => {
     if (!query.trim() || !priceOk || isRunning) return;
@@ -181,51 +117,15 @@ export default function Playbook() {
     });
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(report).then(() => {
-      setCopyLabel("已复制");
-      setTimeout(() => setCopyLabel("复制"), 2000);
-    }).catch(() => {});
-  };
-
-  const stem = `playbook-${(query.trim() || "report").replace(/\s+/g, "-")}-${marketplace}`;
-
-  const handleDownloadMd = () => {
-    triggerDownload(report, `${stem}.md`, "text/markdown");
-    setDlMenuOpen(false);
-  };
-
-  const handleDownloadCsv = () => {
-    // Prefer the AI-emitted ```csv ad-bulksheet block; fall back to all tables.
-    const csv = extractCsvBlock(report) || markdownToCsv(report);
-    triggerDownload(csv, `${stem}-ads.csv`, "text/csv;charset=utf-8");
-    setDlMenuOpen(false);
-  };
-
-  const handleDownloadHtml = () => {
-    const html = markdownToHtmlPage(report, {
-      title: `亚马逊打法手册：${query} (${marketplace})`,
-      icon: "◎",
-      meta: [
-        `🛠 ${query}`,
-        `🌍 ${marketplace}`,
-        `📊 ${actualSourceLabel}`,
-        `💲 目标价 ${price} ${cur}`,
-        ...(provider ? [`🤖 ${provider}`] : []),
-        ...(elapsedS !== null ? [`⏱ ${elapsedS}s`] : []),
-      ],
-    });
-    triggerDownload(html, `${stem}.html`, "text/html;charset=utf-8");
-    setDlMenuOpen(false);
-  };
-
   // ── History ───────────────────────────────────────────────────────────────
   useEffect(() => {
-    fetchHistory().then((entries) => setHistory(entries.map(toLocal))).catch(() => {});
+    fetchHistory().then((entries) => {
+      if (Array.isArray(entries) && entries.every(Boolean)) setHistory(entries);
+    }).catch(() => {});
     insightKinds().then((k) => setInsightOn(!!k.configured)).catch(() => {});
     insightJobs({ group: "playbook" }).then((list) => {
       setJobHist(list);
-      const live = list.find((j) => j.status === "queued" || j.status === "running");
+      const live = list.find(isLiveJob);
       if (live) openJob(live);
     }).catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,13 +139,13 @@ export default function Playbook() {
     setPrice(p.price != null ? String(p.price) : "");
     setCost(p.cost != null ? String(p.cost) : "");
     stream.reset();
-    setJobRunning(j.status === "queued" || j.status === "running");
+    setJobRunning(isLiveJob(j));
     setJobId(j.id);
     setHistoryOpen(false);
   };
 
   const onJobUpdate = (j: InsightJob) => {
-    setJobRunning(j.status === "queued" || j.status === "running");
+    setJobRunning(isLiveJob(j));
     setJobHist((prev) => prev.map((x) => (x.id === j.id
       ? { ...x, status: j.status, verdict: j.verdict, spent: j.spent, finished_at: j.finished_at, steps: j.steps } : x)));
   };
@@ -260,11 +160,11 @@ export default function Playbook() {
       ts, report,
     };
     saveHistoryEntry(apiEntry).catch(() => {});
-    setHistory((prev) => [toLocal(apiEntry), ...prev].slice(0, 60));
+    setHistory((prev) => [apiEntry, ...prev].slice(0, 60));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.shouldSave]);
 
-  const handleLoadHistory = (entry: LocalHistoryEntry) => {
+  const handleLoadHistory = (entry: HistoryEntry) => {
     setJobId(null);
     setMode(entry.mode);
     setQuery(entry.query);
@@ -274,12 +174,11 @@ export default function Playbook() {
     const loadedSource = (entry.data_source || "sorftime") as DataSourceId;
     setDataSource(loadedSource);
     setDataSourceState(loadedSource);
-    stream.restore(entry, loadedSource);
+    stream.restore({ ...entry, elapsedS: entry.elapsed_s }, loadedSource);
     setHistoryOpen(false);
   };
 
-  const handleDeleteHistory = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteHistory = (id: string) => {
     deleteHistoryEntry(id).catch(() => {});
     setHistory((prev) => prev.filter((h) => h.id !== id));
   };
@@ -287,32 +186,31 @@ export default function Playbook() {
   const handleClearHistory = () => {
     apiClearHistory().catch(() => {});
     setHistory([]);
-    const done = jobHist.filter((j) => j.status !== "queued" && j.status !== "running");
+    const done = jobHist.filter((j) => !isLiveJob(j));
     done.forEach((j) => { insightDelete(j.id).catch(() => {}); });
-    setJobHist((prev) => prev.filter((j) => j.status === "queued" || j.status === "running"));
+    setJobHist((prev) => prev.filter(isLiveJob));
     if (jobId && done.some((j) => j.id === jobId)) setJobId(null);
   };
 
-  const handleDeleteJob = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteJob = (id: string) => {
     insightDelete(id).catch(() => {});
     setJobHist((prev) => prev.filter((j) => j.id !== id));
     if (jobId === id) setJobId(null);
   };
 
-  const merged: ({ k: "job"; ts: number; j: InsightJobMeta } | { k: "old"; ts: number; e: LocalHistoryEntry })[] = [
-    ...jobHist.map((j) => ({ k: "job" as const, ts: new Date(j.created_at).getTime(), j })),
-    ...history.map((e) => ({ k: "old" as const, ts: e.ts, e })),
-  ].sort((a, b) => b.ts - a.ts);
+  const items = reportHistoryItems({
+    kind: stream.kind, jobId, jobs: jobHist, entries: history,
+    openJob, openEntry: handleLoadHistory, deleteJob: handleDeleteJob, deleteEntry: handleDeleteHistory,
+  });
 
   // 没打开报告、没在生成：历史直接摆在表单下面（ReportHistory）
   const idle = !jobId && !report && !isRunning;
-  const currentMkt = MARKETPLACES.find((m) => m.code === marketplace)!;
+
   return (
     <div className="market-page mkx dsx-enter">
       <PageHeader title="打法推荐"
         meta={isRunning ? <MetaItem tone="warn">生成中 · <span className="dsx-num">{liveTimer}s</span></MetaItem> : <MetaItem>{viaInsight ? "给一个产品，算清利润、广告打不打得平、每个词出多少价" : "给一个产品和目标售价，生成纯白帽的站内打法手册"}</MetaItem>}
-        actions={<Button kind="ghost" icon="history" onClick={() => toggleHistory(idle, setHistoryOpen)}>历史{merged.length > 0 && <span className="dsx-num"> {merged.length}</span>}</Button>} />
+        actions={<Button kind="ghost" icon="history" onClick={() => toggleHistory(idle, setHistoryOpen)}>历史{items.length > 0 && <span className="dsx-num"> {items.length}</span>}</Button>} />
 
       <section className="dsx-card mkx-hero">
         <div className="mkx-top">
@@ -393,68 +291,7 @@ export default function Playbook() {
                  askPrompt={(j) => `附件是一份打法推荐报告「${j.title}」（利润、ACoS、出价、预算都由程序按公式算出）。请先读完，再回答我的问题：`} />
       )}
 
-      {/* Report */}
-      {!jobId && (report || phase === "synthesizing") && (
-        <div className="market-report-wrap wb-enter">
-          <div className="market-report-toolbar">
-            <span className="market-report-meta">
-              {phase === "done" && elapsedS !== null
-                ? `数据：${actualSourceLabel} · AI：${provider} · ${elapsedS}s · ${query} · ${price} ${cur}`
-                : phase === "synthesizing"
-                  ? `${provider || "AI"} 生成中…`
-                  : ""}
-            </span>
-            {report && (
-              <div className="market-report-actions">
-                <button onClick={handleCopy} className="market-btn market-btn-copy">
-                  {copyLabel}
-                </button>
-                <div className="market-dl-wrap" ref={dlMenuRef}>
-                  <button
-                    className="market-btn market-btn-copy market-btn-dl"
-                    onClick={() => setDlMenuOpen((o) => !o)}
-                  >
-                    下载<span className="market-dl-arrow"><Icon name={dlMenuOpen ? "chev-up" : "chev-down"} size={14} /></span>
-                  </button>
-                  {dlMenuOpen && (
-                    <div className="market-dl-menu">
-                      <button className="market-dl-item" onClick={handleDownloadMd}>
-                        <span className="market-dl-ext md">.md</span>
-                        <span className="market-dl-label">手册原文</span>
-                      </button>
-                      <button className="market-dl-item" onClick={handleDownloadCsv}>
-                        <span className="market-dl-ext csv">.csv</span>
-                        <span className="market-dl-label">{hasCsvBlock ? "广告批量表" : "表格数据"}</span>
-                      </button>
-                      <button className="market-dl-item" onClick={handleDownloadHtml}>
-                        <span className="market-dl-ext html">.html</span>
-                        <span className="market-dl-label">网页手册</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-          <div ref={reportRef} className="market-report-body">
-            {!report && phase === "synthesizing" ? (
-              <div aria-busy="true" aria-live="polite">
-                <div className="skeleton line lg" />
-                <div className="skeleton line md" />
-                <div className="skeleton line lg" />
-                <div className="skeleton line sm" />
-                <div className="skeleton line md" />
-                <div className="skeleton line lg" />
-              </div>
-            ) : (
-              <>
-                <MarkdownReport text={report} />
-                {phase === "synthesizing" && <span className="cursor-blink">▋</span>}
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {!jobId && <ReportResult stream={stream} query={query} marketplace={marketplace} price={price} />}
 
       {/* Deep-analysis hand-off (report → native agents session) */}
       {!jobId && phase === "done" && report && (
@@ -467,63 +304,10 @@ export default function Playbook() {
         />
       )}
 
-
       {/* 历史：页面空着时摆在表单下面，看报告时收进右侧抽屉 */}
       <ReportHistory inline={idle} open={historyOpen} onClose={() => setHistoryOpen(false)}
-                     onClear={merged.length ? handleClearHistory : undefined}>
-        {merged.map((row) => {
-              if (row.k === "job") {
-                const j = row.j;
-                const p = j.params as { mode?: string; query?: string; site?: string; price?: number | null };
-                const live = j.status === "queued" || j.status === "running";
-                return (
-                  <div key={"j" + j.id} className={"market-history-item" + (j.id === jobId ? " is-on" : "")} onClick={() => openJob(j)}>
-                    <div className="market-history-item-top">
-                      <span className={"market-history-mode " + (p.mode === "asin" ? "asin" : "keyword")}>{p.mode === "asin" ? "ASIN" : "词"}</span>
-                      <span className="market-history-item-query" title={p.query}>{p.query}</span>
-                      {!live && (
-                        <button className="market-history-item-del" onClick={(e) => handleDeleteJob(j.id, e)} title="删除" aria-label="删除">
-                          <Icon name="x" size={13} />
-                        </button>
-                      )}
-                    </div>
-                    <div className="market-history-item-meta">
-                      <span><img src={FLAG_URL(p.site || "US")} alt="" style={{width:16,height:12,verticalAlign:"middle"}} /> {p.site}</span>
-                      {p.price != null && <span>{p.price} {currencyOf(p.site || "US")}</span>}
-                      <span>{live ? "生成中" : j.status === "done" ? (j.verdict?.label || "已完成") : j.status === "failed" ? "失败" : "已停止"}</span>
-                      {j.spent > 0 && <span>{j.spent} 点</span>}
-                      <span className="market-history-item-time">{relativeTime(row.ts)}</span>
-                    </div>
-                  </div>
-                );
-              }
-              const entry = row.e;
-              const mkt = MARKETPLACES.find((m) => m.code === entry.marketplace);
-              return (
-                <div key={entry.id} className="market-history-item" onClick={() => handleLoadHistory(entry)}>
-                  <div className="market-history-item-top">
-                    <span className={"market-history-mode " + entry.mode}>
-                      {entry.mode === "keyword" ? "词" : "ASIN"}
-                    </span>
-                    <span className="market-history-item-query" title={entry.query}>{entry.query}</span>
-                    <button
-                      className="market-history-item-del"
-                      onClick={(e) => handleDeleteHistory(entry.id, e)}
-                      title="删除" aria-label="删除"
-                    >
-                      <Icon name="x" size={13} />
-                    </button>
-                  </div>
-                  <div className="market-history-item-meta">
-                    <span><img src={FLAG_URL(mkt?.code || "US")} alt="" style={{width:16,height:12,verticalAlign:"middle"}} /> {entry.marketplace}</span>
-                    {entry.price && <span>{entry.price} {currencyOf(entry.marketplace)}</span>}
-                    {entry.provider && <span>{entry.provider}</span>}
-                    <span>数据：{dataSourceMeta((entry.data_source || "sorftime") as DataSourceId, "playbook").name}</span>
-                    <span className="market-history-item-time">{relativeTime(entry.ts)}</span>
-                  </div>
-                </div>
-              );
-        })}
+                     onClear={items.length ? handleClearHistory : undefined}>
+        {items}
       </ReportHistory>
     </div>
   );
