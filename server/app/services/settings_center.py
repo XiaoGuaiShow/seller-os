@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 import httpx
 from pydantic import BaseModel, ConfigDict
 from app.core import hub_settings as _hs
-from app.services.image_model import ready as _image_ready
+from app.services import image_model
 from app.core.version import app_version
 
 logger = logging.getLogger("seller_os.services.settings_center")
@@ -171,6 +171,13 @@ def _check_model_updates(updates: dict) -> dict:
 
 
 async def patch_settings(body: SettingsPatch):
+    if "image_source" in body.settings:
+        from app.core.errors import ServiceError
+        from app.core.security import current_user
+        if (current_user.get() or {}).get("role") != "admin":
+            raise ServiceError(403, "仅管理员可以切换生图来源")
+        if body.settings["image_source"] not in ("api", "local"):
+            raise ServiceError(400, "生图来源无效")
     if "model_access" in body.settings or _IVYEA_AGENT_SYNC_KEYS & body.settings.keys():
         body.settings = _check_model_updates(body.settings)
     updated = _hs.save(body.settings)
@@ -459,7 +466,7 @@ async def settings_health():
         "version": {"ok": True, "detail": app_version()},
         "ai_chain":  ai_chain,
         "ivyea_agent": ivyea_agent_result,
-        "image":     {"ok": _image_ready(), "detail": "已配置" if _image_ready() else "没配：任务台作图、Listing 出图、图片翻译用不了"},
+        "image":     image_model.status(),
         "sorftime":  _check_key("sorftime_key", "API Key 已设置"),
         "sellersprite": _check_key("sellersprite_key", "API Key 已设置"),
         "brain_root": {

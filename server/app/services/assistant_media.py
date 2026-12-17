@@ -260,17 +260,56 @@ async def _run_edit_job(job_id: str, model: str, prompt: str, size: str, key: st
         _persist_job(job_id)
 
 
+async def _run_local_job(job_id: str, target: dict, prompt: str, size: str, n: int, refs: list[str]) -> None:
+    job = _EDIT_JOBS[job_id]
+    try:
+        inputs: list[str | bytes] = []
+        if len(refs) > 4:
+            raise ServiceError(400, "本机生图最多支持 4 张参考图")
+        for ref in refs:
+            if ref.startswith(_REF_SCHEME):
+                try:
+                    inputs.append((await _source_to_bytes(ref))[0])
+                except (OSError, ValueError) as exc:
+                    raise ServiceError(400, "附图已过期或不存在，请重新上传原图") from exc
+            elif ref.startswith("/api/assistant/session-image/"):
+                path = _shot_file(ref.removeprefix("/api/assistant/session-image/"))
+                if not path:
+                    raise ServiceError(404, "会话图片已过期")
+                inputs.append(path.read_bytes())
+            else:
+                inputs.append(ref)
+        for _ in range(n):
+            raw = await _im.local_png(target, prompt, size, inputs)
+            url, _ = store_session_image(raw)
+            job["images"].append(url)
+        job["status"] = "completed"
+    except ServiceError as exc:
+        job.update(status="failed", error=exc.detail)
+    except Exception:
+        job.update(status="failed", error="本机生图或保存失败，请核对本次结果，未自动重试")
+    finally:
+        _persist_job(job_id)
+
+
 async def submit_image(prompt: str, size: str = "1024x1024", n: int = 1,
                        image_urls: List[str] | None = None) -> dict:
     """Submit an image job (async). Returns a task_id the client polls via
     /image/status. With a source image -> true editing (/images/edits, run as a
     background job); otherwise text-to-image (/images/generations)."""
     ic = _im.require()
-    key = ic["api_key"]
     if not prompt.strip():
         raise ServiceError(400, "提示词不能为空")
 
     refs = [u for u in (image_urls or []) if isinstance(u, str) and u.strip()]
+    if _im.is_local(ic):
+        job_id = "edit_" + uuid.uuid4().hex[:16]
+        _EDIT_JOBS[job_id] = {"status": "running", "images": [], "error": None, "ts": time.time()}
+        _prune_edit_jobs()
+        _persist_job(job_id)
+        asyncio.create_task(_run_local_job(job_id, ic, prompt, size, min(max(n, 1), 4), refs))
+        return {"task_id": job_id}
+    key = ic["api_key"]
     if refs:
         # Image-to-image: edit the (first) source image so its content is kept.
         job_id = "edit_" + uuid.uuid4().hex[:16]
@@ -530,6 +569,8 @@ async def image_status(task_id: str) -> dict:
         return {"status": "processing" if running else j["status"],
                 "progress": 50 if running else 100, "images": j["images"], "error": j["error"]}
     ic = _im.require()
+    if _im.is_local(ic):
+        raise ServiceError(409, "该任务来自自定义接口，请切回原接口查询")
     key = ic["api_key"]
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=30)) as c:
