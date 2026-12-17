@@ -106,6 +106,23 @@ async function run() {
     await writeFile(path.join(shots, "listing-truth-mobile.png"),
       Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 
+    // 共享提示组件仍在 Listing 内独立挂载，手机右下角各留 10px。
+    await evaluate(send, `(() => {
+      const el = document.querySelector(".lst-rail-create input");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "B0TEST0001");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await waitFor(send, `!!document.querySelector(".lst-rail-create button.primary:enabled")`, "允许新建");
+    await evaluate(send, `document.querySelector(".lst-rail-create button.primary").click()`);
+    await waitFor(send, `document.querySelector(".lst-toast-success")?.innerText.includes("项目已创建")`, "Listing 成功提示");
+    assert.deepEqual(await evaluate(send, `(() => {
+      const el = document.querySelector('.lst-toasts[role="status"][aria-live="polite"]');
+      const style = getComputedStyle(el);
+      return [style.right, style.bottom];
+    })()`), ["10px", "10px"]);
+    await evaluate(send, `document.querySelector(".lst-toast-success").click()`);
+    await waitFor(send, `!document.querySelector(".lst-toast-success")`, "提示点击关闭");
+
     assert.deepEqual(errors, [], "页面报错：" + errors.join("\n"));
     console.log("listing-truth e2e ✓");
   } finally {

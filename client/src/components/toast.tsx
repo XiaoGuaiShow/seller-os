@@ -1,6 +1,6 @@
 // 轻量 toast：右下角堆叠、自动消退、按语气着色。
-// 从 listing 工作台的 toast 提炼为工作台通用版（样式 .wb-toast* 在 workbench.css）。
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+// Listing 保留自己的类名和手机边距，各 Provider 的消息队列独立。
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
 
@@ -28,7 +28,8 @@ const ICONS: Record<ToastTone, ReactNode> = {
   info: <Info size={14} />,
 };
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children, prefix = "wb" }: { children: ReactNode; prefix?: "wb" | "lst" }) {
+  const toastClass = `${prefix}-toast`;
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 
@@ -45,15 +46,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => dismiss(id), ttl);
   }, [dismiss]);
 
-  const value = useMemo(() => notify, [notify]);
-
   return (
-    <ToastContext.Provider value={value}>
+    <ToastContext.Provider value={notify}>
       {children}
-      <div className="wb-toasts" role="status" aria-live="polite">
+      <div className={`${toastClass}s`} role="status" aria-live="polite">
         {items.map((item) => (
           <div key={item.id}
-            className={`wb-toast wb-toast-${item.tone}${item.leaving ? " leaving" : ""}`}
+            className={`${toastClass} ${toastClass}-${item.tone}${item.leaving ? " leaving" : ""}`}
             onClick={() => dismiss(item.id)}>
             {ICONS[item.tone]}
             <span>{item.text}</span>

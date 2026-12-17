@@ -401,12 +401,34 @@ export interface HtmlPageMeta {
   meta?: string[];
 }
 
-export function markdownToHtmlPage(text: string, page: HtmlPageMeta): string {
-  const chartSpecs: HtmlChartSpec[] = [];
-  const body = buildHtmlWithCharts(text, chartSpecs);
+/** 市场调研的窗口标题与报告标题不同，日期排在数据源前，图文链接保留原文。 */
+export function marketReportHtml(
+  text: string, query: string, marketplace: string, provider: string, elapsedS: number | null, dataSource: string,
+): string {
   const date = new Date().toLocaleString("zh-CN");
+  const metaHtml = `<span>🔍 ${esc(query)}</span>
+    <span>🌍 ${esc(marketplace)}</span>
+    <span>📅 ${date}</span><span>📊 ${esc(dataSource)}</span>${provider ? `\n    <span>🤖 ${esc(provider)}</span>` : ""}${elapsedS !== null ? `\n    <span>⏱ ${elapsedS}s</span>` : ""}`;
+  return renderHtmlPage(text, {
+    title: `市场调研：${query} (${marketplace})`, heading: "亚马逊市场调研报告",
+    icon: "◈", metaHtml, richLinks: false,
+  });
+}
+
+export function markdownToHtmlPage(text: string, page: HtmlPageMeta): string {
+  const chips = [...(page.meta ?? []), `📅 ${new Date().toLocaleString("zh-CN")}`];
+  return renderHtmlPage(text, {
+    title: page.title, heading: page.title, icon: page.icon ?? "◈", richLinks: true,
+    metaHtml: chips.map((chip) => `<span>${esc(chip)}</span>`).join("\n    "),
+  });
+}
+
+function renderHtmlPage(text: string, page: {
+  title: string; heading: string; icon: string; metaHtml: string; richLinks: boolean;
+}): string {
+  const chartSpecs: HtmlChartSpec[] = [];
+  const body = buildHtmlWithCharts(text, chartSpecs, page.richLinks);
   const hasCharts = chartSpecs.length > 0;
-  const metaChips = (page.meta ?? []).map((m) => `<span>${esc(m)}</span>`).join("\n    ");
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -429,9 +451,9 @@ export function markdownToHtmlPage(text: string, page: HtmlPageMeta): string {
   ul li::marker{color:#16a34a}
   blockquote{border-left:3px solid #16a34a;padding:6px 0 6px 16px;color:#6b7280;font-style:italic;margin:10px 0;background:#f0fdf4;border-radius:0 4px 4px 0}
   hr{border:none;border-top:1px solid #e5e7eb;margin:20px 0}
-  .md-img{max-width:100%;border-radius:8px;border:1px solid #e5e7eb;margin:10px 0}
+${page.richLinks ? `  .md-img{max-width:100%;border-radius:8px;border:1px solid #e5e7eb;margin:10px 0}
   a{color:#16a34a}
-  code{background:#f0fdf4;padding:2px 6px;border-radius:4px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:0.87em;color:#166534;border:1px solid #bbf7d0}
+` : ""}  code{background:#f0fdf4;padding:2px 6px;border-radius:4px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:0.87em;color:#166534;border:1px solid #bbf7d0}
   pre{background:#f8fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px 18px;overflow-x:auto;margin:14px 0}
   pre .lang{font-size:10px;color:#9ca3af;letter-spacing:.06em;margin-bottom:8px;text-transform:uppercase}
   pre code{background:none;border:none;padding:0;font-size:12.5px;color:#1f2937;white-space:pre}
@@ -455,9 +477,9 @@ export function markdownToHtmlPage(text: string, page: HtmlPageMeta): string {
 </head>
 <body>
 <div class="rpt-header">
-  <h1><span class="ico">${esc(page.icon ?? "◈")}</span> ${esc(page.title)}</h1>
+  <h1><span class="ico">${esc(page.icon)}</span> ${esc(page.heading)}</h1>
   <div class="rpt-meta">
-    ${metaChips}${metaChips ? "\n    " : ""}<span>📅 ${date}</span>
+    ${page.metaHtml}
   </div>
 </div>
 ${body}
@@ -534,7 +556,8 @@ function detectChartForTable(
   return null;
 }
 
-function buildHtmlWithCharts(text: string, chartSpecs: HtmlChartSpec[]): string {
+function buildHtmlWithCharts(text: string, chartSpecs: HtmlChartSpec[], richLinks: boolean): string {
+  const inlineToHtml = (value: string) => formatInlineHtml(value, richLinks);
   const lines = text.split("\n");
   const out: string[] = [];
   let i = 0;
@@ -634,10 +657,11 @@ function buildChartInitJs(specs: HtmlChartSpec[]): string {
   return lines.join("\n");
 }
 
-function inlineToHtml(text: string): string {
+function formatInlineHtml(text: string, richLinks: boolean): string {
   // 先转义再替换：URL 里的 & 变成 &amp; 正是属性里该有的写法。
   // 图片和链接要跟屏幕上看到的一致 —— 导出的报告里图不能丢。
-  return esc(text)
+  const escaped = esc(text);
+  const html = richLinks ? escaped
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (whole, alt: string, src: string) => {
       const u = safeUrl(src.replace(/&amp;/g, "&"));
       return u ? `<img class="md-img" src="${esc(u)}" alt="${alt}" />` : whole;
@@ -645,7 +669,8 @@ function inlineToHtml(text: string): string {
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, label: string, href: string) => {
       const u = safeUrl(href.replace(/&amp;/g, "&"));
       return u ? `<a href="${esc(u)}" target="_blank" rel="noreferrer noopener">${label}</a>` : whole;
-    })
+    }) : escaped;
+  return html
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/`(.+?)`/g, "<code>$1</code>");
