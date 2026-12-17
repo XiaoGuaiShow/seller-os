@@ -1861,20 +1861,20 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       storage_next_month: 1.2, health: "", recommended_action: "", sell_through: null, status: "ok", dormant: false, ...o });
     return {
       rows: [
-        mk(1, { fulfillable: 0, inbound: 0, status: "out", daily_sales: null }),
-        mk(2, { fulfillable: 42, inbound: 0, days_of_supply: 6, daily_sales: 7, cover_days: 6, restock: 378, status: "low" }),
-        mk(3, { fulfillable: 120, inbound: 200, days_of_supply: 30, daily_sales: 4, cover_days: 80, restock: 0, status: "ok" }),
-        mk(4, { fulfillable: 900, days_of_supply: 300, daily_sales: 3, cover_days: 300, restock: 0, excess: 520,
+        mk(1, { fulfillable: 0, inbound: 15, status: "out", daily_sales: null }),
+        mk(2, { fulfillable: 42, inbound: 0, days_of_supply: 6, daily_sales: 7, cover_days: 6, restock: stale ? null : 378, status: "low" }),
+        mk(3, { fulfillable: 120, inbound: 200, days_of_supply: 30, daily_sales: 4, cover_days: 30, restock: null, status: "unknown" }),
+        mk(4, { fulfillable: 900, days_of_supply: 300, daily_sales: 3, cover_days: 300, restock: stale ? null : 0, excess: 520,
                 age_365_plus: 80, status: "excess", recommended_action: "Create removal order" }),
         mk(5, { store: "Demo-UK", currency: "GBP", sid: 102, fulfillable: 60, inbound: 30, days_of_supply: 15,
-                daily_sales: 4, cover_days: 22.5, restock: 150, status: "ok" }),
+                daily_sales: 4, cover_days: 15, restock: null, status: "low" }),
         mk(6, { dormant: true, status: "out" }),
       ],
       stores: [
         { sid: 101, store: "Demo-US", currency: "USD", skus: 4, dormant: 1, out: 1, low: 1, excess: 1, storage_next_month: 38.4, synced_at: "2026-11-28T08:00:00+00:00" },
-        { sid: 102, store: "Demo-UK", currency: "GBP", skus: 1, dormant: 0, out: 0, low: 0, excess: 0, storage_next_month: 6.1, synced_at: "2026-11-28T08:00:00+00:00" },
+        { sid: 102, store: "Demo-UK", currency: "GBP", skus: 1, dormant: 0, out: 0, low: 1, excess: 0, storage_next_month: 6.1, synced_at: "2026-11-28T08:00:00+00:00" },
       ],
-      summary: { skus: 5, out: 1, low: 1, excess: 1, restock_skus: 2, dormant: 1 },
+      summary: { skus: 5, out: 1, low: 2, excess: 1, restock_skus: stale ? 0 : 1, dormant: 1 },
       params: { target_days: 60, warn_days: 21 },
       synced_at: stale ? "2026-09-04T07:03:53+00:00" : "2026-11-28T08:00:00+00:00",
       stale: stale ? "令牌接口错误 2001013: app authentication failed" : "",

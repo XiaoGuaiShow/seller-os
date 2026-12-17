@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -39,14 +40,14 @@ def _stock(**kw):
 
 
 def test_restock_estimate_from_days_of_supply():
-    # 可售 100、亚马逊给的可售天数 20 → 日均 5；目标 60 天 = 300，扣掉可售+在途 150 → 补 150
+    # 可售 100、可售天数 20 → 日均 5。在途 50 未提供可售日期，不给确定件数。
     row = store._inventory_row(_stock(afn_fulfillable_quantity=100, afn_inbound_shipped_quantity=50,
                                       historical_days_of_supply="20.00"),
                                _STORE, target_days=60, warn_days=21)
     assert row["daily_sales"] == 5
-    assert row["cover_days"] == 30
-    assert row["restock"] == 150
-    assert row["status"] == "ok"
+    assert row["cover_days"] == 20
+    assert row["restock"] is None
+    assert row["status"] == "low"
 
 
 def test_low_stock_flag_and_out_of_stock():
@@ -55,13 +56,86 @@ def test_low_stock_flag_and_out_of_stock():
     assert low["status"] == "low" and low["cover_days"] == 10
     out = store._inventory_row(_stock(), _STORE, target_days=60, warn_days=21)
     assert out["status"] == "out"
-    # 全零行是早就下架的老 SKU：标 dormant，界面默认不显示，而不是一排「断货」吓人
+    # 全零行默认隐藏，不能据此推断是否下架。
     assert out["dormant"] is True
 
 
 def test_no_restock_guess_without_days_of_supply():
     row = store._inventory_row(_stock(afn_fulfillable_quantity=40), _STORE, target_days=60, warn_days=21)
     assert row["daily_sales"] is None and row["restock"] is None
+
+
+@pytest.mark.parametrize("field", [
+    "afn_inbound_shipped_quantity", "afn_inbound_receiving_quantity", "afn_inbound_working_quantity",
+    "afn_reserved_quantity", "afn_unsellable_quantity",
+])
+def test_unavailable_units_never_restore_sellable_stock(field):
+    row = store._inventory_row(_stock(**{field: 15}), _STORE, target_days=60, warn_days=21)
+    assert row["status"] == "out" and not row["dormant"]
+    assert row["restock"] is None and row["cover_days"] is None
+    assert row["inbound"] == (15 if "inbound" in field else 0)
+
+
+@pytest.mark.parametrize("bad", [None, "", "?", -1, 1.5, "NaN", False])
+def test_missing_inventory_is_not_silent_zero(bad):
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=bad), _STORE, target_days=60, warn_days=21)
+    assert row["fulfillable"] is None and not row["dormant"]
+    assert row["status"] == "unknown" and row["restock"] is None
+
+
+@pytest.mark.parametrize("days,status,need", [("20.99", "low", 13), ("21", "ok", 13), ("30", "ok", 0)])
+def test_warning_uses_unrounded_cover_and_only_sellable_units(days, status, need):
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=30, historical_days_of_supply=days,
+                                      afn_reserved_quantity=40, afn_unsellable_quantity=12),
+                               _STORE, target_days=30, warn_days=21)
+    assert row["status"] == status and row["restock"] == need
+    assert row["cover_days"] == float(days)
+
+
+@pytest.mark.parametrize("field", ["afn_inbound_working_quantity", "afn_reserved_quantity",
+                                   "afn_unsellable_quantity", "historical_days_of_supply"])
+def test_missing_stock_input_blocks_estimate(field):
+    src = _stock(afn_fulfillable_quantity=100, historical_days_of_supply=30)
+    del src[field]
+    row = store._inventory_row(src, _STORE, target_days=60, warn_days=21)
+    assert row["restock"] is None and row["status"] == "unknown"
+
+
+@pytest.mark.parametrize("failure", ["second_page", "invalid", "repeat", "limit", "expired", "wrong_store"])
+def test_incomplete_inventory_only_pauses_affected_store(monkeypatch, failure):
+    monkeypatch.setattr(store, "_INV_PAGE", 2)
+    monkeypatch.setattr(store, "_INV_MAX_PAGES", 1 if failure == "limit" else 3)
+    monkeypatch.setattr(store, "_recently_failed", lambda: False)
+    stamp = datetime.now(timezone.utc).isoformat()
+
+    async def fetch(dataset, params, **kwargs):
+        if dataset == "sellers":
+            return {"rows": [{"sid": sid, "name": f"Store-{sid}", "marketplace_id": "ATVPDKIKX0DER"}
+                             for sid in (7, 8)]}
+        assert dataset == "fba_stock"
+        rows = [_stock(msku=k, afn_fulfillable_quantity=80, historical_days_of_supply=30)
+                for k in ("A", "B")]
+        if params["sid"] == "8":
+            return {"rows": rows[:1], "synced_at": stamp}
+        if failure == "expired":
+            return {"rows": rows[:1], "synced_at": "2020-01-01T00:00:00+00:00"}
+        if params["offset"]:
+            assert params["offset"] == 2
+            if failure == "second_page":
+                raise lx.LingXingError("读取中断")
+            if failure == "invalid":
+                return {"rows": None, "synced_at": stamp}
+            if failure == "wrong_store":
+                return {"rows": [dict(rows[0], sid=8)], "synced_at": stamp}
+        return {"rows": rows, "synced_at": stamp}
+
+    monkeypatch.setattr(lxd, "fetch_dataset", fetch)
+    res = asyncio.run(store.inventory())
+    affected = [r for r in res["rows"] if r["sid"] == 7]
+    assert affected and res["stale"] and len(affected) <= 2
+    assert all(r["restock"] is None and r["status"] != "ok" for r in affected)
+    assert [r["restock"] for r in res["rows"] if r["sid"] == 8] == [80]
+    assert res["summary"]["restock_skus"] == 1
 
 
 def test_excess_and_aged_inventory():
@@ -317,6 +391,7 @@ def test_falls_back_to_cache_and_says_why(monkeypatch):
     assert "2001013" in res["stale"]
     assert res["synced_at"].startswith("2026-09-04")
     assert res["rows"] and res["rows"][0]["status"] == "low"
+    assert res["rows"][0]["restock"] is None and not res["summary"]["restock_skus"]
 
 
 def test_no_cache_means_real_error(monkeypatch):

@@ -5,7 +5,7 @@ import { api } from "./client";
 
 // ── 库存 ─────────────────────────────────────────────────────────────────────
 
-export type InventoryStatus = "out" | "low" | "excess" | "ok";
+export type InventoryStatus = "out" | "low" | "excess" | "ok" | "unknown";
 
 export interface InventoryRow {
   sid: number;
@@ -15,10 +15,11 @@ export interface InventoryRow {
   asin: string;
   name: string;
   image: string;
-  fulfillable: number;
-  inbound: number;
-  reserved: number;
-  unsellable: number;
+  /** 未提供的库存数量为 null，只有明确的零才表示没有库存。 */
+  fulfillable: number | null;
+  inbound: number | null;
+  reserved: number | null;
+  unsellable: number | null;
   days_of_supply: number | null;
   daily_sales: number | null;
   cover_days: number | null;
@@ -49,7 +50,7 @@ export interface InventoryResult {
   summary: { skus: number; out: number; low: number; excess: number; restock_skus: number; dormant: number };
   params: { target_days: number; warn_days: number };
   synced_at: string;
-  /** 非空 = 连不上领星，下面是最近一次缓存；内容是失败原因。 */
+  /** 分页不完整或回退到旧缓存时说明原因，受影响行的 restock 为空。 */
   stale: string;
 }
 

@@ -35,8 +35,6 @@ LIVE: Dict[str, Engine] = {"asin_alert": market.asin_alert}
 PARAMS: Dict[str, Dict[str, tuple]] = {
     "ad_patrol": {"days": ("看最近", 7, 1, 30, "天")},
     "stock_alert": {"warn_days": ("可撑不足", 21, 3, 120, "天就预警")},
-    "restock": {"target_days": ("补到够卖", 60, 14, 180, "天"), "lead_days": ("头程", 30, 1, 120, "天"),
-                "safety_days": ("安全库存", 7, 0, 60, "天")},
 }
 
 

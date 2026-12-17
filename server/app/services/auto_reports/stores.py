@@ -1,7 +1,6 @@
 """店铺类：广告巡检、库存预警、补货建议、否词候选。全部是规则，不用模型。"""
 from __future__ import annotations
 
-import math
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
@@ -12,14 +11,14 @@ _FIX_STORE = "到领星检查这个应用授权了哪些店铺；主力店不在
 WASTE_CLICKS = 8
 
 
-
 def _param(ctx, key: str, default: int) -> int:
-    """页面上的阈值。0 是有效值（比如安全库存 0 天），不能用 `or 默认值`。"""
+    """页面上的阈值。0 是有效值，不能用 `or 默认值`。"""
     v = (ctx.params or {}).get(key)
     try:
         return int(v) if v is not None and v != "" else default
     except (TypeError, ValueError):
         return default
+
 
 def _need_lingxing() -> None:
     from app.services import lingxing_openapi as lo
@@ -147,18 +146,37 @@ async def _inventory(ctx, target: int, warn: int) -> Dict[str, Any]:
 def _stock_notes(d: Dict[str, Any]) -> List[str]:
     out = []
     if d.get("stale"):
-        out.append(f"领星这次没连上，用的是 {str(d.get('synced_at') or '')[:10] or '之前'} 的缓存：{d['stale']}"[:240])
+        out.append(f"库存数据不完整或使用了缓存，相关店铺暂停估算。数据时间 {d.get('synced_at') or '待核'}。{d['stale']}"[:240])
     if d["_bad"]:
         out.append(f"没取到：{_names(d['_bad'])}")
     if d["summary"].get("dormant"):
-        out.append(f"{d['summary']['dormant']} 个 SKU 没有库存也没有销量（多半已下架），没算进来")
+        out.append(f"{d['summary']['dormant']} 个 SKU 库存各项均为零，未计入")
     return out
 
 
 def _empty_stock(d: Dict[str, Any]) -> Dict[str, Any]:
     ok = [s for s in d["stores"] if not s.get("error")]
-    return m.report("nodata", f"{len(ok)} 家店没有一个在售的 FBA 库存", stats=[("店铺", len(ok)), ("下架 SKU", d["summary"].get("dormant", 0))],
+    return m.report("nodata", "没有可用于判断的库存记录", stats=[("已读取店铺", len(ok)), ("库存全零", d["summary"].get("dormant", 0))],
                     notes=_stock_notes(d), fix=_FIX_STORE)
+
+
+def _daily_label(r: Dict[str, Any]) -> str:
+    value = r["daily_sales"]
+    if value is None:
+        return "—"
+    return f"{value:.2f}" if value else "<0.01"
+
+
+def _stock_risk(r: Dict[str, Any]) -> str:
+    if r["fulfillable"] is None:
+        return "可售数量待核"
+    if r["inbound"]:
+        return f"在途 {r['inbound']} 件，到货时间待核"
+    if r.get("reserved") and not r["fulfillable"]:
+        return f"预留 {r['reserved']} 件，释放时间待核"
+    if not r["cover_days"]:
+        return "推不出日均销量"
+    return "库存数据待核"
 
 
 async def stock_alert(ctx) -> Dict[str, Any]:
@@ -170,17 +188,22 @@ async def stock_alert(ctx) -> Dict[str, Any]:
     items = []
     for r in live:
         name = r["name"] or r["msku"]
-        base = [("可售", r["fulfillable"]), ("在途", r["inbound"]), ("日均", r["daily_sales"] or "—"), ("ASIN", r["asin"])]
+        base = [("可售", r["fulfillable"]), ("预留", r.get("reserved")), ("在途", r["inbound"]),
+                ("不可售", r.get("unsellable")), ("估算日均", _daily_label(r)), ("ASIN", r["asin"])]
         to = m.link("看库存", f"/store?tab=inventory&q={r['msku']}")
         if r["status"] == "out":
-            # 断货但没有任何销量依据的，不确定还卖不卖，降一级
-            items.append(m.item(m.key_of("out", r["sid"], r["msku"]), f"{r['msku']} 断货", level="mid", why=f"{name}　可售 0，也没有在途",
+            items.append(m.item(m.key_of("out", r["sid"], r["msku"]), f"{r['msku']} 当前无可售库存", level="mid",
+                                why=f"{name}　{_stock_risk(r)}，暂不估算覆盖缺口",
                                 group=r["store"], facts=base, actions=[to], image=r["image"], sort=1e6))
         elif r["status"] == "low":
             cd = r["cover_days"] or 0
-            items.append(m.item(m.key_of("low", r["sid"], r["msku"]), f"{r['msku']} 还能卖 {cd:.0f} 天", level="high" if cd <= warn / 2 else "mid",
-                                why=name + (f"　补到 60 天要 {r['restock']} 件" if r["restock"] else ""), group=r["store"], facts=base,
+            items.append(m.item(m.key_of("low", r["sid"], r["msku"]), f"{r['msku']} 可售预计撑 {cd:g} 天", level="high" if cd <= warn / 2 else "mid",
+                                why=name + (f"　从今天起覆盖 60 天，估算缺口 {r['restock']} 件" if r["restock"] is not None
+                                            else f"　{_stock_risk(r)}，暂不估算覆盖缺口"), group=r["store"], facts=base,
                                 actions=[to], image=r["image"], sort=1e5 - cd))
+        elif r["status"] == "unknown":
+            items.append(m.item(m.key_of("unknown", r["sid"], r["msku"]), f"{r['msku']} 库存待核",
+                                why=_stock_risk(r), group=r["store"], facts=base, actions=[to], image=r["image"]))
         elif r["age_365_plus"] or r["age_181_365"] or r["excess"]:
             old = r["age_365_plus"] + r["age_181_365"]
             items.append(m.item(m.key_of("old", r["sid"], r["msku"]), f"{r['msku']} " + (f"{old} 件库龄超过 180 天" if old else f"冗余 {r['excess']} 件"),
@@ -188,49 +211,228 @@ async def stock_alert(ctx) -> Dict[str, Any]:
                                 why=name + (f"　下月仓储费 {m.money(r['storage_next_month'], r['currency'])}" if r["storage_next_month"] else "")
                                 + (f"　亚马逊建议：{r['recommended_action']}" if r["recommended_action"] else ""),
                                 facts=[*base, ("365 天以上", r["age_365_plus"] or "")], sort=r["storage_next_month"] or 0))
-    n = {k: sum(1 for r in live if r["status"] == k) for k in ("out", "low", "excess")}
-    parts = [f"{n['low']} 个快断货" if n["low"] else "", f"{n['out']} 个已断货" if n["out"] else "", f"{n['excess']} 个压货" if n["excess"] else ""]
-    head = "，".join(p for p in parts if p) or f"{len(live)} 个 SKU 库存都健康"
-    return m.report("act" if items else "ok", head, items=items, notes=_stock_notes(d),
-                    stats=[("在售 SKU", len(live)), (f"不足 {warn} 天", n["low"]), ("断货", n["out"]), ("压货", n["excess"])])
+    n = {k: sum(1 for r in live if r["status"] == k) for k in ("out", "low", "excess", "unknown")}
+    parts = [f"{n[k]} 个{label}" for k, label in (("low", "快断货"), ("out", "无可售库存"),
+                                                ("excess", "压货"), ("unknown", "待核")) if n[k]]
+    if d.get("stale") or d["_bad"]:
+        parts.append("部分库存待核")
+    head = "，".join(parts) or ("有长库龄库存需复核" if items else f"{len(live)} 个 SKU 未发现库存预警")
+    return m.report("act" if items else "nodata" if parts else "ok", head, items=items, notes=_stock_notes(d),
+                    stats=[("库存 SKU", len(live)), (f"不足 {warn} 天", n["low"]), ("无可售", n["out"]), ("压货", n["excess"])])
+
+
+_RESTOCK_ROUTE = "/erp/sc/routing/restocking/analysis/getSummaryList"
+_DIRECTIONS = (
+    ("采购", "quantity_sug_purchase", "sug_date_purchase"),
+    ("本地仓发 FBA", "quantity_sug_local_to_fba", "sug_date_send_local"),
+    ("本地仓发海外仓", "quantity_sug_local_to_oversea", "sug_date_send_local"),
+    ("海外仓发 FBA", "quantity_sug_oversea_to_fba", "sug_date_send_oversea"),
+)
+
+
+def _require_scope(ok: bool) -> None:
+    if not ok:
+        raise m.EngineError("领星补货记录重复或关联商品、店铺待核，已暂停建议",
+                            fix="请核对领星补货列表的主行、共享店铺和 MSKU 对应关系")
+
+
+def _restock_scope(row: dict, stores: Dict[str, str], seen_ids: set, seen_listings: set) -> tuple:
+    """主行是建议单位。子行只确认归属，不参与库存、销量或建议量计算。"""
+    def identity(node, kind):
+        _require_scope(isinstance(node, dict) and isinstance(node.get("basic_info"), dict))
+        info = node["basic_info"]
+        key, sid = info.get("hash_id"), str(info.get("sid"))
+        _require_scope(info.get("data_type") == 2 and info.get("node_type") == kind and sid in stores)
+        _require_scope(isinstance(key, str) and key.strip() and key not in seen_ids)
+        seen_ids.add(key)
+        pairs = info.get("msku_fnsku_list")
+        _require_scope(isinstance(pairs, list) and pairs and all(isinstance(p, dict) for p in pairs))
+        sku = pairs[0].get("msku")
+        _require_scope(isinstance(sku, str) and sku.strip() and all(p.get("msku") == sku for p in pairs))
+        _require_scope(all(isinstance(p.get("fnsku"), str) and p["fnsku"].strip() for p in pairs))
+        return sid, sku, [p["fnsku"] for p in pairs]
+
+    _require_scope(isinstance(row, dict) and isinstance(row.get("item_list"), list))
+    children = row["item_list"]
+    sid, sku, fnskus = identity(row, 1 if children else 3)
+    sids = []
+    if children:
+        _require_scope(len(children) == len(fnskus))
+        child_fnskus = []
+        for child in children:
+            child_sid, child_sku, child_fns = identity(child, 2)
+            _require_scope(child_sku == sku and len(child_fns) == 1 and not child.get("item_list"))
+            child_fnskus.extend(child_fns)
+            sids.append(child_sid)
+        _require_scope(sid in sids and sorted(child_fnskus) == sorted(fnskus))
+    else:
+        _require_scope(len(fnskus) == 1)
+        sids.append(sid)
+    for store in sids:
+        _require_scope((store, sku) not in seen_listings)
+        seen_listings.add((store, sku))
+    return sku, "、".join(stores[s] for s in sorted(sids))
+
+
+async def _restock_rows(ctx) -> List[tuple]:
+    from app.services import lingxing_data as data, lingxing_service as gw, store_accounts
+
+    # sid_list 不属于多账号网关的 sid/sids 拆分契约，不能向其它账号广播店铺编号。
+    if store_accounts.is_multi():
+        raise m.EngineError("多领星账号的补货范围待核，已暂停建议")
+    ctx.progress("核对领星店铺")
+    catalog = await data.fetch_dataset("sellers", {}, caller="restock", force=True)
+    stores = {}
+    _require_scope(isinstance(catalog, dict) and isinstance(catalog.get("rows"), list) and not catalog.get("cached"))
+    for entry in catalog["rows"]:
+        _require_scope(isinstance(entry, dict))
+        sid = str(entry.get("sid"))
+        _require_scope(sid.isdecimal() and int(sid) > 0 and sid not in stores)
+        stores[sid] = f"{entry.get('name') or '店铺'} #{sid}"
+    if not stores:
+        return []
+
+    rows, seen_ids, seen_listings = [], set(), set()
+    total = None
+    # 整批查授权店铺，沿用 ERP 当前补货模式。只按主行翻页，绝不按子行计数。
+    page_size, max_pages = 50, 40
+    for page in range(max_pages):
+        ctx.progress(f"读取领星补货建议，第 {page + 1} 页")
+        params = {"sid_list": sorted(stores), "data_type": 2, "offset": len(rows), "length": page_size}
+        result = await gw.call_openapi_read(_RESTOCK_ROUTE, params, caller="restock")
+        if (not isinstance(result, dict) or result.get("code") != 0 or result.get("_account_errors")
+                or not isinstance(result.get("data"), list) or type(result.get("total")) is not int):
+            raise m.EngineError("领星补货列表返回异常，已暂停建议")
+        batch, count = result["data"], result["total"]
+        if total is None:
+            total = count
+            if total > page_size * max_pages:
+                break
+        if count != total or count < len(rows) or len(batch) != min(page_size, count - len(rows)):
+            raise m.EngineError("领星补货列表数量变化或缺页，已暂停建议")
+        for row in batch:
+            sku, scope = _restock_scope(row, stores, seen_ids, seen_listings)
+            rows.append((sku, scope, row))
+        if len(rows) == total:
+            return rows
+    raise m.EngineError("领星补货列表超过本次读取上限，已暂停建议")
+
+
+def _source_date(value: Any, fmt: str = "%Y-%m-%d") -> str:
+    if isinstance(value, str):
+        try:
+            if datetime.strptime(value, fmt).strftime(fmt) == value:
+                return value
+        except ValueError:
+            pass
+    return ""
+
+
+def _restock_line(sku: str, scope: str, row: dict, items: list, supply: list, advice: list) -> tuple:
+    from app.services.store_insights_service import _quantity, _f
+
+    def section(key):
+        return row[key] if isinstance(row.get(key), dict) else {}
+
+    basic = row["basic_info"]
+    amazon, scm, sug = section("amazon_quantity_info"), section("scm_quantity_info"), section("suggest_info")
+    sync = _source_date(basic.get("sync_time"), "%Y-%m-%d %H:%M:%S")
+    available = _quantity(amazon.get("afn_fulfillable_quantity"))
+    effective = _quantity(amazon.get("amazon_quantity_valid"))
+    inbound = _quantity(amazon.get("amazon_quantity_shipping"))
+    local = _quantity(scm.get("sc_quantity_local_valid"))
+    overseas = _quantity(scm.get("sc_quantity_oversea_valid"))
+    transit = _quantity(scm.get("sc_quantity_oversea_shipping"))
+    ordered = _quantity(scm.get("sc_quantity_purchase_shipping"))
+    sales = _quantity(section("sales_info").get("sales_total_30"))
+    raw_avg = sug.get("estimated_sale_avg_quantity")
+    avg = None if isinstance(raw_avg, bool) else _f(raw_avg)
+    if avg is not None and avg < 0:
+        avg = None
+    stock = [available, effective, inbound, local, overseas, transit, ordered]
+    quantities = [_quantity(sug.get(k)) for _, k, _ in _DIRECTIONS]
+    dates = [_source_date(sug.get(k)) for _, _, k in _DIRECTIONS]
+    risk = _quantity(sug.get("out_stock_flag"))
+    risk_date = _source_date(sug.get("out_stock_date")) if risk == 1 else ""
+    excluded = _quantity(section("ext_info").get("restock_status"))
+
+    def show(v):
+        return "待核" if v is None else str(v)
+
+    issues = []
+    if not sync or None in stock or None in quantities or risk not in (0, 1) or excluded not in (0, 1):
+        issues.append("补货数据待核")
+    if not sales or not avg:
+        issues.append("销量依据待核")
+    if any(q and not day for q, day in zip(quantities, dates)):
+        issues.append("建议日期待核")
+    if excluded == 1 and any(quantities):
+        issues.append("无需补货标记与建议量冲突")
+    trusted = not issues and (risk != 1 or bool(risk_date))
+    if risk == 1:
+        issues.append("预计断货 " + (risk_date or "日期待核"))
+    if available == 0:
+        issues.append("当前无可售库存")
+    if ordered:
+        issues.append(f"采购待交付 {ordered} 件")
+
+    # 不完整时仅保留来源数量，不用 FBA 覆盖缺口顶替领星建议。
+    directions, actions = [], []
+    for (label, _, _), q, day in zip(_DIRECTIONS, quantities, dates):
+        if not trusted:
+            directions.append("待核")
+        elif excluded:
+            directions.append("无需补货")
+        else:
+            directions.append(f"{q} 件" + (f" · {day}" if day else ""))
+            if q:
+                actions.append(f"建议{label} {q} 件（{day}）")
+    supply.append([sku, scope, *map(show, stock), show(sales), show(avg), sync or "待核"])
+    advice.append([sku, scope, *directions, "，".join(issues) or "—", sync or "待核"])
+    if issues or actions:
+        title = "，".join(actions) or issues[0]
+        why = issues if actions else issues[1:]
+        if not actions and trusted and not excluded:
+            why = [*why, "领星本期建议量均为 0 件"]
+        items.append(m.item(m.key_of("lx-restock", basic["hash_id"]), f"{sku} · {title}",
+                            group=scope, level="high" if risk or available == 0 else "mid" if actions else "low",
+                            sort=1 if actions else 0,
+                            why="，".join(why), facts=[("FBA 可售", show(available)), ("FBA 在途", show(inbound)),
+                            ("本地仓可用", show(local)), ("海外仓可用", show(overseas)),
+                            ("海外仓在途", show(transit)), ("采购待交付", show(ordered)),
+                            ("预测日均", show(avg)), ("领星更新", sync or "待核")]))
+    return bool(actions), not trusted
 
 
 async def restock(ctx) -> Dict[str, Any]:
-    """该补多少、最晚哪天发。日均来自可售 ÷ 可售天数；推不出日均的不给建议，宁缺毋滥。"""
-    target, lead = _param(ctx, "target_days", 60), _param(ctx, "lead_days", 30)
-    safety = _param(ctx, "safety_days", 7)
-    d = await _inventory(ctx, target, 21)
-    live = [r for r in d["rows"] if not r["dormant"]]
-    if not live:
-        return _empty_stock(d)
-    items, table, unknown = [], [], 0
-    for r in live:
-        v = r["daily_sales"]
-        if not v:
-            unknown += 1
-            continue
-        cover = (r["fulfillable"] + r["inbound"]) / v
-        # 货在路上的 lead 天里还在卖，所以目标是「到货时还有 target 天」
-        need = math.ceil(v * (target + lead) - r["fulfillable"] - r["inbound"])
-        slack = cover - lead - safety
-        if need <= 0 or cover >= target + lead:
-            continue
-        by = (datetime.now() + timedelta(days=max(0, slack))).strftime("%m-%d")
-        late = slack < 0
-        lv = "high" if slack <= 0 else "mid" if slack <= 14 else "low"
-        items.append(m.item(m.key_of("rs", r["sid"], r["msku"]), f"{r['msku']} 补 {need} 件" + ("，今天就该发" if late else f"，最晚 {by} 发"), level=lv,
-                            why=(r["name"] or "") + (f"　现在发也会断货约 {abs(slack) - safety:.0f} 天" if slack < -safety else ""),
-                            group=r["store"], image=r["image"], sort=1e4 - slack,
-                            facts=[("日均", v), ("可售", r["fulfillable"]), ("在途", r["inbound"]), ("还能卖", f"{cover:.0f} 天")],
-                            actions=[m.link("看库存", f"/store?tab=inventory&q={r['msku']}")]))
-        table.append((slack, [r["store"], r["msku"], r["name"][:30], str(v), str(r["fulfillable"]), str(r["inbound"]), f"{cover:.0f} 天", str(need), "今天" if late else by]))
-    table.sort(key=lambda x: x[0])
-    urgent = sum(1 for i in items if i["level"] == "high")
-    head = (f"{len(items)} 个 SKU 要补" + (f"，{urgent} 个今天就该发" if urgent else "")) if items else "没有需要补货的 SKU"
-    return m.report("act" if items else "ok", head, items=items, stats=[("要补", len(items)), ("今天该发", urgent), ("看过", len(live) - unknown)],
-                    notes=_stock_notes(d) + ([f"{unknown} 个 SKU 推不出日均销量（没有可售天数），没给建议"] if unknown else [])
-                    + [f"算法：日均 ×（{target} 天 + 头程 {lead} 天）− 可售 − 在途；最晚发货日再留 {safety} 天安全库存。日均是亚马逊按近期销量推的。"],
-                    tables=[{"title": "补货表", "columns": ["店铺", "SKU", "名称", "日均", "可售", "在途", "还能卖", "补", "最晚发"], "rows": [r for _, r in table]}] if table else [])
+    """采购和发货建议只读领星主行，不从 FBA 缺口或多个仓库的数量反推。"""
+    from app.services import lingxing_service as gw
+
+    _need_lingxing()
+    try:
+        rows = await _restock_rows(ctx)
+    except (gw.LingXingError, ValueError) as exc:
+        raise m.EngineError("领星补货列表读取失败，已暂停建议", fix="请检查领星连接和补货列表读取权限") from exc
+    if not rows:
+        return m.report("nodata", "领星没有返回补货记录", fix=_FIX_STORE)
+    items, supply, advice = [], [], []
+    suggested = pending = 0
+    for sku, scope, row in rows:
+        positive, uncertain = _restock_line(sku, scope, row, items, supply, advice)
+        suggested += positive
+        pending += uncertain
+    headline = f"领星返回 {len(rows)} 条补货记录，{suggested} 条有采购或发货建议"
+    if pending:
+        headline += f"，{pending} 条待核"
+    return m.report("act" if items else "ok", headline, items=items,
+                    stats=[("补货记录", len(rows)), ("有建议", suggested), ("待核", pending)],
+                    notes=["按领星当前补货设置读取，共享库存只看汇总行。各方向独立，建议日期不代表到货承诺。",
+                           "FBA 补货有效量与当前可售量分列。海外仓包含不同仓型，采购待交付不再与仓库数量相加。"],
+                    tables=[{"title": "领星建议量与建议日期", "columns": ["MSKU", "关联店铺",
+                             *[d[0] for d in _DIRECTIONS], "风险与待核项", "领星更新"], "rows": advice},
+                            {"title": "库存与预测依据（件）", "columns": ["MSKU", "关联店铺", "FBA 可售",
+                             "FBA 补货有效量", "FBA 在途", "本地仓可用", "海外仓可用", "海外仓在途",
+                             "采购待交付", "近 30 天销量", "预测日均", "领星更新"], "rows": supply}])
 
 
 async def neg_candidates(ctx, sids: List[int]) -> Dict[str, Any]:

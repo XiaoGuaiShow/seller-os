@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchInventory, type InventoryResult, type InventoryRow, type InventoryStatus } from "../../../api/insights";
 import { errText } from "../../../lib/errText";
-import { FailedStores, StaleBanner, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
+import { FailedStores, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
 import Icon from "../../../components/Icon";
 import { Button, Card, EmptyState, FilterTiles, Meter, Notice, Pill, ProductCell, Select, Skeleton } from "../../../components/ds";
 
@@ -9,13 +9,13 @@ import { Button, Card, EmptyState, FilterTiles, Meter, Notice, Pill, ProductCell
  * 我的店铺 · 库存。
  *
  * 一句话：**哪些 SKU 快断了、该补多少、哪些压着在交仓储费。**
- * 补货量是估算（日均 = 可售 ÷ 亚马逊给的可售天数），表头悬浮提示里写明算法；
+ * FBA 覆盖缺口是估算（日均 = 可售 ÷ 亚马逊给的可售天数），表头悬浮提示里写明算法；
  * 推不出日均的 SKU 不给建议，宁缺毋滥。
  */
 
 type Filter = "all" | InventoryStatus | "restock";
 
-const STATUS_ZH: Record<InventoryStatus, string> = { out: "断货", low: "快断货", excess: "冗余", ok: "正常" };
+const STATUS_ZH: Record<InventoryStatus, string> = { out: "当前无可售库存", low: "快断货", excess: "冗余", ok: "正常", unknown: "待核" };
 const TARGET_KEY = "seller-os.inventory.target-days";
 const WARN_KEY = "seller-os.inventory.warn-days";
 
@@ -40,6 +40,7 @@ export default function InventoryBoard() {
   const load = useCallback(async (force = false) => {
     const my = ++seq.current;
     setLoading(true);
+    setData(null);
     setErr("");
     try {
       const d = await fetchInventory({ targetDays, warnDays, force });
@@ -76,13 +77,14 @@ export default function InventoryBoard() {
   const stores = (data?.stores || []).filter((x) => !x.error);
   const failedStores = (data?.stores || []).filter((x) => x.error);
 
+  const pending = data?.rows.some(r => !r.dormant && r.restock == null) || !!data?.stale || failedStores.length > 0;
   const storage = stores.filter((x) => x.storage_next_month != null);
   return (
     <div className="dsx-stack">
       <div className="ads-toolbar">
         <div className="dsx-toolbar-start inv-params">
-          <label title="建议补货量 = 日均销量 × 这么多天 − (可售 + 在途)">
-            补到能撑
+          <label title="从今天起的估算缺口，未加头程天数">
+            从今天起覆盖
             <input className="dsx-input" type="number" min={7} max={365} defaultValue={targetDays}
                    onBlur={(e) => commitDays("target", e.target.value)}
                    onKeyDown={(e) => e.key === "Enter" && commitDays("target", (e.target as HTMLInputElement).value)} />
@@ -103,23 +105,29 @@ export default function InventoryBoard() {
         </div>
       </div>
 
-      <StaleBanner reason={data?.stale || ""} syncedAt={data?.synced_at} fixLink="/store?panel=config" />
+      {data?.stale && (
+        <Notice tone="warn">
+          库存不完整或使用了缓存，相关店铺暂停估算。{data.synced_at && <>数据时间 {fmtWhen(data.synced_at)}。</>}
+          {data.stale}
+        </Notice>
+      )}
       {err && <Notice tone="bad">{err}</Notice>}
 
       {loading && !data ? <Card><Skeleton rows={4} height={20} /></Card> : data && (
         <>
           <FilterTiles<Filter> value={filter} onChange={(v) => setFilter(v === filter ? "all" : v)} items={[
-            { key: "all", label: "在售 SKU", value: fmtNum(s?.skus) },
-            { key: "out", label: "断货", value: fmtNum(s?.out), tone: s?.out ? "bad" : undefined },
+            { key: "all", label: "库存 SKU", value: fmtNum(s?.skus) },
+            { key: "out", label: "无可售库存", value: fmtNum(s?.out), tone: s?.out ? "bad" : undefined },
             { key: "low", label: "快断货", value: fmtNum(s?.low), tone: s?.low ? "warn" : undefined, hint: `可撑天数低于 ${data.params.warn_days} 天` },
             { key: "excess", label: "冗余 / 长库龄", value: fmtNum(s?.excess), tone: s?.excess ? "warn" : undefined },
-            { key: "restock", label: "建议补货", value: fmtNum(s?.restock_skus), hint: `按补到能撑 ${data.params.target_days} 天估算`, tone: s?.restock_skus ? "brand" : undefined },
+            { key: "restock", label: "FBA 覆盖不足", value: pending && !s?.restock_skus ? "—" : fmtNum(s?.restock_skus), hint: `从今天起 ${data.params.target_days} 天${pending ? "，不含待核" : ""}`, tone: s?.restock_skus ? "brand" : undefined },
           ]} />
 
           <Card flush title={FILTER_TITLE[filter]}
-                desc={storage.length > 0
-                  ? <>下月预估仓储费：{storage.map((x, i) => <span key={x.sid}>{i > 0 && "，"}{x.store} <b className="dsx-num">{fmtMoney(x.storage_next_month as number, x.currency)}</b></span>)}</>
-                  : `补货量是估算：日均 = 可售 ÷ 亚马逊给的可售天数；推不出日均的不给建议`}
+                desc={<>
+                  缺口只看 FBA 当前可售量，未计预留和在途。采购和发货请看「补货建议」。
+                  {storage.length > 0 && <>下月预估仓储费 {storage.map((x, i) => <span key={x.sid}>{i > 0 && "，"}{x.store} <b className="dsx-num">{fmtMoney(x.storage_next_month as number, x.currency)}</b></span>)}</>}
+                </>}
                 actions={
                   <>
                     {stores.length > 1 && (
@@ -133,8 +141,9 @@ export default function InventoryBoard() {
                   </>
                 }>
             {rows.length === 0 ? (
-              (s?.skus || 0) === 0
-                ? <EmptyState icon="package" title="没有在售库存" desc="领星里没有 FBA 库存记录，或者这些 SKU 都已经清空。" />
+              (s?.skus || 0) === 0 || (pending && filter === "restock")
+                ? <EmptyState icon="package" title={pending ? "库存信息待核" : "暂无非零库存记录"}
+                              desc={pending ? "现有数据不足以估算 FBA 覆盖缺口。" : "本次没有返回库存明细，或库存数量均为零。"} />
                 : <EmptyState compact icon="step-ok" title={filter === "all" ? "没有符合条件的 SKU" : `没有「${FILTER_TITLE[filter]}」的 SKU`} />
             ) : (
               <div className="dsx-table-wrap">
@@ -143,10 +152,12 @@ export default function InventoryBoard() {
                     <tr>
                       <th>商品</th>
                       <th className="num">可售</th>
-                      <th className="num">在途</th>
-                      <th className="num" title="可售 ÷ 亚马逊给的历史可售天数">日均</th>
-                      <th title="(可售 + 在途) ÷ 日均">可撑天数</th>
-                      <th className="num" title={`日均 × ${data.params.target_days} 天 − (可售 + 在途)，估算`}>建议补货</th>
+                      <th className="num">预留</th>
+                      <th className="num" title="含处理中、已发出和接收中的货物">在途</th>
+                      <th className="num">不可售</th>
+                      <th className="num" title="可售量 ÷ 历史可售天数">估算日均</th>
+                      <th title="只计算当前可售库存">可售预计撑</th>
+                      <th className="num" title={`估算日均 × ${data.params.target_days} 天 − 可售量，最后向上取整`}>FBA 覆盖缺口</th>
                       <th>状态</th>
                     </tr>
                   </thead>
@@ -161,7 +172,7 @@ export default function InventoryBoard() {
                 <span>{rows.length > 500 ? "只显示前 500 条，用上面的筛选缩小范围。" : ""}</span>
                 {(s?.dormant || 0) > 0 && (
                   <Button size="sm" kind="ghost" onClick={() => setShowDormant((v) => !v)}>
-                    {showDormant ? "隐藏" : "显示"} {s?.dormant} 个没库存也没销量的老 SKU
+                    {showDormant ? "隐藏" : "显示"} {s?.dormant} 个库存全零的 SKU
                   </Button>
                 )}
               </div>
@@ -174,8 +185,8 @@ export default function InventoryBoard() {
   );
 }
 
-const FILTER_TITLE: Record<Filter, string> = { all: "全部 SKU", out: "断货", low: "快断货", excess: "冗余 / 长库龄", ok: "正常", restock: "需要补货" };
-const STATUS_TONE: Record<InventoryStatus, "bad" | "warn" | "good" | "neutral"> = { out: "bad", low: "warn", excess: "warn", ok: "good" };
+const FILTER_TITLE: Record<Filter, string> = { all: "全部 SKU", out: "无可售库存", low: "快断货", excess: "冗余 / 长库龄", ok: "正常", unknown: "待核", restock: "FBA 覆盖不足" };
+const STATUS_TONE: Record<InventoryStatus, "bad" | "warn" | "good" | "neutral"> = { out: "bad", low: "warn", excess: "warn", ok: "good", unknown: "warn" };
 
 /** 亚马逊库存健康报告里的「建议操作」原样是英文；认得的翻成中文，不认得的原样给。 */
 const ACTION_ZH: [RegExp, string][] = [
@@ -192,24 +203,35 @@ function actionZh(a: string): string {
   return a;
 }
 
+function pendingReason(r: InventoryRow): string {
+  if (r.dormant) return "—";
+  if (r.fulfillable == null) return "可售待核";
+  if (r.inbound) return "到货时间待核";
+  if (r.reserved && !r.fulfillable) return "预留释放待核";
+  if (r.inbound == null || r.reserved == null || r.unsellable == null) return "库存待核";
+  return r.daily_sales == null ? "日均待核" : "数据待核";
+}
+
 function InvRow({ r, target }: { r: InventoryRow; target: number }) {
   const cover = r.cover_days;
   return (
     <tr className={r.dormant ? "inv-dim" : undefined}>
       <td><ProductCell image={r.image} title={r.name || r.msku} asin={r.asin} sub={`${r.msku} · ${r.store}`} /></td>
-      <td className={"num" + (!r.fulfillable ? " inv-zero" : "")}>{fmtNum(r.fulfillable)}</td>
-      <td className="num">{r.inbound ? fmtNum(r.inbound) : <span className="muted">—</span>}</td>
-      <td className="num">{fmtNum(r.daily_sales, 1)}</td>
+      <td className={"num" + (r.fulfillable === 0 ? " inv-zero" : "")}>{fmtNum(r.fulfillable)}</td>
+      <td className="num">{fmtNum(r.reserved)}</td>
+      <td className="num">{fmtNum(r.inbound)}</td>
+      <td className="num">{fmtNum(r.unsellable)}</td>
+      <td className="num">{r.daily_sales == null ? "—" : r.daily_sales === 0 ? "<0.01" : r.daily_sales.toFixed(2)}</td>
       <td className="inv-cover">
         {cover != null
-          ? <Meter value={cover / Math.max(target, 1)} tone={r.status === "out" ? "bad" : r.status === "low" ? "warn" : "brand"} label={`${fmtNum(cover)} 天`} />
+          ? <Meter value={cover / Math.max(target, 1)} tone={r.status === "out" ? "bad" : r.status === "low" ? "warn" : "brand"} label={`${fmtNum(cover, 2)} 天`} />
           : <span className="muted">—</span>}
       </td>
-      <td className="num">{r.restock ? <b className="inv-restock">{fmtNum(r.restock)}</b> : r.restock === 0 ? <span className="muted">够用</span> : "—"}</td>
+      <td className="num">{r.restock ? <b className="inv-restock">{fmtNum(r.restock)}</b> : r.restock === 0 ? <span className="muted">够用</span> : <span className="muted">{pendingReason(r)}</span>}</td>
       <td>
         <div className="inv-status">
           <Pill tone={STATUS_TONE[r.status]} dot>{STATUS_ZH[r.status]}</Pill>
-          {r.recommended_action && <span className="inv-action" title={"亚马逊的建议：" + r.recommended_action}>{actionZh(r.recommended_action)}</span>}
+          {r.restock != null && r.recommended_action && <span className="inv-action" title={"亚马逊的建议：" + r.recommended_action}>{actionZh(r.recommended_action)}</span>}
         </div>
       </td>
     </tr>
