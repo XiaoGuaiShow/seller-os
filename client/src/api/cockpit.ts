@@ -115,7 +115,11 @@ export interface Metrics {
   acos: number | null; roas: number | null; ctr: number | null; cvr: number | null; cpc: number | null;
 }
 
+export type AdType = "sp" | "sb" | "sd";
+export type AdScope = "all" | AdType;
+
 export interface Campaign extends Metrics {
+  ad_type: AdType;
   sid: number;
   store: string;
   marketplace: string;
@@ -158,14 +162,14 @@ export interface AdsBoard {
     missing: { current: string[]; previous: string[] };
   };
   scope: {
-    sids: number[]; days: number; store_count: number;
+    sids: number[]; days: number; store_count: number; ad_type: AdScope;
     skipped: { sid: number; name: string; reason: string }[];
   };
   totals: AdsSummary | null;
   coverage?: {
     sid: number; store: string; marketplace: string; currency: string;
     gaps: {
-      period: "today" | "current" | "previous"; date: string; reason: string;
+      period: "today" | "current" | "previous"; date: string; reason: string; ad_type: AdType;
       prior?: Metrics & { synced_at: string };
     }[];
     verified?: (Metrics & { date: string })[];
@@ -185,13 +189,20 @@ export interface AdsBoard {
 
 export async function fetchAdsBoard(opts: {
   sids?: string; days?: number; top?: number; force?: boolean; currency?: AdsCurrency;
+  adType?: AdScope; signal?: AbortSignal; onContinue?: () => void;
 } = {}) {
-  const { data } = await api.get<AdsBoard>("/cockpit/ads", {
-    params: { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25, force: opts.force ?? false,
-      currency: opts.currency },
-    timeout: 300000,
-  });
-  return data;
+  // 仅在服务端确认已缓存新的完整日报时续取。失败、限流和主动刷新均不重试。
+  for (let page = 0; page < 40; page++) {
+    const { data, status } = await api.get<AdsBoard>("/cockpit/ads", {
+      params: { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25, force: opts.force ?? false,
+        currency: opts.currency, ad_type: opts.adType, sliced: !opts.force },
+      signal: opts.signal, timeout: 300000,
+    });
+    if (status !== 202) return data;
+    if (opts.force) break;
+    opts.onContinue?.();
+  }
+  throw new Error("广告日报尚未取全，请缩短日期范围或稍后刷新。");
 }
 
 export interface HourPoint {

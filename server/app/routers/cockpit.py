@@ -12,9 +12,10 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.core.security import require_admin
@@ -50,11 +51,19 @@ async def promotions(sids: str = "", horizon_days: int = 30,
 
 
 @router.get("/ads")
-async def ads(sids: str = "", days: int = 7, top: int = 25,
-              force: bool = False, currency: Literal["USD", "CNY"] = _ads.DEFAULT_CURRENCY) -> Dict[str, Any]:
+async def ads(response: Response, sids: str = "", days: int = 7, top: int = 25,
+              force: bool = False, currency: Literal["USD", "CNY"] = _ads.DEFAULT_CURRENCY,
+              ad_type: Literal["all", "sp", "sb", "sd"] = _ads.DEFAULT_AD_TYPE,
+              sliced: bool = False) -> Dict[str, Any]:
     """广告看板：总览 / 分店 / 分活动 / 趋势 / 异常。"""
     try:
-        return await _ads.board(_sids(sids), days=days, top=top, force=force, currency=currency)
+        # 网页冷启动跨几百页时按完整日报分段，常规调用仍一次返回。主动刷新只执行一次。
+        deadline = time.monotonic() + 55 if sliced and not force else None
+        return await _ads.board(_sids(sids), days=days, top=top, force=force, currency=currency,
+                                ad_type=ad_type, deadline=deadline)
+    except _ads.BoardWarming:
+        response.status_code = 202
+        return {}
     except _gw.LingXingError as exc:
         raise _guard(exc) from exc
 

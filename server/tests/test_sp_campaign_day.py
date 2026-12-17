@@ -350,3 +350,96 @@ def test_incomplete_or_mixed_profiles_stop_the_entire_window(consumers, monkeypa
             else:
                 asyncio.run(dashboard.dashboard([10], 1))
     assert [p["report_date"] for p in calls] == [first, second]
+
+
+@pytest.fixture
+def multi_ads(board, monkeypatch):
+    """三类活动故意使用同一 ID。SB 包含视频，没有另一份视频报表。"""
+    requests, replies = [], {}
+    amounts = {"sp": 10, "hsa": 20, "sd": 5}
+
+    async def read(route, params, **opts):
+        assert opts["cursor_v2"] and opts["method"] == "POST"
+        kind, endpoint = route.rsplit("/", 1)[1].split("Campaign")
+        assert kind in amounts
+        day = params.get("report_date")
+        requests.append((kind, day))
+        if endpoint == "s":
+            return page([dict(campaign_id=1, profile_id=9, name=kind, daily_budget=100, state="enabled")])
+        assert endpoint == "Reports" and day
+        if (kind, day) in replies:
+            return replies[kind, day]
+        cost = amounts[kind] if day == DAY else 2
+        return page([row(report_date=day, cost=cost, sales=0 if kind == "sd" else 40, clicks=25)])
+
+    monkeypatch.setattr(gw, "call_openapi_read", read)
+    return requests, replies
+
+
+def test_all_types_share_one_total_but_never_a_campaign_or_budget(multi_ads):
+    calls, _ = multi_ads
+    b = asyncio.run(ads.board([10], days=1, ad_type="all"))
+    assert b["scope"]["ad_type"] == "all" and b["currency"] == "USD"
+    assert b["totals"]["spend"] == b["trend"][0]["spend"] == b["by_store"][0]["spend"] == 35
+    assert b["totals"]["sales"] == 80 and b["totals"]["orders"] == 3
+    assert b["totals"]["acos"] == .4375 and b["totals"]["cpc"] == .47
+    assert b["prev_totals"]["spend"] == 6
+    assert b["campaign_count"] == 3
+    sb, sp, sd = b["by_campaign"]
+    assert [c["ad_type"] for c in (sb, sp, sd)] == ["sb", "sp", "sd"]
+    assert [c["name"] for c in (sb, sp, sd)] == ["hsa", "sp", "sd"]
+    assert all(c["prev"]["spend"] == 2 for c in (sb, sp, sd))
+    assert sp["today_spend"] == 2 and sp["daily_budget"] == 100
+    assert sd["acos"] is None
+    for c in (sb, sd):
+        assert not c["anomalies"] and not c["daily_budget"]
+        assert c["today_spend"] is None and c["budget_used_pct"] is None
+    assert all(a["name"] == "sp" for a in b["anomalies"])
+    assert len(calls) == 10
+    calls.clear()
+    for kind, cost in (("sb", 20), ("sp", 10), ("sd", 5)):
+        item = asyncio.run(ads.board([10], days=1, ad_type=kind))
+        assert item["totals"]["spend"] == cost and item["by_campaign"][0]["ad_type"] == kind
+    assert not calls  # 切换类型只读各自完整缓存。
+
+
+@pytest.mark.parametrize("kind,route", [("sb", "hsa"), ("sd", "sd")])
+def test_isolated_type_no_sp_lookup_or_today(multi_ads, kind, route):
+    calls, _ = multi_ads
+    b = asyncio.run(ads.board([10], days=1, ad_type=kind))
+    assert calls == [(route, DAY), (route, "2026-12-14"), (route, None)]
+    assert not b["anomalies"] and b["campaign_count"] == 1
+
+
+@pytest.mark.parametrize("failure", [page([], 1), page([row(profile_id=10)]), page([row(), row()])])
+def test_one_incomplete_type_is_not_a_zero(multi_ads, failure):
+    _, replies = multi_ads
+    replies["hsa", DAY] = failure
+    b = asyncio.run(ads.board([10], days=1, ad_type="all"))
+    assert b["totals"] is None and not b["trend"] and not b["by_campaign"]
+    assert b["coverage"][0]["gaps"][0]["ad_type"] == "sb"
+    assert asyncio.run(ads.board([10], days=1, ad_type="sp"))["totals"]["spend"] == 10
+
+
+def test_previous_day_missing_for_one_type_stops_only_comparison(multi_ads):
+    _, replies = multi_ads
+    replies["sd", "2026-12-14"] = page([], 1)
+    b = asyncio.run(ads.board([10], days=1, ad_type="all"))
+    assert b["totals"]["spend"] == 35 and b["prev_totals"] is None
+    assert not any(b["delta"].values()) and all(c["prev"] is None for c in b["by_campaign"])
+
+
+def test_cold_read_resumes_without_repeating_cached_dates(multi_ads):
+    calls, _ = multi_ads
+    for _ in range(7):
+        with pytest.raises(ads.BoardWarming):
+            asyncio.run(ads.board([10], days=1, ad_type="all", deadline=1))
+    b = asyncio.run(ads.board([10], days=1, ad_type="all", deadline=1))
+    assert b["totals"]["spend"] == 35
+    assert len(calls) == len(set(calls)) == 10
+
+
+def test_failed_cache_does_not_request_a_continuation(multi_ads, monkeypatch):
+    monkeypatch.setattr(data, "_cache_put", lambda *args: None)
+    with pytest.raises(gw.LingXingError, match="未能缓存"):
+        asyncio.run(ads.board([10], days=1, ad_type="sb", deadline=1))

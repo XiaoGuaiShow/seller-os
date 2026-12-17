@@ -257,10 +257,17 @@ try {
     await evaluate(send, "document.querySelector('.content').scrollTop = " + top);
     await delay(120);
     const clear = await read(() => {
-      const buttons = document.querySelectorAll(".ads-actions button");
-      return buttons.length === 8 && [...buttons].every(button => {
-        const r = button.getBoundingClientRect();
-        return [.1, .3, .5, .7, .9].every(f => button.contains(document.elementFromPoint(r.x + r.width * f, r.y + r.height / 2)));
+      const rows = [...document.querySelectorAll(".ads-row")];
+      const types = rows.map(row => row.querySelector(".ads-camp-sub").innerText.match(/\b(SP|SB|SD)\b/)?.[0]);
+      if (types.slice().sort().join(",") !== "SB,SD,SP,SP") return false;
+      return rows.every((row, i) => {
+        const buttons = [...row.querySelectorAll(".ads-actions button")];
+        if (types[i] !== "SP") return !buttons.length && row.querySelector(".ads-actions").innerText === "仅查看";
+        if (buttons.map(button => button.innerText.trim()).join(",") !== "小时,调预算") return false;
+        return buttons.every(button => {
+          const r = button.getBoundingClientRect();
+          return [.1, .3, .5, .7, .9].every(f => button.contains(document.elementFromPoint(r.x + r.width * f, r.y + r.height / 2)));
+        });
       }) && !localStorage.getItem("ivyea-agent-fab-pos");
     });
     assert.ok(clear, "滚动后小时与调预算按钮都应可点，自动避让不写入拖动位置");
