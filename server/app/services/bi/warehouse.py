@@ -6,7 +6,7 @@
 账号所有应用共享**的。看一眼「近 90 天趋势」如果现查，就是 11 店 × 90 天 ≈ 990 次调用、
 十几分钟，还会挤掉用户别的系统的配额。所以后台慢慢攒，页面只读本地库。
 
-金额字段统一存折算后的币种（``currency`` 列，默认 CNY，由领星按它的汇率折算）。
+金额字段统一存折算后的币种（``currency`` 列，默认 USD，由领星按它的汇率折算）。
 同一天同一店只能有一种币种：换了折算币种，同步层会把那些天标成需要重拉。
 """
 from __future__ import annotations
@@ -188,21 +188,21 @@ def stores() -> Dict[int, Dict[str, Any]]:
         return {r["sid"]: dict(r) for r in conn.execute("SELECT * FROM bi_stores ORDER BY sid").fetchall()}
 
 
-def coverage() -> Dict[str, Any]:
-    """数据仓里有什么：每店最早 / 最晚的成功日、成功天数、最近一次错误。"""
+def coverage(currency: str) -> Dict[str, Any]:
+    """仅统计当前币种，切换后旧币种的成功记录不能充当新币种的同步进度。"""
     with connect() as conn:
         per = conn.execute(
             "SELECT sid, MIN(day) AS first, MAX(day) AS last, COUNT(*) AS days,"
-            " MAX(synced_at) AS synced_at FROM bi_sync_days WHERE status='ok' GROUP BY sid").fetchall()
+            " MAX(synced_at) AS synced_at FROM bi_sync_days WHERE status='ok' AND currency=? GROUP BY sid",
+            (currency,)).fetchall()
         errs = conn.execute(
-            "SELECT sid, day, error, synced_at FROM bi_sync_days WHERE error != ''"
-            " ORDER BY synced_at DESC LIMIT 1").fetchone()
-        total_rows = conn.execute("SELECT COUNT(*) FROM bi_asin_daily").fetchone()[0]
-        currency = conn.execute("SELECT currency FROM bi_asin_daily LIMIT 1").fetchone()
+            "SELECT sid, day, error, synced_at FROM bi_sync_days WHERE error != '' AND currency=?"
+            " ORDER BY synced_at DESC LIMIT 1", (currency,)).fetchone()
+        total_rows = conn.execute("SELECT COUNT(*) FROM bi_asin_daily WHERE currency=?", (currency,)).fetchone()[0]
     return {
         "stores": [dict(r) for r in per],
         "rows": int(total_rows),
-        "currency": currency[0] if currency else "",
+        "currency": currency,
         "last_error": dict(errs) if errs else None,
     }
 

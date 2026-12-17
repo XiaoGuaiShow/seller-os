@@ -316,6 +316,15 @@ const ASIN_RUN = auditJob("audrun000001", { asin: "B07H9PZGSP", mode: "full" });
 const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx", ad_type: "SP", date_range: "2026-11-01", row_count: 20,
   goal: "profit", asin: "", protected_keywords: ["yoga mat"], product_notes: "", sources: [] });
 
+// ?bi=cny 模拟保存过人民币的旧安装。切换设置不会改写已入仓的样本。
+const sampleCurrency = new URLSearchParams(location.search).get("bi") === "cny" ? "CNY" : "USD";
+let biCurrency = sampleCurrency;
+function missingCurrency() {
+  return { available: 0, total: 1, complete: 0, comparable: false, previous_gaps: [],
+    days: [{ sid: 101, state: "other_currency", currency: sampleCurrency }],
+    reason: `所选范围尚无 ${biCurrency} 数据，可切回原币种查看，或选择店铺和日期后预览同步` };
+}
+
 const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 「自动」= 跟随全局智能体（audit_runner._auto_label）；后端的标签原样显示
   ["/amazon/audit/runners", { runners: [{ name: "auto", label: "跟随全局（SellerAgent）", available: true, auto_resolved_to: "ivyea-agent" },
@@ -1964,19 +1973,19 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // ── 经营分析：?bi=off（没开同步）/ ?bi=broken（领星连不上、仓库空）/ 默认有 30 天数据 ──
   ["/bi/status", () => {
     const mode = new URLSearchParams(location.search).get("bi") || "";
-    const empty = mode === "off" || mode === "broken";
+    const empty = mode === "off" || mode === "broken" || biCurrency !== sampleCurrency;
     return {
       enabled: mode !== "off", lingxing_configured: true, lingxing_enabled: true,
       connection: mode === "broken"
         ? { ok: false, error: "令牌接口错误 2001013: app authentication failed", checked_at: now / 1000,
             hint: "AppId / AppSecret 不对或已在领星后台被重置：到领星开放平台核对后，在「领星工具 → 配置」重新填写。" }
         : { ok: true, error: "", checked_at: now / 1000, hint: "" },
-      currency: "CNY", backfill_days: 90,
+      currency: biCurrency, backfill_days: 90,
       progress: { running: false, done: 0, total: 0, started_at: 0, finished_at: 0, last_error: "", trigger: "" },
-      coverage: empty ? { stores: [], rows: 0, currency: "", last_error: null } : {
+      coverage: empty ? { stores: [], rows: 0, currency: biCurrency, last_error: null } : {
         stores: [{ sid: 101, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 },
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
-        rows: 5400, currency: "CNY", last_error: null },
+        rows: 5400, currency: biCurrency, last_error: null },
       stores: (new URLSearchParams(location.search).get("multi") === "1" ? [
         { sid: 101, name: "Demo-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 102, name: "Demo-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
@@ -1990,6 +1999,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   }],
   ["/bi/sync", { ok: true }],
   ["/bi/overview", () => {
+    if (biCurrency !== sampleCurrency) return { currency: biCurrency, coverage: missingCurrency() };
     const day = (i: number) => new Date(now - i * 86400000).toISOString().slice(0, 10);
     const mk = (amount: number, k = 1) => {
       const orders = Math.round(amount / 168), sessions = Math.round(orders / 0.11);
@@ -2022,12 +2032,12 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     if (zero) {
       const nul = (o: any) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && !Number.isFinite(v) ? null : v]));
       const zs = series.map(nul), zp = prevSeries.map((d) => nul({ ...mk(0), day: d.day, complete: true, synced_stores: 2 }));
-      return { start: day(30), end: day(1), currency: "CNY", totals: nul(mk(0)), prev: { start: day(60), end: day(31), totals: nul(mk(0)), series: zp },
+      return { start: day(30), end: day(1), currency: biCurrency, totals: nul(mk(0)), prev: { start: day(60), end: day(31), totals: nul(mk(0)), series: zp },
         series: zs, complete_days: 29, days: 30, stores: [{ ...nul(mk(0)), sid: 101, store: "Demo-US", country: "", amount_prev: 0, amount_delta: 0, amount_change: null }],
         movers: { up: [], down: [] } };
     }
     return {
-      start: day(30), end: day(1), currency: "CNY", totals: sum(series),
+      start: day(30), end: day(1), currency: biCurrency, totals: sum(series),
       prev: { start: day(60), end: day(31), totals: sum(prevSeries), series: prevSeries },
       series, complete_days: 29, days: 30,
       stores: [store(101, "Demo-US", 0.72, 0.68), store(102, "Demo-UK", 0.28, 0.32)],
@@ -2040,6 +2050,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/bi/table", (url: string) => {
     const p = new URLSearchParams(url.split("?")[1] || "");
     const dim = p.get("dim") || "asin";
+    if (biCurrency !== sampleCurrency) return { dim, total: 0, rows: [], currency: biCurrency, coverage: missingCurrency() };
     const base = (amount: number, k = 1) => {
       const orders = Math.round(amount / 168), sessions = Math.round(orders / 0.11), spend = amount * 0.14 * k;
       const profit = amount * (k > 1.5 ? -0.05 : 0.2);
@@ -2066,9 +2077,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
           asin, parent_asin: asin, item_name: names[i % 4], image: "", avg_star: 4.4, reviews_count: 812, cate_rank: 1820,
           afn_fulfillable_quantity: 320 - i * 7, available_days: 41, amount_prev: amt * 0.9, amount_delta: amt * 0.1, amount_change: 0.111 };
       });
-      return { dim, total: 30, rows: many, currency: "CNY", start: "", end: "" };
+      return { dim, total: 30, rows: many, currency: biCurrency, start: "", end: "" };
     }
-    return { dim, total: rows.length, rows, currency: "CNY", start: "", end: "" };
+    return { dim, total: rows.length, rows, currency: biCurrency, start: "", end: "" };
   }],
   ["/inbox/read", { ok: true, added: 1 }],
   ["/inbox/read-all", { ok: true, added: 3 }],
@@ -2532,7 +2543,9 @@ export function installMockApi(): void {
     try { body = JSON.parse(String(config.data || "{}")); } catch { /* 非 JSON 请求 */ }
     const post = String((config as any).method).toLowerCase() === "post";
     return {
-      data: full === "/insight/estimate"
+      data: full === "/settings" && (config as any).method === "patch" && body.settings?.bi_currency
+        ? { settings: { bi_currency: (biCurrency = body.settings.bi_currency) } }
+        : full === "/insight/estimate"
         ? { estimate: (INS_DONE.find((j) => j.kind === body.kind) || INS_DONE[0]).estimate }
         : full.startsWith("/insight/jobs/") && (config as any).method === "delete"
         ? { ok: true }

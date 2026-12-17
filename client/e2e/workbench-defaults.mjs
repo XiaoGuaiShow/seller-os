@@ -78,9 +78,9 @@ try {
   assert.equal(await color(".inv-board thead th"), "rgb(246, 248, 252)");
 
   await open("/bi");
-  await waitFor(send, "!!document.querySelector('.bi-hero-viz i')", "经营分析销售总览");
-  assert.equal(await color(".bi-hero"), white);
-  assert.equal(await color(".bi-hero", "backgroundImage"), "none");
+  await waitFor(send, "!!document.querySelector('.bi-daily .lc-svg')", "经营分析销售总览");
+  assert.equal(await color(".bi-daily"), white);
+  assert.equal(await color(".bi-daily", "backgroundImage"), "none");
   assert.equal(await color(".dsx-delta.good", "color"), "rgb(8, 113, 78)");
 
   // 旧版配色与经典布局不再生效。侧栏、分组仍按设备保存。

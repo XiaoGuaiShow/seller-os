@@ -158,8 +158,10 @@ function interpAt(raw: { x: number; y: number; v: number }[], x: number) {
   return { v: pts[n - 1].v, y: pts[n - 1].y };
 }
 
-export default function TrendChart({ series, height: heightProp = 220, legend = true, axisFmt, fill, kind = "line" }: {
+export default function TrendChart({ series, height: heightProp = 220, legend = true, axisFmt, fill, kind = "line", dayAxis }: {
   series: TrendSeries[]; height?: number;
+  /** 完整的业务日序列。提供时保留缺失日期，折线断开，悬停只显示该日实值。 */
+  dayAxis?: string[];
   /** 撑满父容器的高度（指标面板里，左列多高图就多高）。height 当最小值。 */
   fill?: boolean;
   /** 外层自己画图例（比如指标面板）时关掉。 */
@@ -201,10 +203,11 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
   }, [series]);
 
   const days = useMemo(() => {
+    if (dayAxis) return dayAxis;
     const set = new Set<string>();
     for (const s of colored) for (const p of s.points) set.add(p.day);
     return [...set].sort();
-  }, [colored]);
+  }, [colored, dayAxis]);
 
   const R = 12, T = 10, B = 26;
   const n = days.length;
@@ -226,11 +229,10 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
   const yOf = (v: number) => T + PH - ((v - sc.lo) / (sc.hi - sc.lo)) * PH;
   const y0 = yOf(0);
 
-  // 柱：每天一个槽，柱宽取槽宽的 62%、不超过 24px；槽太窄时贴着 2px 空隙排。
-  // 窄到连 2px 柱都放不下（一年按天看）就退回成线 —— 糊成一片的柱比线更难读。
+  // 指定业务日轴时尊重用户选择的柱图，窄屏相应收细柱宽。
   const slot = n > 0 ? PW / n : PW;
-  const barW = Math.min(20, slot - Math.max(2, slot * 0.45));
-  const asBar = (kind === "bar" || allZero) && n > 0 && slot - 2 >= 2;
+  const barW = dayAxis && slot < 4 ? slot * 0.55 : Math.min(20, slot - Math.max(2, slot * 0.45));
+  const asBar = n > 0 && (dayAxis ? kind === "bar" : (kind === "bar" || allZero) && slot >= 4);
   const xAt = (i: number) => (asBar ? L + slot * (i + 0.5) : n <= 1 ? L + PW / 2 : L + (i / (n - 1)) * PW);
   const barIdx = asBar ? colored.findIndex((s) => !s.dashed) : -1;
 
@@ -240,15 +242,17 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
       .map((p) => ({ x: xAt(dayIndex.get(p.day)!), y: yOf(p.value), v: p.value, day: p.day })),
   }));
 
-  const step = Math.max(1, Math.ceil(n / (w < 420 ? 4 : 7)));
+  // 业务日轴按扣除金额刻度后的净宽排字，给首尾向内对齐的日期留足空间。
+  const slots = dayAxis ? Math.max(1, Math.min(7, Math.floor(PW / 64))) : w < 420 ? 4 : 7;
+  const step = Math.max(1, Math.ceil(n / slots));
   // 末尾那个刻度总要画（最新一天）；按像素算让位：离它不到一个日期宽（「11-01」约 34px，居中对齐再留空隙）的等距刻度不画，
   // 窄屏上按格数算会让「05-01」「11-01」叠在一起
   const xLabels = days.map((d, i) => ({ i, d }))
-    .filter(({ i }) => i === n - 1 || (i % step === 0 && xAt(n - 1) - xAt(i) >= 58));
+    .filter(({ i }) => i === n - 1 || (i % step === 0 && xAt(n - 1) - xAt(i) >= (dayAxis ? 64 : 58)));
 
   const onMove = (clientX: number) => {
     const el = wrapRef.current;
-    if (!el || n === 0 || allZero) return;
+    if (!el || n === 0 || (allZero && !dayAxis)) return;
     const rect = el.getBoundingClientRect();
     const px = ((clientX - rect.left) / rect.width) * w;
     const i = asBar ? Math.floor((px - L) / slot) : Math.round(((px - L) / PW) * (n - 1));
@@ -257,7 +261,11 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
 
   const hoverDay = hover != null ? days[hover] : null;
   const hoverX = hover != null ? xAt(hover) : 0;
+  const hoverPoint = (pts: typeof rendered[number]["pts"], si: number) =>
+    dayAxis || si === barIdx ? pts.find((p) => p.day === hoverDay) : interpAt(pts, hoverX);
   const tipLeftPct = hover != null ? (hoverX / w) * 100 : 0;
+  // 窄图的提示框可能比半幅图还宽，按悬停位置同比例偏移，保证两端都留在图内。
+  const tipOffset = dayAxis && w < 520 ? `-${tipLeftPct}%` : tipLeftPct > 60 ? "calc(-100% - 12px)" : "12px";
   const negColor = "var(--viz-neg)";
 
   return (
@@ -301,7 +309,7 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
 
           {/* 整段全是 0（多半是还没同步到数据）：一排家族色的浅色占位柱，形状固定、明显不是真数据，
               中间一行字说清楚。比一片空网格 + 一条贴底的线好认，也不会被读成「一直是零在波动」。 */}
-          {allZero && (() => {
+          {allZero && !dayAxis && (() => {
             const gs = slot, gw = Math.max(2, Math.min(20, gs - Math.max(2, gs * 0.45)));
             const tone = colored.find((x) => !x.dashed)?.color || seriesColor(0);
             return (
@@ -320,7 +328,7 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
             <rect x={L + slot * hover} y={T} width={slot} height={PH} className="lc-band" />
           )}
 
-          {!allZero && rendered.map(({ s, si, pts }) => {
+          {(!allZero || dayAxis) && rendered.map(({ s, si, pts }) => {
             if (pts.length === 0) return null;
             if (si === barIdx) {
               return (
@@ -337,14 +345,29 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
                 </g>
               );
             }
-            const line = smoothPath(pts);
-            const showArea = !asBar && (s.area ?? si === 0) && !s.dashed && pts.length > 1;
-            const area = showArea ? `${line} L ${pts[pts.length - 1].x.toFixed(1)},${y0} L ${pts[0].x.toFixed(1)},${y0} Z` : "";
+            const runs: typeof pts[] = [[]];
+            pts.forEach((p, i) => {
+              if (dayAxis && i && dayIndex.get(p.day)! !== dayIndex.get(pts[i - 1].day)! + 1) runs.push([]);
+              runs[runs.length - 1].push(p);
+            });
+            const showArea = !asBar && (s.area ?? si === 0) && !s.dashed;
             return (
               <g key={si}>
-                {area && <path d={area} fill={`url(#tcg${gid}-${si})`} stroke="none" />}
-                <path d={line} fill="none" style={{ stroke: s.color }} strokeWidth={s.dashed ? 1.75 : 2}
-                      strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dashed ? "4 4" : undefined} />
+                {runs.map((run) => {
+                  const first = run[0], last = run[run.length - 1];
+                  if (dayAxis && run.length === 1) {
+                    return <circle key={first.day} cx={first.x} cy={first.y} r="3.5" style={{ fill: s.color }} />;
+                  }
+                  const line = smoothPath(run);
+                  return (
+                    <g key={first.day}>
+                      {showArea && run.length > 1 && <path d={`${line} L ${last.x},${y0} L ${first.x},${y0} Z`}
+                        fill={`url(#tcg${gid}-${si})`} stroke="none" />}
+                      <path d={line} fill="none" style={{ stroke: s.color }} strokeWidth={s.dashed ? 1.75 : 2}
+                            strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dashed ? "4 4" : undefined} />
+                    </g>
+                  );
+                })}
               </g>
             );
           })}
@@ -365,7 +388,7 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
               {!asBar && <line x1={hoverX} x2={hoverX} y1={T} y2={T + PH} className="lc-cross" />}
               {rendered.map(({ s, si, pts }) => {
                 if (si === barIdx) return null;
-                const ip = interpAt(pts, hoverX);
+                const ip = hoverPoint(pts, si);
                 return ip ? <circle key={si} cx={hoverX} cy={ip.y} r="4" style={{ fill: s.color, stroke: "var(--ds-card, #fff)" }} strokeWidth="2" /> : null;
               })}
             </g>
@@ -381,14 +404,13 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
           ))}
         </svg>
       )}
-      {n > 0 && allZero && <div className="lc-zero-note">这段时间的数值都是 0</div>}
+      {n > 0 && allZero && <div className="lc-zero-note">{dayAxis ? "已有数据均为 0" : "这段时间的数值都是 0"}</div>}
 
       {hover != null && hoverDay && (
-        <div className="trendc-tip" style={{ left: `${tipLeftPct}%`, transform: `translateX(${tipLeftPct > 60 ? "calc(-100% - 12px)" : "12px"})` }}>
+        <div className="trendc-tip" style={{ left: `${tipLeftPct}%`, transform: `translateX(${tipOffset})` }}>
           <div className="trendc-tip-date">{hoverDay}{weekday(hoverDay) ? ` 周${weekday(hoverDay)}` : ""}</div>
           {rendered.map(({ s, si, pts }) => {
-            const exact = pts.find((p) => p.day === hoverDay);
-            const ip = si === barIdx ? (exact ? { v: exact.v } : null) : interpAt(pts, hoverX);
+            const ip = hoverPoint(pts, si);
             const neg = !!ip && ip.v < 0 && s.signed !== false && si === barIdx;
             return (
               <div key={si} className="trendc-tip-row">

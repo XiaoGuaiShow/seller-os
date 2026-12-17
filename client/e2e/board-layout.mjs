@@ -164,15 +164,15 @@ try {
   assert.ok(opaque, "表头与冻结列需要不透明底色");
 
   await resize(320);
-  await open("/bi", ".dsx-metric");
+  await open("/bi", "button.bi-overview-metric");
   for (const [width, cols] of [[320, 2], [390, 2], [670, 4]]) {
     await resize(width);
     const metrics = await read(() => {
-      const rail = document.querySelector(".dsx-mboard-rail");
+      const rail = document.querySelector(".bi-overview-metrics");
       const rows = new Map();
       const split = [];
-      for (const cell of rail.querySelectorAll(".dsx-metric")) {
-        const value = cell.querySelector(".dsx-metric-value");
+      for (const cell of rail.querySelectorAll("button.bi-overview-metric")) {
+        const value = cell.querySelector("strong");
         const range = document.createRange();
         range.selectNodeContents(value);
         if (range.getClientRects().length !== 1 || value.scrollWidth > value.clientWidth + 1) split.push(value.innerText);
@@ -186,8 +186,8 @@ try {
     });
     assert.deepEqual(metrics, [true, [], Array(8 / cols).fill(cols), true], width + "px 指标无需横滑，同行数字对齐且金额不断行");
   }
-  await read(() => document.querySelector(".dsx-metric:last-child").click());
-  await waitFor(send, 'document.querySelector(".dsx-mboard-title")?.innerText.includes("预估毛利率")', "末项仍能切换趋势图");
+  await read(() => document.querySelector("button.bi-overview-metric:last-child").click());
+  await waitFor(send, 'document.querySelector(".bi-daily h2")?.innerText.includes("客单价")', "末项仍能切换趋势图");
 
   await resize(1440);
   await open("/bi&tab=detail&bi=many", ".bi-tbl tbody tr:nth-child(30)");
@@ -300,7 +300,7 @@ try {
   assert.equal(await read(() => document.querySelector(".dsx-head-row").offsetHeight), 56, "宽屏保留单行页头");
   await resize(1024);
   await checkHeader();
-  await open("/bi", ".bi-page .dsx-metric");
+  await open("/bi", "button.bi-overview-metric");
   await checkHeader();
   await resize(901);
   await open("/inbox&filter=quota", ".ib-page .dsx-seg .on");
@@ -319,7 +319,7 @@ try {
   assert.equal(await read(() => document.querySelector(".dsx-tabs").scrollLeft), scrollBefore, "收起筛选后保留标签条位置");
   assert.ok(await read(() => document.querySelector(".dsx-tab.on").innerText.includes("明细")));
   await checkHeader();
-  await open("/bi&multi=1", ".bi-page .dsx-metric");
+  await open("/bi&multi=1", "button.bi-overview-metric");
   await read(() => document.querySelector(".dsx-multi .dsx-picker").click());
   await waitFor(send, '!!document.querySelector(".dsx-menu .in-group input")', "多账号店铺列表");
   // 店名与分组名是否同前缀，都应显示原名和编号，分组仍能整组选取。

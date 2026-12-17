@@ -103,7 +103,7 @@ export interface BiStatus {
   lingxing_configured: boolean;
   lingxing_enabled: boolean;
   connection: { ok: boolean | null; error: string; checked_at: number; hint: string };
-  currency: string;
+  currency: "USD" | "CNY";
   backfill_days: number;
   catalog_error: string;
   progress: { scope?: Scope; unattempted?: [number, string][]; failed?: [number, string][]; retained?: [number, string][]; running: boolean; done: number; total: number; started_at: number; finished_at: number; last_error: string; trigger: string };
