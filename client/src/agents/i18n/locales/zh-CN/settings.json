@@ -36,9 +36,7 @@
   },
   "appearance": {
     "title": "外观",
-    "theme": "主题",
     "codeEditor": "代码编辑器",
-    "editorTheme": "编辑器主题",
     "wordWrap": "自动换行",
     "showMinimap": "显示缩略图",
     "lineNumbers": "行号",
@@ -57,7 +55,6 @@
       "viewOptions": "视图选项",
       "inputSettings": "输入设置"
     },
-    "darkMode": "深色模式",
     "autoExpandTools": "自动展开工具",
     "showRawParameters": "显示原始参数",
     "showThinking": "显示思考过程",
@@ -118,10 +115,6 @@
     }
   },
   "appearanceSettings": {
-    "darkMode": {
-      "label": "深色模式",
-      "description": "切换浅色和深色主题"
-    },
     "projectSorting": {
       "label": "项目排序",
       "description": "项目在侧边栏中的排列方式",
@@ -130,10 +123,6 @@
     },
     "codeEditor": {
       "title": "代码编辑器",
-      "theme": {
-        "label": "编辑器主题",
-        "description": "代码编辑器的默认主题"
-      },
       "wordWrap": {
         "label": "自动换行",
         "description": "在编辑器中默认启用自动换行"

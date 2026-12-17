@@ -18,7 +18,7 @@ import { ORIGIN, startHarness } from "./harnessServer.mjs";
 const NAV = await readFile(new URL("../src/lib/navRegistry.ts", import.meta.url), "utf8");
 const ROUTES = [...new Set([...NAV.matchAll(/to: "(\/[^"]*)"/g)].map((m) => m[1]))];
 // 整页工具，没有标准页头
-const NO_HEADER = new Set(["/console", "/terminal", "/agents"]);
+const NO_HEADER = new Set(["/console", "/agents"]);
 
 async function run() {
   const harness = await startHarness();
@@ -42,7 +42,7 @@ async function run() {
         // 两次都没有页头才算失败。生产是构建好的文件 + lazyRetry，不受这个影响
         let ok = false;
         for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-          await send("Page.navigate", { url: `${ORIGIN}/?t=zhumo-light&r=${encodeURIComponent(r)}` });
+          await send("Page.navigate", { url: `${ORIGIN}/?r=${encodeURIComponent(r)}` });
           ok = await waitFor(send, `!!document.querySelector(".content .dsx-title")`, `${w}px ${r} 的页头`, 60_000)
             .then(() => true, () => false);
         }

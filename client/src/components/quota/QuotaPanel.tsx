@@ -1,5 +1,5 @@
 /**
- * 服务器监控 → AI 额度：各家 AI 命令行（Claude Code / Codex / Antigravity / Grok）的订阅额度。
+ * AI 用量与账号 → AI 额度：各家 AI 命令行（Claude Code / Codex / Antigravity / Grok）的订阅额度。
  *
  * 参照 VibeBar：左边一块 180° 仪表看「最紧的那一家」，右边每家一张卡列出每个窗口（5 小时 / 本周…）。
  * 数据全由后端经各家官方命令行的本地接口读取，这里只读缓存 + 手动刷新 + 两个设置。

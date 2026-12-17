@@ -19,11 +19,9 @@ import {
   type NotifyConfig, type BudgetStatus,
 } from "../../api/notify";
 import {
-  FONT_OPTIONS, ZOOM_OPTIONS, WEIGHT_OPTIONS, LOGO_OPTIONS,
-  getFontId, getZoom, getWeight, getLogoPref, applyFont, applyZoom, applyWeight, applyLogo,
-  type LogoPref,
+  FONT_OPTIONS, ZOOM_OPTIONS, WEIGHT_OPTIONS,
+  getFontId, getZoom, getWeight, applyFont, applyZoom, applyWeight,
 } from "../../lib/appearance";
-import BrandLogo from "../../components/BrandLogo";
 import { useAuth } from "../../App";
 import { errText } from "../../lib/errText";
 import {
@@ -90,7 +88,7 @@ function AutodetectPanel({ onApply }: {
               <button className="hs-test-btn" onClick={() => setOpen(false)} type="button">取消</button>
             </div>
             {entries.length === 0 ? (
-              <div className="terminal-empty" style={{ padding: 20 }}>没有可建议的项。</div>
+              <div style={{ padding: 20, textAlign: "center", color: "var(--t3)", fontSize: "var(--fs-11)" }}>没有可建议的项。</div>
             ) : (
               <>
                 <div className="hs-autodetect-list">
@@ -404,7 +402,6 @@ const EMPTY: HubSettings = {
   alert_webhook: "", alert_app_id: "", alert_app_secret: "", alert_chat_id: "",
   alert_feishu_domain: "feishu",
   alert_threshold: 80, alert_sustain: 5, alert_cooldown: 30,
-  terminal_url: "",
   hermes_bin: "", codex_bin: "", claude_bin: "", kiro_cli_bin: "",
   hermes_db: "", codex_db: "", feishu_codex_db: "",
   kiro_gateway_db: "", kiro_cli_db: "", kiro_cli_sessions_dir: "",
@@ -718,7 +715,6 @@ function AppearanceSection() {
   const [fontId, setFontId] = useState(getFontId());
   const [zoom, setZoom] = useState(getZoom());
   const [weight, setWeight] = useState(getWeight());
-  const [logo, setLogo] = useState<LogoPref>(getLogoPref());
 
   // 账户菜单里的「字体与字号」深链到这里（/hub-settings#appearance）。
   //
@@ -768,7 +764,6 @@ function AppearanceSection() {
   const onFont = (id: string) => { setFontId(id); applyFont(id); };
   const onZoom = (v: number) => { setZoom(v); applyZoom(v); };
   const onWeight = (v: number) => { setWeight(v); applyWeight(v); };
-  const onLogo = (v: LogoPref) => { setLogo(v); applyLogo(v); };
   return (
     <div className="hs-section">
       <div className="hs-section-hd">
@@ -784,7 +779,7 @@ function AppearanceSection() {
           <div className="hs-agent-card">
             <div className="hs-agent-card-title">字体</div>
             <div className="hs-agent-card-desc">
-              默认「跟随主题」。想更好看就选「Inter + 系统中文 · 推荐」——
+              选择「Inter + 系统中文 · 推荐」后，
               数字和英文换成 Inter，汉字仍用系统里最好的那支（苹方 / 雅黑），只多下 48KB。
               想让每台机器长得一模一样，选「思源黑体 · 内置字库」（自带字库，首次约 2MB）。
             </div>
@@ -823,22 +818,6 @@ function AppearanceSection() {
                   </button>
                 );
               })}
-            </div>
-          </div>
-
-          <div className="hs-agent-card">
-            <div className="hs-agent-card-title">Logo 颜色</div>
-            <div className="hs-agent-card-desc">
-              默认跟随主题：绿色系主题用品牌原色，蓝 / 紫 / 橙 / 红这些主题换成主题色，朱墨用墨色。想一直看原色就选「始终品牌原色」。
-            </div>
-            <div className="hs-test-row" style={{ marginTop: 8, gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <BrandLogo className="hs-logo-preview" />
-              {LOGO_OPTIONS.map((o) => (
-                <button key={o.id} type="button" className="hs-test-btn" onClick={() => onLogo(o.id)}
-                  style={logo === o.id ? { borderColor: "var(--acc)", color: "var(--acc)" } : undefined}>
-                  {o.label}
-                </button>
-              ))}
             </div>
           </div>
 
@@ -1138,7 +1117,7 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
         <Link to="/capabilities?tab=skills&seg=manage&sub=settings" className="hsf hsf-link">
           <span className="hsf-hd">
             <span className="hsf-title">Skill Studio 配置</span>
-            <span className="hsf-sum">快照保留 · 编辑器主题 · Git 导入</span>
+            <span className="hsf-sum">快照保留 · 回收站 · Git 导入</span>
             <span className="hsf-go">前往<Icon name="arrow-right" size={14} /></span>
           </span>
         </Link>
@@ -1150,13 +1129,13 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
           <HealthPanel />
         </Fold>
         <Fold id="ops-paths" title="路径" nav={false} defaultOpen={at("ops-paths") || at("hermes")}
-          summary="外部 CLI · 用量监控数据库 · 外部终端，都能自动找到">
+          summary="外部 CLI · 用量监控数据库，都能自动找到">
           <AutodetectPanel onApply={applySuggestions} />
         <Section
           title="路径"
           desc="全部留空就是自动查找。只有自动查不到时才需要填。"
           keys={["hermes_bin", "codex_bin", "claude_bin", "kiro_cli_bin", "hermes_node_bin", "bun_bin", "brain_root",
-            "terminal_url", "hermes_db", "codex_db", "claude_projects_dir", "kiro_gateway_db", "kiro_cli_db",
+            "hermes_db", "codex_db", "claude_projects_dir", "kiro_gateway_db", "kiro_cli_db",
             "kiro_cli_sessions_dir", "feishu_codex_db"]}
           vals={vals} onSave={save}
         >
@@ -1170,7 +1149,7 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
               ["kiro_gateway_db", "Kiro Gateway 数据库", "~/kiro-gateway/usage.db"],
               ["kiro_cli_sessions_dir", "Kiro 会话目录", "~/.kiro/sessions/cli"],
               ["feishu_codex_db", "飞书 Codex 中继数据库", "自动查找"]]],
-            ["其他", [["terminal_url", "外部终端地址", "https://..."], ["brain_root", "旧笔记目录", "~/brain"]]],
+            ["其他", [["brain_root", "旧笔记目录", "~/brain"]]],
           ] as [string, [keyof HubSettings, string, string][]][]).map(([group, rows]) => (
             <div key={group}>
               <div className="hs-field-group-title" style={{ marginTop: 14 }}>{group}</div>

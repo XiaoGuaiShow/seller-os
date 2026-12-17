@@ -61,16 +61,6 @@
   --viz-warn: var(--ds-warn);
   --viz-warn-soft: color-mix(in srgb, var(--viz-warn) 14%, transparent);
 }
-:root[data-mode="dark"] {
-  --ds-page: var(--bg);
-  --ds-card: var(--bg1);
-  /* 深色同色相提亮的一组，dataviz 校验器深色全部通过 */
-  --ds-series-1: #6fa04f;
-  --ds-series-2: #5b9be0;
-  --ds-series-3: #d47e30;
-  --ds-series-4: #9c84e6;
-  --ds-series-prev: #6b7266;
-}
 
 /* ── 2. 内容区画布 + 旧字号变量收敛 ─────────────────────────────────────────
    旧变量 --fs-7…--fs-16 在各皮肤下被重映射成五花八门的大小（常春藤下 --fs-14 是
@@ -146,7 +136,7 @@
                    .asin-card, .pulse-card, .pulse-insight, .sch-tpl, .sch-card, .image-translate-panel,
                    .ov-store-card, .hs-agent-card, .lst-section, .met, .pulse-summary, .ap-card,
                    .agent-card, .tv-card, .lst-project-card, .cap-empty-card, .market-report-wrap,
-                   .market-empty, .proc-card, .service-card) {
+                   .market-empty) {
   background: var(--ds-card) !important;
   border: 1px solid var(--ds-line) !important;
   border-radius: var(--ds-r-card) !important;
@@ -205,8 +195,8 @@
 :root .content :is(.bi-kpi-d, .cp-kpi-delta, .kg-metric-hint) { font-size: var(--ds-fs-cap) !important; }
 
 /* ── 7. 表格 ───────────────────────────────────────────────────────────────── */
-:root .content :is(.tbl, .ov-table, .cp-table, .proc-table, .lx-table, .bi-table, table.hs-table) { border-collapse: collapse; }
-:root .content :is(.tbl, .ov-table, .cp-table, .proc-table, .lx-table) th {
+:root .content :is(.tbl, .ov-table, .cp-table, .lx-table, .bi-table, table.hs-table) { border-collapse: collapse; }
+:root .content :is(.tbl, .ov-table, .cp-table, .lx-table) th {
   font-size: var(--ds-fs-cap) !important;
   font-weight: 500 !important;
   color: var(--ds-ink-3) !important;
@@ -217,14 +207,14 @@
   background: transparent !important;
   white-space: nowrap;
 }
-:root .content :is(.tbl, .ov-table, .cp-table, .proc-table, .lx-table) td {
+:root .content :is(.tbl, .ov-table, .cp-table, .lx-table) td {
   font-size: var(--ds-fs-body) !important;
   color: var(--ds-ink) !important;
   padding: 11px 12px !important;
   border-bottom: 1px solid var(--ds-line) !important;
   height: 44px;
 }
-:root .content :is(.tbl, .ov-table, .cp-table, .proc-table, .lx-table) tr:hover td { background: var(--ds-hover) !important; }
+:root .content :is(.tbl, .ov-table, .cp-table, .lx-table) tr:hover td { background: var(--ds-hover) !important; }
 :root .content :is(.ov-table, .bi-table) td.ov-neg, :root .content .ov-neg { color: var(--ds-bad) !important; }
 /* 表格放在卡片里时由卡片给边框；单独出现时自己是一张卡片 */
 :root .content .ov-table-wrap {
@@ -401,7 +391,7 @@
 }
 
 /* ── 12. 提示条：中性 / 警示两种 ─────────────────────────────────────────── */
-:root .content :is(.sch-notice, .mk-disclaimer, .proc-note, .cat-hint, .ds-note) {
+:root .content :is(.sch-notice, .mk-disclaimer, .cat-hint, .ds-note) {
   font-size: var(--ds-fs-cap) !important;
   color: var(--ds-ink-2) !important;
   background: var(--ds-card) !important;
@@ -542,7 +532,7 @@
 :root .content :is(.cap-grid, .mk-grid, .g3, .sch-tpls) { gap: 12px !important; }
 
 /* ── 19. 数字用正文色，状态用小圆点 ───────────────────────────────────────────
-   知识库指标卡、服务器监控的大数字原来按「语气」染成橙 / 蓝 / 紫 / 绿 / 红，一屏五六种颜色，
+   知识库指标卡、AI 用量与账号的大数字原来按「语气」染成橙 / 蓝 / 紫 / 绿 / 红，一屏五六种颜色，
    读起来像装饰。规范：大数字一律正文色；需要表达状态的，在标签前放一个状态色小圆点。 */
 :root .content .kg-metric { text-align: left; cursor: default; font-family: inherit; display: flex; flex-direction: column; gap: 4px; }
 :root .content .kg-metric[onclick], :root .content .kg-metric:not(:disabled) { cursor: pointer; }
@@ -625,7 +615,7 @@
 :root .content .listing-workflow-tabs button.active { font-weight: 600 !important; }
 :root .content .market-empty-icon { font-size: 28px !important; opacity: .6; }
 :root .content .da-ic { font-style: normal; color: var(--acc); display: inline-flex; width: 16px; height: 16px; }
-/* 服务器监控热力图的坐标字：图表坐标统一 12px */
+/* AI 用量与账号热力图的坐标字：图表坐标统一 12px */
 :root .content :is(.heat-wd, .heat-months span, .heat-months) { font-size: 12px !important; color: var(--ds-ink-3) !important; }
 :root .content .lx-badge { font-size: 12px !important; }
 :root .content .market-empty-icon { display: none !important; }

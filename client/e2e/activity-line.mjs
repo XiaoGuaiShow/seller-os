@@ -30,7 +30,9 @@ const HARNESS = `
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import ActivityFeed from "../src/components/console/ActivityFeed";
+import "../src/styles/lucent-tokens.css";
 import "../src/styles/workbench.css";
+import "../src/styles/refine.css";
 
 const STEP_COUNT = ${STEP_COUNT};
 
@@ -82,7 +84,7 @@ function App() {
 createRoot(document.getElementById("root")).render(<App />);
 `;
 
-const PAGE = `<!doctype html><html><body style="margin:0"><div id="root"></div>
+const PAGE = `<!doctype html><html data-family="ivy"><body style="margin:0"><div id="root"></div>
 <link rel="stylesheet" href="./bundle.css">
 <script type="module" src="./bundle.js"></script></body></html>`;
 
@@ -106,10 +108,7 @@ async function run() {
   const entry = path.resolve("e2e/.activity-harness.jsx");
   await writeFile(entry, HARNESS, "utf8");
   const bundle = spawnSync("npx", ["esbuild", entry, "--bundle", "--format=esm", "--jsx=automatic",
-                                   // 背景图是运行时由服务端提供的绝对路径（/art/bg.png），
-                                   // 打包器解析不到也不需要解析 —— 这条用例量的是排版，不是背景。
-                                   "--external:/art/*",
-                                   // 字体同理：@font-face 里是运行时的绝对路径
+                                   // 字体由服务端通过绝对路径提供。
                                    // （/fonts/*.woff2），打包器解析不到就直接报错，
                                    // 整条用例连页面都跑不起来。这条量的是排版不是字形。
                                    "--external:/fonts/*",

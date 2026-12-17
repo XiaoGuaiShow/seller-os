@@ -24,7 +24,7 @@ const imageRefStub = {
       // 是碎图，看不出"图到底渲染出来没有"。
       if (!url.startsWith("/api/assistant/image/ref/")
           && !url.startsWith("/api/assistant/session-image/")) return next();
-      const file = new URL("./public/art/bg.png", import.meta.url);
+      const file = new URL("./public/selleros.png", import.meta.url);
       res.setHeader("content-type", "image/png");
       readFile(file).then((buf) => res.end(buf)).catch(() => { res.statusCode = 404; res.end(); });
     });
@@ -35,7 +35,7 @@ export default defineConfig({
   root: "harness",
   plugins: [react(), imageRefStub],
   // public 在项目根，harness 作为 root 时要显式指回去，否则 /favicon.png、
-  // /selleros.svg、/art/bg.png 全 404。
+  // /selleros.svg、/selleros.png 全 404。
   publicDir: "../public",
   server: {
     host: "127.0.0.1",

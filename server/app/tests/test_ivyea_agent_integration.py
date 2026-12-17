@@ -565,7 +565,7 @@ def test_ops_tools_permission_filter_and_bridge_token(ctx):
     names = {row["name"] for row in tools["tools"]}
     # 能力注册表就绪时目录列接口名，没就绪时列老工具名 —— 认板块，不认名字
     assert {"listing", "market"} <= mods  # market 是 base module
-    assert "servmon" not in mods and "monitor" not in mods and "monitor_snapshot" not in names
+    assert "servmon" not in mods and "monitor" not in mods and "monitor_token_usage" not in names
 
     token = seller_os_tools.issue_bridge_token()
     current_user.set(None)

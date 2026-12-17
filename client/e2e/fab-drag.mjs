@@ -1,10 +1,10 @@
 /**
  * 悬浮球 + 额度小标：拖动、跟随、各页面在不在，在真实 <App/> 里用真输入（鼠标 / 触摸）走一遍。
  *
- * 钉住的事（2026-12-10 用户：「手机端只有服务器终端页面没有对话标且拖不动」）：
+ * 验证悬浮球和额度小标在桌面及手机上的位置与拖动行为。
  *   1. 电脑：拖球，小标跟着走；拖小标，球也跟着走（同一份位置）；拖完不会顺手打开
  *   2. 拖过之后点一下小标照样能打开额度卡（拖动的外框不吞正常点击）
- *   3. 服务器终端页有对话球
+ *   3. AI 用量页有对话球
  *   4. 任务台没有球（它本身就是对话页），小标站在球上次的位置，而不是回到右下角
  *   5. 手机（触摸）：拖小标能拖动，位置刷新后还在
  *   6. 球贴底 / 贴顶时小标在球旁边、和球的底边 / 顶边对齐（2026-12-10 用户：「贴底和贴顶的时候让长条标挨着底和顶」）；
@@ -72,7 +72,7 @@ async function run() {
     await Promise.all([send("Page.enable"), send("Runtime.enable")]);
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     const go = async (r) => {
-      await send("Page.navigate", { url: `${ORIGIN}/?t=zhumo-light&r=${r}` });
+      await send("Page.navigate", { url: `${ORIGIN}/?r=${r}` });
       await waitFor(send, `!!document.querySelector(".qfab")`, "额度小标", 120_000);
       await delay(400);
     };
@@ -132,9 +132,9 @@ async function run() {
     assert.ok(badgeL.x < 400 && near(popL, badgeL, "left"), `拖走后额度卡没跟着：${JSON.stringify([badgeL, popL])}`);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 
-    // 3. 终端页有球
-    await go("/terminal");
-    await waitFor(send, `!!document.querySelector(".ivyea-agent-fab")`, "终端页的对话球", 15_000);
+    // 3. AI 用量页有球
+    await go("/servmon");
+    await waitFor(send, `!!document.querySelector(".ivyea-agent-fab")`, "AI 用量页的对话球", 15_000);
 
     // 4. 任务台没有球，小标站在球上次的位置
     await go("/console");
@@ -165,16 +165,16 @@ async function run() {
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await evaluate(send, `localStorage.removeItem("ivyea-agent-fab-pos")`);
-    await go("/terminal");
+    await go("/servmon");
     const mb0 = await evaluate(send, rect(".qfab"));
     const mball0 = await evaluate(send, rect(".ivyea-agent-fab"));
-    assert.ok(mball0, "手机终端页应有对话球");
-    // 终端页底部有「复制 / 粘贴 / 快捷键」工具条（data-fab-avoid）：默认位置整组再上让 60px
-    assertStack(mball0, mb0, "below", "手机默认右下角", "bottom", 844, 16 + 60);
+    assert.ok(mball0, "手机AI 用量页应有对话球");
+    // AI 用量页没有底部工具条，使用默认边距。
+    assertStack(mball0, mb0, "below", "手机默认右下角", "bottom", 844, 16);
     await touchDrag(send, center(mb0), -150, -300);
     const mball1 = await evaluate(send, rect(".ivyea-agent-fab"));
     assert.ok(mball1.y < mball0.y - 250, `手机上拖小标没拖动：${JSON.stringify([mball0, mball1])}`);
-    await go("/terminal");
+    await go("/servmon");
     const mball2 = await evaluate(send, rect(".ivyea-agent-fab"));
     assert.ok(Math.abs(mball2.y - mball1.y) <= 2, `刷新后位置没记住：${JSON.stringify([mball1, mball2])}`);
     //    手机上拖球本身

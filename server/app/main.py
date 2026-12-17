@@ -30,7 +30,7 @@ from app.core.skill_paths import (
     ensure_studio_dirs,
     studio_paths_summary,
 )
-from app.routers import ad_audit, amazon, auth, brain, health, ivyea_agent, monitor, skill, terminal
+from app.routers import ad_audit, amazon, auth, brain, health, ivyea_agent, monitor, skill
 from app.routers import cockpit as cockpit_router
 from app.routers import store_insights as store_insights_router
 from app.routers import asin as asin_router
@@ -77,7 +77,7 @@ _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 async def lifespan(app: FastAPI):
     settings.data_dir.mkdir(parents=True, exist_ok=True)
 
-    # 测试里把后台任务关掉。它们（探活各 agent 二进制、起终端采集、拉起几个
+    # 测试里把后台任务关掉。它们（探活各 agent 二进制、拉起几个
     # 调度循环）跟被测逻辑无关，却占掉每个测试 setup 的大半时间 —— app/tests 有
     # 224 个测试，每个都完整跑一遍 lifespan。**建表仍然照做**，否则测试会撞
     # "no such table"。
@@ -285,17 +285,6 @@ async def lifespan(app: FastAPI):
     logger.info("data dir: %s", settings.data_dir)
     logger.info("dev_mode: %s", settings.dev_mode)
 
-    # Terminal subsystem: live multi-terminal session manager.
-    #
-    # 「会话内容快照」连同它每 5 分钟一次的后台自动采集已于 2026-08-17 移除 ——
-    # 终端会话的留存归「外部智能体」板块管，这里再存一份 tmux 面板截图既重复又没人看。
-    try:
-        from app.services import terminal_service
-        terminal_service.init_live_sessions()
-        logger.info("live terminal sessions ready")
-    except Exception as e:
-        logger.warning("live terminal init skipped: %s", e)
-
     # systemd integration: announce READY and start the watchdog ping
     # loop. Both are no-ops when running outside systemd (NOTIFY_SOCKET
     # / WATCHDOG_USEC absent), so dev workflows are unaffected.
@@ -399,7 +388,7 @@ async def lifespan(app: FastAPI):
         _health_task = None
         logger.warning("source health scheduler skipped: %s", e)
 
-    # AI 命令行额度：随机 20–40 分钟读一次（服务器监控 → AI 额度），可在面板上关掉。
+    # AI 命令行额度：随机 20–40 分钟读一次（AI 用量与账号 → AI 额度），可在面板上关掉。
     try:
         from app.services.quota.service import scheduler_loop as _quota_loop
         _quota_task = None if skip_bg else asyncio.create_task(_quota_loop(), name="quota-monitor")
@@ -472,11 +461,6 @@ async def lifespan(app: FastAPI):
             await _task
         except (asyncio.CancelledError, Exception):
             logger.debug("_task 失败（旁路，已忽略）", exc_info=True)
-    try:
-        from app.services import terminal_service
-        await terminal_service.shutdown_live_sessions()
-    except Exception as e:
-        logger.warning("live terminal shutdown error: %s", e)
     try:
         from app.services.pty_manager import manager as _pty_mgr
         await _pty_mgr.shutdown()
@@ -731,7 +715,6 @@ app.include_router(notify_router.router, prefix="/api/notify", tags=["notify"])
 app.include_router(brain.router, prefix="/api/brain", tags=["brain"], dependencies=[Depends(require_module("brain"))])
 app.include_router(listing_router.router, prefix="/api/listing", tags=["listing"], dependencies=[Depends(require_module("listing"))])
 app.include_router(image_translate_router.router, prefix="/api/image-translate", tags=["image-translate"], dependencies=[Depends(require_module("image-translate"))])
-app.include_router(terminal.router, prefix="/api/terminal", tags=["terminal"], dependencies=[Depends(require_module("terminal"))])
 # /agents (old native Workspace agent hub) retired — superseded by the native
 # Agents backend below. 老的 agent_hub / mcp 路由已随前端 AgentChat/workspace 一起
 # 退役（对应前端文件本次已删）；/agents 路由由 agents UI 承担，

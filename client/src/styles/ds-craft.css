@@ -46,19 +46,6 @@
       color-mix(in srgb, var(--x-ink) 13%, transparent) 0 2px,
       color-mix(in srgb, var(--x-ink) 5%, transparent) 2px 6px);
 }
-/* 常春藤（默认主题）：直接取 Kit 的纸与墨，比从旧变量混出来的更准 */
-:root[data-mode="dark"] {
-  --x-line: rgb(255 255 255 / .08);
-  --x-line-2: rgb(255 255 255 / .13);
-  --x-wash: color-mix(in srgb, #fff 3%, var(--x-card));
-  --x-hover: rgb(255 255 255 / .04);
-  --x-good: #5cc27f;
-  --x-warn: #e0a043;
-  --x-bad: #f0716a;
-  --x-info: #6aa6ec;
-  --x-shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 8px 24px -12px rgb(0 0 0 / .5);
-  --x-shadow-pop: 0 16px 40px -8px rgb(0 0 0 / .6);
-}
 
 /* 内容区画布：纸色 + 卡片纯白，两者拉开到一眼看得出层次 */
 :root .content:not(.content-fullpage) { background: var(--x-canvas) !important; }
@@ -1503,15 +1490,12 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .itx-go-n { margin-left: 8px; font-weight: 400; opacity: .85; font-size: 13px; }
 @media (max-width: 900px) { .itx-layout { grid-template-columns: 1fr; } }
 
-/* ── 31. 服务器监控 ─────────────────────────────────────────────────── */
+/* ── 31. AI 用量与账号 ─────────────────────────────────────────────────── */
 .smx .mb14 { margin-bottom: 18px !important; }
 .smx .g2 { gap: 18px !important; }
 .smx-section-hd { margin: 34px 0 14px; }
 .smx-section-hd h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; }
 .smx-section-hd p { margin: 3px 0 0; font-size: 13px; color: var(--x-ink-3); }
-:root .content .smx .smx-sl { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 10px !important; font-size: 13px !important; color: var(--x-ink-3) !important; text-transform: none !important; letter-spacing: 0 !important; }
-.smx-sl b { font-size: 15px; font-weight: 600; color: var(--x-ink); margin-right: 8px; }
-.smx-n { font-size: 13px; color: var(--x-ink-3); }
 :root .content .smx :is(.card, .met) { border-radius: var(--x-r-card) !important; }
 
 /* ── 32. 用户管理 ───────────────────────────────────────────────────── */
@@ -1541,50 +1525,9 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .nfx .dsx-btn { text-decoration: none; }
 .usx-email, .usx-card td.dsx-num { white-space: nowrap; }
 
-/* 深色主题的品牌色都很亮（#4ade80 这类），直接当主按钮底色，上面的白字对比度不到 2:1。
-   底色压暗三成，白字在亮绿 / 克莱蓝 / 金色上都站得住。 */
-:root[data-mode="dark"] :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn-acc, .lst-btn.primary):not(#ds-x) {
-  background: color-mix(in srgb, var(--acc) 56%, #000) !important; border-color: transparent !important; color: #fff !important;
-}
-:root[data-mode="dark"] .lsx-step.done .lsx-step-dot, :root[data-mode="dark"] .dsx-switch.on { background: color-mix(in srgb, var(--acc) 56%, #000); }
-
-/* ── 34. 常春藤 v3.1 配色：拉开层次 ───────────────────────────────────────
-   维护者反馈「背景跟前景颜色太接近，糊在一起；绿太暗；按钮贴在背景上」。
-   原来是暖米色底 + 米色侧栏 + 白卡 + 橄榄深绿，四者明度和色相都挤在一起。
-   参照 Helium 10 的「底 / 卡 / 字」三层拉开：中性浅灰底、纯白侧栏和卡片、近黑正文、
-   一支更饱和的常春藤绿。只改 ivy-light 的颜色通道，其余主题不动；
-   官网那套 Ivyea Kit 不从这里同步，也不受影响。
-   新品牌绿 #188042 压白字对比度约 5:1；图表第一系列同步换成它（dataviz 校验器四色全过）。 */
+/* 图表和投影的工作台默认值。 */
 :root[data-family="ivy"] {
-  --lc-c-canvas: 255 255 255;
-  --lc-c-paper:  255 255 255;
-  --lc-c-wash:   243 245 244;
-  --lc-c-sink:   233 237 235;
-  --lc-c-hair:   229 232 230;
-  --lc-c-rule:   214 219 216;
-  --lc-c-ink:     13  18  16;
-  --lc-c-muted:   66  74  70;
-  --lc-c-faint:  104 112 108;
-  --lc-c-brand:      0 135  60;
-  --lc-c-brand-text: 0 135  60;
-  --lc-c-shadow: 16  24  20;
-
-  --x-canvas: rgb(240 242 241);
-  --x-card: #fff;
-  --x-line: rgb(13 18 16 / .075);
-  --x-line-2: rgb(13 18 16 / .13);
-  --x-wash: rgb(246 247 246);
-  --x-hover: rgb(13 18 16 / .04);
-  --x-ink: rgb(13 18 16);
-  --x-ink-2: rgb(66 74 70);
-  --x-ink-3: rgb(104 112 108);
-  --x-brand: rgb(0 135 60);
-  --x-brand-soft: rgb(var(--lc-c-brand) / .09);
-  --x-brand-line: rgb(0 135 60 / .32);
-  --x-good: #00873c;
   --x-shadow-rgb: 16 24 20;
-  --x-shadow: 0 0 0 .5px rgb(16 24 20 / .02), 0 1px 2px rgb(16 24 20 / .05), 0 6px 16px -6px rgb(16 24 20 / .08);
-  --x-shadow-pop: 0 2px 6px rgb(16 24 20 / .06), 0 18px 44px -10px rgb(16 24 20 / .2);
   --ds-series-1: #00873c;
 }
 
@@ -1903,82 +1846,8 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
   .tlx-hd > .dsx-btn { grid-column: 2 / -1; grid-row: 3; justify-self: start; margin-left: -8px; }
 }
 
-/* ── 42. 服务器终端 ───────────────────────────────────────────────────
-   终端是工具不是文章：铺满内容区，四周只留 12px；窗口只有一层外框。
-   （v2 给所有页面的 28/36/56 内边距 + 1360 限宽盖掉了终端原来的 8px，
-   再被 .card 规则多包一层内边距，两侧各空出 ~60px、底部按钮被挤出屏幕。）
-   用路由类 content-terminal，不用 :has(.terminal-workbench-page)——终端常驻挂载，
-   去过一次之后别的页面里也「has」它。 */
-:root .content.content-terminal:not(#ds-x) { padding: 12px !important; display: flex; flex-direction: column; }
-:root .content.content-terminal > * { max-width: none !important; }
-.content-terminal .terminal-workbench-page { flex: 1; height: auto; max-height: none; min-height: 0; }
-.content-terminal .terminal-workbench { gap: 0; }
-:root .content .terminal-main.card:not(#ds-x) {
-  padding: 0 !important; gap: 0; overflow: hidden;
-  background: var(--x-card) !important; border: 1px solid var(--x-line) !important;
-  border-radius: var(--x-r-card) !important; box-shadow: var(--x-shadow) !important;
-}
-/* 窗口头：状态点 + 名字 + 一句状态，右边一排轻按钮 */
-.content-terminal .terminal-main-toolbar { margin: 0; min-height: 0; padding: 8px 10px 8px 16px; gap: 12px; }
-.content-terminal .terminal-main-toolbar > div:first-child { align-items: center; gap: 10px; }
-.content-terminal .terminal-main-toolbar .term-dot { width: 8px; height: 8px; }
-.content-terminal .terminal-current-title { font-size: 14px; font-weight: 600; color: var(--x-ink); white-space: nowrap; }
-.content-terminal .terminal-current-meta { font-size: 12px; color: var(--x-ink-3); }
-.content-terminal .terminal-inline-actions { gap: 2px; }
-.dsx-btn.tmx-danger { color: var(--x-bad); }
-.dsx-btn.tmx-danger:hover:not(:disabled) { background: var(--x-bad-soft); color: var(--x-bad); }
-/* 终端区：去掉内层框，和窗口头之间只有一条线 */
-.content-terminal .terminal-pane-wrap { border: 0; border-top: 1px solid var(--x-line); border-radius: 0; }
-.content-terminal .cli-pane { background: var(--term-bg); }
-.content-terminal .cli-pane .cli-bar { padding: 6px 16px; gap: 12px; font-size: 12px; border-bottom: 1px solid var(--term-bar); }
-.cli-pane .cli-bar .cli-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
-.cli-pane .cli-bar .cli-status i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
-.cli-pane .cli-bar .cli-status.live { color: var(--x-good, var(--acc)); }
-.cli-where { display: inline-flex; gap: 6px; min-width: 0; overflow: hidden; }
-.cli-where code { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 11px; padding: 1px 6px; border-radius: 6px; color: var(--x-ink-3, var(--t3)); background: color-mix(in srgb, var(--x-ink, #000) 6%, transparent); white-space: nowrap; }
-.content-terminal .cli-pane .cli-host { padding: 6px 0 0 10px; }
-/* 底部工具条：白底 + 一排小按钮 */
-.content-terminal .terminal-toolbar-dock { padding: 8px 12px; background: var(--x-card); border-top: 1px solid var(--x-line); }
-.content-terminal .xterm-action-row { margin-left: 0; gap: 6px; }
-.content-terminal .terminal-toolbar-dock .tbtn {
-  min-height: 0; height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px;
-  font: inherit; font-size: 13px; font-weight: 500; color: var(--x-ink-2);
-  background: var(--x-card); border: 1px solid rgb(13 18 16 / .14); border-radius: 8px; box-shadow: 0 1px 1px rgb(16 24 20 / .04);
-}
-.content-terminal .terminal-toolbar-dock .tbtn:hover { color: var(--x-ink); border-color: rgb(13 18 16 / .24); }
-.content-terminal .terminal-toolbar-dock .tbtn.active { color: var(--x-brand); background: var(--x-brand-soft); border-color: var(--x-brand-line); }
-.content-terminal .xterm-feedback { color: var(--x-brand); font-size: 12px; }
-.content-terminal .terminal-empty { font-size: 14px; color: var(--x-ink-3); }
-/* 顶栏：终端选择器 + 归档开关 + 三个动作 */
-.tmx-tb { gap: 6px; }
-.tmx-picker { max-width: 260px; }
-.tmx-picker.on { border-color: var(--x-brand-line); background: var(--x-brand-soft); color: var(--x-brand); }
-.tmx-picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tmx-picker-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 11px; color: var(--x-ink-3); background: color-mix(in srgb, var(--x-ink) 7%, transparent); }
-.tmx-arch { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; font-size: 13px; color: var(--x-ink-2); white-space: nowrap; cursor: pointer; }
-.tmx-sep { width: 1px; height: 18px; background: var(--x-line-2); margin: 0 4px; flex-shrink: 0; }
-/* 切换终端的下拉：和全站弹出菜单同一种 */
-.term-picker-menu { min-width: 240px; padding: 6px; border-radius: 12px; background: var(--x-card); border: 1px solid var(--x-line); box-shadow: var(--x-shadow-pop); }
-.term-picker-menu .terminal-session-scroll { gap: 2px; }
-.term-picker-menu .terminal-session-item { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; font-size: 14px; }
-.term-picker-menu .terminal-session-item:hover { background: var(--x-hover); }
-.term-picker-menu .terminal-session-item.active { background: var(--x-brand-soft); box-shadow: none; }
-.term-picker-menu .terminal-session-item.active .terminal-session-name { color: var(--x-brand); font-weight: 600; }
-.term-picker-menu .terminal-session-name { font-size: 14px; }
-.term-picker-menu .terminal-session-state { font-size: 12px; opacity: 1; color: var(--x-ink-3); }
-.term-picker-menu .terminal-session-state.live { color: var(--x-good); }
-.term-dot.live { background: var(--x-good, #4ade80); box-shadow: 0 0 0 3px color-mix(in srgb, var(--x-good, #4ade80) 18%, transparent); }
-@media (max-width: 760px) {
-  :root .content.content-terminal:not(#ds-x) { padding: 8px !important; }
-  :root .content .terminal-main.card:not(#ds-x) { border-radius: 10px !important; }
-}
 /* 手机端侧栏收起时整个移出屏幕，但浮层阴影还留在左边缘一道灰；收起就不要阴影 */
 @media (max-width: 900px) { html .app > .sb.collapsed:not(#ds-x) { box-shadow: none !important; } }
-/* 手机端终端顶条：状态是中文小字，三个按钮和全站次要按钮同一种 */
-.content-terminal .terminal-unified-session-state { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--x-ink-3); }
-.content-terminal .terminal-unified-session-name { font-size: 15px; font-weight: 600; }
-.content-terminal .terminal-unified-chip { width: 36px; height: 36px; padding: 0; border-radius: 8px; background: var(--x-card); border: 1px solid rgb(13 18 16 / .14); color: var(--x-ink-2); }
-
 /* ── 43. 系统配置：连接中心（cnx-*）+ 折叠项（hsf-*） ─────────────────────
    系统配置多数时候开在对话框里（不在 .content 下），所以这一节不挂 .content，
    一律挂在 .hs-page 下面。首屏是一排连接卡；其余区块收成一行一行的折叠项。
@@ -2501,7 +2370,7 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .pop-act.sure { background: var(--x-warn-soft); color: var(--x-warn); }
 .pop-act:disabled { opacity: .45; cursor: default; }
 .pop-search { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 46px; border-bottom: 1px solid var(--x-line); flex-shrink: 0; color: var(--x-ink-3); }
-.pop .pop-search input, html[data-skin] .pop .pop-search input { flex: 1; min-width: 0; appearance: none; border: 0 !important; background: none !important; box-shadow: none !important; outline: none !important;
+.pop .pop-search input, html[data-family="ivy"] .pop .pop-search input { flex: 1; min-width: 0; appearance: none; border: 0 !important; background: none !important; box-shadow: none !important; outline: none !important;
   padding: 0 !important; margin: 0; height: 100%; border-radius: 0 !important; font: 400 14px var(--font); color: var(--x-ink); }
 .pop-search input::placeholder { color: var(--x-ink-3); }
 .pop-search kbd { font: 400 12px var(--font); color: var(--x-ink-3); padding: 1px 6px; border-radius: 5px; background: var(--x-hover); border: 0; }
@@ -2855,9 +2724,4 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
   .mkx-src > :last-child { order: -1; flex-grow: 0; }
   .mkx-src .dsx-pop-wrap > .dsx-picker { width: 100%; }
   .mkx-src .dsx-pop-wrap > .dsx-picker > .dsx-picker-label { flex: 1 1 auto; text-align: left; }
-}
-
-/* 换默认主题的一次性提示条（layouts/MainLayout）：手机上底部被可拖的智能体球和额度条盖住，挪到顶上 */
-@media (max-width: 640px) {
-  .theme-migrated-note { top: calc(env(safe-area-inset-top, 0px) + 12px) !important; bottom: auto !important; }
 }

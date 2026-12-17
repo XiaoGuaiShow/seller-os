@@ -25,7 +25,7 @@ export default defineConfig({
       output: {
         // Pin only react/router into a stable, cacheable chunk. Everything else
         // is left to rollup's automatic splitting: with the boards now route-lazy
-        // loaded, each board's heavy deps (xterm with Terminal, codemirror with
+        // loaded, each board's heavy deps (xterm with Agents, codemirror with
         // the editors, syntax-highlighter/katex with markdown views) land in that
         // board's on-demand chunk instead of an always-loaded vendor blob.
         // (A finer manual split of interdependent vendors caused a circular-init

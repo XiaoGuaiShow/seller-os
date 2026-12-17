@@ -139,7 +139,7 @@ def config_set_json(key: str, value: Any) -> None:
 # *breaking* changes here instead of ad-hoc ALTERs, e.g.:
 #   _MIGRATIONS = (lambda c: c.execute("ALTER TABLE sessions ADD COLUMN pinned INTEGER DEFAULT 0"),)
 # Never reorder or delete an already-shipped migration. Other DBs (brain_chat,
-# terminal_live, agent_session, listing, users...) can adopt the same pattern.
+# agent_session, listing, users...) can adopt the same pattern.
 _MIGRATIONS: tuple = ()
 
 

@@ -5,7 +5,6 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../api/client";
 import { useAuth } from "../App";
 import { resetBodyScrollLock } from "../lib/scrollLock";
-import { DEFAULT_THEME, THEME_KEY, applyThemeAttrs, getTheme, isThemeId } from "../lib/themes";
 import {
   CONSOLE_NEW_EVENT,
   KEEP_ALIVE_PATHS,
@@ -13,19 +12,14 @@ import {
   SIDEBAR_COLLAPSED_KEY,
   TOOLS_OPEN_KEY,
   boardPath,
-  classicSections,
   isFullPage,
   primaryItems,
-  readShellMode,
   toolSections,
-  writeShellMode,
   type BoardEntry,
-  type ShellMode,
 } from "../lib/navRegistry";
-// Lazy-loaded: these boards stay mounted (terminal/agents) or keep-alive
+// Lazy-loaded: these boards stay mounted (agents) or keep-alive
 // (market/playbook/tools), but their code is split into its own chunk
 // and only fetched on first visit — keeps the initial bundle small.
-const Terminal = lazyRetry(() => import("../pages/workbench/Terminal"));
 const Agents = lazyRetry(() => import("../pages/workbench/Agents"));
 const Market = lazyRetry(() => import("../pages/workbench/Market"));
 const Playbook = lazyRetry(() => import("../pages/workbench/Playbook"));
@@ -45,7 +39,6 @@ import AccountMenu from "../components/AccountMenu";
 import Icon from "../components/Icon";
 import ToolsOverlay from "../components/ToolsOverlay";
 import SessionRail from "../components/console/SessionRail";
-import { TopbarSlotHost } from "../lib/uiSlots";
 import { BOARD_PREFS_EVENT, getPinnedBoards, pushRecentBoard } from "../lib/boardPrefs";
 import { TOURS, hasTour } from "../lib/tours";
 import { INBOX_CHANGED_EVENT, fetchInbox } from "../api/insights";
@@ -56,7 +49,7 @@ import BrandLogo from "../components/BrandLogo";
 // mounted after first visit and merely hidden when inactive — so an in-progress
 // task (its polling timer / streaming fetch + UI state) survives switching boards
 // and is still there (and lands in history) when you come back. Same technique
-// the Terminal/Agents boards already use to preserve their WebSockets.
+// the Agents boards already use to preserve their WebSockets.
 //
 // Which paths belong here now comes from lib/navRegistry (`keepAlive` /
 // `persistent` flags) — this map only says *how* to render each one.
@@ -69,7 +62,6 @@ const KEEP_ALIVE_BOARDS: Record<string, () => ReactElement> = {
 
 // Boards mounted forever after their first visit (WebSocket / session state).
 const PERSISTENT_BOARDS: Record<string, () => ReactElement> = {
-  "/terminal": () => <Terminal />,
   "/agents": () => <Agents />,
 };
 
@@ -87,12 +79,6 @@ export default function MainLayout() {
   const isAdmin = role === "admin";
   const visibility = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
 
-  const [shell, setShell] = useState<ShellMode>(readShellMode);
-  const isConsoleShell = shell === "console";
-
-  // Sidebar contents — both shells derive from the same registry, so a board can
-  // never appear in one and vanish from the other.
-  const legacySections = useMemo(() => classicSections(visibility), [visibility]);
   const primary = useMemo(() => primaryItems(visibility), [visibility]);
   const toolGroups = useMemo(() => toolSections(visibility), [visibility]);
 
@@ -142,27 +128,6 @@ export default function MainLayout() {
     window.addEventListener("seller-os:pinned-changed", onChange);
     return () => { alive = false; window.removeEventListener("seller-os:pinned-changed", onChange); };
   }, []);
-
-  // 主题清单、图标、中文名、圆点色全部来自 lib/themes —— 这里曾经是五张手抄表，
-  // 其中四套主题的强调色和 CSS 里的 --acc 已经对不上（选择器圆点和真实界面两个色）。
-  const [theme, setTheme] = useState<string>(() => {
-    const saved = localStorage.getItem(THEME_KEY);
-    return isThemeId(saved) ? saved : DEFAULT_THEME;
-  });
-  // 主题选择器整块搬进了左下角的账户菜单（components/AccountMenu），
-  // 它的开合状态和点外面收起也一并归那边管 —— 这里只留"当前是哪套"。
-  // main.tsx 在挂载前跑完迁移，用全局标记传进来 —— 那时候还没有 React，
-  // 发事件会在监听器注册之前就丢掉。
-  // 值 = 迁移换走的那套主题 id（提示里给「换回某某」）；没迁移是 null
-  const [themeMigrated, setThemeMigrated] = useState<string | null>(
-    () => (window as unknown as { __sellerOsThemeMigrated?: string }).__sellerOsThemeMigrated || null,
-  );
-
-  // 主题的两个维度（配色 data-theme + 形状 data-skin）一次打上，
-  // 走和 main.tsx 同一个函数 —— 分开写就会出现只改了一半的状态。
-  useEffect(() => {
-    applyThemeAttrs(theme);
-  }, [theme]);
 
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1" || window.innerWidth <= 680,
@@ -254,7 +219,7 @@ export default function MainLayout() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Persistent boards (terminal / agents): once visited, stay mounted forever.
+  // Persistent boards (agents): once visited, stay mounted forever.
   const [persistentVisited, setPersistentVisited] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     if (PERSISTENT_PATHS.includes(location.pathname)) {
@@ -311,30 +276,10 @@ export default function MainLayout() {
     return () => clearTimeout(t);
   }, [location.pathname]);
 
-  // 顶栏那个秒级时钟已经删掉：系统托盘本来就有时间，而它每秒一次 setState
-  // 会把整个外壳重渲染一遍 —— 拿一次全树重绘换一个谁都不看的信息。
-
-  const selectTheme = (t: string) => {
-    setTheme(t);
-    applyThemeAttrs(t);
-    setThemeMigrated(null);
-    localStorage.setItem(THEME_KEY, t);
-    window.dispatchEvent(new CustomEvent("seller-os:theme-changed", { detail: t }));
-  };
-
   const toggleSidebar = () => {
     const next = !collapsed;
     setCollapsed(next);
     localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
-  };
-
-  const toggleShell = () => {
-    const next: ShellMode = isConsoleShell ? "classic" : "console";
-    setShell(next);
-    writeShellMode(next);
-    // 落地页跟着外壳走：切回经典就把停在任务台的人送回运营驾驶舱，反之亦然，
-    // 免得切完之后站在一个新外壳才有的页面上。
-    if (next === "classic" && location.pathname === "/console") navigate("/dashboard");
   };
 
   const startNewTask = () => {
@@ -469,111 +414,88 @@ export default function MainLayout() {
             <Icon name={collapsed ? "panel-open" : "panel-close"} size={15} />
           </button>
         </div>
-        <nav data-tour="sidebar" className={isConsoleShell ? "sb-nav-console" : undefined}>
-          {isConsoleShell ? (
-            <>
-              {/*
-               * 两段式：**只冻结「新建任务」这一栏，其余全在同一条滚动里**
-               * （对标 DeepSeek Harness 的侧栏）。
-               *
-               * 上一版是三段式（固定区 / 会话弹性区 / 收纳区），两个毛病都被用户点名：
-               * ① 「全部工具」一展开，固定区就长到 949px —— 比整条 nav（791px）还高，
-               *    而 nav 是 overflow:hidden，于是会话区被压成 0 高、工具树自己也滚不动，
-               *    整块目录只能看见前几行（实测值，见 harness 探针）。
-               * ② 收起「全部工具」时，能滚的只有下半截（会话那块自己滚），
-               *    上半截的一级项和工具入口跟着钉死 —— 一条侧栏两种滚动行为。
-               * 现在固定区里只剩「新建任务」这一个按钮，它高度恒定，撑不爆任何东西。
-               */}
-              {/* ── 冻结区：只有「新建任务」──────────────────────────────── */}
-              <div className="sb-nav-top">
+        <nav data-tour="sidebar" className="sb-nav-console">
+          {/*
+           * 两段式：**只冻结「新建任务」这一栏，其余全在同一条滚动里**
+           * （对标 DeepSeek Harness 的侧栏）。
+           *
+           * 上一版是三段式（固定区 / 会话弹性区 / 收纳区），两个毛病都被用户点名：
+           * ① 「全部工具」一展开，固定区就长到 949px —— 比整条 nav（791px）还高，
+           *    而 nav 是 overflow:hidden，于是会话区被压成 0 高、工具树自己也滚不动，
+           *    整块目录只能看见前几行（实测值，见 harness 探针）。
+           * ② 收起「全部工具」时，能滚的只有下半截（会话那块自己滚），
+           *    上半截的一级项和工具入口跟着钉死 —— 一条侧栏两种滚动行为。
+           * 现在固定区里只剩「新建任务」这一个按钮，它高度恒定，撑不爆任何东西。
+           */}
+          {/* ── 冻结区：只有「新建任务」──────────────────────────────── */}
+          <div className="sb-nav-top">
+            <button
+              className="ni ni-action"
+              onClick={startNewTask}
+              title={railCollapsed ? "新建任务" : undefined}
+              data-tour="console-new"
+            >
+              <i className="ic"><Icon name="new-task" /></i>
+              <span className="ni-label">新建任务</span>
+            </button>
+          </div>
+
+          {/* ── 滚动区：一级项 / 全部工具 / 会话 / 我的工具，一条滚到底 ── */}
+          <div className="sb-nav-scroll scroll-thin">
+            {primary.map(renderNavItem)}
+
+            {/* 「全部工具」跟在定时任务后面，做成可展开的分组 —— 它是导航的一部分，
+                不该沉到侧栏最底下和账户挤在一起。展开状态记在本机。 */}
+            {toolGroups.length > 0 && (
+              <>
                 <button
-                  className="ni ni-action"
-                  onClick={startNewTask}
-                  title={railCollapsed ? "新建任务" : undefined}
-                  data-tour="console-new"
+                  ref={toolsBtn}
+                  className={"ni ni-group" + (toolsExpanded ? " open" : "")}
+                  onClick={() => {
+                    if (railCollapsed) { setToolsFromRail(true); setToolsOverlay((v) => !v); return; }
+                    setToolsExpanded((v) => { localStorage.setItem(TOOLS_OPEN_KEY, v ? "0" : "1"); return !v; });
+                  }}
+                  title={railCollapsed ? `全部工具（${toolCount}）` : "全部工具"}
                 >
-                  <i className="ic"><Icon name="new-task" /></i>
-                  <span className="ni-label">新建任务</span>
+                  <i className="ic"><Icon name="all-tools" /></i>
+                  <span className="ni-label">全部工具</span>
+                  {!railCollapsed && (
+                    <>
+                      <span className="ni-count">{toolCount}</span>
+                      <span className={"ni-caret" + (toolsExpanded ? " open" : "")}><Icon name="chev-right" size={14} /></span>
+                    </>
+                  )}
                 </button>
-              </div>
-
-              {/* ── 滚动区：一级项 / 全部工具 / 会话 / 我的工具，一条滚到底 ── */}
-              <div className="sb-nav-scroll scroll-thin">
-                {primary.map(renderNavItem)}
-
-                {/* 「全部工具」跟在定时任务后面，做成可展开的分组 —— 它是导航的一部分，
-                    不该沉到侧栏最底下和账户挤在一起。展开状态记在本机。 */}
-                {toolGroups.length > 0 && (
-                  <>
-                    <button
-                      ref={toolsBtn}
-                      className={"ni ni-group" + (toolsExpanded ? " open" : "")}
-                      onClick={() => {
-                        if (railCollapsed) { setToolsFromRail(true); setToolsOverlay((v) => !v); return; }
-                        setToolsExpanded((v) => { localStorage.setItem(TOOLS_OPEN_KEY, v ? "0" : "1"); return !v; });
-                      }}
-                      title={railCollapsed ? `全部工具（${toolCount}）` : "全部工具"}
-                    >
-                      <i className="ic"><Icon name="all-tools" /></i>
-                      <span className="ni-label">全部工具</span>
-                      {!railCollapsed && (
-                        <>
-                          <span className="ni-count">{toolCount}</span>
-                          <span className={"ni-caret" + (toolsExpanded ? " open" : "")}><Icon name="chev-right" size={14} /></span>
-                        </>
-                      )}
-                    </button>
-                    {toolsExpanded && !railCollapsed && (
-                      <div className="sb-tools-tree">
-                        {toolGroups.map((g) => (
-                          <div key={g.title}>
-                            <div className="sb-tools-group">{g.title}</div>
-                            {g.items.map(renderNavItem)}
-                          </div>
-                        ))}
+                {toolsExpanded && !railCollapsed && (
+                  <div className="sb-tools-tree">
+                    {toolGroups.map((g) => (
+                      <div key={g.title}>
+                        <div className="sb-tools-group">{g.title}</div>
+                        {g.items.map(renderNavItem)}
                       </div>
-                    )}
-                  </>
+                    ))}
+                  </div>
                 )}
+              </>
+            )}
 
-                {/* 工作区 / 会话。
-                 *
-                 * **这里永远是任务台的会话列表，不给板块接管。** 曾经让终端页把自己的
-                 * 终端列表画到这儿，结果是主侧边栏在不同板块下变成不同东西 —— 全局导航
-                 * 就不再是全局的了。板块自己的列表归板块自己的页面。 */}
-                <SessionRail
-                  collapsed={railCollapsed}
-                  activeSessionId={activeSessionId}
-                  onNavigate={() => isMobile && setMobileMenu(false)}
-                  compact={location.pathname !== "/console"}
-                />
+            {/* 主侧边栏始终展示任务台会话。 */}
+            <SessionRail
+              collapsed={railCollapsed}
+              activeSessionId={activeSessionId}
+              onNavigate={() => isMobile && setMobileMenu(false)}
+              compact={location.pathname !== "/console"}
+            />
 
-                {/* 「我的工具」（钉住的板块和技能）跟着一起滚 —— 用户要的是
-                    "只冻结新建任务那一栏"，多钉一块在底下就又变成两种滚动行为了。 */}
-                <div className="sb-nav-dock">{pinnedGroup}</div>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* ── 旧壳：改造前的四段分组，逐条一致 ─────────────────────── */}
-              {legacySections.map((sec, si) => (
-                <div key={sec.title}>
-                  {si > 0 && divider}
-                  {sec.items.map(renderNavItem)}
-                </div>
-              ))}
-              {pinnedGroup}
-            </>
-          )}
+            {/* 「我的工具」（钉住的板块和技能）跟着一起滚 —— 用户要的是
+                "只冻结新建任务那一栏"，多钉一块在底下就又变成两种滚动行为了。 */}
+            <div className="sb-nav-dock">{pinnedGroup}</div>
+          </div>
         </nav>
         <AccountMenu
           collapsed={railCollapsed}
           username={username}
           isAdmin={isAdmin}
-          theme={theme}
-          onSelectTheme={selectTheme}
-          isConsoleShell={isConsoleShell}
-          onToggleShell={toggleShell}
           onManual={() => setManualOpen(true)}
           onTour={hasTour(location.pathname) ? () => setTourOn(true) : null}
           onLogout={handleLogout}
@@ -598,29 +520,15 @@ export default function MainLayout() {
 
       {/* MAIN */}
       <div className="main">
-        {/* 顶栏只回答一件事：我在哪儿。
-         *
-         * 这里原本常驻 8 个带框按钮（用量 / 时钟 / 外壳切换 / 手册 / 引导 /
-         * 刷新 / 主题 / 退出），每天占着视野换一个月一次的使用频率。它们全部
-         * 搬进了左下角的账户菜单。右侧留一个挂位给**属于当前这一页**的动作
-         * （lib/topbarSlot），没有板块挂东西时它不占任何位置。 */}
-        {/* 顶栏**不再显示面包屑**（原来那行「~/任务台」）：左边侧栏的高亮项已经
-            回答了"我在哪"，再写一遍是重复，还平白占掉 40px。
-            这一条现在只在**有内容时**才出现 —— 板块挂了动作（见 lib/uiSlots），
-            或者移动端需要那个菜单按钮；两者都没有时整条消失（CSS 的 :has）。 */}
-        <div className="topbar">
-          {isMobile && (
+        {isMobile && (
+          <div className="topbar">
             <button className="tbtn" onClick={() => setMobileMenu(!mobileMenu)}
                     style={{ marginRight: 4, display: "inline-flex", alignItems: "center", justifyContent: "center" }} aria-label="打开侧边栏"><Icon name="menu" size={20} /></button>
-          )}
-          {/* 属于当前这一页的动作挂这里（lib/uiSlots）。没人挂时是个空 div，不占位置。
-              这条注释以前描述的 lib/topbarSlot 其实从没建起来 —— 于是各板块只能
-              自己再画一行工具条，把同一个板块名写两遍、白占 44px。 */}
-          <TopbarSlotHost />
-        </div>
-        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "") + (location.pathname === "/terminal" ? " content-terminal" : "")}
+          </div>
+        )}
+        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "")}
              data-tone={pageTone(location.pathname) || undefined}>
-          {/* Persistent boards (terminal / agents) are always mounted after their
+          {/* Persistent boards (agents) are always mounted after their
               first visit but hidden when not active, so their WebSocket and
               session state survive board switches.
               Each lazy board gets its OWN Suspense so first-loading one never
@@ -660,27 +568,7 @@ export default function MainLayout() {
       {tourOn && hasTour(location.pathname) && (
         <Tour steps={TOURS[location.pathname]} onClose={() => setTourOn(false)} />
       )}
-      {/* 旧用户可从提示条直接切回之前的配色。 */}
-      {themeMigrated && (
-        // 底部居中（右下角是可拖的智能体球和额度条，会盖住它）；字一整行在上、按钮一行在下，不挤成窄窄一列
-        <div className="wb-toast theme-migrated-note" role="status"
-             style={{ position: "fixed", left: 0, right: 0, bottom: 16, margin: "0 auto", zIndex: 200,   // 不用 transform 居中：wb-toast 的入场动画会把它抹掉
-                      display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 10,
-                      padding: "12px 14px", width: "max-content", maxWidth: "min(520px, calc(100vw - 32px))",
-                      border: "1px solid var(--b)", background: "var(--bg1)",
-                      color: "var(--t)", fontSize: "var(--fs-12)" }}>
-            <span style={{ flex: "1 1 100%" }}>已启用「{getTheme(DEFAULT_THEME).name}」和任务台布局。可在左下角账户菜单中更改。</span>
-            <button className="tbtn" onClick={() => selectTheme(themeMigrated)}>
-              换回{getTheme(themeMigrated).name}
-            </button>
-            <button className="tbtn" onClick={() => setThemeMigrated(null)}>知道了</button>
-        </div>
-      )}
-
-      {/* 任务台本身就是 Agent 的主入口，右下角再挂一个悬浮球等于同一件事摆两遍。
-          其余板块保留 —— 在那儿它是"随手问一句"的快捷方式，仍然有用。 */}
-      {/* 悬浮助手：任务台、外部智能体本身就是对话页，不挂。终端页挂（2026-12-10 用户：手机终端页「没有对话标」）——
-          以前怕压住终端底部的工具条，现在球和额度小标都能拖开、位置记住。 */}
+      {/* 任务台和外部智能体本身就是对话页，不挂悬浮助手。 */}
       {!["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
       <FabAccessoryHost ctx={visibility} />
     </div>

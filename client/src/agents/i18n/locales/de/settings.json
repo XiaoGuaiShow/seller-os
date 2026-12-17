@@ -36,9 +36,7 @@
   },
   "appearance": {
     "title": "Darstellung",
-    "theme": "Design",
     "codeEditor": "Code-Editor",
-    "editorTheme": "Editor-Design",
     "wordWrap": "Zeilenumbruch",
     "showMinimap": "Minimap anzeigen",
     "lineNumbers": "Zeilennummern",
@@ -57,7 +55,6 @@
       "viewOptions": "Anzeigeoptionen",
       "inputSettings": "Eingabeeinstellungen"
     },
-    "darkMode": "Darkmode",
     "autoExpandTools": "Werkzeuge automatisch erweitern",
     "showRawParameters": "Rohe Parameter anzeigen",
     "showThinking": "Denken anzeigen",
@@ -98,10 +95,6 @@
     "about": "Info"
   },
   "appearanceSettings": {
-    "darkMode": {
-      "label": "Darkmode",
-      "description": "Zwischen hellem und dunklem Design wechseln"
-    },
     "projectSorting": {
       "label": "Projektsortierung",
       "description": "Wie Projekte in der Seitenleiste angeordnet werden",
@@ -110,10 +103,6 @@
     },
     "codeEditor": {
       "title": "Code-Editor",
-      "theme": {
-        "label": "Editor-Design",
-        "description": "Standarddesign für den Code-Editor"
-      },
       "wordWrap": {
         "label": "Zeilenumbruch",
         "description": "Zeilenumbruch standardmäßig im Editor aktivieren"

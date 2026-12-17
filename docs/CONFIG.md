@@ -21,8 +21,6 @@ SellerOS 有两层配置。本文未列出的都是代码常量——没有其�
 | `SELLER_OS_ALLOWED_ORIGINS` | 允许发起 POST 的来源（逗号分隔） | 必填；CSRF 防护会拒绝其他来源。 |
 | `SELLER_OS_COOKIE_DOMAIN` | 会话 cookie 的域 | 留空 = 仅当前主机（最安全）；填 `.example.com` 可子域共享。 |
 | `SELLER_OS_DATA_DIR` | SQLite、上传、hub_settings.json 的存放目录 | 默认 `<repo>/data/`。 |
-| `SELLER_OS_TERMINAL_AUTOCAPTURE` | `1` 时持续快照活动 tmux 面板 | 默认开。 |
-| `SELLER_OS_TERMINAL_AUTOCAPTURE_INTERVAL` | 两次快照间隔秒数 | 默认 `300`。 |
 
 `.env.example` 里列出的其他项（`SELLER_OS_HERMES_BIN`、`APIMART_KEY`…）都是
 **可选**的，仅当对应的 hub_settings.json 条目为空时作为兜底使用。
@@ -51,7 +49,7 @@ UI 的结构（ADR-0043）：
     `mail_enabled` 默认关，点「连接」成功后才打开。只处理亚马逊发来的邮件，见 ADR-0044。
   - **飞书 / Lark** —— 自建应用（app_id + app_secret + chat_id）或群机器人 webhook
 - **更多设置**：看图模型、生图模型、通知与 AI 预算、功能开关（能力市场 / 自动修复）、对外 MCP、外观、用户与权限、账号安全
-- **运维**：系统状态（含外部 CLI 安装修复）、路径（外部 CLI、用量监控读的数据库、外部终端地址），全部可留空自动查找
+- **运维**：系统状态（含外部 CLI 安装修复）、路径（外部 CLI、用量监控读的数据库），全部可留空自动查找
 
 连接卡的状态来自 `GET /api/connections`，存储键与以前完全相同，只是界面重排。
 - **账号安全** —— 修改密码（把新哈希写入 hub_settings.json 的 `password_hash`，

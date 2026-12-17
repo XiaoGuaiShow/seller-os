@@ -93,26 +93,6 @@ async def _probe_sellersprite(key: str) -> Dict[str, Any]:
     return await _probe_directory(sprite.config(key), sprite.REQUIRED_TOOLS) if key else _err("未填写")
 
 
-async def _probe_url(url: str, *, label: str = "URL") -> Dict[str, Any]:
-    if not url:
-        return _err("未填写")
-    if not url.startswith(("http://", "https://")):
-        return _err("应以 http(s):// 开头")
-    try:
-        async with httpx.AsyncClient(timeout=_DEFAULT_TIMEOUT, follow_redirects=True) as c:
-            r = await c.get(url)
-        # Any sub-500 code means the server is alive and responding.
-        if r.status_code < 500:
-            return _ok(f"可达 (HTTP {r.status_code})")
-        return _err(f"HTTP {r.status_code}（服务端错误）")
-    except httpx.ConnectError:
-        return _err("连接被拒绝（服务未启动？）")
-    except httpx.TimeoutException:
-        return _err(f"超时（>{_DEFAULT_TIMEOUT}s）")
-    except Exception as e:
-        return _err(f"{label} 检测失败：{e}")
-
-
 async def _probe_ivyea_agent(url: str) -> Dict[str, Any]:
     if not url:
         return _err("未填写")
@@ -330,9 +310,6 @@ async def test_value(key: str, value: Optional[str]) -> Dict[str, Any]:
         return await _probe_image_gen(base=val)
     if key in ("image_api_key", "image_model"):
         return await _probe_image_gen()
-
-    if key == "terminal_url":
-        return await _probe_url(val)
 
     if key == "alert_webhook":
         return await _probe_feishu_webhook(val)

@@ -36,9 +36,7 @@
   },
   "appearance": {
     "title": "外観",
-    "theme": "テーマ",
     "codeEditor": "コードエディタ",
-    "editorTheme": "エディタのテーマ",
     "wordWrap": "折り返し",
     "showMinimap": "ミニマップを表示",
     "lineNumbers": "行番号",
@@ -57,7 +55,6 @@
       "viewOptions": "表示オプション",
       "inputSettings": "入力設定"
     },
-    "darkMode": "ダークモード",
     "autoExpandTools": "ツールを自動展開",
     "showRawParameters": "生パラメータを表示",
     "showThinking": "思考を表示",
@@ -118,10 +115,6 @@
     }
   },
   "appearanceSettings": {
-    "darkMode": {
-      "label": "ダークモード",
-      "description": "ライトテーマとダークテーマを切り替えます"
-    },
     "projectSorting": {
       "label": "プロジェクトの並び順",
       "description": "サイドバーでのプロジェクトの並び順を設定します",
@@ -130,10 +123,6 @@
     },
     "codeEditor": {
       "title": "コードエディタ",
-      "theme": {
-        "label": "エディタのテーマ",
-        "description": "コードエディタのデフォルトテーマ"
-      },
       "wordWrap": {
         "label": "折り返し",
         "description": "エディタでデフォルトで折り返しを有効にします"

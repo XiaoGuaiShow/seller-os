@@ -504,16 +504,6 @@ async def _deep_generate_report(args: dict[str, Any]) -> Any:
             "report": _limit(res["report"], 12000)}
 
 
-async def _monitor_snapshot(args: dict[str, Any]) -> Any:
-    from app.services import system_monitor
-    return system_monitor.snapshot()
-
-
-async def _monitor_services(args: dict[str, Any]) -> Any:
-    from app.services import system_monitor
-    return system_monitor.list_services()
-
-
 async def _monitor_token_usage(args: dict[str, Any]) -> Any:
     from app.services import token_report
     return token_report.summary()
@@ -911,8 +901,6 @@ TOOLS: tuple[OpsTool, ...] = (
     OpsTool("deep_traffic_diagnosis", "tools", "流量异动诊断", "调用深度分析工具箱诊断 ASIN 流量异常。", _obj(
         asin=_str("ASIN"), country=_str(default="US"),
     ), _deep_traffic, long_running=True),
-    OpsTool("monitor_snapshot", "servmon", "服务器快照", "读取 CPU、内存、磁盘、网络快照。", _obj(), _monitor_snapshot),
-    OpsTool("monitor_services", "servmon", "服务状态", "读取服务器监控中的 systemd 服务状态。", _obj(), _monitor_services),
     OpsTool("monitor_token_usage", "servmon", "Token 用量", "读取 Token 用量和模型成本概览。", _obj(), _monitor_token_usage),
     OpsTool("skill_tools_list", "skill-hub", "Skill 工具列表", "列出 Skill Tools 板块可运行工具。", _obj(query=_str("搜索词"), category=_str("分类"), limit=_int(default=30)), _skill_tools_list),
     OpsTool("lingxing_status", "lingxing", "领星状态", "读取领星集成开关和后端配置状态。", _obj(), _lingxing_status),

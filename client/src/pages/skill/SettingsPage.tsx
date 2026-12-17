@@ -2,14 +2,12 @@ import Icon from "../../components/Icon";
 import "../../styles/skill-studio.css";
 import { useCallback, useEffect, useState } from "react";
 import { getSettings, updateSettings, StudioSettings, BundlePreview, listBundled, upgradeBundled } from "../../api/skill";
-import SheetSelect from "../../components/SheetSelect";
 import { errText } from "../../lib/errText";
 
 /**
  * Settings are stored on the server (used by the snapshot prune job and trash
  * TTL on the backend). A few fields are informational only for now:
  *   - autosave_debounce_ms: saved but not yet consumed by the editor (hardcoded 600).
- *   - theme: saved but light mode is not styled yet.
  */
 export default function SettingsPage() {
   const [saved, setSaved] = useState<StudioSettings | null>(null);
@@ -41,8 +39,7 @@ export default function SettingsPage() {
     (
       draft.snapshot_retention !== saved.snapshot_retention ||
       draft.trash_ttl_days !== saved.trash_ttl_days ||
-      draft.autosave_debounce_ms !== saved.autosave_debounce_ms ||
-      draft.theme !== saved.theme
+      draft.autosave_debounce_ms !== saved.autosave_debounce_ms
     );
 
   const update = <K extends keyof StudioSettings>(key: K, v: StudioSettings[K]) => {
@@ -54,7 +51,8 @@ export default function SettingsPage() {
     setSaving(true);
     setErr(null);
     try {
-      const s = await updateSettings(draft);
+      const { snapshot_retention, trash_ttl_days, autosave_debounce_ms } = draft;
+      const s = await updateSettings({ snapshot_retention, trash_ttl_days, autosave_debounce_ms });
       setSaved(s);
       setDraft(s);
       setToast("设置已保存");
@@ -124,20 +122,6 @@ export default function SettingsPage() {
           <div className="hint">
             该值已保存至后端，<b>当前客户端硬编码为 600ms</b>，动态消费将在后续版本启用。
           </div>
-        </div>
-
-        <div className="sks-form-row">
-          <label>主题</label>
-          <SheetSelect
-            className="sks-input"
-            value={draft.theme}
-            onChange={(v) => update("theme", v as "dark" | "light")}
-            title="主题"
-            options={[
-              { value: "dark", label: "暗色（当前唯一已实装）" },
-              { value: "light", label: "明色（保留字段，尚未样式化）" },
-            ]}
-          />
         </div>
       </section>
 

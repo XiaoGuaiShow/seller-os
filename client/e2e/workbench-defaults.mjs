@@ -23,68 +23,73 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 940, deviceScaleFactor: 1, mobile: false });
 
   async function open(route = "/", extra = "") {
-    const { frameId } = await send("Page.navigate", { url: ORIGIN + "/?t=stored&r=" + route + extra });
+    const { frameId } = await send("Page.navigate", { url: ORIGIN + "/?r=" + encodeURIComponent(route) + extra });
     assert.ok(frameId);
     await waitFor(send, "!!document.querySelector('.sb-acct')", "工作台加载", 20000);
   }
   const appearance = () => read(`[
-    document.documentElement.dataset.theme, document.documentElement.dataset.family,
+    document.documentElement.dataset.family, getComputedStyle(document.documentElement).colorScheme,
     !!document.querySelector(".sb-nav-console"), !!document.querySelector(".sb.collapsed"),
     !!document.querySelector(".ni-group.open")
   ]`);
-  const defaults = ["ivy-light", "ivy", true, false, true];
+  const defaults = ["ivy", "light", true, false, true];
+  const click = async (selector) => {
+    await waitFor(send, `!!document.querySelector('${selector}')`, selector);
+    await read(`document.querySelector('${selector}').click()`);
+  };
   await open();
   await waitFor(send, "!!document.querySelector('.cc-hero-title')", "初始任务台");
   assert.deepEqual(await appearance(), defaults);
   assert.equal(await read("location.pathname"), "/console");
   assert.equal(await read("document.querySelector('.cc-hero-title').innerText"), "意念所至，行动随行");
-  assert.equal(await read("!!document.querySelector('.theme-migrated-note')"), false);
   const green = await read("getComputedStyle(document.querySelector('.ni-action')).backgroundColor");
-  assert.match(green, /^rgb\(\d+, \d+, \d+\)$/);
   const [r, g, b] = green.match(/\d+/g).map(Number);
   assert.ok(g > r && g > b, green);
 
-  for (const [prefix, old] of [["ivyea-ops", "zhumo-light"], ["seller-os", "dark"], ["seller-os", "ivy-light"]]) {
+  // 旧版配色与经典布局不再生效。侧栏、分组和字号是独立的设备偏好。
+  for (const [prefix, old, version] of [
+    ["ivyea-ops", "zhumo-light", "6"], ["seller-os", "dark", "6"], ["seller-os", "ivy-white", "7"],
+  ]) {
     await read(`(() => {
       localStorage.clear();
-      const prefix = "${prefix}.";
       for (const [key, value] of Object.entries({
-        theme: "${old}", "theme.v": "6", shell: "classic", "sidebar.collapsed": "1",
-        "sidebar.tools-open": "0", "sidebar.width": "285"
-      })) localStorage.setItem(prefix + key, value);
+        theme: "${old}", "theme.v": "${version}", shell: "classic", "sidebar.collapsed": "1",
+        "sidebar.tools-open": "0", "sidebar.width": "285", "ui.zoom": "1.15"
+      })) localStorage.setItem("${prefix}." + key, value);
     })()`);
-    await open("/console");
+    await open();
+    await waitFor(send, "location.pathname === '/console'", "旧偏好仍进入任务台");
+    assert.deepEqual(await appearance(), ["ivy", "light", true, true, false]);
+    assert.equal(await read("!!document.querySelector('.theme-migrated-note')"), false);
+    assert.equal(await read("localStorage.getItem('" + prefix + ".theme')"), old);
+    assert.equal(await read("localStorage.getItem('" + prefix + ".shell')"), "classic");
+    assert.equal(await read("getComputedStyle(document.querySelector('#root')).zoom"), "1.15");
+    await click(".sb-toggle");
+    await waitFor(send, "document.querySelector('.sb').style.width === '285px'", "恢复拖动宽度");
+    await click(".ni-group");
+    await open("/dashboard");
+    assert.equal(await read("location.pathname"), "/dashboard");
     assert.deepEqual(await appearance(), defaults);
-    assert.equal(await read("localStorage.getItem('seller-os.sidebar.width')"), "285");
-    assert.equal(await read("!!document.querySelector('.theme-migrated-note')"), old !== "ivy-light");
-    if (old === "dark") {
-      await read("document.querySelector('.theme-migrated-note button').click()");
-      await open("/console");
-      assert.equal((await appearance())[0], "dark");
-    }
   }
-
-  // 用户从真实菜单改主题、收起工具分组、切换经典布局，重开后仍使用这些偏好。
-  const click = async (selector) => {
-    await waitFor(send, `!!document.querySelector('${selector}')`, selector);
-    await read(`document.querySelector('${selector}').click()`);
-  };
-  const choose = async (label) => {
-    const button = `[...document.querySelectorAll(".sb-menu-label")].find(e => e.textContent === "${label}")?.closest("button")`;
-    await waitFor(send, "!!" + button, label);
-    await read(button + ".click()");
-  };
-  await click(".ni-group");
+  await open("/dashboard", "&tab=profit");
+  await waitFor(send, "location.pathname === '/store'", "旧利润链接跳到我的店铺");
+  assert.equal(await read("new URLSearchParams(location.search).get('tab')"), "profit");
+  await open("/console", "&session=s3");
+  await waitFor(send, "location.pathname === '/console'", "已有会话");
+  assert.equal(await read("new URLSearchParams(location.search).get('session')"), "s3");
   await click(".sb-acct");
-  await choose("主题");
-  await choose("朱墨");
-  await choose("布局");
-  await waitFor(send, "location.pathname === '/dashboard'", "经典布局");
+  await waitFor(send, "!!document.querySelector('.sb-menu')", "账户菜单");
+  const labels = await read(`Array.from(document.querySelectorAll(".sb-menu-label"), e => e.textContent)`);
+  assert.ok(labels.includes("字体与字号") && labels.includes("退出登录"));
+  assert.ok(!labels.includes("主题") && !labels.includes("布局"));
+  await read(`[...document.querySelectorAll(".sb-menu-label")].find(e => e.textContent === "字体与字号").click()`);
+  await waitFor(send, "!!document.querySelector('.hs-in-dialog .hs-page')", "外观设置");
+  assert.doesNotMatch(await read("document.querySelector('.hs-in-dialog').innerText"), /Logo 颜色|编辑器主题/);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await open();
-  await waitFor(send, "location.pathname === '/dashboard'", "保留布局");
-  assert.deepEqual((await appearance()).slice(0, 3), ["zhumo-light", "zhumo", false]);
-  assert.equal(await read("localStorage.getItem('seller-os.sidebar.tools-open')"), "0");
-  assert.equal(await read("!!document.querySelector('.theme-migrated-note')"), false);
+  await click('[aria-label="打开侧边栏"]');
+  await waitFor(send, "document.querySelector('.sb').getBoundingClientRect().left === 0", "手机抽屉展开");
+  assert.deepEqual(await appearance(), defaults);
   console.log("workbench-defaults: OK", green);
 } finally {
   chrome?.kill("SIGTERM");

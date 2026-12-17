@@ -330,7 +330,7 @@ def test_ticket_action_needs_admin_and_goes_through_the_ticket_flow(monkeypatch)
 
 def test_agent_written_actions_are_checked_and_labelled_truthfully():
     text = ('有 2 个竞品降价，最要紧的是 B01\n\n正文。\n```ivyea-actions\n[{"label": "看一眼", "name": "home.remove_watch", "args": {"wid": "x"}},'
-            '{"label": "发信", "name": "mail.send", "args": {}}, {"label": "停服务", "name": "monitor.stop", "args": {}}, {"label":"编的","name":"no.such"}]\n```')
+            '{"label": "发信", "name": "mail.send", "args": {}}, {"label": "登录账号", "name": "monitor.accounts_login", "args": {}}, {"label":"编的","name":"no.such"}]\n```')
     body, rep = steps.task_report(text, None)
     assert "ivyea-actions" not in body and rep["headline"].startswith("有 2 个竞品降价")
     assert [a["name"] for i in rep["items"] for a in i["actions"]] == ["home.remove_watch"]     # 对外动作、不开放的、编的都不给按钮

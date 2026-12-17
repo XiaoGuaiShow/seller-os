@@ -1,12 +1,12 @@
 /**
- * 服务器监控 → AI 额度：在真实 <App/> 里看一遍（数据是验证台的 /monitor/quota 假接口，状态照本机真跑的结果摆）。
+ * AI 用量与账号 → AI 额度：在真实 <App/> 里看一遍（数据是验证台的 /monitor/quota 假接口，状态照本机真跑的结果摆）。
  *
- * 钉住的事（2026-12-09 用户：「服务器监控里面也加一个类似的配额监控，参考 VibeBar」）：
+ * 验证额度显示、提醒跳转和移动布局。
  *   1. 四家都列出来：读到的写每个窗口的「已用」（2026-12-10 用户：各家官方都显示已用，剩余显示看不惯），
  *      剩余写在小字里；读不到的照实写原因 + 下一步，原文能展开；每家有自己的标志
  *   2. 仪表默认看最紧的那一家（Claude 当前会话已用 83% / 剩 17%），点别的卡切过去
  *   3. 页面上不出现完整邮箱（只给打码后的账号）
- *   4. 朱墨主题：同一张卡第二条进度条是墨色、第一条是朱红；常春藤里两条同色（不受影响）
+ *   4. 额度提醒使用警示色，常态进度条保持绿色。
  *   5. 收件箱有额度提醒时多一个「AI 额度」筛选，点提醒跳回 /servmon#quota
  *   6. 手机宽度不横向溢出
  *
@@ -40,11 +40,17 @@ async function run() {
     await Promise.all([send("Page.enable"), send("Runtime.enable")]);
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
-    const open = async (theme) => {
-      await send("Page.navigate", { url: `${ORIGIN}/?t=${theme}&r=/servmon` });
+    const open = async () => {
+      await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon` });
       await waitFor(send, `${cards}.length === 4`, "四张额度卡", 120_000);   // 冷启动的验证台第一次编译要一会儿
     };
-    await open("zhumo-light");
+    await open();
+
+    await waitFor(send, `document.body.innerText.includes("Token 使用量") && document.body.innerText.includes("示例模型")`, "AI 用量和最近调用");
+    const pageText = await evaluate(send, "document.body.innerText");
+    assert.ok(pageText.includes("AI 用量与账号") && pageText.includes("最近 AI 调用"));
+    assert.doesNotMatch(pageText, /进程管理|资源使用率|nginx 访问日志/);
+    assert.equal(await evaluate(send, 'document.querySelectorAll(\'a[href="/terminal"]\').length'), 0);
 
     // 1
     const claude = await evaluate(send, `${card("Claude Code")}.innerText`);
@@ -76,16 +82,13 @@ async function run() {
     assert.deepEqual(leak, [], "出现了没打码的邮箱");
 
     // 4
-    const zm = await evaluate(send, barColors("Claude Code"));
-    assert.equal(zm[1], "rgb(20, 21, 24)", "朱墨第二条应是墨色（--zm-obsidian #141518）：" + zm);
-    assert.notEqual(zm[0], zm[1]);
     await evaluate(send, `document.getElementById("quota").scrollIntoView({ block: "start" })`);
     await delay(300);
-    await writeFile(path.join(shots, "quota-panel-zhumo.png"),
+    await writeFile(path.join(shots, "quota-panel.png"),
       Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
-    await open("ivy-light");
+    // 当前会话余量偏低，本周余量正常。
     const ivy = await evaluate(send, barColors("Claude Code"));
-    // Claude 的当前会话剩 17% 落在提醒档（橙），本周那条是常态色：常春藤的常态色是绿
+    assert.notEqual(ivy[0], ivy[1]);
     assert.equal(ivy[1], "rgb(18, 161, 80)", "常春藤第二条应是常春藤绿：" + ivy);
 
     // 5
@@ -94,12 +97,12 @@ async function run() {
     await evaluate(send, `[...document.querySelectorAll(".dsx-seg button")].find((b) => b.innerText.includes("AI 额度")).click()`);
     await waitFor(send, `document.querySelectorAll(".ibx-item").length === 1 && document.querySelector(".ibx-kind").innerText === "AI 额度"`, "只剩额度提醒");
     await evaluate(send, `document.querySelector(".ibx-item").click()`);
-    await waitFor(send, `location.pathname === "/servmon" || new URLSearchParams(location.search).get("r") === "/servmon" || location.href.includes("servmon")`, "跳到服务器监控", 15_000);
+    await waitFor(send, `location.pathname === "/servmon" || new URLSearchParams(location.search).get("r") === "/servmon" || location.href.includes("servmon")`, "跳到AI 用量与账号", 15_000);
     await waitFor(send, `${cards}.length === 4`, "额度卡出现", 30_000);
 
     // 6
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    await open("zhumo-light");
+    await open();
     await delay(300);
     const overflow = await evaluate(send, `document.documentElement.scrollWidth - document.documentElement.clientWidth`);
     assert.ok(overflow <= 1, `手机宽度横向溢出 ${overflow}px`);

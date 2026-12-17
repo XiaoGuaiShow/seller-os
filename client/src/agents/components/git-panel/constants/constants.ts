@@ -18,9 +18,9 @@ export const FILE_STATUS_LABELS: Record<FileStatusCode, string> = {
 };
 
 export const FILE_STATUS_BADGE_CLASSES: Record<FileStatusCode, string> = {
-  M: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300 border-yellow-200 dark:border-yellow-800/50',
-  A: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 border-green-200 dark:border-green-800/50',
-  D: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border-red-200 dark:border-red-800/50',
+  M: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+  A: 'bg-green-100 text-green-700 border-green-200',
+  D: 'bg-red-100 text-red-700 border-red-200',
   U: 'bg-muted text-muted-foreground border-border',
 };
 
@@ -58,23 +58,23 @@ export const CONFIRMATION_BUTTON_CLASSES: Record<ConfirmActionType, string> = {
 };
 
 export const CONFIRMATION_ICON_CONTAINER_CLASSES: Record<ConfirmActionType, string> = {
-  discard: 'bg-red-100 dark:bg-red-900/30',
-  delete: 'bg-red-100 dark:bg-red-900/30',
-  commit: 'bg-yellow-100 dark:bg-yellow-900/30',
-  pull: 'bg-yellow-100 dark:bg-yellow-900/30',
-  push: 'bg-yellow-100 dark:bg-yellow-900/30',
-  publish: 'bg-yellow-100 dark:bg-yellow-900/30',
-  revertLocalCommit: 'bg-yellow-100 dark:bg-yellow-900/30',
-  deleteBranch: 'bg-red-100 dark:bg-red-900/30',
+  discard: 'bg-red-100',
+  delete: 'bg-red-100',
+  commit: 'bg-yellow-100',
+  pull: 'bg-yellow-100',
+  push: 'bg-yellow-100',
+  publish: 'bg-yellow-100',
+  revertLocalCommit: 'bg-yellow-100',
+  deleteBranch: 'bg-red-100',
 };
 
 export const CONFIRMATION_ICON_CLASSES: Record<ConfirmActionType, string> = {
-  discard: 'text-red-600 dark:text-red-400',
-  delete: 'text-red-600 dark:text-red-400',
-  commit: 'text-yellow-600 dark:text-yellow-400',
-  pull: 'text-yellow-600 dark:text-yellow-400',
-  push: 'text-yellow-600 dark:text-yellow-400',
-  publish: 'text-yellow-600 dark:text-yellow-400',
-  revertLocalCommit: 'text-yellow-600 dark:text-yellow-400',
-  deleteBranch: 'text-red-600 dark:text-red-400',
+  discard: 'text-red-600',
+  delete: 'text-red-600',
+  commit: 'text-yellow-600',
+  pull: 'text-yellow-600',
+  push: 'text-yellow-600',
+  publish: 'text-yellow-600',
+  revertLocalCommit: 'text-yellow-600',
+  deleteBranch: 'text-red-600',
 };

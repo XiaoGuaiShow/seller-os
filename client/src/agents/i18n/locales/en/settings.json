@@ -36,9 +36,7 @@
   },
   "appearance": {
     "title": "Appearance",
-    "theme": "Theme",
     "codeEditor": "Code Editor",
-    "editorTheme": "Editor Theme",
     "wordWrap": "Word Wrap",
     "showMinimap": "Show Minimap",
     "lineNumbers": "Line Numbers",
@@ -57,7 +55,6 @@
       "viewOptions": "View Options",
       "inputSettings": "Input Settings"
     },
-    "darkMode": "Dark Mode",
     "autoExpandTools": "Auto-expand tools",
     "showRawParameters": "Show raw parameters",
     "showThinking": "Show thinking",
@@ -118,10 +115,6 @@
     }
   },
   "appearanceSettings": {
-    "darkMode": {
-      "label": "Dark Mode",
-      "description": "Toggle between light and dark themes"
-    },
     "projectSorting": {
       "label": "Project Sorting",
       "description": "How projects are ordered in the sidebar",
@@ -130,10 +123,6 @@
     },
     "codeEditor": {
       "title": "Code Editor",
-      "theme": {
-        "label": "Editor Theme",
-        "description": "Default theme for the code editor"
-      },
       "wordWrap": {
         "label": "Word Wrap",
         "description": "Enable word wrapping by default in the editor"

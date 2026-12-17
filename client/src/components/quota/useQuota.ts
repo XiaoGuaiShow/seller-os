@@ -1,4 +1,4 @@
-/** AI 额度的数据和动作：服务器监控里的整块面板、悬浮球旁的小标，用的是同一份。
+/** AI 额度的数据和动作：AI 用量与账号里的整块面板、悬浮球旁的小标，用的是同一份。
  *  只读后端缓存（便宜，60 秒拉一次）；真正去问各家命令行是后台 20–40 分钟一次，或者点「刷新」。 */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getQuota, refreshQuota, saveQuotaSettings, type QuotaProvider, type QuotaView } from "../../api/quota";

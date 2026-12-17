@@ -5,8 +5,8 @@ type StandaloneShellEmptyStateProps = {
 export default function StandaloneShellEmptyState({ className }: StandaloneShellEmptyStateProps) {
   return (
     <div className={`flex h-full items-center justify-center ${className}`}>
-      <div className="text-center text-gray-500 dark:text-gray-400">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
+      <div className="text-center text-gray-500">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gray-100">
           <svg className="h-8 w-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               strokeLinecap="round"

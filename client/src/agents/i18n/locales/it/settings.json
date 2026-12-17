@@ -36,9 +36,7 @@
   },
   "appearance": {
     "title": "Aspetto",
-    "theme": "Tema",
     "codeEditor": "Editor codice",
-    "editorTheme": "Tema editor",
     "wordWrap": "A capo automatico",
     "showMinimap": "Mostra minimappa",
     "lineNumbers": "Numeri di riga",
@@ -57,7 +55,6 @@
       "viewOptions": "Opzioni visualizzazione",
       "inputSettings": "Impostazioni input"
     },
-    "darkMode": "Modalità scura",
     "autoExpandTools": "Espandi strumenti automaticamente",
     "showRawParameters": "Mostra parametri grezzi",
     "showThinking": "Mostra ragionamento",
@@ -118,10 +115,6 @@
     }
   },
   "appearanceSettings": {
-    "darkMode": {
-      "label": "Modalità scura",
-      "description": "Alterna tra tema chiaro e scuro"
-    },
     "projectSorting": {
       "label": "Ordinamento progetti",
       "description": "Come vengono ordinati i progetti nella barra laterale",
@@ -130,10 +123,6 @@
     },
     "codeEditor": {
       "title": "Editor codice",
-      "theme": {
-        "label": "Tema editor",
-        "description": "Tema predefinito per l'editor di codice"
-      },
       "wordWrap": {
         "label": "A capo automatico",
         "description": "Abilita il ritorno a capo automatico nell'editor"

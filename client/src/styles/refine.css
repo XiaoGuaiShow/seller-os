@@ -1,12 +1,6 @@
 /* SellerOS 界面 v4 · 常春藤精装层
  * ============================================================================
- * 方案：/root/SellerOS-视觉精品方案-2026-12-02.md（维护者本机）；决策：ADR-0053；
- * 规范正文：docs/design-system.md 第 10 节。
- *
- * 这一层最后加载，只管「常春藤」家族（lib/themes.ts 里 family: "ivy" 的主题）：颜色、字体、字重、
- * 控件外观全部挂在 html[data-family="ivy"] 下，家族外的主题一个像素都不动。
- * 同家族的主题共用这一整层，各自只换调色板（例：ivy-white）。朱墨是另一家，有自己的 zhumo-skin.css。
- * 和所有主题都相关的结构修复（漏阴影、字符图标、国旗）不在这里，在各自源头。
+ * 常春藤的控件与排版。结构规则使用公共变量，见 ADR-0053。
  *
  * 为什么到处是 !important 和 :not(#rf)：琉璃皮肤（lucent-skin.css）对控件写了
  * 权重 (0,5,2) + !important 的规则，ds.css / ds-craft.css 也用 !important 收口过。
@@ -49,7 +43,7 @@
        色板见下面「图表」那段，dataviz 校验器四色全过。 */
   --rf-fill: #12a150;
   --rf-fill-rgb: 18 161 80;   /* 同 --rf-fill，给 rgb(… / 透明度) 用 */
-  /* 带色相的中性：发丝线 / 投影 / 点阵用的墨绿调（朱墨等同家族主题换成自己的） */
+  /* 发丝线、投影和点阵使用的墨绿色。 */
   --rf-tint-rgb: 16 60 36;
   --rf-title: #0f1a14;
   /* 热力图顺序色板：由浅到深五档实色，亮度单调递减 */
@@ -107,23 +101,7 @@
   --font: var(--rf-font);
   --sans: var(--rf-font);
   --ui-weight: 400;
-  --lc-c-ink: 20 20 20;
-  --lc-c-muted: 58 61 65;
-  --lc-c-faint: 86 91 97;
-  --lc-c-hair: 231 234 238;
-  --lc-c-rule: 219 223 228;
-  --lc-c-wash: 247 248 250;
-  --lc-c-sink: 236 238 241;
-  --lc-c-brand: 0 135 60;
-  --lc-c-brand-text: 0 135 60;
-  --lc-c-ok: 0 135 60;
-  --lc-c-shadow: 20 20 20;
   --x-card: #fff;
-  --lc-c-info: 45 106 127;
-  --lc-c-hint: 96 88 150;
-  --lc-c-calm: 46 110 120;
-  --lc-c-warn: 161 92 0;
-  --lc-c-accent: 194 54 44;
 
   --x-canvas: var(--rf-canvas);
   --x-line: rgb(20 20 20 / .085);
@@ -202,7 +180,7 @@ html[data-family="ivy"] .content :is(h2, h3):not(.dsx-title):not(#rf) { letter-s
 
 /* ── 4. 按钮 ─────────────────────────────────────────────────────────────── */
 /* 次要（默认） */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .hs-refresh-btn, .hs-autodetect-btn, .ap-btn, .sl-btn, .drawer-btn, .market-history-btn, .fm-btn, .ds-btn, .cds-btn,
   .hs-model-btn, .xc-btn, .market-btn-copy, .market-btn-dl, .rf-btn):not(#rf):not(#rf2) {
   height: 32px !important; min-height: 32px !important; padding: 0 14px !important;
@@ -216,67 +194,67 @@ html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confi
   transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s !important;
   white-space: nowrap;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .hs-refresh-btn, .hs-autodetect-btn, .ap-btn, .sl-btn, .drawer-btn, .market-history-btn, .fm-btn, .ds-btn, .cds-btn,
   .hs-model-btn, .rf-btn):not(#rf):not(#rf2):hover:not(:disabled) {
   background: #f7f8fa !important; border-color: var(--rf-line-3) !important; color: var(--rf-ink-1) !important;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .lst-btn, .market-btn, .mk-btn, .ds-btn, .rf-btn):not(#rf):not(#rf2):active:not(:disabled) {
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .lst-btn, .market-btn, .mk-btn, .ds-btn, .rf-btn):not(#rf):not(#rf2):active:not(:disabled) {
   background: #f2f4f6 !important; box-shadow: none !important;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .ap-btn, .sl-btn, .drawer-btn, .fm-btn, .ds-btn, .cds-btn, .rf-btn):not(#rf):not(#rf2):disabled {
   opacity: 1 !important; color: var(--rf-ink-4) !important; border-color: var(--rf-line) !important;
   background: #fff !important; box-shadow: none !important; cursor: not-allowed;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .lst-btn, .market-btn, .ds-btn, .rf-btn) svg { flex-shrink: 0; }
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .lst-btn, .market-btn, .ds-btn, .rf-btn) svg { flex-shrink: 0; }
 
 /* 主按钮 */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .hs-save-btn.primary, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2) {
   background: var(--rf-g600) !important; border-color: transparent !important; color: #fff !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 1px 2px rgb(20 20 20 / .14) !important;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .hs-save-btn.primary, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2):hover:not(:disabled) {
   background: var(--rf-g700) !important; border-color: transparent !important; color: #fff !important;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2):active:not(:disabled) {
   background: var(--rf-g800) !important;
 }
 /* 禁用主按钮：灰底灰字。原来是「淡绿底白字」，看着像正在加载。 */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .hs-save-btn.primary, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2):disabled {
   background: #e7eaee !important; color: var(--rf-ink-4) !important; border-color: transparent !important; box-shadow: none !important; opacity: 1 !important;
 }
 
 /* 幽灵 */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) .dsx-btn.ghost:not(#rf):not(#rf2) {
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) .dsx-btn.ghost:not(#rf):not(#rf2) {
   background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--rf-ink-2) !important;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) .dsx-btn.ghost:not(#rf):not(#rf2):hover:not(:disabled) { background: var(--rf-hover) !important; color: var(--rf-ink-1) !important; border-color: transparent !important; }
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) .dsx-btn.ghost:not(#rf):not(#rf2):hover:not(:disabled) { background: var(--rf-hover) !important; color: var(--rf-ink-1) !important; border-color: transparent !important; }
 /* 灰底（页头、工具行）上的幽灵按钮自动变次要按钮 —— 规范 v3.1 的约定，保留 */
 html[data-family="ivy"] :is(.dsx-head-actions, .dsx-toolbar, .ads-toolbar, .skx-toolbar, .capx-section-hd, .tlx-deep) .dsx-btn.ghost:not(#rf):not(#rf2) {
   background: #fff !important; border-color: var(--rf-line-2) !important; box-shadow: var(--rf-sh-xs) !important; color: var(--rf-ink-1) !important;
 }
 
 /* 危险：白底红字；实心红只留给确认对话框（.rf-btn.danger-solid / 对话框里的 danger） */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.danger, .dsx-btn.tmx-danger, .rf-btn.danger, .tbtn.danger, .cds-btn-danger):not(#rf):not(#rf2) {
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.danger, .dsx-btn.tmx-danger, .rf-btn.danger, .tbtn.danger, .cds-btn-danger):not(#rf):not(#rf2) {
   background: #fff !important; color: var(--rf-bad) !important; border-color: var(--rf-line-2) !important;
 }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.danger, .dsx-btn.tmx-danger, .rf-btn.danger, .tbtn.danger, .cds-btn-danger):not(#rf):not(#rf2):hover:not(:disabled) {
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.danger, .dsx-btn.tmx-danger, .rf-btn.danger, .tbtn.danger, .cds-btn-danger):not(#rf):not(#rf2):hover:not(:disabled) {
   background: var(--rf-bad-bg) !important; border-color: var(--rf-bad-line) !important; color: var(--rf-bad) !important;
 }
 /* 幽灵按钮里的破坏性动作（用户管理「删除」）保持红字：上面的幽灵按钮规则统一了颜色，这里再提一档 */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3) { color: var(--rf-bad) !important; }
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3):hover:not(:disabled) { background: var(--rf-bad-bg) !important; color: var(--rf-bad) !important; }
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3) { color: var(--rf-bad) !important; }
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3):hover:not(:disabled) { background: var(--rf-bad-bg) !important; color: var(--rf-bad) !important; }
 html[data-family="ivy"] :is(.app-dialog, .confirm-card, .rf-dialog) :is(.dsx-btn.danger, .confirm-ok-danger):not(#rf):not(#rf2):not(#rf3) {
   background: var(--rf-bad) !important; color: #fff !important; border-color: transparent !important;
 }
 
 /* 小号 */
-html[data-family="ivy"] :is(.content:not(.content-terminal), .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.sm, .cp-btn.tiny, .ds-btn.sm, .rf-btn.sm):not(#rf):not(#rf2) {
+html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.sm, .cp-btn.tiny, .ds-btn.sm, .rf-btn.sm):not(#rf):not(#rf2) {
   height: 28px !important; min-height: 28px !important; padding: 0 10px !important; font-size: 13px !important; border-radius: 6px !important; gap: 5px;
 }
 /* 链接按钮 */
@@ -580,25 +558,8 @@ html[data-family="ivy"] .sb .sb-ws-count:not(#rf) { font-family: var(--x-num); f
 .itx-lang.on { font-weight: 500 !important; }
 .itx-newfolder { display: inline-flex; align-items: center; gap: 4px; }
 
-/* 服务器监控 */
-.rf-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--t3); margin-right: 6px; vertical-align: 2px; flex-shrink: 0; }
-.rf-dot.good { background: var(--x-good, var(--acc)); }
-.rf-dot.warn { background: var(--x-warn, var(--amber)); }
-.rf-dot.bad { background: var(--x-bad, var(--red)); }
-.dsx-pill > .rf-dot { margin-right: 5px; vertical-align: 1px; }
-.rf-memtip { padding: 14px 16px !important; }
-.rf-memtip-hd { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--t); margin-bottom: 8px; }
-.rf-memtip-hd svg { color: var(--acc); }
-.rf-memtip-bd { font-size: 13px; color: var(--t2); line-height: 1.9; }
-.rf-memtip-bd b { font-weight: 500; color: var(--t); }
-.rf-memtip-sum { margin-top: 4px; color: var(--t3); }
 .content :is(.g4, .g3):has(> .met) > .met { box-shadow: none !important; }
-.content .proc-action { height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
-  background: var(--x-card, var(--bg1)); border: 1px solid var(--x-line-2, var(--b2)); color: var(--x-bad, var(--red)); }
-.content .proc-action:hover:not(:disabled) { background: var(--x-bad-soft, rgba(248,113,113,.08)); border-color: color-mix(in srgb, var(--x-bad, var(--red)) 30%, transparent); }
-.content .proc-action.safe, .content .proc-action.warn { background: var(--x-card, var(--bg1)); color: var(--x-bad, var(--red)); }
-.sb-menu-tail { display: inline-flex; align-items: center; gap: 4px; }
-.sb-menu-tail svg, .sb-menu-ic svg { flex-shrink: 0; }
+.sb-menu-ic svg { flex-shrink: 0; }
 
 /* 市场看板：涨跌 / 星级从字符换成图标 */
 .mt-alert-dir { display: inline-grid; vertical-align: -2px; }
@@ -727,7 +688,7 @@ html[data-family="ivy"] .heat-l5 { background: var(--rf-heat-5); }
 /* ── v4.1f 登录页（亮色，维护者要求「用心设计、偏亮色」）──────────────────────
    整页一层浅薄荷底 + 三团柔光（绿 / 薄荷 / 一点蓝）+ 渐隐的点阵；左边标语 + 四个能力标签 +
    一组浮起来的白卡（工作台示意：销售额柱、ACOS 环、站点国旗、任务完成），右边白色表单卡。
-   手机上只留表单卡，底色一样。其他主题不显示品牌区（下面的 display:none）。 */
+   手机上只留表单卡。 */
 .login-art { display: none; }
 html[data-family="ivy"] .login-wrap:not(#rf) {
   background:
@@ -866,7 +827,7 @@ html[data-family="ivy"] .content[data-tone="traffic"] { --page-tone: var(--viz-t
 html[data-family="ivy"] .content[data-tone="ads"] { --page-tone: var(--viz-ads); }
 html[data-family="ivy"] .content[data-tone="refund"] { --page-tone: var(--viz-refund); --page-a: 7%; --page-b: 14%; }
 html[data-family="ivy"] .content[data-tone="brand"] { --page-a: 6%; --page-b: 13%; }
-html[data-family="ivy"] .app .content[data-tone]:not(.content-terminal):not(#rf) {
+html[data-family="ivy"] .app .main > .content[data-tone]:not(#rf) {
   /* !important：ds.css / ds-craft 的 `:root .content:not(.content-fullpage) { background: … !important }`
      是简写，会把 background-image 一起清成 none */
   background-color: var(--rf-canvas) !important;
@@ -910,40 +871,3 @@ html[data-family="ivy"] .app > .sb .sb-acct:not(#rf):hover { background: rgb(255
    Windows 的 Segoe UI 没有 500 这一档，500 会落回 400，所以指标数字直接用 600。 */
 html[data-family="ivy"] .content :is(.dsx-metric-value, .dsx-stat .dsx-metric-value, .ads-kpi-value, .dsx-kpi-value):not(#rf) { font-weight: 600 !important; }
 html[data-family="ivy"] .content :is(.dsx-card-title, .dsx-mboard-title, .dsx-card-hd h2, .dsx-card-hd h3):not(#rf) { font-weight: 600 !important; color: var(--rf-ink-1) !important; }
-
-/* ══ 常春藤·白（ivy-white，2026-12-03 起的默认主题）══════════════════════════
-   维护者原话：「现在这套绿色的保留，另外再做一款背景和侧边栏背景都是纯白色的作为默认主题」。
-   上面所有精装规则全家族共用（选择器都是 [data-family=ivy]），这里只改「底」：
-   · 内容区、侧栏都是 #fff；板块顶部的色调光晕关掉（白主题的意义就是没有底色）。
-   · 层次只靠发丝线：侧栏右边一条线；卡片去掉投影、描边加深一档到 --rf-line（纯白上 .07 的描边几乎看不见）。
-   · 侧栏选中项不能再用「白卡浮起」（白底上白卡等于没选中）→ 浅绿底 + 左侧亮绿竖条 + 深绿字。
-   提权：每条比 v4.1f 那组多一个 :not(#rw)，并且只写 ivy-white 一个属性值。 */
-:root[data-theme="ivy-white"] {
-  --rf-canvas: #ffffff;
-  --x-canvas: #ffffff;
-  --ds-page: #ffffff;
-  --rf-wash: #f7f8fa;
-}
-html[data-theme="ivy-white"] .app .content:not(#rf):not(#rw),
-html[data-theme="ivy-white"] .app .content[data-tone]:not(.content-terminal):not(#rf):not(#rw) {
-  background: #ffffff !important;
-  background-image: none !important;
-}
-html[data-theme="ivy-white"] .app > .sb:not(#rf):not(#rw) {
-  background: #ffffff !important;
-  border-right: 1px solid var(--rf-line) !important;
-  box-shadow: none !important;
-  --rf-hover: rgb(20 20 20 / .045);
-}
-html[data-theme="ivy-white"] .app > .sb .ni:not(#rf):not(#rw):hover:not(.active),
-html[data-theme="ivy-white"] .app > .sb .sb-acct:not(#rf):not(#rw):hover { background: rgb(20 20 20 / .045) !important; }
-html[data-theme="ivy-white"] .app > .sb .ni.active:not(#rf):not(#rw) {
-  background: var(--rf-g50) !important; color: var(--rf-g700) !important; font-weight: 600 !important; box-shadow: none !important;
-}
-html[data-theme="ivy-white"] .app > .sb .ni.active:not(#rf):not(#rw) :is(.ic, .ic svg) { color: var(--rf-g600) !important; }
-html[data-theme="ivy-white"] .app > .sb .ni-count:not(#rf):not(#rw) { background: var(--rf-neutral-bg) !important; }
-html[data-theme="ivy-white"] .content .dsx-card:not(#rf):not(#rw) {
-  border-color: var(--rf-line) !important; box-shadow: none !important;
-}
-/* 顶栏（手机端菜单按钮那条）和内容区同色 */
-html[data-theme="ivy-white"] .app .topbar:not(#rf):not(#rw) { background: #ffffff !important; }

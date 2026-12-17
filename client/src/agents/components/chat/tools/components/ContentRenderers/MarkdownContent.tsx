@@ -12,7 +12,7 @@ interface MarkdownContentProps {
  */
 export const MarkdownContent: React.FC<MarkdownContentProps> = ({
   content,
-  className = 'mt-1 prose prose-sm max-w-none dark:prose-invert'
+  className = 'mt-1 prose prose-sm max-w-none'
 }) => {
   return (
     <Markdown className={className}>

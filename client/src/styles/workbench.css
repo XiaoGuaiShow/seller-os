@@ -1,4 +1,4 @@
-/* SellerOS workbench theme — dark terminal style. Ported from the design mock. */
+/* SellerOS 工作台 */
 
 /* ── 自带字库（public/fonts/，不走 npm 也不走 CDN）─────────────────────────
  *
@@ -54,419 +54,23 @@
   ::-webkit-scrollbar-thumb:hover{background:var(--t3)}
   ::-webkit-scrollbar-corner{background:transparent}
 }
-/* ── 字号刻度 ──────────────────────────────────────────────────────────
- *
- * **这是一张按旧值命名的间接表，不是语义刻度。** 名字就是它原本的像素值
- * （--fs-105 = 10.5px），所以下面 16 套主题一个字都不用改、也不会有任何变化。
- *
- * 语义刻度活在**主题块**里：门道那两套把多个 token 映射到同一个值，
- * 从而把这里的 17 档压成它自己的 5 档（10.5 / 12 / 13.5 / 15 / 19）：
- *
- *     :root                  --fs-9:9px     --fs-10:10px    --fs-11:11px
- *     [data-theme=mendao-*]  --fs-9:10.5px  --fs-10:12px    --fs-11:12px
- *
- * 为什么不直接做成 5 个语义 token：现有 874 处字号散在 17 个不同的值上，
- * 压进 5 档就意味着 10px 和 11px 被合并——那是在悄悄改 16 套主题的排版。
- * 间接表换来的是"新主题能重排刻度，旧主题逐像素不动"。
- *
- * ≥17px 的 19 处没有进表：那些是大号数字和标题，本来就不小。
- */
-:root{
-  --fs-7:7px;--fs-75:7.5px;--fs-8:8px;--fs-85:8.5px;--fs-9:9px;--fs-95:9.5px;
-  --fs-10:10px;--fs-105:10.5px;--fs-11:11px;--fs-115:11.5px;--fs-12:12px;
-  --fs-125:12.5px;--fs-13:13px;--fs-135:13.5px;--fs-14:14px;--fs-15:15px;--fs-16:16px;
 
-  /* agents 子树的中性灰阶（tailwind.config 的 gray 指过来）。
-     这里就是今天那份静态色阶的原值，所以 16 套主题一个像素都不会变；
-     门道两套在 mendao-tokens.css 里覆盖它。 */
-  --ag-n50:245 245 245;--ag-n100:235 235 235;--ag-n200:214 214 214;
-  --ag-n300:184 184 184;--ag-n400:144 144 144;--ag-n500:110 110 110;
-  --ag-n600:80 80 80;--ag-n700:56 56 56;--ag-n800:38 38 38;
-  --ag-n900:28 28 28;--ag-n950:17 17 17;
+.brand-logo{display:inline-flex;flex-shrink:0;line-height:0;vertical-align:middle}
 
-  /* 终端皮肤与"压在强调色上的前景"。
-     这五个以前是散在正文里的 74 处写死色值（.term* / .cell-* / .act-* /
-     各种 `color:#fff` 的主按钮），是换主题时最容易漏的一批 —— grep 调色板
-     区域根本看不到它们。取值就是原来的字面量，所以 16 套主题零变化。
-
-     **on-acc 不是"白色"，是"压在强调色上的前景色"**：`.ap-approve` 那类
-     深底白字的按钮，白色是因为底是强调色，不是因为它想要白。名字说清这件事，
-     门道主题才知道该给什么值。 */
-  /* 常春藤绿 —— 品牌色，不跟主题强调色走。
-     它标的是"这是 SellerOS 在想"，和主题选了什么颜色无关（就像 logo 不该被主题改色）。
-     基础值取比品牌原值亮一档，因为 18 套主题里绝大多数是暗底；浅底那几套下面压回
-     官网在用的 #5B9334。 */
-  --ivy:#6DAF3F;
-  --term-bg:#000;        /* 终端/shell 的实心底 */
-  --term-bar:#1a1a1a;    /* 终端工具条与分隔线 */
-  --term-fg:#00ff88;     /* 终端正文（那个经典的荧光绿）*/
-  --on-acc:#fff;         /* 强调色底上的浅色前景 */
-  --on-acc-ink:#000;     /* 强调色底上的深色前景 */
-}
-
-/* ── Terminal Green (default dark) ── */
-:root{
-  --bg:rgba(12,12,12,.72);--bg1:rgba(17,17,17,.76);--bg2:rgba(22,22,22,.72);--bg3:rgba(28,28,28,.68);
-  --b:#262626;--b2:#383838;--brd:var(--b);
-  --t:#e8e8e8;--t2:#a8a8a8;--t3:#747474;
-  --acc:#4ade80;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --font:'JetBrains Mono','Fira Code','SF Mono',Menlo,Consolas,monospace;
-  --sans:'Inter',system-ui,sans-serif;--r:4px;
-  --grain-opacity:.50;
-  --warm-glow:rgba(74,222,128,.16);
-  --bg-cover:rgba(12,12,12,.80);
-}
-/* 浅底皮肤统一压回官网在用的品牌深绿。基础值 #6DAF3F 是给暗底调的，压在近白底上
-   对比度只有 2.5:1（图形元素的下限是 3:1）—— 而这个颜色现在扛着"正在思考""正在跑"
-   "哪一步在做"这些真信息，不是装饰。换成 #5B9334 之后是 3.5:1（纯白底 3.7:1）。
-   月岩自己那份 --ivy 留在下面的块里（同值），改动前后逐字一致。 */
-[data-theme=quiet-light],[data-theme=mendao-light],[data-theme=lucent-light]{--ivy:#5B9334}
-[data-family="ivy"]{--ivy:#3d5a2a}
-
-/* ── Moonstone (light) ── */
-[data-theme=light]{
-  --ivy:#5B9334;
-  --bg:rgba(240,240,238,.70);--bg1:rgba(255,255,255,.76);--bg2:rgba(248,248,246,.72);--bg3:rgba(239,239,237,.68);
-  --b:#dededb;--b2:#c8c8c4;--brd:var(--b);
-  --t:#111111;--t2:#555550;--t3:#a0a09a;
-  --acc:#16a34a;
-  --blue:#2563eb;--amber:#d97706;--red:#dc2626;--purple:#7c3aed;--cyan:#0891b2;
-  --font:'Inter',system-ui,sans-serif;
-  --grain-opacity:.22;
-  --warm-glow:rgba(22,163,74,.10);
-  --bg-cover:rgba(240,240,238,.84);
-}
-/* ── Deep Space (electric blue) ── */
-[data-theme=deep-space]{
-  --bg:rgba(6,12,24,.72);--bg1:rgba(10,16,32,.76);--bg2:rgba(14,22,40,.72);--bg3:rgba(19,32,58,.68);
-  --b:#1e2d4a;--b2:#2d4266;--brd:var(--b);
-  --t:#c8deff;--t2:#84a8cc;--t3:#527098;
-  --acc:#4d8fff;
-  --blue:#38bdf8;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.48;
-  --warm-glow:rgba(77,143,255,.20);
-  --bg-cover:rgba(6,12,24,.80);
-}
-/* ── Smoke & Gold (amber) ── */
-[data-theme=smoke-gold]{
-  --bg:rgba(12,12,10,.72);--bg1:rgba(17,17,16,.76);--bg2:rgba(24,24,22,.72);--bg3:rgba(31,30,27,.68);
-  --b:#2e2d28;--b2:#454440;--brd:var(--b);
-  --t:#e8e0cc;--t2:#aaa090;--t3:#72706a;
-  --acc:#f0a030;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.50;
-  --warm-glow:rgba(240,160,48,.26);
-  --bg-cover:rgba(12,12,10,.80);
-}
-/* ── Catppuccin Mocha (lavender) ── */
-[data-theme=catppuccin]{
-  --bg:rgba(17,17,27,.72);--bg1:rgba(30,30,46,.76);--bg2:rgba(36,36,56,.72);--bg3:rgba(42,42,64,.68);
-  --b:#383850;--b2:#4e4e6c;--brd:var(--b);
-  --t:#cdd6f4;--t2:#b8bdd4;--t3:#787b94;
-  --acc:#cba6f7;
-  --blue:#89b4fa;--amber:#f9e2af;--red:#f38ba8;--purple:#cba6f7;--cyan:#89dceb;
-  --grain-opacity:.44;
-  --warm-glow:rgba(203,166,247,.18);
-  --bg-cover:rgba(17,17,27,.80);
-}
-/* ── Hermes (teal canvas + cream) ── */
-[data-theme=hermes]{
-  --bg:rgba(4,28,28,.72);--bg1:rgba(14,35,34,.76);--bg2:rgba(21,43,40,.72);--bg3:rgba(29,53,50,.68);
-  --b:#2b3e3a;--b2:#3e5450;--brd:var(--b);
-  --t:#ffe6cb;--t2:#a89e92;--t3:#6e7472;
-  --acc:#e8a84a;
-  --blue:#6ecfcf;--amber:#ffbd38;--red:#f87a7a;--purple:#c49ff5;--cyan:#4dd4c0;
-  --font:'Inter',system-ui,sans-serif;
-  --grain-opacity:.55;
-  --warm-glow:rgba(255,189,56,.35);
-  --bg-cover:rgba(4,28,28,.80);
-}
-
-/* ── Klein Blue (IKB ultramarine) ── */
-[data-theme=klein]{
-  --bg:rgba(0,6,20,.72);--bg1:rgba(0,10,30,.76);--bg2:rgba(0,16,46,.72);--bg3:rgba(0,22,62,.68);
-  --b:#0c1e44;--b2:#1a306a;--brd:var(--b);
-  --t:#c8d8ff;--t2:#7494d4;--t3:#4060aa;
-  --acc:#4d7fff;
-  --blue:#38bdf8;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.52;
-  --warm-glow:rgba(30,60,220,.28);
-  --bg-cover:rgba(0,6,20,.82);
-}
-/* ── Mars Green (military earth) ── */
-[data-theme=mars]{
-  --bg:rgba(8,10,4,.72);--bg1:rgba(12,16,6,.76);--bg2:rgba(18,24,10,.72);--bg3:rgba(25,32,14,.68);
-  --b:#28341a;--b2:#3c4e28;--brd:var(--b);
-  --t:#ced8b8;--t2:#96a87c;--t3:#606e4a;
-  --acc:#8aad3c;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.50;
-  --warm-glow:rgba(100,140,30,.22);
-  --bg-cover:rgba(8,10,4,.82);
-}
-/* ── Hermès Orange ── */
-[data-theme=hermes-orange]{
-  --bg:rgba(14,7,3,.72);--bg1:rgba(22,11,5,.76);--bg2:rgba(30,17,7,.72);--bg3:rgba(40,23,9,.68);
-  --b:#3a1e0c;--b2:#582e14;--brd:var(--b);
-  --t:#ffe4cc;--t2:#b88c6c;--t3:#7e5a48;
-  --acc:#f46020;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.52;
-  --warm-glow:rgba(244,96,32,.32);
-  --bg-cover:rgba(14,7,3,.82);
-}
-/* ── Burgundy Red ── */
-[data-theme=burgundy]{
-  --bg:rgba(12,3,6,.72);--bg1:rgba(20,5,10,.76);--bg2:rgba(30,8,16,.72);--bg3:rgba(40,11,22,.68);
-  --b:#3c1020;--b2:#5a1830;--brd:var(--b);
-  --t:#f2d4dc;--t2:#b87888;--t3:#7a4c58;
-  --acc:#c03060;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.52;
-  --warm-glow:rgba(180,30,60,.30);
-  --bg-cover:rgba(12,3,6,.82);
-}
-/* ── Mummy Brown (Egyptian amber) ── */
-[data-theme=mummy]{
-  --bg:rgba(14,9,5,.72);--bg1:rgba(22,14,8,.76);--bg2:rgba(32,21,11,.72);--bg3:rgba(42,28,16,.68);
-  --b:#3c2818;--b2:#583e28;--brd:var(--b);
-  --t:#ead8c0;--t2:#b49c7c;--t3:#7a6858;
-  --acc:#c87838;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.54;
-  --warm-glow:rgba(180,100,40,.28);
-  --bg-cover:rgba(14,9,5,.82);
-}
-/* ── Prussian Blue ── */
-[data-theme=prussian]{
-  --bg:rgba(0,8,14,.72);--bg1:rgba(0,12,22,.76);--bg2:rgba(2,18,34,.72);--bg3:rgba(4,26,46,.68);
-  --b:#0a2030;--b2:#163048;--brd:var(--b);
-  --t:#c0d8ee;--t2:#6494b8;--t3:#3a6490;
-  --acc:#2d8ab5;
-  --blue:#38bdf8;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.50;
-  --warm-glow:rgba(30,100,160,.22);
-  --bg-cover:rgba(0,8,14,.82);
-}
-/* ── Tiffany Blue ── */
-[data-theme=tiffany]{
-  --bg:rgba(4,14,12,.72);--bg1:rgba(6,20,18,.76);--bg2:rgba(8,28,26,.72);--bg3:rgba(10,38,34,.68);
-  --b:#103028;--b2:#1c4840;--brd:var(--b);
-  --t:#c0eeea;--t2:#5eb4ae;--t3:#327872;
-  --acc:#50c0b8;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.46;
-  --warm-glow:rgba(70,190,180,.18);
-  --bg-cover:rgba(4,14,12,.82);
-}
-/* ── Titian Red (venetian gold-red) ── */
-[data-theme=titian]{
-  --bg:rgba(12,7,3,.72);--bg1:rgba(20,12,5,.76);--bg2:rgba(30,18,7,.72);--bg3:rgba(40,25,9,.68);
-  --b:#381808;--b2:#542810;--brd:var(--b);
-  --t:#f0dcc4;--t2:#b48c6c;--t3:#7a5c48;
-  --acc:#c86030;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.52;
-  --warm-glow:rgba(200,80,30,.28);
-  --bg-cover:rgba(12,7,3,.82);
-}
-/* ── Schönbrunn Yellow (imperial gold) ── */
-[data-theme=schonbrunn]{
-  --bg:rgba(12,10,3,.72);--bg1:rgba(20,17,4,.76);--bg2:rgba(30,25,6,.72);--bg3:rgba(40,33,8,.68);
-  --b:#383010;--b2:#544818;--brd:var(--b);
-  --t:#f8f0c0;--t2:#b4ac6c;--t3:#7a7244;
-  --acc:#e8b01a;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.52;
-  --warm-glow:rgba(240,170,20,.30);
-  --bg-cover:rgba(12,10,3,.82);
-}
-/* ── Bordeaux Red (deep wine) ── */
-[data-theme=bordeaux]{
-  --bg:rgba(10,3,8,.72);--bg1:rgba(18,5,14,.76);--bg2:rgba(26,8,22,.72);--bg3:rgba(36,11,30,.68);
-  --b:#320e28;--b2:#4e1840;--brd:var(--b);
-  --t:#f0d0e8;--t2:#b478ac;--t3:#7a4878;
-  --acc:#b03280;
-  --blue:#60a5fa;--amber:#fbbf24;--red:#f87171;--purple:#a78bfa;--cyan:#22d3ee;
-  --grain-opacity:.52;
-  --warm-glow:rgba(160,30,110,.26);
-  --bg-cover:rgba(10,3,8,.82);
-}
-
-/* ══ 门道 · 线条直角风 ═══════════════════════════════════════════════════
- *
- * 调色板在 styles/mendao-tokens.css（--md-* 前缀）。这两块只做**接线**：
- * 把 ops 自己的变量名指过去。分成两个文件是因为一份是"门道有哪些颜色"，
- * 一份是"ops 的哪个位置用哪一支"——后者才是这里要表达的东西。
- *
- * 三处和其余 16 套不一样的地方，都是有意的：
- *
- * ① **表面是不透明的。** 其余 16 套的 --bg/--bg1/--bg2/--bg3 是半透明 rgba，
- *    层次靠底下那张 /art/bg.webp 叠出来。门道语汇里没有背景画的位置，所以
- *    --bg-cover 设成不透明（把画完全盖住）、颗粒和暖角晕关掉，四级表面
- *    改用四支实色（canvas→paper→wash→sink）自己拉开层次。
- *
- * ② **--acc 是 info 蓝，不是门道的 accent 红。** ops 里 var(--acc) 用了 615 处，
- *    其中 197 处是 color-mix 派生，语义压倒性地是"可点/进行中/选中/进度"
- *    —— 这正是门道 info 的定义。用朱红会让整个界面看起来一直在报警。
- *    门道最有辨识度的"主按钮墨底反白"由单独的 --acc-ink 承担。
- *
- * ③ **--fs-* 在这里被重排成门道的刻度。** 上面那张表是按旧值命名的间接表
- *    （17 档），这里把它压成 10.5 / 12 / 13.5 / 15 四档。ops 现在大量 8~9px
- *    的中文标签就是"不够大气"的根因；门道最小档是 10.5px。
- *    ≥17px 的 19 处字面量没进表，它们继续充当 display 档。
- * ═══════════════════════════════════════════════════════════════════════ */
-[data-theme="mendao-light"],
-[data-theme="mendao-dark"]{
-  /* 四级表面：全部不透明 */
-  --bg:var(--md-canvas);--bg1:var(--md-paper);--bg2:var(--md-wash);--bg3:var(--md-sink);
-  /* 分级线宽：结构线 / 发丝线 */
-  --b:var(--md-rule);--b2:var(--md-hair);--brd:var(--b);
-  /* 三级文字 */
-  --t:var(--md-ink);--t2:var(--md-muted);--t3:var(--md-faint);
-  /* 强调色见 ② */
-  --acc:var(--md-brand);
-  --acc-ink:var(--md-ink);
-  /* 语义色一一对应 */
-  --blue:var(--md-info);--amber:var(--md-warn);--red:var(--md-accent);
-  --purple:var(--md-hint);--cyan:var(--md-calm);
-  /* 门道用系统黑体，不用等宽（等宽留给数字、代码和元信息） */
-  --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
-  --sans:var(--font);
-  /* 背景画三件套：关掉。遮罩设成不透明的页面底色，把画完全盖住 */
-  --grain-opacity:0;
-  --warm-glow:transparent;
-  --bg-cover:var(--md-canvas);
-  /* 终端与"压在强调色上的前景"。门道浅色下终端不再是一块死黑：
-     底用 sink（灰阶最深那档）、正文用语法色里的字符串绿，和 One Light
-     的代码块是同一套色。on-acc 走 canvas —— 强调色是 info 蓝，压在上面的
-     前景应该是页面底色，深浅两套都成立。 */
-  --term-bg:var(--md-sink);
-  --term-bar:var(--md-rule);
-  --term-fg:rgb(var(--md-c-syn-str));
-  --on-acc:var(--md-canvas);
-  --on-acc-ink:var(--md-canvas);
-  /* 字号刻度重排（见 ③）。**2026-08-17 整体上调一档**：
-     和 ChatGPT / DeepSeek Harness 并排一比，原来的 10.5/12/13.5/15 明显偏小，
-     长时间看吃力 —— 那两家的正文都在 14~16px。四档整体抬到 12/13.5/15/17。 */
-  --fs-7:12px;--fs-75:12px;--fs-8:12px;--fs-85:12px;--fs-9:12px;--fs-95:12px;
-  --fs-10:13.5px;--fs-105:13.5px;--fs-11:13.5px;
-  --fs-115:15px;--fs-12:15px;--fs-125:15px;--fs-13:15px;
-  --fs-135:17px;--fs-14:17px;--fs-15:17px;--fs-16:17px;
-}
-
-/* ══ 静谧 · 无边框阅读风 ═══════════════════════════════════════════════════
- *
- * 调色板继承门道（见 mendao-tokens.css 里"静谧的三处偏移"）。这一块只做接线，
- * 和门道那一块逐行对应，**只有三处不同**，其余照抄：
- *
- * ① **字号刻度是阅读尺度，不是控制台尺度。** 门道压成 10.5/12/13.5/15 四档，
- *    对一个"看一眼数据就走"的控制台成立；但这个产品现在主体是**任务台的长
- *    对话**，正文 13.5px 读一屏就累，观感上也就是用户说的"不大气"。这里抬成
- *    12/13/15/17，正文落在 15、聊天正文再由 quiet-skin 单独提到 16。
- *    ——"杂乱"有一半是排版尺度问题，不是线条问题，这一条单独治那一半。
- *
- * ② **保留圆角（--r:10px）。** 门道的 flat 皮肤把全站圆角归零，那是它"线条
- *    直角"语汇的一部分；静谧的参照系是 ChatGPT / iOS，形状语言是**软角 + 无边框**。
- *    所以静谧走自己的 quiet 皮肤（styles/quiet-skin.css），不复用 flat。
- *
- * ③ **--b 与 --b2 的角色对调着用。** 静谧里绝大多数边框会被 quiet 皮肤删掉，
- *    活下来的几条（输入框、审批卡、表单控件）应该是**能看见但不抢眼**的那档，
- *    所以 --b 走 rule（已经收窄到接近发丝）、--b2 用 faint 的淡混合当 hover/focus
- *    的那一档，而不是像门道那样 --b2 更细。
- * ═══════════════════════════════════════════════════════════════════════ */
-[data-theme="quiet-light"],
-[data-theme="quiet-dark"]{
-  /* 四级表面：全部不透明 */
-  --bg:var(--md-canvas);--bg1:var(--md-paper);--bg2:var(--md-wash);--bg3:var(--md-sink);
-  /* 线：见 ③ */
-  --b:var(--md-rule);--b2:var(--md-faint);--brd:var(--b);
-  /* 三级文字 */
-  --t:var(--md-ink);--t2:var(--md-muted);--t3:var(--md-faint);
-  /* 强调色 = **品牌绿**（logo 那支嫩芽的颜色）。原来绑的是 info 蓝，
-     结果整套界面的"可点/选中/进行中"全是蓝的 —— 那是通用信息色，不是这个产品的颜色。
-     语义蓝 --blue 仍然是蓝的，两者不混用。 */
-  --acc:var(--md-brand);
-  --acc-ink:var(--md-ink);
-  /* 语义色一一对应 */
-  --blue:var(--md-info);--amber:var(--md-warn);--red:var(--md-accent);
-  --purple:var(--md-hint);--cyan:var(--md-calm);
-  /* 系统黑体（等宽留给数字、代码和元信息） */
-  --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
-  --sans:var(--font);
-  /* 背景画三件套：关掉 */
-  --grain-opacity:0;
-  --warm-glow:transparent;
-  --bg-cover:var(--md-canvas);
-  /* 终端与"压在强调色上的前景" */
-  --term-bg:var(--md-sink);
-  --term-bar:var(--md-rule);
-  --term-fg:rgb(var(--md-c-syn-str));
-  --on-acc:var(--md-canvas);
-  --on-acc-ink:var(--md-canvas);
-  /* 圆角，见 ② */
-  --r:10px;
-  /* 字号刻度重排为阅读尺度，见 ①。**2026-08-17 再上调一档** —— 见门道那块的说明。 */
-  --fs-7:13px;--fs-75:13px;--fs-8:13px;--fs-85:13px;--fs-9:13px;--fs-95:13px;
-  --fs-10:14.5px;--fs-105:14.5px;--fs-11:14.5px;
-  --fs-115:16px;--fs-12:16px;--fs-125:16px;--fs-13:16px;
-  --fs-135:18.5px;--fs-14:18.5px;--fs-15:18.5px;--fs-16:18.5px;
-}
-
-/* ══ 琉璃 · 材质风 ═════════════════════════════════════════════════════════
- *
- * 调色板在 styles/lucent-tokens.css（--lc-* 前缀），形状层复用静谧的
- * styles/quiet-skin.css，材质/高度/动效的增量在 styles/lucent-skin.css。
- * 这一块只做**接线**：把 ops 自己的变量名指过去。
- *
- * 和静谧那一块逐行对应，**只有四处不同**：
- *
- * ① **--acc 是品牌绿，但 --acc-ink 换成了 brand-text。**
- *    #16a34a 压在纯白上 3.3:1 —— 当底色（按钮底、指示点、进度条）没问题，
- *    当**文字**（选中的侧栏项、可点的链接、强调数字）就不够。ops 里
- *    `color:var(--acc)` 和 `background:var(--acc)` 都大量存在，一个值不可能
- *    同时对两边成立，所以拆成两支：--acc 管填充、--acc-ink 管文字。
- *    深色下两者同值（亮绿在近黑底上 10.8:1，本来就够）。
- *
- * ② **--b 走 hair、--b2 走 rule**，比静谧再退一档。
- *    静谧里活下来的边框要"能看见但不抢眼"；琉璃在此之上还有材质那圈
- *    0.5px 内描边在表达边界，所以常规线可以更细，把 rule 让给
- *    hover / focus 那一档用。
- *
- * ③ **字号刻度：正文 15px，元信息档比静谧密一档（12.5 / 13.5）。**
- *    静谧把小字从 8~9px 一路抬到 13px 解决了可读性，代价是一屏看到的行变少。
- *    琉璃的解法是把"字太小"和"看得少"拆开 —— **正文尺度不退**（15px），
- *    只让元信息档（时间戳、单位、面包屑）回到 12.5/13.5。这两档承载的是
- *    "扫一眼"的信息，不是"读"的信息。
- *
- * ④ **--r 走 --r-md（12px）而不是一个拍脑袋的全局值。**
- *    全站 1219 处引用 --r，它实际上就是"卡片档"的半径。其余四档由
- *    lucent-skin.css 按元素点名分配。
- * ═══════════════════════════════════════════════════════════════════════ */
-[data-theme="lucent-light"],
-:is([data-family="ivy"], [data-family="zhumo"]),
-[data-theme="lucent-dark"]{
+/* 常春藤·绿。外部智能体和业务页面共用同一套颜色。 */
+[data-family="ivy"]{
+  color-scheme:light;
+  --ivy:#3d5a2a; /* 任务进度与思考提示用深绿 */
   /* 四级表面：全部不透明（半透明只出现在材质那四档里，见 lucent-tokens.css） */
   --bg:var(--lc-canvas);--bg1:var(--lc-paper);--bg2:var(--lc-wash);--bg3:var(--lc-sink);
-  /* 线：见 ② */
   --b:var(--lc-hair);--b2:var(--lc-rule);--brd:var(--b);
   /* 三级文字 */
   --t:var(--lc-ink);--t2:var(--lc-muted);--t3:var(--lc-faint);
-  /* 强调色：填充与文字分家，见 ① */
   --acc:var(--lc-brand);
   --acc-ink:var(--lc-brand-text);
   /* 语义色一一对应 */
   --blue:var(--lc-info);--amber:var(--lc-warn);--red:var(--lc-accent);
   --purple:var(--lc-hint);--cyan:var(--lc-calm);
-  /* 系统黑体（等宽留给数字、代码和元信息） */
-  --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
-  --sans:var(--font);
-  /* 背景画三件套：关掉。层次由材质和高度承担，不由一张画承担 —— 而且那张画
-     会从每一块玻璃底下透上来，等于给所有浮层糊了一层花纹。 */
-  --grain-opacity:0;
-  --warm-glow:transparent;
-  --bg-cover:var(--lc-canvas);
   /* 终端：底用 sink（灰阶最深那档）、正文用语法色里的字符串绿。
      浅色下终端不该是一块死黑 —— 那是整屏唯一一个反色的洞。 */
   --term-bg:var(--lc-sink);
@@ -475,44 +79,18 @@
   /* 压在强调色上的前景。--acc 是实心品牌绿，压在上面的应该是内容区底色。 */
   --on-acc:var(--lc-canvas);
   --on-acc-ink:var(--lc-canvas);
-  /* 卡片档半径，见 ④ */
-  --r:var(--r-md);
-  /* 字号刻度，见 ③ */
+  /* 字号刻度 */
   --fs-7:13.5px;--fs-75:13.5px;--fs-8:13.5px;--fs-85:13.5px;--fs-9:13.5px;--fs-95:13.5px;
   --fs-10:14.5px;--fs-105:14.5px;--fs-11:14.5px;
   --fs-115:16px;--fs-12:16px;--fs-125:16px;--fs-13:16px;
   --fs-135:21px;--fs-14:21px;--fs-15:21px;--fs-16:21px;
-
-  /* ⑤ **全局默认字重 = 500（Medium）。**
-     全局基座那一节里 #root 上的 `font-weight:var(--ui-weight,400)` 只作用于没有显式 font-weight 的
-     正文，标题那些 600/700 不受影响 —— 所以这是"把正文垫厚"，不是"整屏加粗"。
-     苹方 / 微软雅黑 / Segoe UI 都有真 Medium 字面，不会触发合成加粗。
-     前提是 lib/appearance.ts 的"跟随主题"档**不写 inline --ui-weight** ——
-     inline 压过一切 CSS，那一行才是"换了主题字重却一模一样"的真正原因。 */
-  --ui-weight:500;
 }
 
-/* ─────────────────────────────────────────────────────────────────
-   GLOBAL BASE — painting faintly visible under theme color overlay
-   Layer stack (back → front):
-     [bg.webp] ← painting at ~9% through --bg-cover
-     [--bg-cover linear-gradient]  ← 91% opaque theme color
-     body::before  ← warm corner vignette (lighten z-99)
-     body::after   ← color-dodge fractalNoise grain (z-101)
-   ───────────────────────────────────────────────────────────────── */
 html{height:100%;background:var(--bg);color:var(--t);font-family:var(--font);font-size:var(--fs-13);overflow:hidden;
      -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 body{height:100%;
-     background:linear-gradient(var(--bg-cover),var(--bg-cover));
+     background-color:var(--bg);
      color:var(--t);font-family:var(--font);font-size:var(--fs-13);overflow:hidden}
-/* 背景画只挂给 classic 皮肤（旧 16 套，层次靠这张画叠出来）。
-   **反过来写是故意的**：以前是默认就挂、各皮肤再用 background-image:none 摘掉。
-   可 data-skin 是 main.tsx 执行后才打上的，首屏 CSS 先到、JS 还在路上时，浏览器按
-   「无主题」算样式，图已经开始下了 —— 默认主题常春藤根本看不见它，却每个新访客
-   （包括登录页）都白拉一张（原 PNG 2.2MB，跨境 5 秒多）。现在没有 data-skin=classic
-   就不会请求它。 */
-html[data-skin="classic"] body{
-     background:linear-gradient(var(--bg-cover),var(--bg-cover)),url('/art/bg.webp') center/cover no-repeat}
 /* zoom: 全局字号缩放（用户在系统配置里调，见 lib/appearance.ts）。CSS zoom 清晰不糊，
    Chromium/Edge(Windows 默认浏览器)完美支持；覆盖主 UI + agents + cloudcli + 固定定位模态。 */
 /* 高度：① 用 dvh(动态视口高)而非 % —— 手机上 % 链会解析成"大视口"(比可见区大)，导致内部滚动
@@ -524,23 +102,6 @@ html[data-skin="classic"] body{
 /* ── HiDPI / Retina ── */
 @media (-webkit-min-device-pixel-ratio:2),(min-resolution:192dpi){
   html,body,#root{font-size:var(--fs-14)}
-}
-
-/* Warm corner vignette — mirrors Hermes z-99 layer */
-body::before{
-  content:'';position:fixed;inset:0;pointer-events:none;z-index:99;
-  background:radial-gradient(ellipse at 0% 0%, transparent 55%, var(--warm-glow,transparent) 100%);
-  mix-blend-mode:lighten;
-  opacity:.22;
-}
-
-/* fractalNoise grain — color-dodge so it glows on dark surfaces (mirrors Hermes z-101) */
-body::after{
-  content:'';position:fixed;inset:0;pointer-events:none;z-index:101;
-  opacity:var(--grain-opacity,.50);
-  mix-blend-mode:color-dodge;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='512' height='512' fill='%23eaeaea' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-  background-size:512px 512px;
 }
 
 /* --- APP SHELL --- */
@@ -564,16 +125,8 @@ body::after{
   font-size:var(--fs-15);font-weight:650;letter-spacing:-.015em;color:var(--t)}
 .sb-toggle{background:transparent;border:1px solid var(--b);border-radius:var(--r);color:var(--t3);cursor:pointer;font-size:var(--fs-9);padding:2px 6px;font-family:var(--font);flex-shrink:0;transition:all .1s}
 .sb-toggle:hover{color:var(--t);border-color:var(--b2)}
-.sb nav{flex:1;overflow-y:auto;padding:6px 0}
-/* ── 新外壳侧边栏：冻结「新建任务」+ 一条滚动 ─────────────────────────────
- * 经典外壳仍走上面那条"整条滚动"的规则，一行不动。
- *
- * 这里只把顶部那一栏钉住，剩下的（一级项 / 全部工具 / 会话 / 我的工具）在同一条
- * 滚动里。上一版是三段式，两个毛病：「全部工具」一展开固定区就长到 949px（比整条
- * nav 还高），会话区被压成 0 高、工具树自己也滚不动；收起时又只有下半截能滚。
- * 冻结区里只留一个高度恒定的按钮，这两种情况都不会再出现。
- */
-.sb-nav-console{display:flex;flex-direction:column;overflow:hidden;padding:6px 0 0}
+/* 固定新建任务，工具、会话和收藏在同一滚动区。 */
+.sb-nav-console{display:flex;flex:1;flex-direction:column;overflow:hidden auto;padding:6px 0}
 /* **必须是 flex 列。** 下面 button.ni 用的是 `width:auto + align-self:stretch`
    （见那条注释：不能用 100%，.ni 带左右外边距会撑出容器）—— 而 stretch 只在
    flex 容器里成立。这里原来是块级容器，于是 Chrome 按"按钮盒"给 <button> 量
@@ -638,19 +191,10 @@ body::after{
 .cost-chip-dot{width:6px;height:6px;border-radius:50%;flex:none}
 .cost-chip-ratio{font-size:var(--fs-9);opacity:.7}
 .cost-chip-unit{font-size:var(--fs-9);opacity:.55}
-.theme-picker{position:absolute;right:0;top:calc(100% + 6px);background:var(--bg1);border:1px solid var(--b2);border-radius:var(--r);padding:4px;display:flex;flex-direction:column;gap:2px;min-width:88px;z-index:500;box-shadow:0 4px 24px rgba(0,0,0,.5);overflow:hidden}
-.theme-picker::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:99;opacity:var(--grain-opacity,.50);mix-blend-mode:color-dodge;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='512' height='512' fill='%23eaeaea' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");background-size:512px 512px}
-.theme-picker-card{display:flex;align-items:center;gap:6px;padding:3px 7px;border-radius:var(--r);border:1px solid transparent;background:transparent;color:var(--t2);font-family:var(--font);font-size:var(--fs-11);cursor:pointer;text-align:left;transition:all .1s;white-space:nowrap;width:100%}
-.theme-picker-card:hover{background:var(--bg2);color:var(--t);border-color:var(--b)}
-.theme-picker-card.active{background:var(--bg3);color:var(--acc);border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
-.theme-picker-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
-.theme-picker-icon{width:18px;text-align:center;flex-shrink:0;font-style:normal}
-.theme-picker-name{flex:1}
 
 /* --- CONTENT --- */
 .content{flex:1;overflow-y:auto;padding:16px 18px;background:var(--bg)}
 .content-fullpage{padding:8px;overflow:hidden;display:flex;flex-direction:column}
-.content:has(.terminal-workbench-page){padding:8px}
 .content::-webkit-scrollbar{width:3px}
 .content::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
 .ptitle{font-size:var(--fs-9);color:var(--t3);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid var(--b)}
@@ -671,7 +215,7 @@ body::after{
   .g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   /* 手机端让表格在**自己**的盒子里横向滚，而不是把卡片顶宽。
-     服务器监控那张七列的用量表 min-content 有 428px，塞进 330px 的卡片就会
+     AI 用量与账号那张七列的用量表 min-content 有 428px，塞进 330px 的卡片就会
      把整块内容区顶出横向滚动条。display:block 让 table 变成可滚动的块容器，
      行组自动包进匿名 table 里按 max-content 排 —— 桌面端（>680px）不受影响。 */
   .tbl{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -687,8 +231,6 @@ body::after{
   .tbl{width:100%}
   .tbl th,.tbl td{padding:5px 4px;font-size:var(--fs-10)}
   .tbl th:last-child,.tbl td:last-child{text-align:right}
-  .proc-tbl{min-width:980px}
-  .proc-tbl td,.proc-tbl th{padding:6px 8px;font-size:var(--fs-10)}
   .gauge-label{width:44px;font-size:var(--fs-9)}
   .ptitle{font-size:var(--fs-8);margin-bottom:10px}
   .chat-box{height:auto !important;min-height:320px}
@@ -732,48 +274,6 @@ body::after{
 .tbl td{padding:7px 8px;border-bottom:1px solid var(--b);font-size:var(--fs-11);color:var(--t2)}
 .tbl tr:hover td{background:var(--bg3);color:var(--t)}
 .tbl tr:last-child td{border-bottom:none}
-
-/* --- MONITOR SERVICE / PROCESS TABLES --- */
-.service-card{min-height:0}
-.service-list{display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;padding-right:2px}
-.service-list::-webkit-scrollbar{width:3px}
-.service-list::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
-.service-row{display:grid;grid-template-columns:minmax(0,1fr) 94px 72px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--b)}
-.service-row:last-child{border-bottom:none}
-.service-main{min-width:0}
-.service-name-line{display:flex;align-items:center;gap:7px;min-width:0;margin-bottom:4px}
-.service-name{font-size:var(--fs-11);color:var(--t);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.service-desc{font-size:var(--fs-10);color:var(--t2);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.service-impact{font-size:var(--fs-9);color:var(--t3);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.service-state,.service-actions{text-align:right;white-space:nowrap}
-.service-actions .tbtn{font-size:var(--fs-9);padding:2px 6px}
-.proc-card{max-height:520px;overflow:hidden;padding:8px 10px}
-.proc-note{margin-bottom:8px;padding:7px 10px;border:1px solid var(--b);border-left:3px solid var(--blue);border-radius:var(--r);background:var(--bg2);color:var(--t3);font-size:var(--fs-10);line-height:1.6}
-.proc-table-wrap{max-height:500px;overflow:auto}
-.proc-table-wrap::-webkit-scrollbar{width:4px;height:4px}
-.proc-table-wrap::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
-.proc-tbl{min-width:1040px;table-layout:fixed;font-size:var(--fs-10)}
-.proc-tbl th,.proc-tbl td{vertical-align:middle}
-.proc-tbl th{white-space:nowrap}
-.proc-tbl td{white-space:normal;word-break:keep-all;overflow-wrap:normal}
-.proc-name{font-size:var(--fs-11);color:var(--t);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.proc-sub{font-size:var(--fs-9);color:var(--t3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.proc-desc{font-size:var(--fs-10);color:var(--t2);line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.proc-impact{font-size:var(--fs-9);color:var(--t3);line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.proc-advanced{display:flex;flex-wrap:wrap;gap:5px 10px;color:var(--t3);font-size:var(--fs-9);line-height:1.5}
-.proc-advanced span{white-space:nowrap}
-.proc-resource{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-10);white-space:nowrap}
-.proc-action{border:none;border-radius:3px;padding:3px 8px;font-size:var(--fs-9);font-family:var(--font);cursor:pointer;white-space:nowrap}
-.proc-action.safe{background:var(--acc);color:var(--on-acc-ink)}
-.proc-action.warn{background:var(--amber);color:var(--on-acc-ink)}
-.proc-action:disabled{opacity:.5;cursor:not-allowed}
-.proc-locked{font-size:var(--fs-9);color:var(--t3);white-space:nowrap}
-@media (max-width: 680px){
-  .service-row{grid-template-columns:minmax(0,1fr) 82px 62px;gap:6px}
-  .service-list{overflow-x:hidden}
-  .proc-card{padding:6px}
-  .proc-table-wrap{max-height:520px}
-}
 
 /* --- CHAT --- */
 .chat-box{background:var(--bg2);border:1px solid var(--b);border-radius:var(--r);display:flex;flex-direction:column}
@@ -872,7 +372,6 @@ body::after{
 /* --- LOGIN SCREEN --- */
 .login-wrap{min-height:100%;height:100%;display:grid;place-items:center;background:var(--bg);font-family:var(--font)}
 .login-box{background:var(--bg1);border:1px solid var(--b);border-radius:var(--r);padding:24px;width:340px}
-.login-fields{display:contents}
 .login-box .mark{font-size:var(--fs-9);color:var(--t3);letter-spacing:.14em;margin-bottom:6px}
 .login-box h1{font-size:var(--fs-15);color:var(--t);font-weight:400;margin-bottom:18px}
 .login-box h1 b{color:var(--acc);font-weight:400}
@@ -903,199 +402,6 @@ body::after{
 .prio-p0{background:rgba(248,113,113,.18);color:var(--red);border:1px solid rgba(248,113,113,.35)}
 .prio-p1{background:rgba(251,191,36,.18);color:var(--amber);border:1px solid rgba(251,191,36,.35)}
 .prio-p2{background:rgba(96,165,250,.18);color:var(--blue);border:1px solid rgba(96,165,250,.35)}
-
-/* --- Terminal History Panel --- */
-.th-panel {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--b);
-  border-radius: var(--r);
-  background: var(--bg2);
-  overflow: hidden;
-}
-.th-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--b);
-  gap: 8px;
-  flex-shrink: 0;
-}
-.th-tabs { display: flex; gap: 4px; }
-.th-tab {
-  padding: 3px 10px;
-  border: 1px solid var(--b);
-  border-radius: var(--r);
-  background: var(--bg1);
-  color: var(--t2);
-  font-size: var(--fs-11);
-  cursor: pointer;
-}
-.th-tab.active {
-  background: var(--blue);
-  border-color: var(--blue);
-  color: var(--on-acc);
-}
-.th-title {
-  font-size: var(--fs-11);
-  color: var(--t);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.th-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px;
-}
-.th-empty {
-  text-align: center;
-  color: var(--t3);
-  font-size: var(--fs-11);
-  padding: 40px 20px;
-}
-.th-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  border: 1px solid var(--b);
-  border-radius: var(--r);
-  margin-bottom: 6px;
-  cursor: pointer;
-  transition: background .15s;
-}
-.th-item:hover { background: var(--bg3); }
-.th-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.th-item-title {
-  font-size: var(--fs-11);
-  color: var(--t);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.th-item-meta { font-size: var(--fs-9); color: var(--t3); }
-.th-del {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: var(--fs-13);
-  opacity: 0.5;
-  padding: 2px 4px;
-}
-.th-del:hover { opacity: 1; }
-.th-content {
-  flex: 1;
-  overflow: auto;
-  margin: 0;
-  padding: 12px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: var(--fs-11);
-  line-height: 1.5;
-  color: var(--t);
-  white-space: pre-wrap;
-  word-break: break-all;
-  background: var(--bg1);
-}
-
-/* --- Search box & hits --- */
-/* --border / --accent 从来不是 ops 的变量名，是 agents 那套 shadcn 的。
-   在 agents chunk 加载前它们无定义（回落 currentColor），加载后变成裸 HSL
-   三元组（同样不合法）—— 两种情况都不对。ops 的边框是 --b，强调色是 --acc。 */
-.th-search {
-  position: relative;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--b);
-  background: var(--bg1);
-}
-.th-search-input {
-  width: 100%;
-  padding: 5px 26px 5px 8px;
-  font-size: var(--fs-11);
-  border: 1px solid var(--b);
-  border-radius: 4px;
-  background: var(--bg2);
-  color: var(--t);
-  outline: none;
-}
-/* 原来写的是 var(--accent, var(--blue))：agents 加载后 --accent 有值了，
-   fallback 永远轮不到，而那个值又不合法 —— 等于焦点态没有边框色。 */
-.th-search-input:focus { border-color: var(--acc); }
-.th-search-clear {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: var(--fs-11);
-  color: var(--t3);
-  padding: 2px 6px;
-}
-.th-search-clear:hover { color: var(--t); }
-.th-item-snippet {
-  font-size: var(--fs-10);
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  color: var(--t2);
-  white-space: pre-wrap;
-  word-break: break-all;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-top: 2px;
-}
-.th-mark {
-  background: rgba(251, 191, 36, 0.35);
-  color: inherit;
-  border-radius: 2px;
-  padding: 0 1px;
-}
-
-/* --- Upload Toast --- */
-.th-upload-toast {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: var(--bg2);
-  border: 1px solid var(--acc);
-  border-radius: var(--r);
-  font-size: var(--fs-11);
-  color: var(--t);
-  flex-shrink: 0;
-}
-.th-upload-toast code {
-  cursor: pointer;
-  color: var(--blue);
-  word-break: break-all;
-}
-.th-upload-toast code:hover { text-decoration: underline; }
-
-/* --- Service status tags (compact) --- */
-.svc-tag {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: var(--fs-10);
-  font-family: var(--font);
-  white-space: nowrap;
-}
-.svc-active {
-  background: rgba(74, 222, 128, 0.12);
-  color: var(--acc);
-  border: 1px solid rgba(74, 222, 128, 0.3);
-}
-.svc-inactive {
-  background: rgba(248, 113, 113, 0.1);
-  color: var(--red);
-  border: 1px solid rgba(248, 113, 113, 0.3);
-}
-
 
 /* --- AGENT HUB (/agents) --- */
 .agent-hub{display:grid;grid-template-columns:220px 1fr 260px;flex:1;min-height:0;background:var(--bg1);overflow:hidden;position:relative}
@@ -1313,149 +619,6 @@ body::after{
 .agent-tool-result.err .agent-tool-result-head{color:var(--red)}
 .agent-tool-result-head button{background:transparent;border:1px solid var(--b);border-radius:3px;color:var(--t3);cursor:pointer;font-size:var(--fs-9);font-family:var(--font);padding:1px 7px;text-transform:none;letter-spacing:0}
 .agent-tool-result pre{margin:0;padding:0 10px 8px;color:var(--t2);font-family:var(--font);font-size:var(--fs-10);line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto}
-
-/* Agent CLI pane */
-.cli-pane{position:relative;flex:1;min-height:0;background:var(--bg2);display:flex;flex-direction:column}
-.cli-live-shell{flex:1;min-height:0;background:var(--term-bg);display:flex;flex-direction:column}
-.cli-pane .cli-bar{padding:6px 10px;border-bottom:1px solid var(--term-bar);display:flex;align-items:center;gap:10px;font-size:var(--fs-10);color:var(--t3);background:var(--term-bg);flex-shrink:0}
-.cli-pane .cli-bar .cli-status.live{color:var(--acc)}
-.cli-pane .cli-bar .cli-status.dead{color:var(--t3)}
-.cli-pane .cli-host{flex:1;min-height:0;overflow:hidden}
-.cli-pane .cli-host .xterm-viewport{touch-action:pan-y;-webkit-overflow-scrolling:touch}
-.cli-pane.select-mode .cli-host{cursor:text}
-.cli-pane.select-mode .xterm,.cli-pane.select-mode .xterm-screen,.cli-pane.select-mode .xterm-rows,.cli-pane.select-mode .xterm-rows>div,.cli-pane.select-mode .xterm-rows span{user-select:text !important;-webkit-user-select:text !important;cursor:text}
-.cli-pane.select-mode .xterm-helper-textarea{pointer-events:none !important}
-.terminal-toolbar-dock{padding:6px 8px;border-top:1px solid var(--b);background:var(--bg2);flex-shrink:0}
-.terminal-toolbar-dock .tbtn{min-height:30px;padding:6px 10px;font-size:var(--fs-10)}
-.xterm-action-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
-.xterm-mobile-tools{display:flex;flex-direction:column;gap:6px;width:100%}
-.xterm-mobile-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
-.xterm-mobile-shortcuts{display:none}
-.xterm-select-toggle.active{border-color:rgba(96,165,250,.45);color:var(--blue);background:rgba(96,165,250,.08)}
-.xterm-feedback{color:var(--blue);font-size:var(--fs-10);white-space:nowrap}
-.cli-pane .xterm-viewport::-webkit-scrollbar{width:4px}
-.cli-pane .xterm-viewport::-webkit-scrollbar-track{background:transparent}
-.cli-pane .xterm-viewport::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px}
-.cli-pane .xterm-viewport::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.25)}
-
-@media (max-width: 768px){
-  .cli-pane .cli-bar{flex-wrap:wrap}
-  .xterm-feedback{order:3;width:100%}
-  .xterm-action-row{margin-left:0;width:100%;justify-content:flex-end}
-}
-
-/* Terminal workbench */
-.terminal-workbench-page{height:calc(100vh - 56px);max-height:calc(100dvh - 56px);display:flex;flex-direction:column;min-height:0}
-.terminal-page-title{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:0;margin-bottom:8px}
-.terminal-page-actions{font-size:var(--fs-9);color:var(--t3);text-transform:none;letter-spacing:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-/* 两列：终端列表 + 终端。第三栏「会话内容快照」已移除（2026-08-17）——
-   当时忘了改这里，右边白白空出 360px。列表收起时只剩一列，终端铺满。
-   列表项压成一行之后，这一列从 260px 收到 196px —— 一行文字用不了那么宽。 */
-.terminal-workbench{flex:1;min-height:0;display:grid;grid-template-columns:196px minmax(0,1fr);gap:8px}
-.terminal-workbench-solo{grid-template-columns:minmax(0,1fr)}
-.terminal-session-list,.terminal-main{min-height:0;display:flex;flex-direction:column;padding:10px 12px;background:var(--bg2);border:1px solid var(--b);border-radius:var(--r)}
-.terminal-section-title{font-size:var(--fs-10);color:var(--t3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
-.terminal-session-scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
-.terminal-session-scroll::-webkit-scrollbar{width:4px}
-.terminal-session-scroll::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
-/* 终端列表项：**一行**。原来是四行的卡片（177px 一张），其中只有"名字 + 在不在跑"
-   有用；工作目录、最后一条输出、更新时间、以及和主区头部重复的三个按钮全部去掉，
-   前三样进 title，悬停可见。 */
-.terminal-session-item{background:transparent;border:1px solid transparent;border-radius:8px;
-  padding:6px 9px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;
-  color:var(--t2);font-family:var(--font);width:100%}
-.terminal-session-item:hover{background:var(--bg3)}
-/* 状态点：颜色说完的事就不用再写一遍字。 */
-.term-dot{flex:0 0 auto;width:6px;height:6px;border-radius:999px;background:var(--t3)}
-.term-dot.live{background:var(--green,#4ade80);box-shadow:0 0 0 3px color-mix(in srgb,var(--green,#4ade80) 18%,transparent)}
-.term-dot.closed,.term-dot.archived{background:var(--t3);opacity:.5}
-.term-dot.idle{background:var(--t3)}
-.terminal-session-item:hover{border-color:var(--b2);color:var(--t)}
-.terminal-session-item.active{border-color:color-mix(in srgb, var(--acc) 35%, transparent);box-shadow:0 0 0 1px color-mix(in srgb, var(--acc) 8%, transparent) inset;background:color-mix(in srgb, var(--acc) 4%, transparent)}
-.terminal-session-item-top{display:flex;align-items:center;gap:8px}
-.terminal-session-name{flex:1;min-width:0;color:var(--t);font-size:var(--fs-11);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.terminal-session-state{flex:0 0 auto;font-size:var(--fs-9);color:var(--t3);opacity:.75;
-  white-space:nowrap;text-transform:none}
-.terminal-session-state.live{color:var(--acc);border-color:color-mix(in srgb, var(--acc) 25%, transparent)}
-.terminal-session-state.closed{color:var(--amber);border-color:rgba(251,191,36,.25)}
-.terminal-session-state.idle{color:var(--blue);border-color:rgba(96,165,250,.25)}
-.terminal-session-meta{font-size:var(--fs-9);color:var(--t3);line-height:1.5;word-break:break-all}
-.terminal-session-preview{font-size:var(--fs-10);color:var(--t2);line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;word-break:break-word}
-/* 终端头部压成一行：标题和状态并排，不再上下两行。这一行原来占 71px，
-   而它承载的信息只有"哪个终端 + 什么状态" —— 省下的高度全给终端画面。 */
-.terminal-main-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  margin-bottom:8px;min-height:26px}
-.terminal-main-toolbar > div:first-child{display:flex;align-items:baseline;gap:8px;min-width:0}
-.terminal-main-toolbar-mobile-hidden{display:flex}
-/* Unified mobile bar — hidden on desktop, shown on mobile via media query */
-.terminal-unified-bar{display:none}
-.terminal-unified-session-info{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;overflow:hidden;padding:0 4px}
-.terminal-unified-session-name{font-size:var(--fs-11);color:var(--t);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.terminal-unified-session-state{font-size:var(--fs-8);color:var(--t3);text-transform:uppercase;letter-spacing:.04em}
-.terminal-unified-chip{display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.terminal-unified-chip.active,.xterm-group-toggle.active{border-color:color-mix(in srgb, var(--acc) 35%, transparent);color:var(--acc);background:color-mix(in srgb, var(--acc) 8%, transparent)}
-.terminal-mobile-menu-check{display:flex;align-items:center;gap:8px;font-size:var(--fs-10);color:var(--t3);cursor:pointer}
-.terminal-page-count{white-space:nowrap}
-.terminal-current-title{font-size:var(--fs-12);color:var(--t)}
-.terminal-current-meta{font-size:var(--fs-10);color:var(--t3);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.terminal-inline-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.terminal-pane-wrap{flex:1;min-height:0;border:1px solid var(--b);border-radius:var(--r);overflow:hidden;background:var(--term-bg)}
-.terminal-legacy-shell{height:100%;display:flex;flex-direction:column;min-height:0;background:var(--term-bg)}
-.terminal-legacy-frame{flex:1;min-height:0;display:block}
-.terminal-live-pane{height:100%}
-.terminal-live-error{position:absolute;top:36px;left:10px;border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.08);padding:4px 10px;border-radius:var(--r);font-size:var(--fs-10);color:var(--red)}
-.terminal-empty{height:100%;display:grid;place-items:center;color:var(--t3);font-size:var(--fs-11)}
-
-/* ── Legacy snapshot panel (right-side, when 主终端 active) ───────────────── */
-
-/* Slot-role badge (3-slot rolling: 当前 / 上一个 / 之前) */
-
-@media (max-width: 1200px){
-  .terminal-workbench{grid-template-columns:180px minmax(0,1fr)}
-  .terminal-workbench-solo{grid-template-columns:minmax(0,1fr)}
-}
-@media (max-width: 760px){
-  .terminal-workbench-page{height:auto;max-height:none;min-height:calc(100vh - 72px);gap:6px}
-  /* Unified bar: single-row control strip, replaces page title + old two-row mobile bar */
-  .terminal-unified-bar{display:flex;align-items:center;gap:5px;padding:5px 6px;border:1px solid var(--b);border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));flex-shrink:0}
-  .terminal-unified-chip{padding:6px 8px;font-size:var(--fs-10);min-height:30px;min-width:30px}
-  .terminal-workbench{grid-template-columns:1fr;gap:10px}
-  .terminal-session-list{max-height:180px}
-  /* Mobile: drop the outer card chrome (border/padding/background) so the
-     inner black terminal pane fills the whole area — the user only wants
-     the single framed pane, not a frame-inside-a-frame. */
-  .terminal-main{min-height:72dvh;padding:0;border:none;background:transparent;border-radius:0}
-  .terminal-main-toolbar{flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:8px}
-  .terminal-main-toolbar-mobile-hidden{display:none}
-  .terminal-inline-actions{gap:6px}
-  .terminal-pane-wrap{min-height:72dvh}
-  .terminal-pane-wrap:fullscreen{border-radius:0;border:none}
-  .terminal-pane-wrap:fullscreen iframe,
-  .terminal-pane-wrap:fullscreen .terminal-live-pane{height:100%}
-  /* 这里以前是 `.terminal-workbench-mobile .terminal-session-item,` 和下面的
-     backdrop 粘在同一条规则上 —— 于是手机端**每个终端列表项都变成了整屏 50%
-     黑色遮罩**。又因为 .terminal-mobile-sheet 带 will-change:transform，它成了
-     fixed 的包含块，所有项 inset:0 全叠在抽屉里：两层黑摞起来把抽屉刷黑，
-     几条终端的文字压在同一行上。列表项的样式本来就在上面 .terminal-session-item
-     那条里，这里不需要任何声明。 */
-  .terminal-sheet-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25;animation:term-bd-in .2s ease both}
-  .terminal-mobile-sheet{position:fixed;left:10px;right:10px;bottom:10px;top:auto;max-height:min(62dvh,520px);z-index:26;border-radius:18px;padding:12px;box-shadow:0 14px 48px rgba(0,0,0,.5);background:linear-gradient(var(--bg2),var(--bg2)),linear-gradient(var(--bg-cover),var(--bg-cover)),var(--bg-cover);border:1px solid var(--b);animation:term-sheet-up .26s cubic-bezier(.16,1,.3,1) both;will-change:transform}
-  .terminal-mobile-sheet::before{content:"";display:block;width:42px;height:4px;border-radius:999px;background:var(--b2);margin:0 auto 10px}
-  @keyframes term-bd-in{from{opacity:0}to{opacity:1}}
-  @keyframes term-sheet-up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
-  .terminal-mobile-sheet-list{height:min(58dvh,500px);max-height:min(58dvh,500px);overflow:hidden}
-  .terminal-mobile-sheet-history{height:min(64dvh,560px);max-height:min(64dvh,560px);overflow:hidden}
-  .cli-pane .cli-bar{flex-wrap:wrap;align-items:flex-start}
-  .xterm-feedback{order:3;width:100%}
-  .terminal-toolbar-dock{padding:6px}
-  .xterm-mobile-tools{gap:6px}
-  .xterm-action-row{margin-left:0;width:100%;justify-content:flex-start;overflow:auto hidden;flex-wrap:nowrap;padding-bottom:2px}
-  .xterm-action-row.mobile-primary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
-  .xterm-action-row::-webkit-scrollbar{display:none}
-  .xterm-mobile-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .xterm-mobile-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0;border-top:none;background:transparent;flex-shrink:0}
-  .xterm-mobile-shortcuts .tbtn,.xterm-mobile-panel .tbtn,.xterm-action-row.mobile-primary .tbtn,.terminal-toolbar-dock .tbtn{display:flex;align-items:center;justify-content:center;min-height:30px;padding:6px 4px;font-size:var(--fs-10)}
-}
 
 /* ─── Workspace (new top-level page, Phase B) ──────────────────────────── */
 .ws-page{display:grid;grid-template-columns:240px 1fr;flex:1;min-height:0;background:var(--bg1);border:1px solid var(--b);border-radius:var(--r);overflow:hidden}
@@ -2926,7 +2089,7 @@ body::after{
    交互质感层 L1 (Interaction polish)
    统一升级所有 workbench 页面的微交互：缓动 / 按压反馈 / 键盘焦点环 /
    悬浮微抬升 / 骨架屏 / 进场动画 / 细滚动条。
-   纯 CSS 变量驱动 —— 16 套主题自动适配；不进入 #agents-root（避免影响原生移植子树）。
+   样式不进入 #agents-root，避免影响外部智能体。
    ============================================================================ */
 :root{
   --ease:cubic-bezier(.22,.61,.36,1);
@@ -2935,7 +2098,7 @@ body::after{
   --elev-1:0 1px 2px rgba(0,0,0,.16),0 3px 10px rgba(0,0,0,.12);
 }
 /* 焦点环颜色随主题 accent 走 */
-:root,.theme-scope{ --ring:color-mix(in srgb, var(--acc) 48%, transparent); }
+:root{ --ring:color-mix(in srgb, var(--acc) 48%, transparent); }
 
 /* 无障碍：尊重系统“减少动态效果” */
 @media (prefers-reduced-motion: reduce){
@@ -2945,14 +2108,14 @@ body::after{
 }
 
 /* —— 按钮：缓动 + 悬浮 + 按压反馈 + 键盘焦点环 —— */
-.tbtn,.rbtn,.sb-toggle,.theme-picker-card,.market-btn{
+.tbtn,.rbtn,.sb-toggle,.market-btn{
   transition:color var(--dur) var(--ease),border-color var(--dur) var(--ease),
     background-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),
     transform .09s var(--ease);
 }
 .tbtn:hover:not(:disabled),.rbtn:hover:not(:disabled){ background:color-mix(in srgb, var(--acc) 7%, transparent); }
 .tbtn:active:not(:disabled),.rbtn:active:not(:disabled),.sb-toggle:active{ transform:translateY(.5px) scale(.985); }
-.tbtn:focus-visible,.rbtn:focus-visible,.sb-toggle:focus-visible,.theme-picker-card:focus-visible,.market-btn:focus-visible{
+.tbtn:focus-visible,.rbtn:focus-visible,.sb-toggle:focus-visible,.market-btn:focus-visible{
   outline:none; border-color:var(--acc); box-shadow:0 0 0 2px var(--ring);
 }
 
@@ -3014,23 +2177,11 @@ body::after{
    ============================================================================ */
 @media (max-width: 680px){
   .modal-bd, .confirm-bd, .cmdk-backdrop, .onb-backdrop,
-  .ws-sidebar-backdrop, .market-sheet-backdrop, .terminal-sheet-backdrop,
+  .ws-sidebar-backdrop, .market-sheet-backdrop,
   .asst-page .market-history-backdrop{
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-}
-
-/* 终端操作菜单(.terminal-mobile-sheet.compact)：把紧凑工具按钮 .tbtn
-   变成醒目的全宽动作行（原 10px/--t3 太淡看不清）。 */
-@media (max-width: 680px){
-  .terminal-mobile-sheet.compact .tbtn{
-    width:100%; padding:12px 14px; font-size:var(--fs-14); color:var(--t);
-    border-radius:10px; background:var(--bg3); border:1px solid var(--b);
-  }
-  .terminal-mobile-sheet.compact .tbtn:active:not(:disabled){ background:var(--b); }
-  .terminal-mobile-sheet.compact .tbtn:disabled{ opacity:.45; }
-  .terminal-mobile-sheet .terminal-section-title{ font-size:var(--fs-12); color:var(--t2); font-weight:600; padding:2px 2px 6px; }
 }
 
 /* ============ SheetSelect 通用选择器（替代原生 <select>，桌面浮层 + 手机抽屉） ============ */
@@ -3211,7 +2362,7 @@ body::after{
    任务台 / Agent 控制台（components/console/* + pages/workbench/Console.tsx）
 
    沿用 L1 交互质感层的 token（--ease/--dur/--elev-1/--ring）和主题变量，
-   所以 16 套主题自动生效、不需要为新界面单独配色。
+   使用公共颜色变量。
    **不进入 #agents-root** —— /agents 子树有自己的 Tailwind 作用域和重置。
    ============================================================================ */
 
@@ -3228,7 +2379,7 @@ button.ni{width:auto;align-self:stretch;background:transparent;border:none;borde
  * **带边框的白底圆角块 + 内容居中**：形状先于颜色，一眼就和导航项分开了。
  *
  * 选择器为什么这么长（`.sb-nav-top .ni.ni-action` = 0,3,0）：这块要压过三层
- * 已有规则 —— `button.ni`(0,1,1) 的 `border:none`、`html[data-skin="lucent"] .ni`
+ * 已有规则 —— `button.ni`(0,1,1) 的 `border:none`、`html[data-family="ivy"] .ni`
  * (0,2,1) 的 margin/padding、`html:is([quiet],[lucent]) .ni`(0,2,1) 的
  * `padding-left:10px`。而两个皮肤文件在 main.tsx 里**排在 workbench.css 之后**，
  * 同分就是它们赢。第一版写成 `.ni.ni-action`(0,2,0)，harness 探针读回来的是
@@ -4119,7 +3270,7 @@ button.af-line:hover{background:var(--bg2)}
    "工作区 / 过滤框 / 列表"三级全在同一个视觉重量上抢。紧凑刻度那 16 套不退 ——
    那儿 --fs-9 只有 9px，一个要打字的输入框缩到 9px 是拿一个毛病换另一个。 */
 .sb-workspace{--sb-input-fs:var(--fs-105)}
-html:is([data-skin="quiet"],[data-skin="lucent"],[data-skin="flat"]) .sb-workspace{--sb-input-fs:var(--fs-9)}
+html[data-family="ivy"] .sb-workspace{--sb-input-fs:var(--fs-9)}
 .sb-ws-input{width:calc(100% - 16px);margin:2px 8px 4px;padding:6px 9px;border:1px solid var(--b2);
   border-radius:var(--r);background:var(--bg2);color:var(--t);font-family:var(--font);
   font-size:var(--sb-input-fs);outline:none}
@@ -4163,26 +3314,12 @@ html:is([data-skin="quiet"],[data-skin="lucent"],[data-skin="flat"]) .sb-workspa
    一屏几十条时，这一列本来就不该跟标题抢注意力。 */
 
 
-/* 顶栏：**空了就不占位置**。面包屑删掉之后，多数页面这一条里什么都没有 ——
-   留着就是一条 40px 的空带。:has 让它只在真有内容（板块动作 / 移动端菜单键）时出现。 */
-.topbar:not(:has(.tb-slot > *)):not(:has(> .tbtn)){display:none}
 /* 「全部工具」折叠组 */
 .ni-caret{margin-left:4px;color:var(--t3);transition:transform .15s;display:inline-block}
 .ni-caret.open{transform:rotate(90deg)}
 .sb-tools-tree{padding:2px 0 6px}
 .sb-tools-tree .ni{padding-left:26px;font-size:var(--fs-11)}
 .sb-tools-group{padding:8px 18px 3px;font-size:var(--fs-9);color:var(--t3);letter-spacing:.08em}
-/* 顶栏的终端选择器（汉堡下拉）。列表本身一天点几次，不该常年占一整列。 */
-.term-picker{position:relative;display:inline-flex}
-.term-picker-btn{white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
-.term-picker-btn.active{border-color:var(--acc);color:var(--t)}
-.term-picker-backdrop{position:fixed;inset:0;z-index:2499}
-/* portal 到 body，所以是 fixed + 由 JS 给 top/left（按钮在顶栏插槽里，
-   祖先有 overflow 和 40px 高度限制，absolute 会被裁掉）。 */
-.term-picker-menu{position:fixed;z-index:2500;min-width:240px;
-  max-height:60vh;overflow-y:auto;padding:6px;background:var(--bg1);border:1px solid var(--b);
-  border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
-.term-picker-menu .terminal-session-item{width:100%}
 /* 知识库工作台页头一行：这个库现在什么样。原来这几个数字自己占一个「概览」标签，
    而看一眼数字不值得切一次标签。 */
 .brain-stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;
@@ -4192,16 +3329,6 @@ html:is([data-skin="quiet"],[data-skin="lucent"],[data-skin="flat"]) .sb-workspa
 .brain-stats .ok{color:var(--acc)}
 .brain-stats .warn{color:var(--amber,#f59e0b)}
 .brain-gear{margin-left:auto;padding:3px 9px;font-size:var(--fs-12);line-height:1}
-/* ── 顶栏挂位 / 侧栏挂位（lib/uiSlots）──────────────────────────────────────
-   顶栏原来只有一行面包屑、46px 全宽空着，而板块自己在下面又画一行工具条把同一个
-   名字写第二遍。现在动作挂进顶栏右侧，那一行整个省掉。 */
-.tb-slot{margin-left:auto;display:flex;align-items:center;min-width:0}
-.tb-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;
-  max-width:100%;scrollbar-width:none}
-.tb-actions::-webkit-scrollbar{display:none}
-.tb-actions-meta{font-size:var(--fs-10);color:var(--t3);white-space:nowrap}
-.tb-actions-check{display:flex;align-items:center;gap:5px;font-size:var(--fs-10);
-  color:var(--t3);cursor:pointer;white-space:nowrap}
 /* ════════════════════════════════════════════════════════════════════════════
    应用级对话框（系统配置 / 使用手册）
    以前这两样是铺满整屏的不透明浮层，看着和跳到另一个页面没区别 —— 看完还得找路
@@ -4817,36 +3944,20 @@ html:is([data-skin="quiet"],[data-skin="lucent"],[data-skin="flat"]) .sb-workspa
   transition:background-color var(--dur,.14s) var(--ease,ease),color var(--dur,.14s) var(--ease,ease)}
 .sb-menu-item:hover:not(:disabled){background:var(--bg2);color:var(--t)}
 .sb-menu-item:disabled{cursor:default;opacity:.75}
-.sb-menu-item.active{color:var(--acc)}
 .sb-menu-ic{font-style:normal;flex-shrink:0;width:17px;height:17px;color:var(--t3);
   display:inline-flex;align-items:center;justify-content:center}
 .sb-menu-item:hover .sb-menu-ic{color:var(--t2)}
 .sb-menu-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sb-menu-tail{flex-shrink:0;font-size:var(--fs-9);color:var(--t3);white-space:nowrap}
 .sb-menu-sep{height:1px;background:var(--b);margin:4px 6px}
-.sb-menu-back{color:var(--t3)}
-/* 20 套主题：给它自己的高度上限，别把菜单顶穿屏幕。 */
-.sb-menu-themes{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
-.sb-menu-cost{display:flex;align-items:center;gap:8px;padding:4px 9px;
-  font-size:var(--fs-11);color:var(--t3)}
 
 /* ════════════════════════════════════════════════════════════════════════════
    Markdown 报告正文（lib/reportFormat.tsx 的 MarkdownReport）
 
-   这些样式原本是**内联 style**。内联样式的特异性压过任何选择器，也就是说
-   主题层、皮肤层一律改不动它 —— 任务台里每条回答的标题都顶着一条 2px 的
-   强调色下划线、每个表头也是，去不掉。搬成类名之后主题才能说得上话。
-
-   **取值和原来的内联样式逐条一致**，所以这一步对现有 18 套主题是零观感变化；
-   静谧的减法在 styles/quiet-skin.css 的 ⑦ 里单独做。
    ════════════════════════════════════════════════════════════════════════════ */
 .md-p{line-height:1.8}
 .md-gap{height:6px}
 .md-h1{font-size:17px;font-weight:700;margin:0 0 12px;color:var(--t);
   border-bottom:2px solid var(--acc);padding-bottom:8px}
-/* h2/h3 走主题字号刻度而不是写死 px：市场调研页那份重复实现（已删，改为复用
-   共享版）当初就是这么改的，是对的 —— 报告标题该跟着主题的排版尺度走。
-   16 套经典主题的 --fs-14/--fs-13 正是 14px/13px，取值一个都没变。 */
 .md-h2{font-size:var(--fs-14);font-weight:600;margin:18px 0 8px;color:var(--t)}
 .md-h3{font-size:var(--fs-13);font-weight:600;margin:12px 0 6px;color:var(--t2)}
 .md-quote{border-left:3px solid var(--acc);padding-left:12px;margin:6px 0;color:var(--t2);

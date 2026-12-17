@@ -59,13 +59,16 @@ def test_runs_once_and_never_overwrites_later_edits(_tmp):
 
 
 def test_old_values_stay_on_disk_for_rollback_but_are_invisible(_tmp):
-    _write(_tmp, apimart_key="sk-a", assistant_api_key="as", text_ai_providers="deepseek")
+    _write(_tmp, apimart_key="sk-a", assistant_api_key="as", text_ai_providers="deepseek",
+           terminal_url="https://example.org/legacy")
     mg.run()
     hs.save({"sorftime_key": "s"})
     raw = json.loads((_tmp / "hub_settings.json").read_text(encoding="utf-8"))
     assert raw["apimart_key"].startswith("enc:") and raw["text_ai_providers"] == "deepseek"
     assert not set(hs.RETIRED) & set(hs.visible()) and "models_migrated" not in hs.visible()
-    hs.save({"assistant_api_key": "新写的"})
+    hs.save({"assistant_api_key": "新写的", "terminal_url": "https://example.org/changed"})
+    assert "terminal_url" not in hs.visible()
+    assert hs.legacy()["terminal_url"] == "https://example.org/legacy"
     assert hs.legacy()["assistant_api_key"] == "as"             # 下线的键不收写入
 
 

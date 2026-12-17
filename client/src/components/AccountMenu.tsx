@@ -1,26 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import Icon from "./Icon";
 import { openSettings } from "../lib/settingsNav";
-import { THEMES, themeLabel } from "../lib/themes";
 import BrandLogo from "./BrandLogo";
 
 /**
  * 侧栏左下角的账户区 + 向上弹出的设置菜单。
  *
- * 侧栏收起时保留头像入口，主题、设置和退出登录仍可使用。
+ * 侧栏收起时仍可通过头像进入设置和退出登录。
  */
 
 export type AccountMenuProps = {
   collapsed: boolean;
   username: string;
   isAdmin: boolean;
-  /** 当前主题 id + 切换回调（整块主题选择器从顶栏搬进这里） */
-  theme: string;
-  onSelectTheme: (id: string) => void;
-  /** 外壳布局 */
-  isConsoleShell: boolean;
-  onToggleShell: () => void;
   /** 使用手册；本页引导（当前板块没有引导时传 null，菜单里就不出现这一项） */
   onManual: () => void;
   onTour: (() => void) | null;
@@ -31,16 +23,13 @@ export type AccountMenuProps = {
 
 export default function AccountMenu(props: AccountMenuProps) {
   const {
-    collapsed, username, isAdmin, theme, onSelectTheme,
-    isConsoleShell, onToggleShell, onManual, onTour, onLogout, onNavigated,
+    collapsed, username, isAdmin, onManual, onTour, onLogout, onNavigated,
   } = props;
 
-  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [themesOpen, setThemesOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // 点外面收起 + Esc 收起。和顶栏原来那个 themePicker 用的是同一种写法。
+  // 点击外部或按 Esc 收起。
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -55,9 +44,6 @@ export default function AccountMenu(props: AccountMenuProps) {
     };
   }, [open]);
 
-  // 菜单收起时把二级面板也收掉，免得下次打开还停在主题列表上。
-  useEffect(() => { if (!open) setThemesOpen(false); }, [open]);
-
   const run = (fn: () => void) => () => {
     setOpen(false);
     onNavigated?.();
@@ -68,70 +54,32 @@ export default function AccountMenu(props: AccountMenuProps) {
     <div className="sb-acct-wrap" ref={wrapRef}>
       {open && (
         <div className="sb-menu" role="menu">
-          {themesOpen ? (
-            <>
-              <button className="sb-menu-item sb-menu-back" onClick={() => setThemesOpen(false)}>
-                <i className="sb-menu-ic"><Icon name="chev-left" size={15} /></i><span>主题</span>
-              </button>
-              <div className="sb-menu-sep" />
-              <div className="sb-menu-themes scroll-thin">
-                {THEMES.map((t) => (
-                  <button
-                    key={t.id}
-                    className={"sb-menu-item" + (t.id === theme ? " active" : "")}
-                    onClick={() => { onSelectTheme(t.id); setThemesOpen(false); }}
-                  >
-                    <span className="theme-picker-dot" style={{ background: t.accent }} />
-                    <span className="theme-picker-icon">{t.icon}</span>
-                    <span className="sb-menu-label">{t.name}</span>
-                    {t.id === theme && <span className="sb-menu-tail"><Icon name="check" size={14} /></span>}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <button className="sb-menu-item" onClick={() => setThemesOpen(true)}>
-                <i className="sb-menu-ic"><Icon name="theme" size={15} /></i>
-                <span className="sb-menu-label">主题</span>
-                <span className="sb-menu-tail">{THEMES.find((t) => t.id === theme)?.name ?? themeLabel(theme)}<Icon name="chev-right" size={14} /></span>
-              </button>
-              {/* 直接落到外观区。**开对话框而不是跳页**：改字号是"顺手调一下"，
-                  不该把人从当前工作里赶出去；而且只 navigate 到设置首页的话，
-                  用户还得自己在二十来个分区里找 —— 那等于这一项没做。 */}
-              <button className="sb-menu-item" onClick={run(() => openSettings("appearance"))}>
-                <i className="sb-menu-ic"><Icon name="font" size={15} /></i>
-                <span className="sb-menu-label">字体与字号</span>
-              </button>
-              <div className="sb-menu-sep" />
-              <button className="sb-menu-item" onClick={run(onToggleShell)}>
-                <i className="sb-menu-ic"><Icon name="layout" size={15} /></i>
-                <span className="sb-menu-label">布局</span>
-                <span className="sb-menu-tail">{isConsoleShell ? "任务台" : "经典"}<Icon name="swap" size={14} /></span>
-              </button>
-              {isAdmin && (
-                <button className="sb-menu-item" onClick={run(() => openSettings())}>
-                  <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
-                  <span className="sb-menu-label">系统配置</span>
-                </button>
-              )}
-              <button className="sb-menu-item" onClick={run(onManual)}>
-                <i className="sb-menu-ic"><Icon name="manual" size={15} /></i>
-                <span className="sb-menu-label">使用手册</span>
-              </button>
-              {onTour && (
-                <button className="sb-menu-item" onClick={run(onTour)}>
-                  <i className="sb-menu-ic"><Icon name="help" size={15} /></i>
-                  <span className="sb-menu-label">本页引导</span>
-                </button>
-              )}
-              <div className="sb-menu-sep" />
-              <button className="sb-menu-item" onClick={run(onLogout)}>
-                <i className="sb-menu-ic"><Icon name="logout" size={15} /></i>
-                <span className="sb-menu-label">退出登录</span>
-              </button>
-            </>
+          <button className="sb-menu-item" onClick={run(() => openSettings("appearance"))}>
+            <i className="sb-menu-ic"><Icon name="font" size={15} /></i>
+            <span className="sb-menu-label">字体与字号</span>
+          </button>
+          <div className="sb-menu-sep" />
+          {isAdmin && (
+            <button className="sb-menu-item" onClick={run(() => openSettings())}>
+              <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
+              <span className="sb-menu-label">系统配置</span>
+            </button>
           )}
+          <button className="sb-menu-item" onClick={run(onManual)}>
+            <i className="sb-menu-ic"><Icon name="manual" size={15} /></i>
+            <span className="sb-menu-label">使用手册</span>
+          </button>
+          {onTour && (
+            <button className="sb-menu-item" onClick={run(onTour)}>
+              <i className="sb-menu-ic"><Icon name="help" size={15} /></i>
+              <span className="sb-menu-label">本页引导</span>
+            </button>
+          )}
+          <div className="sb-menu-sep" />
+          <button className="sb-menu-item" onClick={run(onLogout)}>
+            <i className="sb-menu-ic"><Icon name="logout" size={15} /></i>
+            <span className="sb-menu-label">退出登录</span>
+          </button>
         </div>
       )}
 

@@ -25,8 +25,7 @@ MODULE_CATALOG: List[Dict[str, object]] = [
     {"key": "skill-hub", "label": "技能（运行 / 创建 / 管理）", "sensitive": False},
     {"key": "agents",    "label": "智能体会话",      "sensitive": True},
     {"key": "brain",     "label": "知识库工作台",     "sensitive": True},
-    {"key": "terminal",  "label": "服务器终端",      "sensitive": True},
-    {"key": "servmon",   "label": "服务器监控",      "sensitive": True},
+    {"key": "servmon",   "label": "AI 用量与账号",      "sensitive": True},
     # 买家来信会读到买家原话、订单号，还能以店铺邮箱的名义发回复 —— 敏感。
     {"key": "mail",      "label": "买家来信（查看 / 起草 / 发送回复）", "sensitive": True},
 ]
@@ -45,7 +44,7 @@ POSITION_PRESETS: Dict[str, List[str]] = {
     "运营专员": ["listing", "image-translate"],
     "运营主管": ["listing", "image-translate", "tools", "skill-hub", "mail"],
     "设计":     ["listing", "image-translate", "skill-hub"],
-    "技术助理": ["agents", "terminal", "servmon", "brain", "tools", "skill-hub"],
+    "技术助理": ["agents", "servmon", "brain", "tools", "skill-hub"],
     "客服":     ["brain", "mail"],
 }
 

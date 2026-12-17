@@ -4,12 +4,12 @@
 实现在 `client/src/styles/ds.css`，最后加载，覆盖旧样式；新代码直接用 `ds-` 类和 `--ds-` 变量。
 
 为什么要有这一份：重写前逐页测量，全站页面里用了 **17 种字号、11 种圆角、6 种字重、
-60 多种带底色或边框的块**；旧字号变量在不同主题下被重映射（`--fs-14` 在常春藤下其实是 21px），
+60 多种带底色或边框的块**；旧字号变量会被重映射（`--fs-14` 在常春藤下其实是 21px），
 名字和大小对不上。
 
 ## 1. 版面
 
-- 内容区底色 = **纸**（`--ds-page`），内容块 = **白卡片**（`--ds-card`）。深色主题反过来取。
+- 内容区底色 = **纸**（`--ds-page`），内容块 = **白卡片**（`--ds-card`）。
 - 内容区内边距 28px 36px，宽度上限 1360px。手机 16px。
 - **页头**：标题 20px/600，可选一行副标题 13px 浅色，操作按钮靠右。页头下方 24px。
 - **区块 = 一张卡片**：白底、1px 发丝线、圆角 10px、内边距 18px 20px，**无阴影、不浮起**。
@@ -210,16 +210,16 @@ v2 统一了样式，v3 统一了**结构**。新代码一律用 `client/src/com
 - 统计格说明文字**直接显示**在数字下面，不靠悬停（手机没有悬停，说明里常有对照数）。值是一句话时**整组**降到 15px，同一行字号一致；门槛按列数（≥5 列 9 个字、否则 14 个字）。
 - 表格超过 20 行先收起；长文本格（>40 字）最小 16em、手机 13em，宁可表格在框内横滑，也不挤成一词一行；首列最小 4.5em。
 - 月度量（销量、搜索量）用柱，价格 / 排名这类水平值用线（`columns(..., line=True)` → `TrendChart`）。
-- 「AI 解读」一节的 Markdown 标题压到 15px（静谧 / 琉璃主题把 `.md-h2` 放大到 21px 且带 `!important`，卡片里层级会倒挂，只能同样 `!important`）。
+- 「AI 解读」一节的 Markdown 标题压到 15px（工作台样式把 `.md-h2` 放大到 21px 且带 `!important`，卡片里层级会倒挂，只能同样 `!important`）。
 - 报告头：结论标签 + 一句依据；右上「在任务台追问」；底部步骤点、数据来源和扣点、四种下载（HTML → Markdown → Excel → JSON）。没有返回键时手机上副标题顶格。
 - 金额一律按站点本币标注（`lib/marketplaces.ts` 的 `currencyOf`，与后端 `fx.SITE_CURRENCY` 一致），不写死 `$` / USD。
 - 验证台 mock 由 `client/harness/gen_insight_sample.py` 用真实引擎 + 录制的 Sorftime 返回生成（`?insrun=1` 多一份进行中的任务），后端改了报告结构就重新生成，不手写。
 
-## 14. 页头一行与常春藤·白（2026-12-03，ADR-0060）
+## 14. 页头与工作台外观
 
 - **全站只有一种页头**：`PageHeader`（`components/ds`）一行 56px，在内容区吸顶（`ds-craft.css §2`）。左：标题 18px/600 + 一行 12px 状态小字；中：标签（选中线压在整行底边）；右：`toolbar`（日期 / 店铺 / 视图）→ `toolbarEnd` → `actions`。页面其余部分整页滚，不再在页内另设固定区域。
 - **放不下逐级收紧，不折行**（`useHeaderFit`）：`fit-1` 日期选择器隐藏具体日期、状态行上限 300px；`fit-2` 页头按钮只留图标（文字自动进 `title`）、选择器标签截到 7em；`fit-3` 才允许折行。只在 ≥901px 生效；手机按原来的折行、不吸顶。新加页头控件时，带图标的按钮要能接受只剩图标。
 - 覆盖 refine.css 的按钮规则要 `!important` 且比它多一个 `:not(#…)`（它本身是 `:not(#rf):not(#rf2)`，同优先级时后加载的 refine.css 赢）。
-- **常春藤·绿**（`ivy-light`，默认，见 [ADR-0077](./decisions/0077-ivy-workbench-defaults.md)）与 **常春藤·白**（`ivy-white`）共用形状层（lucent-tokens）和精装规则（refine.css）。绿使用浅薄荷侧栏，白使用纯白底色。常春藤家族的共用规则写在 `html[data-family="ivy"]` 下。
+- 网页只使用常春藤·绿与任务台。颜色通道集中在 `lucent-tokens.css`，形状和材质依次由 `base-skin.css`、`lucent-skin.css` 定义，控件排版见 `refine.css`。保留 `html[data-family="ivy"]` 的规则权重。后续优化直接在这一版进行，详见 [ADR-0087](./decisions/0087-single-ivy-workbench.md)。
 - 经营分析表（`.bi-tbl`）：td 上下 5px、正文 13px、商品图 30px，一行约 45px。
 - 店铺选择器：选项带 `group`（`lib/storeGroups.ts` 的 `groupedStoreOptions`），`Select` / `MultiSelect` 画分组头，多选时分组头可整组勾选；多个 ERP 账号时分组名是「账号 · 卖家账号」。
