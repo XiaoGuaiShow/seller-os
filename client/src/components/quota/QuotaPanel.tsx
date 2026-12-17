@@ -53,7 +53,7 @@ export default function QuotaPanel() {
       <div className="smx-section-hd qp-hd">
         <div>
           <h2>AI 额度</h2>
-          <p>{hasSynced ? "本机额度自动同步。点击卡片查看详情，刷新设置和提醒仅适用于服务端。" : "经各家官方命令行读取订阅额度，不花额度"}</p>
+          <p>{hasSynced ? "订阅额度自动同步。点击卡片查看详情，刷新设置和提醒仅适用于服务端。" : "经各家官方命令行读取订阅额度，不花额度"}</p>
         </div>
         <div className="qp-actions">
           <span className="qp-meta">

@@ -65,8 +65,8 @@ export default function AgentsSection({ onOverview }: {
 
   const select = (r: AgentRow) => run(r.id, "select", async () => {
     if (r.capabilities.local_text && !await confirm({
-      title: "使用本机智能体作为全局默认？", confirmText: "设为全局",
-      message: `${r.label} 仅供管理员处理文本。新任务会使用本机当前账号，可能消耗订阅额度或 API 费用。该模式不调用工具，普通用户无法使用本机账号。已有会话保留原智能体。`,
+      title: "将文本智能体设为全局默认？", confirmText: "设为全局",
+      message: `${r.label} 仅供管理员处理文本。新任务会使用当前账号，可能消耗订阅额度或 API 费用。该模式不调用工具，普通用户无法使用此账号。已有会话保留原智能体。`,
     })) return;
     const res = await selectGlobalAgent(r.id);
     setData(res.overview);
@@ -99,7 +99,7 @@ export default function AgentsSection({ onOverview }: {
   };
 
   if (err) return <div className="agx-err">{err} <button className="dsx-btn sm" onClick={() => void load()}>重试</button></div>;
-  if (!data) return <div className="agx-loading" aria-busy="true">正在读取本机和服务端状态…</div>;
+  if (!data) return <div className="agx-loading" aria-busy="true">正在读取智能体状态…</div>;
 
   const local = data.items.filter((r) => r.capabilities.local_text);
   const server = data.items.filter((r) => !r.capabilities.local_text);
@@ -125,13 +125,13 @@ export default function AgentsSection({ onOverview }: {
       {notice && <div className="agx-notice" role="status">{notice}</div>}
 
       {local.length > 0 && <>
-        <div className="agx-source"><b>本机智能体</b>仅处理文本，实测和调用会消耗额度。切换账号请到「AI 用量与账号」。</div>
+        <div className="agx-source"><b>文本智能体</b>实测和调用会消耗额度。切换账号请到「AI 用量与账号」。</div>
         <ul className="agx-list">
           {local.map((r) => <AgentItem key={JSON.stringify([r.id, r.model_override, r.models])} r={r} busy={busy[r.id] || ""} probe={probes[r.id]}
             shared={undefined} onSelect={() => void select(r)} onProbe={() => void probe(r)}
             onSaved={() => { setProbes({}); void load(); }} onShared={() => undefined} />)}
         </ul>
-        <div className="agx-source"><b>服务端智能体</b>使用独立登录。SellerAgent 的订阅与本机账号分开管理。</div>
+        <div className="agx-source"><b>服务端智能体</b>独立登录。切换文本智能体的账号不会影响 SellerAgent 的订阅。</div>
       </>}
       <ul className="agx-list">
         {server.map((r) => (

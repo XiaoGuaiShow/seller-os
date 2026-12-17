@@ -228,7 +228,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
         </div>
       )}
       {subscribed ? <div>
-        <Field label={`SellerAgent · ${subscription?.label || provider}`} hint="使用服务端订阅。切换本机账号不会改变此连接。">
+        <Field label={`SellerAgent · ${subscription?.label || provider}`} hint="使用服务端订阅，与文本智能体的账号分开管理。">
           <select className="hs-input" aria-label="SellerAgent 订阅模型" value={model} disabled={pending || !candidates.length}
             onChange={e => { setModel(e.target.value); setMsg(null); }}>
             {unavailable && <option disabled value={model}>{directory.loading ? "正在读取订阅模型…" :
@@ -283,7 +283,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
           <div className="hs-agent-grid">
             <div className="hs-agent-card hs-agent-card-main">
               <div className="hs-agent-card-title">服务地址</div>
-              <div className="hs-agent-card-desc">本机服务默认地址即可；远程部署时再修改。</div>
+              <div className="hs-agent-card-desc">通常使用默认地址，远程部署时再修改。</div>
               <Field label="服务地址">
                 <TxtInput value={vals.ivyea_agent_url} onChange={(v) => set("ivyea_agent_url", v)} placeholder="http://127.0.0.1:8765" />
                 <TestButton settingKey="ivyea_agent_url" value={vals.ivyea_agent_url} label="测试" />
@@ -291,7 +291,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
             </div>
             <div className="hs-agent-card">
               <div className="hs-agent-card-title">运行方式</div>
-              <div className="hs-agent-card-desc">服务未启动时，SellerOS 自动拉起本机 SellerAgent。</div>
+              <div className="hs-agent-card-desc">服务未启动时，SellerOS 会自动启动 SellerAgent。</div>
               <label className="hs-toggle-line">
                 <input type="checkbox" checked={!!vals.ivyea_agent_auto_start}
                   onChange={(e) => set("ivyea_agent_auto_start", e.target.checked)} />
@@ -300,7 +300,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
             </div>
             <div className="hs-agent-card">
               <div className="hs-agent-card-title">访问认证</div>
-              <div className="hs-agent-card-desc">本机 127.0.0.1 不需要；远程部署或开启认证时填写。</div>
+              <div className="hs-agent-card-desc">使用 127.0.0.1 且未开启认证时可留空。远程部署或开启认证时请填写。</div>
               <Field label="SellerAgent Token">
                 <SecretInput value={vals.ivyea_agent_token} onChange={(v) => set("ivyea_agent_token", v)} placeholder="留空 = 不带 Token" />
               </Field>

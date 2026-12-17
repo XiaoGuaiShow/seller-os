@@ -33,6 +33,9 @@ def isolated(tmp_path, monkeypatch):
 
 def test_registry_only_when_enabled(monkeypatch):
     key = "local-codex"
+    assert {k: v.label for k, v in host.BACKENDS.items()} == {
+        "local-codex": "Codex", "local-claude": "Claude Code", "local-antigravity": "Antigravity",
+    }
     assert key not in registry.ids()
     host_link.snapshot().touch()
     assert key in registry.ids()
