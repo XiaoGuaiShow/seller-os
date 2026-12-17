@@ -249,7 +249,7 @@ export default function FeishuSection({ vals, set, save: rawSave, onSaved }: {
           <SecretInput value={vals.alert_app_secret || ""} onChange={(v) => set("alert_app_secret", v)} placeholder="App Secret" />
         </Field>
         <Field label="域名" hint="国内飞书 / 国际 Lark">
-          <SheetSelect value={vals.alert_feishu_domain || "feishu"}
+          <SheetSelect className="hs-input" value={vals.alert_feishu_domain || "feishu"}
             onChange={(v) => set("alert_feishu_domain", v)}
             options={[{ value: "feishu", label: "飞书 open.feishu.cn" },
             { value: "lark", label: "Lark open.larksuite.com" }]} />
@@ -366,8 +366,8 @@ export default function FeishuSection({ vals, set, save: rawSave, onSaved }: {
             );
           })}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginTop: 6 }}>
-          <SheetSelect value={patrol.scope} onChange={(v) => setPatrol({ ...patrol, scope: v })}
+        <div className="hs-key-inline hs-scope-row">
+          <SheetSelect className="hs-input" value={patrol.scope} onChange={(v) => setPatrol({ ...patrol, scope: v })}
             options={[{ value: "all", label: "全部店铺" }, { value: "sids", label: "指定店铺" }]} />
           {patrol.scope === "sids" && (
             <TxtInput value={patrol.sids} onChange={(v) => setPatrol({ ...patrol, sids: v })}

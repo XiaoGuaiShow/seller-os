@@ -1547,9 +1547,16 @@ body{height:100%;
 .hs-advanced-toggle-label{font-weight:600}
 .hs-advanced-toggle-sub{margin-left:8px;font-size:var(--fs-11);color:var(--t3);font-weight:400}
 .hs-advanced-body{margin-top:2px;padding-left:12px;border-left:2px solid var(--b)}
-.hs-row3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end}
-.hs-row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+/* 同一个表单会出现在页面和侧边有导航的弹窗中，按字段实际可用宽度换列。 */
+.hs-row2,.hs-row3{
+  display:grid;align-items:start;gap:14px 12px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(220px,var(--hs-column))),1fr));
+}
+.hs-row2{--hs-column:calc((100% - 12px) / 2)}
+.hs-row3{--hs-column:calc((100% - 24px) / 3)}
+.hs-row2 > .hs-field:last-child:nth-child(odd){grid-column:1 / -1}
 .hs-key-inline{display:flex;align-items:center;gap:8px}
+.hs-scope-row{flex-wrap:wrap;margin-top:6px}
 .hs-key-inline .hs-secret-row{flex:1;min-width:0}
 .hs-key-inline .hs-test-row{margin-top:0;flex-shrink:0}
 .hs-agent-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px;align-items:stretch}
@@ -1565,9 +1572,13 @@ body{height:100%;
 .hs-agent-tools-list{display:flex;gap:8px;flex-wrap:wrap}
 .hs-toggle-line{min-height:34px;display:flex;align-items:center;gap:8px;color:var(--t2);font-size:var(--fs-12);cursor:pointer}
 .hs-toggle-line input{accent-color:var(--acc)}
-.hs-field{display:flex;flex-direction:column;gap:4px}
-.hs-label{font-size:var(--fs-11);font-weight:600;color:var(--t);letter-spacing:.04em}
-.hs-hint{font-size:var(--fs-10);color:var(--t3);line-height:1.55}
+.hs-field{display:flex;flex-direction:column;min-width:0;gap:6px}
+.hs-label{font-size:14px;line-height:20px;font-weight:600;color:var(--t)}
+.hs-label:has(> .hs-tag){display:flex;align-items:center;flex-wrap:wrap}
+.hs-page .hs-field .hs-label > .hs-tag{
+  display:inline-flex;align-items:center;box-sizing:border-box;height:20px;line-height:16px;font-size:12px;
+}
+.hs-hint{font-size:13px;color:var(--t3);line-height:1.5;overflow-wrap:anywhere}
 .hs-hint code{font-family:var(--font);background:var(--bg2);border:1px solid var(--b);padding:0 4px;border-radius:3px;font-size:var(--fs-105);color:var(--t2)}
 .hs-hint a{color:var(--blue);text-decoration:none;border-bottom:1px dashed currentColor}
 .hs-hint a:hover{color:var(--acc)}
@@ -1606,13 +1617,9 @@ body{height:100%;
 .hs-autodetect-modal-ft{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--b);background:var(--bg2);align-items:center}
 .hs-input{width:100%;background:var(--bg2);border:1px solid var(--b);color:var(--t);font-family:var(--font);font-size:var(--fs-12);padding:7px 10px;border-radius:4px;outline:none;transition:border .12s}
 .hs-input:focus{border-color:var(--b2)}
-.hs-input-num{width:100%}
-.hs-num-wrap{display:flex;align-items:center;gap:6px}
+.hs-input-num{flex:1;min-width:0}
+.hs-num-wrap{display:flex;align-items:center;min-width:0;gap:6px}
 .hs-unit{font-size:var(--fs-11);color:var(--t3);white-space:nowrap}
-.hs-secret-row{position:relative;width:100%}
-.hs-secret-row .hs-input{width:100%;padding-right:34px}
-.hs-eye{position:absolute;top:0;right:0;height:100%;width:30px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;color:var(--t3);font-size:var(--fs-13);cursor:pointer;font-family:var(--font);transition:color .12s}
-.hs-eye:hover{color:var(--t)}
 @media(max-width:600px){.hs-row3,.hs-row2,.hs-agent-grid{grid-template-columns:1fr}.hs-page{padding:16px 14px 48px}.hs-key-inline{flex-wrap:wrap}}
 
 /* ── GBrain chat: fill content height so input pins to bottom ── */
@@ -3916,13 +3923,7 @@ html[data-family="ivy"] .sb-workspace{--sb-input-fs:var(--fs-9)}
 /* ── 系统配置：模型名可选清单 + 「沿用某某账号」 ──────────────────────────
    模型名此前是纯手输，用户得背 "Qwen/Qwen3-VL-30B-A3B-Instruct" 这种字符串。
    输入框保留（中转商拉不到清单时它是唯一出路），右边多一个下拉。 */
-.hs-model-pick{position:relative}
-.hs-model-row{display:flex;align-items:stretch;gap:6px}
-.hs-model-row .hs-input{flex:1 1 auto;min-width:0}
-.hs-model-btn{flex:0 0 auto;width:30px;border:1px solid var(--b);border-radius:4px;
-  background:var(--bg2);color:var(--t3);cursor:pointer;font-size:11px;line-height:1;
-  transition:border-color .12s,color .12s}
-.hs-model-btn:hover{border-color:var(--acc);color:var(--acc)}
+.hs-model-pick{position:relative;min-width:0}
 /* 清单 portal 到 body 并用 fixed 摆位（left/top/width/max-height 由 JS 量出来写在
    inline style 上）。绝对定位版本会被外层 `.hs-section{overflow:hidden}` 拦腰切掉 ——
    只剩标题栏和半行模型名。flex 列向：容器高度被视口挤小时，滚的是列表不是整块。 */

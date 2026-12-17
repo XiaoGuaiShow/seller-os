@@ -6,7 +6,7 @@ import {
   MessageCircleQuestion, PanelLeftClose, PanelLeftOpen, Plus,
   Settings, Sparkles, Target, Terminal, TrendingDown, Users,
   Timer, History, Flag, Search, X, Pin,
-  ArrowUp, Cpu, Download, Eye, Paperclip, Square, ShieldCheck, Zap,
+  ArrowUp, Cpu, Download, Eye, EyeOff, Paperclip, Square, ShieldCheck, Zap,
   Ban, Brain, Check, ChevronDown, ChevronUp, FilePen, GitBranch, Link2, Plug,
   RefreshCw, Copy, Wrench, ExternalLink, Undo2, Store, Bell, LineChart, Package, Wallet, PieChart, Mail,
   ChevronRight, ChevronLeft, ArrowRight, ArrowUpRight, TrendingUp, Star, AlertTriangle, Info, Maximize2,
@@ -139,6 +139,7 @@ const ICONS: Record<string, IconComponent> = {
   // 任务台产物栏：把跑出来的文件下走 / 先看一眼
   download: Download,
   preview: Eye,
+  "eye-off": EyeOff,
   regenerate: RefreshCw,
   external: ExternalLink,
   rewind: Undo2,

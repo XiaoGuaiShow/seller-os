@@ -117,12 +117,13 @@ export function NumInput({ value, onChange, min, max, unit }: { value: number; o
 export function SecretInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="hs-secret-row">
+    <div className="hs-control hs-secret-row">
       <input className="hs-input" type={show ? "text" : "password"} value={value}
         onChange={e => onChange(e.target.value)} placeholder={placeholder || "未配置"}
         spellCheck={false} autoComplete="new-password" />
-      <button className="hs-eye" onClick={() => setShow(s => !s)} title={show ? "隐藏" : "显示"}>
-        {show ? "●" : "○"}
+      <button type="button" className="hs-eye" onClick={() => setShow(s => !s)}
+        title={show ? "隐藏内容" : "显示内容"} aria-label={show ? "隐藏内容" : "显示内容"}>
+        <Icon name={show ? "eye-off" : "preview"} size={16} />
       </button>
     </div>
   );
@@ -259,7 +260,7 @@ export function ModelNameInput({
 
   return (
     <div className="hs-model-pick" ref={boxRef}>
-      <div className="hs-model-row">
+      <div className="hs-control hs-model-row">
         <input className="hs-input" type="text" value={value} onChange={e => onChange(e.target.value)}
           placeholder={placeholder} spellCheck={false} autoComplete="off" />
         <button type="button" className="hs-model-btn" onClick={toggle}
