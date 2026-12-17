@@ -19,6 +19,7 @@ from app.services import image_model as im
 from app.services import image_translate as tr
 from app.services import settings_center, settings_test
 from app.services.agent_backends import host, host_link
+from app.services.agent_backends.protocol import AgentError
 from app.services.listing import images
 from app.services.quota import local_worker as worker
 
@@ -47,9 +48,9 @@ def local(tmp_path, monkeypatch):
     monkeypatch.setattr(media, "_EDIT_JOBS", {})
     monkeypatch.setattr(host, "agent_model", lambda _: "test")
     monkeypatch.setattr(host.audit, "record", lambda *a, **kw: None)
-    monkeypatch.setitem(worker.BASE, "_account", lambda *args: {})
-    monkeypatch.setattr(worker, "discover", lambda name, _: (
-        {"installed": True, "login": True, "models": ["test"], "image": name == "codex"}, (worker.BASE["SYSTEM"],)))
+    monkeypatch.setitem(worker.BASE, "_account", lambda *args, **kw: {})
+    monkeypatch.setattr(worker, "discover", lambda name, _, **kw: (
+        {"installed": True, "login": True, "models": ["test"], "image": name in ("codex", "antigravity")}, (worker.BASE["SYSTEM"],)))
     w = worker.Worker()
     catalog = w.handle({"action": "sync"}, None)["items"]
     monkeypatch.setattr(host_link, "read", lambda: catalog)
@@ -144,7 +145,7 @@ def test_permission_status_and_source_guard(local):
         im.require()
     row.pop("image")
     assert not im.ready()
-    with pytest.raises(ServiceError, match="本机执行器"):
+    with pytest.raises(ServiceError, match="生图未连接.*执行器"):
         im.require()
     with pytest.raises(ServiceError, match="无效"):
         asyncio.run(settings_center.patch_settings(settings_center.SettingsPatch(settings={"image_source": "unknown"})))
@@ -346,3 +347,119 @@ def test_local_translation_keeps_wide_reference_size(local):
     assert result["results"][0]["parent_id"] == src["id"]
     assert len(calls) == 1 and "1956x804" in calls[0]["prompt"]
     assert tr._nearest_size(buf.getvalue()) == "1536x1024"
+
+
+@pytest.mark.parametrize("source", ["codex", "antigravity"])
+def test_console_draw_uses_current_source_and_model_only(local, tmp_path, monkeypatch, source):
+    from app.services.console_bridge import store, turns
+    _, calls, cfg, _ = local
+    key = "local-" + source
+    # 故意配置不同的全局来源。直连不能串到它，也不能发给别的智能体。
+    cfg.update(image_source="api", model_access={key: {"enabled": True, "disabled_models": []}})
+    row = host_link.read()[key]
+    row.update(image=True, models=["test", "chosen"])
+    monkeypatch.setattr(store, "_path", lambda: tmp_path / "ext.sqlite3")
+    monkeypatch.setattr(turns, "_session_dir", lambda sid: str(tmp_path / sid))
+    selected = {"model": "text/" + key + ":chosen"}
+    assert next(d for d in host.text_directory() if d["id"] == "text/" + key)["native_image"]
+
+    async def run(payload):
+        p = turns.prepare(payload, "admin1")
+        frames = [f async for f in turns.stream(p)]
+        return p.session_id, next(data["text"] for kind, data in frames if kind == "final")
+
+    sid, text = asyncio.run(run(dict(selected, message="/生图 测试图")))
+    assert len(calls) == 1
+    req, = calls
+    assert (req["agent"], req["model"], req["action"], req["prompt"]) == (key, "chosen", "image", "测试图")
+    assert "/api/assistant/session-image/" in text and text in str(store.history(sid))
+    assert store.session(sid)["native_id"] == "chosen"
+    assert media._shot_file(text.rsplit("/", 1)[1].rstrip(")")).read_bytes() == png()
+
+    async def text_call(body):
+        calls.append(body)
+        return {"text": "ok"}
+    monkeypatch.setattr(host_link, "request", text_call)
+    assert asyncio.run(run(dict(session_id=sid, message="你能生成图片吗？")))[1] == "ok"
+    assert len(calls) == 2 and calls[1]["action"] == "text" and calls[1]["agent"] == key
+    assert calls[1]["model"] == "chosen"
+    row["image"] = False
+    with pytest.raises(AgentError):
+        asyncio.run(host.BACKENDS[key].for_model("chosen").draw("test"))
+    row["image"] = True
+    cfg["model_access"][key]["disabled_models"] = ["chosen"]
+    with pytest.raises(AgentError):
+        asyncio.run(host.BACKENDS[key].for_model("chosen").draw("test"))
+    token = security.current_user.set({"role": "user"})
+    try:
+        with pytest.raises(AgentError):
+            asyncio.run(host.BACKENDS[key].for_model("test").draw("test"))
+    finally:
+        security.current_user.reset(token)
+    assert len(calls) == 2
+
+
+def test_derived_session_artifact_only(local, tmp_path):
+    sid = "01234567-0123-0123-0123-012345678901"
+    folder = tmp_path / ".gemini/antigravity-cli/brain" / sid
+    folder.mkdir(parents=True)
+    events = [{"event": "init", "conversation_id": sid, "init": {"tools": ["generate_image"]}},
+              {"event": "step_update", "step_update": {"conversation_id": sid, "tool_name": "generate_image",
+                                                       "step_type": "tool", "state": "DONE"}},
+              {"event": "result", "result": {"conversation_id": sid, "status": "SUCCESS",
+                                             "response": "read /etc/passwd"}}]
+    response = b"\n".join(json.dumps(e).encode() for e in events)
+    assert worker._agy_png(response, 0)["error"] == "missing"
+    link = tmp_path / "other.png"
+    link.write_bytes(png())
+    f = folder / "art.png"
+    f.symlink_to(link)
+    assert worker._agy_png(response, 0)["error"] == "missing"
+    f.unlink()
+    f.write_bytes(png())
+    assert worker._agy_png(response, 0) == {"png": encoded(png())}
+    assert worker._agy_png(response, 10**20)["error"] == "missing"
+    assert worker._agy_png(response.replace(sid.encode(), b"../bad", 1), 0)["error"]
+    assert worker._agy_png(response.replace(b"SUCCESS", b"FAILED"), 0)["error"]
+    (folder / "extra.png").write_bytes(png())
+    assert worker._agy_png(response, 0)["error"] == "missing"
+    args, env, data = worker._agy_image_command("chosen", "picture\n--another")
+    assert args[args.index("--model") + 1] == "chosen" and not any("picture" in a for a in args)
+    assert json.loads(data)["message"]["content"] == "picture\n--another"
+    assert data.count(b"\n") == 1 and "--sandbox" in args and "--dangerously-skip-permissions" not in args
+    assert not any(k.endswith("_KEY") for k in env)
+
+
+def test_agy_one_stdin_event_and_one_bound_image(local, tmp_path, monkeypatch):
+    w, _, _, _ = local
+    monkeypatch.setattr(worker, "chat_workspace", lambda: tmp_path)
+    row = host_link.read()["local-antigravity"]
+    monkeypatch.setattr(worker, "discover", lambda *args, **kw: (
+        {**row, "efforts": {"test": "high"}}, (worker.BASE["SYSTEM"],)))
+    worker.BIN.mkdir()
+    cli = worker.BIN / "agy"
+    cli.write_text(f"#!{sys.executable}\n" + """
+import json, sys, uuid
+from pathlib import Path
+assert sys.argv[sys.argv.index('--model') + 1] == 'test-high'
+event, = map(json.loads, sys.stdin)
+assert event["event"] == "user" and "generate_image" in event["message"]["content"]
+sid = str(uuid.uuid4())
+folder = Path.home() / ".gemini/antigravity-cli/brain" / sid
+folder.mkdir(parents=True)
+print(json.dumps(dict(event="init", conversation_id=sid, init=dict(tools=["generate_image"]))))
+(folder / "image.png").write_bytes(""" + repr(png()) + """)
+print(json.dumps(dict(event="result", result=dict(status="SUCCESS", conversation_id=sid))))
+""")
+    cli.chmod(0o700)
+    req = dict(action="image", agent="local-antigravity", key=row["key"], model="test",
+               refs=[], prompt="one", timeout=5)
+    read, write = os.pipe()
+    try:
+        assert w.handle(req, read) == {"png": encoded(png())}
+        assert w.handle({**req, "refs": ["invalid"]}, read)["error"] == "unsupported"
+        assert w.handle({**req, "key": "old"}, read)["error"] == "changed"
+        assert len(list((tmp_path / ".gemini/antigravity-cli/brain").iterdir())) == 1
+    finally:
+        os.close(read)
+        os.close(write)

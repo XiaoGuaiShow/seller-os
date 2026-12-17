@@ -53,6 +53,7 @@ export default function ModelPicker({
   switchable,
   onOpenSettings,
   onSetDefault,
+  onDraw, drawing,
   openSignal = 0,
   disabled,
   lockedHint = "当前 AI 服务不支持按会话切换模型",
@@ -73,12 +74,14 @@ export default function ModelPicker({
   onSetDefault?: (id: string) => Promise<void>;
   /** 外部要求打开面板（`/model` 命令）。数字变化即触发。 */
   openSignal?: number;
+  onDraw?: () => void;
+  drawing?: boolean;
   disabled?: boolean;
   /** switchable=false 时说明为什么不能在这里切（悬停提示里写给用户）。 */
   lockedHint?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { allProviders: providers, textAgents, active: primary, loading, error: loadErr, refreshing, refreshed, load } = useModelCatalog(open);
+  const { allProviders: providers, textAgents, active: primary, loading, error: loadErr, refreshing, refreshed, load } = useModelCatalog(open || value.startsWith("text/"));
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -107,7 +110,7 @@ export default function ModelPicker({
     for (const p of providers) {
       if (source && source !== p.id) continue;
       const ok = providerKeyReady(String(p.key_status || ""));
-      const plabel = [p.label || p.id, p.text_only && "仅文本", p.account].filter(Boolean).join(" · ");
+      const plabel = [p.label || p.id, p.native_image && "生图", p.account].filter(Boolean).join(" · ");
       if (!ok) {
         if (!q || plabel.toLowerCase().includes(q) || p.id.includes(q)) notReady.push(p);
         continue;
@@ -148,7 +151,7 @@ export default function ModelPicker({
   const chosen = value ? splitModelId(value) : null;
   const chosenProvider = chosen ? providers.find((p) => p.id === chosen.provider) : undefined;
   const textOnly = value.startsWith("text/");
-  const label = value ? ((textOnly ? "仅文本 · " : "") + (chosen?.model || value)) : (currentLabel || "模型未配置");
+  const label = value ? [textOnly && chosenProvider?.label, chosen?.model || value].filter(Boolean).join(" · ") : (currentLabel || "模型未配置");
 
   const doSetDefault = async () => {
     if (!value || textOnly || !onSetDefault) return;
@@ -164,6 +167,14 @@ export default function ModelPicker({
   };
 
   return (
+    <>
+    {switchable && onDraw && chosenProvider?.native_image && chosenProvider.models?.includes(chosen?.model || "") && (
+      <button type="button" className="cc-chip cc-chip-draw" aria-pressed={drawing}
+              title={drawing ? "取消生图" : "使用当前来源生成一张图片，发送时消耗额度"}
+              aria-label={`${drawing ? "取消" : "使用"}${chosenProvider.label} 生图`} onClick={onDraw}>
+        <Icon name="imagegen" size={14} /><span className="cc-chip-label">生图</span>
+      </button>
+    )}
     <div className="mp-wrap">
       <button
         ref={wrapRef}
@@ -193,7 +204,7 @@ export default function ModelPicker({
         )}
         {textAgents.length > 0 && <div className="pop-foot" style={{ display: "flex", flexWrap: "wrap", gap: 5, paddingInline: 12 }}>
           {[{ id: "", label: "全部" }, ...textAgents].map(p =>
-            <button type="button" key={p.id} title={p.id ? "仅显示该文本智能体的模型" : "显示全部来源"} className={"dsx-btn sm" + (source === p.id ? " primary" : "")}
+            <button type="button" key={p.id} title={p.id ? "仅显示该直连智能体的模型" : "显示全部来源"} className={"dsx-btn sm" + (source === p.id ? " primary" : "")}
               aria-pressed={source === p.id} onClick={() => { setSource(p.id); setQuery(""); }}>
               {p.label}
             </button>)}
@@ -259,5 +270,6 @@ export default function ModelPicker({
         </div>
       </Pop>
     </div>
+    </>
   );
 }

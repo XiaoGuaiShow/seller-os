@@ -54,9 +54,13 @@ export function useSendTurn(d: SendDeps) {
       notify("warn", "正在确认会话模型，请稍后再发送。");
       return;
     }
+    if (textOnly && text === "/生图") {
+      notify("warn", "请在 /生图 后面填写画面描述。");
+      return;
+    }
     if (textOnly && (images.length || docs.length || picked.length || composer.skill || composer.goal ||
         approvalPayload(composer.approval).approval !== "none")) {
-      notify("warn", "仅支持只读文本。请移除附件、引用和技能，关闭目标模式并选择只读。");
+      notify("warn", "该入口接受文字描述。请移除附件、引用和技能，关闭目标模式并选择只读。");
       return;
     }
 

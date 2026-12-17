@@ -626,7 +626,7 @@ function AgentsTab() {
               </div>}
               {more > 0 && <details><summary>查看全部模型</summary>{models.join(" · ")}</details>}
               <div className="cap-card-foot">
-                <code>{p.text_only ? "仅文本" : p.id}</code>
+                <code>{p.text_only ? "直连智能体" : p.id}</code>
                 {p.current_model ? <span className="cap-tag">当前 {p.current_model}</span> :
                   p.default_model && <span className="cap-tag">默认 {p.default_model}</span>}
               </div>
