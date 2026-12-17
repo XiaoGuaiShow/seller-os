@@ -3,7 +3,7 @@ import { fetchCategory, fetchCategoryCached, type CategoryResult } from "../../.
 import { amazonAsinImage, amazonDp } from "../../../lib/marketplaces";
 import { dataSourceMeta, type DataSourceId } from "../../../lib/dataSource";
 import Icon from "../../../components/Icon";
-import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton } from "../../../components/ds";
+import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton, TableScroll } from "../../../components/ds";
 
 const STORAGE_CAT = "seller-os-home-category-q";
 
@@ -88,7 +88,8 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
             <Icon name="search" size={14} />
             <input ref={inputRef} className="dsx-input" value={input} onChange={e => setInput(e.target.value)}
                    onKeyDown={e => e.key === "Enter" && run(input)}
-                   placeholder={mode === "category" ? "ASIN（推荐）/ nodeId / 类目词" : "关键词"} />
+                   aria-label={mode === "category" ? "输入 ASIN、nodeId 或类目词" : "输入关键词"}
+                   placeholder={mode === "category" ? "ASIN 或类目" : "关键词"} />
           </span>
           <Button kind="primary" onClick={() => run(input)} disabled={status === "loading" || !input.trim()}
                   title={`实时分析（消耗 ${sourceName} 调用）`}>
@@ -172,7 +173,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
 
           <div className="cw-top">
             <div className="cw-panel-hd">TOP 榜<span>前 {result.top.length}</span></div>
-            <div className="dsx-table-wrap">
+            <TableScroll>
               <table className="dsx-table cw-tbl">
                 <thead><tr><th className="num">#</th><th>产品</th><th className="num">价格</th><th className="num">BSR</th><th className="num">{result.sales_basis || "月销"}</th><th className="num">评分</th><th className="num">{result.data_source === "sellersprite" ? "评分人数" : "评论"}</th></tr></thead>
                 <tbody>
@@ -197,7 +198,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           </div>
         </div>
       )}

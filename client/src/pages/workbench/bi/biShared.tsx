@@ -1,10 +1,10 @@
 import Icon from "../../../components/Icon";
 // 经营分析各标签共用的件：指标定义、指标面板、可排序表格。
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BiDay, BiMetrics, BiRow } from "../../../api/bi";
 import TrendChart, { familyColor, prevColor, type TrendSeries, type VizFamily } from "../../../components/TrendChart";
 import { fmtMoney, fmtNum, fmtPct } from "../../../components/insights/ui";
-import { Legend, MetricBoard, ProductCell, type MetricItem, type DeltaTone } from "../../../components/ds";
+import { Legend, MetricBoard, ProductCell, TableScroll, type MetricItem, type DeltaTone } from "../../../components/ds";
 import Flag from "../../../components/Flag";
 
 export type MetricKey = keyof BiMetrics;
@@ -174,24 +174,43 @@ export function rowLabel(r: BiRow, dim: "asin" | "parent" | "store") {
   );
 }
 
-export function BiTableView({ rows, cols, dim, sort, desc, onSort, currency, compare }: {
+export function BiTableView({ rows, cols, dim, sort, desc, onSort, restoreSortFocus, currency, compare }: {
   rows: BiRow[]; cols: Col[]; dim: "asin" | "parent" | "store"; sort: string; desc: boolean;
   onSort: (key: string) => void; currency: string; compare: boolean;
+  restoreSortFocus?: React.MutableRefObject<boolean>;
 }) {
+  // 排序请求期间 useLoad 会卸载表格。只在键盘操作后且焦点没有移到别处时接回焦点。
+  const sorted = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!restoreSortFocus?.current) return;
+    restoreSortFocus.current = false;
+    if (document.activeElement === document.body) sorted.current?.focus();
+  }, [restoreSortFocus]);
   const head = (key: string, label: string, hint?: string, can = true) => (
     <th key={key} className={"num" + (can ? " sortable" : "") + (sort === key ? " on" : "")}
-        title={hint} onClick={() => can && onSort(key)} aria-sort={sort === key ? (desc ? "descending" : "ascending") : undefined}>
-      {label}{sort === key && <span className="dsx-sort"><Icon name={desc ? "arrow-down" : "arrow-up"} size={12} strokeWidth={2} /></span>}
+        title={hint} aria-sort={sort === key ? (desc ? "descending" : "ascending") : undefined}>
+      {can ? (
+        <button type="button" className="dsx-sort-button" ref={sort === key ? sorted : undefined}
+                onFocus={e => {
+                  if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }}
+                onClick={e => {
+                  if (restoreSortFocus) restoreSortFocus.current = e.detail === 0;
+                  onSort(key);
+                }}>
+          {label}{sort === key && <span className="dsx-sort"><Icon name={desc ? "arrow-down" : "arrow-up"} size={12} strokeWidth={2} /></span>}
+        </button>
+      ) : label}
     </th>
   );
   return (
-    <div className="dsx-table-wrap">
+    <TableScroll>
       <table className="dsx-table bi-tbl">
         <thead>
           <tr>
             <th>{dim === "store" ? "店铺" : dim === "parent" ? "父 ASIN" : "商品"}</th>
             {cols.map((c) => head(c.key, c.label, c.def?.hint, c.sortable !== false))}
-            {compare && head("amount_delta", "销售额环比", "本期销售额对比上一期", true)}
+            {compare && head("amount_delta", "销售额环比", "本期销售额对比上一期", cols.some(c => c.sortable !== false))}
           </tr>
         </thead>
         <tbody>
@@ -217,6 +236,6 @@ export function BiTableView({ rows, cols, dim, sort, desc, onSort, currency, com
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }

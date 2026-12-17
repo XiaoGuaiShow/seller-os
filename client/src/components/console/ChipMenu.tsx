@@ -43,7 +43,7 @@ export default function ChipMenu({ className = "", icon, label, title, value, op
   return (
     <>
       <button ref={btn} type="button" className={`cc-chip cc-chip-menu ${className}${open ? " is-open" : ""}`} title={title}
-              aria-haspopup="menu" aria-expanded={open} aria-label={title} onClick={() => setOpen((o) => !o)}>
+              aria-haspopup="menu" aria-expanded={open} aria-label={`${title}，当前为${label}`} onClick={() => setOpen((o) => !o)}>
         <Icon name={icon} size={14} />
         <span className="cc-chip-label">{label}</span>
         <Icon name="chev-down" size={12} className="cc-chip-chev" />

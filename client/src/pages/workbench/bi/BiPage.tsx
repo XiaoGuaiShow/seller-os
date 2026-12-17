@@ -115,6 +115,12 @@ export default function BiPage() {
 
   const yesterday = lastDay || rangeOf("7", custom).end;
   const showControls = !!status;
+  const storePicker = storeList.length > 0 && (
+    <MultiSelect<number> icon="store" allLabel="全部店铺" allHint="仅查历史" unit="个店铺" value={sids} onChange={setSids}
+                         options={groupedStoreOptions(storeList, (s) => Number(s.sid)).map((o) => ({
+                           ...o, label: o.label + " · #" + o.value,
+                         }))} />
+  );
 
   return (
     <div className="bi-page dsx-enter">
@@ -142,20 +148,15 @@ export default function BiPage() {
                              onChange={(k) => setRange(k as RangeKey)}
                              onCustom={(start, end) => { setCustom({ start, end }); setRange("custom"); }}
                              compare={compare} onCompare={setCompare} />
-            {storeList.length > 0 && (
-              <MultiSelect<number> icon="store" allLabel="全部店铺（仅查历史）" unit="个店铺" value={sids} onChange={setSids}
-                                   options={groupedStoreOptions(storeList, (s) => Number(s.sid)).map((o) => ({
-                                     ...o, label: o.label + " · #" + o.value,
-                                   }))} />
-            )}
+            {storePicker}
           </>
         )}
       />
 
       {syncOpen && status && createPortal(
         <AppDialog title="同步所选范围" width={780} onClose={closeSync}>
-          <SyncScope key={JSON.stringify([filter, status.currency, status.progress.started_at])}
-            status={status} filter={filter} onStart={(progress) => setStatus({ ...status, progress })} />
+          <SyncScope status={status} filter={filter} storePicker={storePicker}
+                     onStart={(progress) => setStatus({ ...status, progress })} />
         </AppDialog>,
         document.body,
       )}
@@ -381,6 +382,7 @@ function FocusTab({ filter, tick, focus, stores }: { filter: BiFilter; tick: num
   const cfg = FOCUS[focus];
   const [sort, setSort] = useState(cfg.sort);
   const [desc, setDesc] = useState(cfg.desc);
+  const restoreSortFocus = useRef(false);
   const ov = useLoad(() => biOverview(filter), [filter, tick]);
   const tb = useLoad(() => biTable(filter, { dim: "asin", sort, desc, limit: 50 }), [filter, tick, sort, desc]);
   const onSort = (k: string) => { if (k === sort) setDesc((d) => !d); else { setSort(k); setDesc(true); } };
@@ -404,7 +406,7 @@ function FocusTab({ filter, tick, focus, stores }: { filter: BiFilter; tick: num
           : tb.loading && !tb.data ? <div className="bi-pad"><Skeleton rows={5} /></div>
           : tb.data && (tb.data.rows.length === 0
             ? <EmptyState compact icon="bi" title="这段时间没有数据" desc="换一个时间范围，或者确认这几天已经同步完。" />
-            : <BiTableView rows={tb.data.rows} dim="asin" sort={sort} desc={desc} onSort={onSort} currency={cur}
+            : <BiTableView rows={tb.data.rows} dim="asin" sort={sort} desc={desc} onSort={onSort} restoreSortFocus={restoreSortFocus} currency={cur}
                            compare={tb.data.coverage?.comparable ?? filter.compare} cols={cfg.cols.map((d) => ({ key: d.key, label: d.label, def: d }))} />)}
       </Card>
     </>
@@ -422,6 +424,7 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
   const [dim, setDim] = useState<BiTable["dim"]>("asin");
   const [sort, setSort] = useState("amount");
   const [desc, setDesc] = useState(true);
+  const restoreSortFocus = useRef(false);
   // ASIN 详情页「在经营分析里看」带着 ?q=<ASIN> 进来
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [qDeb, setQDeb] = useState(q);
@@ -462,7 +465,7 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
       {tb.loading && !tb.data ? <div className="bi-pad"><Skeleton rows={6} /></div> : tb.data && (
         tb.data.rows.length === 0 ? <EmptyState icon="search" title={qDeb ? `没有找到「${qDeb}」` : "这段时间没有数据"} desc={qDeb ? "试试 ASIN 的一部分，或者换个时间范围。" : "换一个时间范围，或者确认这几天已经同步完。"} /> : (
           <>
-            <BiTableView rows={tb.data.rows} dim={dim} sort={sort} desc={desc} onSort={onSort}
+            <BiTableView rows={tb.data.rows} dim={dim} sort={sort} desc={desc} onSort={onSort} restoreSortFocus={restoreSortFocus}
                          currency={tb.data.currency} compare={tb.data.coverage?.comparable ?? filter.compare} cols={cols} />
             {tb.data.total > tb.data.rows.length && (
               <div className="dsx-table-foot"><span>只显示前 {tb.data.rows.length} 行</span><span>导出 CSV 是全部 {tb.data.total} 行</span></div>

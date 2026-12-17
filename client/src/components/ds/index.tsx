@@ -14,24 +14,80 @@ import { Link } from "react-router-dom";
 import Icon from "../Icon";
 import { amazonThumb } from "../../lib/marketplaces";
 
-/* ── 通用：点外面 / 按 Esc 关闭 ─────────────────────────────────────────── */
+/* ── 共用筛选弹层 ──────────────────────────────────────────────────────── */
 
-export function useDismiss(open: boolean, close: () => void) {
+export function usePicker() {
+  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [open, close]);
-  return ref;
+  const close = () => {
+    ref.current?.querySelector<HTMLElement>(".dsx-picker")?.focus({ preventScroll: true });
+    setOpen(false);
+  };
+  useLayoutEffect(() => {
+    const wrap = ref.current;
+    if (!open || !wrap) return;
+    const button = wrap.querySelector<HTMLElement>(".dsx-picker");
+    const pop = wrap.querySelector<HTMLElement>(".dsx-pop");
+    const dismiss = () => setOpen(false);
+    const release = button && pop && keepInView(button, pop, dismiss);
+    // 点击外部或 Tab 离开时，保留用户刚选的新焦点。
+    const onOutside = (e: Event) => { if (!wrap.contains(e.target as Node)) dismiss(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("focusin", onOutside);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      release?.();
+      document.removeEventListener("pointerdown", onOutside, true);
+      document.removeEventListener("focusin", onOutside);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+  return { ref, open, toggleOpen: () => setOpen(o => !o), close };
 }
 
 /* ── 页头 ──────────────────────────────────────────────────────────────── */
 
 export type HeaderTab<T extends string = string> = { key: T; label: string; badge?: ReactNode };
+
+/** 只滚动标签条，不让链接直达、字体加载或切换标签带着整页上下跳。 */
+export function TabStrip({ className, value, children, navigation = false }: {
+  className: string; value?: string; children: ReactNode[]; navigation?: boolean;
+}) {
+  const ref = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const strip = ref.current!;
+    const edges = () => {
+      strip.toggleAttribute("data-more-left", strip.scrollLeft > 1);
+      strip.toggleAttribute("data-more-right", strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1);
+    };
+    const reveal = () => {
+      const active = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (active && strip.scrollWidth > strip.clientWidth && strip.clientWidth) {
+        const box = strip.getBoundingClientRect();
+        const item = active.getBoundingClientRect();
+        const scale = box.width / strip.offsetWidth;
+        const pad = Math.min(18 * scale, Math.max(0, (box.width - item.width) / 2));
+        if (item.left < box.left + pad) strip.scrollLeft += (item.left - box.left - pad) / scale;
+        else if (item.right > box.right - pad) strip.scrollLeft += (item.right - box.right + pad) / scale;
+      }
+      edges();
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    for (const tab of strip.children) observer.observe(tab);
+    strip.addEventListener("scroll", edges, { passive: true });
+    reveal();
+    return () => { observer.disconnect(); strip.removeEventListener("scroll", edges); };
+  }, [value, children.length]);
+  const Tag = navigation ? "nav" : "div";
+  return <Tag ref={el => { ref.current = el; }} className={className} role="tablist">{children}</Tag>;
+}
 
 /**
  * 页头：**一行**，在内容区里吸顶（2026-12-03 起）。
@@ -49,9 +105,9 @@ export type HeaderTab<T extends string = string> = { key: T; label: string; badg
 /**
  * 页头一行放不下时逐级收紧，**而不是折成两行**（折行会让这一页的顶部比别的页高一截，
  * 维护者要的是全站顶部同一个高度）：
- *   fit-1  日期选择器只留「近 30 天」，不带具体日期（日期在弹层和页面首卡里都有）；状态行收窄
+ *   fit-1  日期选择器只留「近 30 天」，不带具体日期；收紧状态和标签的间距
  *   fit-2  页头操作按钮只留图标（文字进 title），选择器标签截短
- *   fit-3  还是放不下才允许折行 —— 兜底，和以前一样
+ *   fit-3  仍放不下时状态按项换行，标签单独贴在页头底边
  * 直接改 class、同步量（强制一次布局），不走 React state：量 → 改 → 再量 在同一帧里完成，不闪。
  * 手机（≤900）本来就按折行排（见 ds-craft §2），这里不管。
  */
@@ -66,6 +122,10 @@ function useHeaderFit(ref: React.RefObject<HTMLDivElement>) {
     const fit = () => {
       if (busy) return;
       busy = true;
+      // 试排单行时标签条会暂时变宽，浏览器会把横滑位置清零。保留选中项和用户手动滚到的位置。
+      const strips = Array.from(row.querySelectorAll<HTMLElement>('[role="tablist"]'), strip => ({
+        strip, left: strip.scrollLeft,
+      }));
       row.classList.remove(...FIT_LEVELS);
       if (!narrow.matches) {
         const main = row.querySelector<HTMLElement>(".dsx-head-main");
@@ -74,19 +134,20 @@ function useHeaderFit(ref: React.RefObject<HTMLDivElement>) {
         // 标题区是可收缩的：挤到标题被盖住也算放不下；右侧工具栏在自己那一栏里溢出也算
         // （带标签页时三栏等宽好让标签居中，右栏装不下不会撑宽整行，见 browser-tabs.css）
         const over = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + 1;
-        const tight = () => row.scrollWidth > row.clientWidth + 1 || over(main) || over(end);
-        // 状态小字被截：值得收紧右侧（fit-1/2），但不值得为它折行（fit-3）
-        const metaCut = () => !!meta && meta.scrollWidth > meta.clientWidth + 1;
+        // 单行测量时每个状态项都保留完整宽度，包括最后的接入状态、未读数或操作链接。
         for (const lv of FIT_LEVELS) {
-          if (!tight() && (lv === "fit-3" || !metaCut())) break;
+          if (!over(row) && !over(main) && !over(meta) && !over(end)) break;
           row.classList.add(lv);
         }
-        if (row.classList.contains("fit-2")) {
+        if (row.classList.contains("fit-2") && !row.classList.contains("fit-3")) {
           // 只剩图标的按钮：把原来的字放进悬停提示，别让人猜
           row.querySelectorAll<HTMLElement>(".dsx-head-actions .dsx-btn").forEach((b) => {
             if (!b.title && b.textContent?.trim()) b.title = b.textContent.trim();
           });
         }
+      }
+      for (const { strip, left } of strips) {
+        if (left && strip.scrollLeft !== left) strip.scrollLeft = left;
       }
       busy = false;
     };
@@ -129,7 +190,7 @@ export function PageHeader<T extends string>({ title, meta, actions, tabs, tab, 
           {meta && <div className="dsx-head-meta">{meta}</div>}
         </div>
         {hasTabs && (
-          <nav className="dsx-tabs" role="tablist">
+          <TabStrip className="dsx-tabs" value={tab} navigation>
             {tabs!.map((t) => (
               <button key={t.key} role="tab" aria-selected={tab === t.key}
                       className={"dsx-tab" + (tab === t.key ? " on" : "")} onClick={() => onTab?.(t.key)}>
@@ -140,7 +201,7 @@ export function PageHeader<T extends string>({ title, meta, actions, tabs, tab, 
                 )}
               </button>
             ))}
-          </nav>
+          </TabStrip>
         )}
         {hasEnd && (
           <div className="dsx-head-end">
@@ -181,14 +242,14 @@ export function Segmented<T extends string>({ value, onChange, options, size }: 
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; count?: number }[]; size?: "sm";
 }) {
   return (
-    <div className={"dsx-seg" + (size ? " " + size : "")} role="tablist">
+    <TabStrip className={"dsx-seg" + (size ? " " + size : "")} value={value}>
       {options.map((o) => (
         <button key={o.value} role="tab" aria-selected={value === o.value}
                 className={value === o.value ? "on" : ""} onClick={() => onChange(o.value)}>
           {o.label}{o.count != null && <span className="dsx-seg-n">{o.count}</span>}
         </button>
       ))}
-    </div>
+    </TabStrip>
   );
 }
 
@@ -208,28 +269,28 @@ export function Select<T extends string | number>({ value, onChange, options, ic
   options: { value: T; label: ReactNode; sub?: ReactNode; group?: string; disabled?: boolean }[];
   icon?: string; label?: ReactNode; width?: number;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
+  const { ref, open, toggleOpen, close } = usePicker();
   const cur = options.find((o) => o.value === value);
   return (
     <div className="dsx-pop-wrap" ref={ref}>
-      <button type="button" className={"dsx-picker" + (open ? " open" : "")} onClick={() => setOpen((o) => !o)}
+      <button type="button" className={"dsx-picker" + (open ? " open" : "")} onClick={toggleOpen}
+              aria-expanded={open} aria-haspopup="listbox"
               style={width ? { minWidth: width } : undefined}>
         {icon && <Icon name={icon} size={15} />}
         <span className="dsx-picker-label">{label ?? (cur?.group ? <>{cur.group} · {cur.label}</> : cur?.label)}</span>
         <Icon name="chev-down" size={14} className="dsx-picker-chev" />
       </button>
       {open && (
-        <div ref={keepInView} className="dsx-pop dsx-menu" role="listbox">
+        <div className="dsx-pop dsx-menu" role="listbox">
           {(() => {
             const starts = groupStarts(options);
             return options.map((o, i) => (
               <Fragment key={String(o.value)}>
                 {starts.has(i) && <div className="dsx-menu-group" role="presentation">{o.group || "其它"}</div>}
-                <button role="option" aria-selected={o.value === value}
+                <button type="button" role="option" aria-selected={o.value === value}
                         className={"dsx-menu-item" + (o.value === value ? " on" : "") + (o.group ? " in-group" : "")}
                         disabled={o.disabled}
-                        onClick={() => { if (!o.disabled) { onChange(o.value); setOpen(false); } }}>
+                        onClick={() => { if (!o.disabled) { onChange(o.value); close(); } }}>
                   <span className="dsx-menu-text">{o.label}{o.sub && <small>{o.sub}</small>}</span>
                   {o.value === value && <Icon name="step-ok" size={14} />}
                 </button>
@@ -243,12 +304,11 @@ export function Select<T extends string | number>({ value, onChange, options, ic
 }
 
 /** 多选下拉（店铺这类）。空数组 = 全部。 */
-export function MultiSelect<T extends string | number>({ value, onChange, options, allLabel, icon, unit = "个" }: {
+export function MultiSelect<T extends string | number>({ value, onChange, options, allLabel, allHint, icon, unit = "个" }: {
   value: T[]; onChange: (v: T[]) => void; options: { value: T; label: string; group?: string }[];
-  allLabel: string; icon?: string; unit?: string;
+  allLabel: string; allHint?: string; icon?: string; unit?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
+  const { ref, open, toggleOpen } = usePicker();
   const label = value.length === 0 ? allLabel
     : value.length === 1 ? (() => {
         const o = options.find((x) => x.value === value[0]);
@@ -256,16 +316,18 @@ export function MultiSelect<T extends string | number>({ value, onChange, option
       })() : `${value.length} ${unit}`;
   const toggle = (v: T) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
   return (
-    <div className="dsx-pop-wrap" ref={ref}>
-      <button type="button" className={"dsx-picker" + (open ? " open" : "")} onClick={() => setOpen((o) => !o)}>
+    <div className="dsx-pop-wrap dsx-multi" ref={ref}>
+      <button type="button" className={"dsx-picker" + (open ? " open" : "")} onClick={toggleOpen}
+              aria-expanded={open} title={!value.length && allHint ? `${label}（${allHint}）` : label}>
         {icon && <Icon name={icon} size={15} />}
         <span className="dsx-picker-label">{label}</span>
+        {!value.length && allHint && <span className="dsx-picker-hint">{allHint}</span>}
         <Icon name="chev-down" size={14} className="dsx-picker-chev" />
       </button>
       {open && (
-        <div ref={keepInView} className="dsx-pop dsx-menu">
-          <button className={"dsx-menu-item" + (value.length === 0 ? " on" : "")} onClick={() => onChange([])}>
-            <span className="dsx-menu-text">{allLabel}</span>
+        <div className="dsx-pop dsx-menu">
+          <button type="button" className={"dsx-menu-item" + (value.length === 0 ? " on" : "")} onClick={() => onChange([])}>
+            <span className="dsx-menu-text">{allLabel}{allHint && <small>{allHint}</small>}</span>
             {value.length === 0 && <Icon name="step-ok" size={14} />}
           </button>
           <div className="dsx-menu-sep" />
@@ -318,8 +380,7 @@ export function DateRangePicker({ presets, value, start, end, onChange, onCustom
   onCompare?: (v: boolean) => void;
   maxDate?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
+  const { ref, open, toggleOpen, close } = usePicker();
   const [s, setS] = useState(start);
   const [e, setE] = useState(end);
   useEffect(() => { if (open) { setS(start); setE(end); } }, [open, start, end]);
@@ -327,7 +388,7 @@ export function DateRangePicker({ presets, value, start, end, onChange, onCustom
   const short = (d: string) => (d.length >= 10 ? d.slice(5) : d);
   return (
     <div className="dsx-pop-wrap" ref={ref}>
-      <button type="button" className={"dsx-picker dsx-range" + (open ? " open" : "")} onClick={() => setOpen((o) => !o)}
+      <button type="button" className={"dsx-picker dsx-range" + (open ? " open" : "")} onClick={toggleOpen} aria-expanded={open}
               title={start && end ? `${start} ~ ${end}` : undefined}>
         <Icon name="schedule" size={15} />
         <span className="dsx-picker-label">{cur?.label ?? "自定义"}</span>
@@ -335,11 +396,11 @@ export function DateRangePicker({ presets, value, start, end, onChange, onCustom
         <Icon name="chev-down" size={14} className="dsx-picker-chev" />
       </button>
       {open && (
-        <div ref={keepInView} className="dsx-pop dsx-range-pop">
+        <div className="dsx-pop dsx-range-pop">
           <div className="dsx-range-presets">
             {presets.filter((p) => p.key !== "custom").map((p) => (
-              <button key={p.key} className={"dsx-menu-item" + (p.key === value ? " on" : "")}
-                      onClick={() => { onChange(p.key); setOpen(false); }}>
+              <button key={p.key} type="button" className={"dsx-menu-item" + (p.key === value ? " on" : "")}
+                      aria-pressed={p.key === value} onClick={() => { onChange(p.key); close(); }}>
                 <span className="dsx-menu-text">{p.label}</span>
                 {p.key === value && <Icon name="step-ok" size={14} />}
               </button>
@@ -351,7 +412,7 @@ export function DateRangePicker({ presets, value, start, end, onChange, onCustom
               <label>开始<input type="date" className="dsx-input" value={s} max={e || maxDate} onChange={(ev) => setS(ev.target.value)} /></label>
               <label>结束<input type="date" className="dsx-input" value={e} min={s} max={maxDate} onChange={(ev) => setE(ev.target.value)} /></label>
               <Button kind="primary" size="sm" disabled={!s || !e || s > e}
-                      onClick={() => { onCustom(s, e); setOpen(false); }}>应用</Button>
+                      onClick={() => { onCustom(s, e); close(); }}>应用</Button>
             </div>
           )}
           {onCompare && (
@@ -366,9 +427,11 @@ export function DateRangePicker({ presets, value, start, end, onChange, onCustom
   );
 }
 
-export function Switch({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function Switch({ checked, onChange, disabled, label }: {
+  checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string;
+}) {
   return (
-    <button type="button" role="switch" aria-checked={checked} disabled={disabled}
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
             className={"dsx-switch" + (checked ? " on" : "")} onClick={() => onChange(!checked)}>
       <i />
     </button>
@@ -411,6 +474,8 @@ export type MetricItem = {
   spark?: number[];
   /** 统计组（StatGroup）里右上角的图标块（Icon 名）。给了图标，环比挪到数字后面。 */
   icon?: string;
+  /** StatGroup 中影响数值解读的短提示，优先于装饰图标显示。 */
+  notice?: ReactNode;
 };
 
 /**
@@ -442,7 +507,7 @@ export function Sparkline({ values, color, width = 64, height = 22 }: { values: 
 
 /**
  * 指标面板：左列指标（数值 + 环比），选中哪个右边就画哪个。KPI 和图表是同一件东西，
- * 不再「上面一排数字、下面图表又一排芯片」。窄屏时指标列变成横滑的一排，图在下面。
+ * 不再「上面一排数字、下面图表又一排芯片」。窄屏时指标在图表上方按可用宽度换行。
  */
 export function MetricBoard({ items, selected, onSelect, chartTitle, chartAside, children, footnote, fill = true }: {
   items: MetricItem[];
@@ -549,12 +614,13 @@ export function StatGroup({ items, cols }: { items: MetricItem[]; cols?: number 
   return (
     <section className="dsx-card dsx-stats" style={{ ["--dsx-cols" as string]: String(cols ?? Math.min(items.length, 6)) }}>
       {items.map((m) => (
-        m.icon ? (
-          // 参照 HeliumOS 的指标卡：标题 + 右上角图标块；数字和环比同一行
+        m.icon || m.notice ? (
           <div key={m.key} className={"dsx-stat has-ic" + (m.tone ? " is-" + m.tone : "")} title={m.hint}>
             <span className="dsx-metric-top">
               <span className="dsx-metric-label">{m.label}</span>
-              <span className={"dsx-stat-ic" + (m.color ? " tone-ic" : "")} style={m.color ? { ["--tone" as string]: m.color } : undefined}><Icon name={m.icon} size={15} /></span>
+              {m.notice ? <span className="dsx-stat-notice">{m.notice}</span> : m.icon && (
+                <span className={"dsx-stat-ic" + (m.color ? " tone-ic" : "")} style={m.color ? { ["--tone" as string]: m.color } : undefined}><Icon name={m.icon} size={15} /></span>
+              )}
             </span>
             <span className="dsx-stat-row">
               <span className="dsx-metric-value dsx-num">{m.value}</span>
@@ -628,7 +694,54 @@ export function InsightCard({ tone, title, detail, meta, impact, actions, onClic
   );
 }
 
-/* ── 商品格 ─────────────────────────────────────────────────────────────── */
+/* ── 数据表格与商品格 ──────────────────────────────────────────────────── */
+
+/**
+ * 整页纵滚、表内横滑。overflow-x:auto 会让原生 sticky 表头只认横滑框，
+ * 所以移动原 thead，保留同一套列宽、排序按钮和焦点。独立纵滚的表仍用原生 sticky。
+ */
+export function TableScroll({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const wrap = ref.current!;
+    const table = wrap.querySelector("table");
+    const head = table?.tHead;
+    const content = wrap.closest<HTMLElement>(".content");
+    if (!table || !head || !content) return;
+    const page = wrap.closest(":has(> .dsx-head)");
+    const header = page?.querySelector<HTMLElement>(":scope > .dsx-head");
+    const first = head.rows[0]?.cells[0];
+    let pinnedHeader = false;
+
+    const follow = () => {
+      const rect = table.getBoundingClientRect();
+      if (!rect.height) return;
+      const top = pinnedHeader && header ? header.getBoundingClientRect().bottom : content.getBoundingClientRect().top;
+      // DOMRect 受工作台字号 zoom 影响，位移用元素自身的 CSS 像素。
+      const scale = rect.height / table.offsetHeight;
+      const offset = Math.max(0, Math.min((top - rect.top) / scale, table.offsetHeight - head.offsetHeight));
+      head.style.transform = offset ? `translateY(${offset}px)` : "";
+    };
+    const measure = () => {
+      // 始终给可滚动数据留过半宽度。过长的首列可随表滚动，不能遮住其余列。
+      pinnedHeader = !!header && getComputedStyle(header).position === "sticky";
+      wrap.toggleAttribute("data-overflow", table.offsetWidth > wrap.clientWidth);
+      const pinned = first && first.offsetWidth <= wrap.clientWidth * 0.45;
+      wrap.toggleAttribute("data-unpin", !pinned);
+      wrap.style.scrollPaddingInlineStart = pinned ? `${first.offsetWidth}px` : "";
+      follow();
+    };
+    const observer = new ResizeObserver(measure);
+    for (const el of [wrap, table, first, header, page, content]) if (el) observer.observe(el);
+    content.addEventListener("scroll", follow, { passive: true });
+    measure();
+    return () => {
+      observer.disconnect();
+      content.removeEventListener("scroll", follow);
+    };
+  }, []);
+  return <div className={("dsx-table-wrap dsx-page-table " + className).trim()} ref={ref}>{children}</div>;
+}
 
 /** 缩略图 + 标题 + ASIN · 附加信息。ASIN 可一键复制；标题点进 ASIN 详情页。 */
 export function ProductCell({ image, title, asin, marketplace, sub, to, size = 40 }: {
@@ -667,19 +780,30 @@ export function Thumb({ image, size = 40, label }: { image?: string | null; size
   );
 }
 
-/** 等宽小字 + 悬停出复制按钮。 */
+/** 触屏常显复制入口。剪贴板不可用时选中文字，方便手动复制。 */
 export function CopyCode({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
+  const value = useRef<HTMLSpanElement>(null);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 1600);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
   return (
     <span className="dsx-code">
-      <span className="dsx-num">{text}</span>
-      <button type="button" className="dsx-code-copy" title="复制" aria-label={`复制 ${text}`}
+      <span className="dsx-num" ref={value}>{text}</span>
+      <button type="button" className="dsx-code-copy" title={feedback || "复制"} aria-label={`${feedback || "复制"} ${text}`}
               onClick={async (e) => {
                 e.preventDefault(); e.stopPropagation();
-                try { await navigator.clipboard.writeText(text); setDone(true); window.setTimeout(() => setDone(false), 1200); }
-                catch { /* 非安全上下文没有剪贴板：静默即可，文字本身可选中复制 */ }
+                try {
+                  await navigator.clipboard.writeText(text);
+                  setFeedback("已复制");
+                } catch {
+                  if (value.current) window.getSelection()?.selectAllChildren(value.current);
+                  setFeedback("请手动复制");
+                }
               }}>
-        <Icon name={done ? "step-ok" : "copy"} size={12} />
+        <Icon name={feedback === "已复制" ? "step-ok" : "copy"} size={12} />
       </button>
     </span>
   );
@@ -699,7 +823,7 @@ export function EmptyState({ icon = "search", title, desc, action, compact }: {
   return (
     <div className={"dsx-empty" + (compact ? " compact" : "")}>
       <span className="dsx-empty-ic"><Icon name={icon} size={compact ? 18 : 22} /></span>
-      <div className="dsx-empty-title">{title}</div>
+      <div className="dsx-empty-title" role="status">{title}</div>
       {desc && <div className="dsx-empty-desc">{desc}</div>}
       {action && <div className="dsx-empty-action">{action}</div>}
     </div>
@@ -711,7 +835,7 @@ export function Notice({ tone = "neutral", children, action, icon }: {
   tone?: "neutral" | "warn" | "bad" | "good"; children: ReactNode; action?: ReactNode; icon?: string;
 }) {
   return (
-    <div className={"dsx-notice " + tone} role={tone === "bad" ? "alert" : undefined}>
+    <div className={"dsx-notice " + tone} role={tone === "bad" ? "alert" : tone === "good" ? "status" : undefined}>
       <Icon name={icon ?? (tone === "neutral" ? "help" : tone === "good" ? "step-ok" : "flag")} size={15} />
       <div className="dsx-notice-text">{children}</div>
       {action && <div className="dsx-notice-action">{action}</div>}
@@ -729,27 +853,30 @@ export function InfoTip({ children }: { children: ReactNode }) {
   const id = useId();
   const anchor = useRef<HTMLSpanElement | null>(null);
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number; zoom: number } | null>(null);
-  const place = (el: HTMLSpanElement | null) => {
-    const a = anchor.current;
-    if (!el || !a) return;
-    const z = parseFloat(getComputedStyle(document.getElementById("root") || document.body).zoom) || 1;
-    const ar = a.getBoundingClientRect(), pr = el.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, gap = 8;
-    const left = Math.min(Math.max(gap, ar.left + ar.width / 2 - pr.width / 2), vw - pr.width - gap);
-    const above = ar.top - pr.height - gap;
-    const top = above >= gap ? above : Math.min(ar.bottom + gap, vh - pr.height - gap);
-    if (!pos || Math.abs(pos.left - left / z) > 0.5 || Math.abs(pos.top - top / z) > 0.5) setPos({ left: left / z, top: top / z, zoom: z });
-  };
+  const bubble = useRef<HTMLSpanElement>(null);
   const show = () => setOpen(true);
-  const hide = () => { setOpen(false); setPos(null); };
+  const hide = () => setOpen(false);
+  useLayoutEffect(() => {
+    if (!open || !anchor.current || !bubble.current) return;
+    const release = keepInView(anchor.current, bubble.current, hide, "tip");
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      hide();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      release?.();
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
   return (
     <span className="dsx-infotip" tabIndex={0} aria-describedby={open ? id : undefined} ref={anchor}
           onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
       <Icon name="help" size={14} />
       {open && createPortal(
-        <span className="dsx-infotip-pop on" role="tooltip" id={id} ref={place}
-              style={pos ? { left: pos.left, top: pos.top, zoom: pos.zoom } : { left: 0, top: 0, visibility: "hidden" }}>
+        <span className="dsx-infotip-pop on" role="tooltip" id={id} ref={bubble}>
           {children}
         </span>, document.body)}
     </span>
@@ -758,8 +885,8 @@ export function InfoTip({ children }: { children: ReactNode }) {
 
 export function Skeleton({ rows = 3, height = 16 }: { rows?: number; height?: number }) {
   return (
-    <div className="dsx-skel">
-      {Array.from({ length: rows }, (_, i) => <i key={i} style={{ height, width: `${92 - i * 14}%` }} />)}
+    <div className="dsx-skel" role="status" aria-label="正在加载">
+      {Array.from({ length: rows }, (_, i) => <i key={i} style={{ height }} />)}
     </div>
   );
 }

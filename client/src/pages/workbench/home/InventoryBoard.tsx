@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchInventory, type InventoryResult, type InventoryRow, type InventoryStatus } from "../../../api/insights";
+import { useFabAvoid } from "../../../lib/fabPosition";
 import { errText } from "../../../lib/errText";
 import { FailedStores, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
-import { Button, Card, EmptyState, FilterTiles, Notice, Pill, ProductCell, Select, Skeleton } from "../../../components/ds";
+import { Button, Card, EmptyState, FilterTiles, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
 import { fetchSupply, fetchTransfers, type Supply, type Transfers } from "../../../api/inventorySupply";
 import { inventoryRows, type BoardRow } from "./inventoryRows";
 import "./inventoryBoard.css";
@@ -31,6 +32,7 @@ function readInt(key: string, dflt: number): number {
 }
 
 export default function InventoryBoard() {
+  const avoidActions = useFabAvoid();
   const [data, setData] = useState<InventoryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -203,7 +205,7 @@ export default function InventoryBoard() {
             </div>
             {!rows.length ? <EmptyState icon="package" title={waiting ? "分仓数据加载中" : "没有符合条件的记录"}
                 desc={problem || (pending ? "缺失的供应数据不能按零处理。" : "可调整上面的筛选条件。")} /> :
-              <div className="dsx-table-wrap inv-wrap">
+              <TableScroll className="inv-wrap">
                 <table className="dsx-table inv-board">
                   <thead><tr>
                     <th>商品 / 店铺</th>
@@ -220,8 +222,8 @@ export default function InventoryBoard() {
                       transfers={transfers} transferError={transferError} loading={loading || waiting} supply={supply} />
                   )}</tbody>
                 </table>
-              </div>}
-            <div className="dsx-table-foot inv-foot">
+              </TableScroll>}
+            <div className="dsx-table-foot inv-foot" data-fab-avoid="footer" ref={hidden > 0 || rows.length > PAGE ? avoidActions : undefined}>
               <span>共 {rows.length} 组 · “—” 表示未核实，0 表示明确为零</span>
               {hidden > 0 && <Button size="sm" kind="ghost" onClick={() => setShowDormant(!showDormant)}>
                 {showDormant ? "隐藏" : "显示"} {hidden} 个全零商品</Button>}

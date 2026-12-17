@@ -1,4 +1,5 @@
 import Icon from "../../components/Icon";
+import { Skeleton } from "../../components/ds";
 // 领星板块共享 UI 原语：按钮/输入样式/小节/状态标签/表格（排序+筛选+分页）/骨架屏
 // —— 之前 8 个 LingXing*.tsx 各自抄一份，这里收拢成唯一来源。
 import { useMemo, useState } from "react";
@@ -157,8 +158,8 @@ export function LxTable({ rows, cols, pageSize = 50, filterable = true, empty = 
     <div>
       {(filterable && rows.length > 10) && (
         <div className="lxu-filter">
-          <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="筛选这张表…"
-            style={{ ...inputStyle, width: 200 }} />
+          <input className="dsx-input" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }}
+            aria-label="筛选这张表" placeholder="筛选这张表…" />
           <span>{q ? `${sorted.length} / ${rows.length}` : `${rows.length}`} 条 · 点表头排序</span>
         </div>
       )}
@@ -166,10 +167,12 @@ export function LxTable({ rows, cols, pageSize = 50, filterable = true, empty = 
         <table className="dsx-table lxu-table">
           <thead>
             <tr>{cols.map((c) => (
-              <th key={c.key} onClick={() => toggleSort(c.key)}
+              <th key={c.key}
                   className={"sortable" + (c.num ? " num" : "") + (sort?.key === c.key ? " on" : "")}
                   aria-sort={sort?.key === c.key ? (sort.dir === "desc" ? "descending" : "ascending") : undefined}>
-                {c.label}{sort?.key === c.key && <span className="dsx-sort"><Icon name={sort.dir === "desc" ? "arrow-down" : "arrow-up"} size={12} strokeWidth={2} /></span>}
+                <button type="button" className="dsx-sort-button" onClick={() => toggleSort(c.key)}>
+                  {c.label}{sort?.key === c.key && <span className="dsx-sort"><Icon name={sort.dir === "desc" ? "arrow-down" : "arrow-up"} size={12} strokeWidth={2} /></span>}
+                </button>
               </th>
             ))}</tr>
           </thead>
@@ -199,13 +202,11 @@ export function LxTable({ rows, cols, pageSize = 50, filterable = true, empty = 
   );
 }
 
-/* ── 骨架屏：表格形状/KPI 形状（复用 L1 全局 .skeleton 质感） ─────────────── */
+/* ── 骨架屏：表格形状/KPI 形状 ─────────────────────────────────────────── */
 export function LxTableSkeleton({ lines = 6 }: { lines?: number }) {
   return (
     <div style={{ padding: "10px 12px" }}>
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className={`skeleton line ${i % 3 === 0 ? "lg" : i % 3 === 1 ? "md" : "lg"}`} />
-      ))}
+      <Skeleton rows={lines} />
     </div>
   );
 }

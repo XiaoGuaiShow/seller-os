@@ -8,7 +8,7 @@ import { dataSourceMeta, type DataSourceId } from "../../../lib/dataSource";
 import { runPool } from "../../../lib/pool";
 import { useToast } from "../../../components/toast";
 import Icon from "../../../components/Icon";
-import { Button, Card, EmptyState, InfoTip, Meter, Pill, Skeleton, StatGroup } from "../../../components/ds";
+import { Button, Card, EmptyState, InfoTip, Meter, Pill, Skeleton, StatGroup, TableScroll } from "../../../components/ds";
 
 const STORAGE_KEY = "seller-os-pulse-keywords-v1";
 
@@ -609,7 +609,7 @@ export default function KeywordMonitor({ marketplace, dataSource }: { marketplac
           <ScatterPlot points={scatterPoints} />
 
           <Card flush title="关键词" desc="按月搜索量从高到低；点行首的箭头看拓展词">
-            <div className="dsx-table-wrap">
+            <TableScroll>
               <table className="dsx-table kw-tbl">
                 <thead>
                   <tr>
@@ -625,7 +625,7 @@ export default function KeywordMonitor({ marketplace, dataSource }: { marketplac
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           </Card>
         </>
       )}

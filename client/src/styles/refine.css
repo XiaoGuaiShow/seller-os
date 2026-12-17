@@ -183,16 +183,16 @@ html[data-family="ivy"] .content :is(h2, h3):not(.dsx-title):not(#rf) { letter-s
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .hs-refresh-btn, .hs-autodetect-btn, .ap-btn, .sl-btn, .drawer-btn, .market-history-btn, .fm-btn, .ds-btn, .cds-btn,
   .hs-model-btn, .xc-btn, .market-btn-copy, .market-btn-dl, .rf-btn):not(#rf):not(#rf2) {
-  height: 32px !important; min-height: 32px !important; padding: 0 14px !important;
+  height: var(--dsx-action-height, 32px) !important; min-height: 32px !important; padding: 0 14px !important;
   display: inline-flex !important; align-items: center; justify-content: center; gap: 6px;
   border-radius: 8px !important;
   border: 1px solid var(--rf-line-2) !important;
   background: #fff !important; color: var(--rf-ink-1) !important;
-  font-size: 14px !important; font-weight: 500 !important; line-height: 1 !important; letter-spacing: 0 !important;
+  font-size: 14px !important; font-weight: 500 !important; line-height: var(--dsx-action-line, 1) !important; letter-spacing: 0 !important;
   box-shadow: var(--rf-sh-xs) !important;
   transform: none !important;
   transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s !important;
-  white-space: nowrap;
+  white-space: var(--dsx-action-wrap, nowrap);
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .hs-refresh-btn, .hs-autodetect-btn, .ap-btn, .sl-btn, .drawer-btn, .market-history-btn, .fm-btn, .ds-btn, .cds-btn,
@@ -255,7 +255,7 @@ html[data-family="ivy"] :is(.app-dialog, .confirm-card, .rf-dialog) :is(.dsx-btn
 
 /* 小号 */
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.sm, .cp-btn.tiny, .ds-btn.sm, .rf-btn.sm):not(#rf):not(#rf2) {
-  height: 28px !important; min-height: 28px !important; padding: 0 10px !important; font-size: 13px !important; border-radius: 6px !important; gap: 5px;
+  height: var(--dsx-action-height, 28px) !important; min-height: 28px !important; padding: 0 10px !important; font-size: 13px !important; border-radius: 6px !important; gap: 5px;
 }
 /* 链接按钮 */
 html[data-family="ivy"] .content :is(.ov-link-btn, .ds-link, .rf-link, .dsx-link):not(#rf) {
@@ -390,17 +390,13 @@ html[data-family="ivy"] .content .dsx-card:not(#rf) {
 }
 html[data-family="ivy"] .content .dsx-card .dsx-card:not(#rf) { box-shadow: none !important; }
 
-html[data-family="ivy"] .content :is(.dsx-metric-label, .dsx-ftile-label):not(#rf) { font-size: 13px !important; font-weight: 500 !important; color: var(--rf-ink-3) !important; }
-html[data-family="ivy"] .content :is(.dsx-metric-value, .dsx-ftile-value):not(#rf) {
-  font-size: 26px !important; line-height: 32px !important; font-weight: 500 !important; color: var(--rf-ink-1) !important; letter-spacing: -.01em !important;
+/* 指标只提供宽屏字阶。紧凑尺寸和告警色由共用组件处理，沿用上方的通用颜色令牌。 */
+html[data-family="ivy"] .content {
+  --x-metric-size: 26px;
+  --x-metric-line: 32px;
 }
-/* 需要注意的数（断货、快断货、竞争指数、机会词…）自己着色：上面那条默认色带 !important，
-   不在这里同权重补回来，ds-craft 的 is-bad / is-warn 着色会被整片压成黑色（v4 的回退，已修）。 */
-html[data-family="ivy"] .content :is(.dsx-stat, .dsx-ftile):is(.is-bad, .bad) :is(.dsx-metric-value, .dsx-ftile-value):not(#rf) { color: var(--rf-bad) !important; }
-html[data-family="ivy"] .content :is(.dsx-stat, .dsx-ftile):is(.is-warn, .warn) :is(.dsx-metric-value, .dsx-ftile-value):not(#rf) { color: var(--rf-warn) !important; }
-html[data-family="ivy"] .content :is(.dsx-stat, .dsx-ftile):is(.is-good, .good) :is(.dsx-metric-value, .dsx-ftile-value):not(#rf) { color: var(--rf-good) !important; }
-html[data-family="ivy"] .content :is(.dsx-stat, .dsx-ftile):is(.is-brand, .brand) :is(.dsx-metric-value, .dsx-ftile-value):not(#rf) { color: var(--rf-g600) !important; }
-html[data-family="ivy"] .content :is(.dsx-stat, .dsx-ftile):is(.is-info, .info) :is(.dsx-metric-value, .dsx-ftile-value):not(#rf) { color: var(--x-info) !important; }
+html[data-family="ivy"] .content :is(.dsx-metric-label, .dsx-ftile-label) { font-weight: 500; color: var(--x-ink-3); }
+html[data-family="ivy"] .content .dsx-metric-value { font-weight: 600; }
 
 /* 表格：表头和卡片同色（看着「无底色」，但必须不透明 —— 首列横向吸附、表头纵向吸顶，透明会让滑过的内容透出来叠字）、13/500 浅色、下沿结构线；行 14/400 */
 html[data-family="ivy"] .content :is(.dsx-table, table) thead th:not(#rf) {
@@ -869,5 +865,5 @@ html[data-family="ivy"] .app > .sb .sb-acct:not(#rf):hover { background: rgb(255
 
 /* ══ v4.1e 数字和标题加粗（领星看着清楚的另一个原因：数字一律粗体）══
    Windows 的 Segoe UI 没有 500 这一档，500 会落回 400，所以指标数字直接用 600。 */
-html[data-family="ivy"] .content :is(.dsx-metric-value, .dsx-stat .dsx-metric-value, .ads-kpi-value, .dsx-kpi-value):not(#rf) { font-weight: 600 !important; }
+html[data-family="ivy"] .content :is(.ads-kpi-value, .dsx-kpi-value):not(#rf) { font-weight: 600 !important; }
 html[data-family="ivy"] .content :is(.dsx-card-title, .dsx-mboard-title, .dsx-card-hd h2, .dsx-card-hd h3):not(#rf) { font-weight: 600 !important; color: var(--rf-ink-1) !important; }

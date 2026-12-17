@@ -6,7 +6,7 @@
  *                         ↑ 选中的那张和下面的内容同一个底色、没有底边：像从页面里长出来的
  *
  * · 桌面（>900）：一行三栏 —— 标题靠左、标签居中、工具靠右。两侧栏按 1fr 平分，所以标签落在
- *   整行正中；右侧工具太宽时那一栏按内容撑开，标签往左让，不会互相盖住（useHeaderFit 的收紧照旧）。
+ *   整行正中。逐级收紧后仍然放不下，标签单独占最后一行。
  * · 底线画在页头的 ::after 上，不用 border：标签条是横滑容器，会把伸出去的部分裁掉，选中那张要
  *   盖住底线只能靠层级压（标签条 z-index 1，选中那张 2）。
  * · 标签条沿用页头底色。选中项用边框、投影和两侧圆弧区分。 */
@@ -79,6 +79,11 @@
 }
 
 @media (min-width: 901px) {
+  .dsx-head.has-tabs .dsx-head-row.fit-1:not(.fit-3) .dsx-tab { padding-inline: 12px; }
+  /* 让选中标签的两只脚始终接在底线上。太窄时从左端开始横滑，首项仍可达。 */
+  .dsx-head.has-tabs .dsx-head-row.fit-3 > .dsx-tabs {
+    order: 1; flex: 0 0 100%; max-width: 100%; justify-content: safe center;
+  }
   .dsx-head.has-tabs .dsx-head-row:not(.fit-3) {
     /* 左右两栏严格等宽，标签才在正中。右栏放不下时不许在栏内悄悄折成两行：
        不折行、溢出朝右（第一个子元素 margin-left:auto 负责「放得下时靠右」，放不下时自动归零），

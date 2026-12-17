@@ -1,5 +1,6 @@
 import Icon from "./Icon";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { usePanelFocus } from "../lib/panelFocus";
 
 /**
  * 应用级对话框外壳 —— 系统配置、使用手册这类"看一眼就走"的内容用它。
@@ -39,28 +40,7 @@ export default function AppDialog({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && dismissible) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-
-    // 锁背景滚动。**记下原值再恢复**，不能无脑写 "" —— 别的地方（移动端抽屉）
-    // 也会锁，直接清空会把它们的锁一起解掉。
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    panelRef.current?.focus();
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.body.style.overflow = prev;
-      opener?.focus?.();
-    };
-  }, [onClose, dismissible]);
+  usePanelFocus(panelRef, true, dismissible ? onClose : undefined);
 
   return (
     <div className="app-dialog-backdrop"
