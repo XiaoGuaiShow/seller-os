@@ -210,9 +210,14 @@ def _submit_error(resp, base_url: str) -> str:
 
 
 async def _submit_generation(prompt: str, size: str, ref_urls: list[str],
-                             slot: str) -> str:
-    """提交生图任务，返回 task_id。"""
+                             slot: str, *, target: dict | None = None) -> str:
+    """提交生图任务，返回 task_id。整套及质检重画不能切换账号或计费来源。"""
     ic = _im.require()
+    if target is not None and ic != target:
+        raise ServiceError(409, "生图来源、账号或模型已变化，请核对后重新提交")
+    if _im.is_local(ic):
+        raw = await _im.local_png(ic, prompt, size, ref_urls)
+        return _im.task_of({"data": [{"b64_json": base64.b64encode(raw).decode("ascii")}]})
     from app.services.listing_image_compositor import parse_size
     target_w, target_h = parse_size(size)
     ratio = target_w / target_h if target_h else 1.0
@@ -298,6 +303,8 @@ async def _await_generation(project_id: str, task_id: str, size: str,
                 raw = await _fetch_image_bytes(client, src)
         return _store_generated(raw, size, project_id, src)
     ic = _im.require()
+    if _im.is_local(ic):
+        raise ServiceError(409, "生图来源已切换，无法查询原接口的任务")
     loop = asyncio.get_event_loop()
     deadline = loop.time() + deadline_seconds
     tick = 0
@@ -335,7 +342,8 @@ async def generate_image_core(project_id: str, prompt: str, slot: str, size: str
                               on_tick=None, presence: str = "supporting",
                               product_scale: float = 0.32,
                               include_accessories: bool = False,
-                              product_refs: Optional[int] = None) -> dict:
+                              product_refs: Optional[int] = None,
+                              target: dict | None = None) -> dict:
     """一次完整生成：物化参考 → 按 presence 分级保真前置 → 提交 → 轮询 → 规范化。
 
     ``ref_urls`` = 产品真值（主图在前，后面是同一件产品的角度/细节图）+ 可选的版式模板（最后一张）；
@@ -354,12 +362,12 @@ async def generate_image_core(project_id: str, prompt: str, slot: str, size: str
         full = _fidelity_preamble(prompt, len(use), reference_mode, presence=presence,
                                   product_scale=product_scale, include_accessories=include_accessories,
                                   product_refs=n_product)
-        return await _submit_generation(full, size, use, slot)
+        return await _submit_generation(full, size, use, slot, target=target)
 
     try:
         task_id = await submit(refs, product_refs)
     except ServiceError as exc:
-        if len(refs) <= 2 or not any(code in str(exc.detail) for code in ("400", "422")):
+        if _im.is_local(target or {}) or len(refs) <= 2 or not any(code in str(exc.detail) for code in ("400", "422")):
             raise
         has_template = len(refs) > product_refs
         fallback = [refs[0], refs[-1]] if has_template else refs[:2]
@@ -397,7 +405,7 @@ def _load_plan(project_id: str, deliverable: str) -> dict:
 
 
 async def _render_card(project_id: str, plan: dict, index: int, deliverable: str,
-                       handle: Optional[JobHandle], *, prompt_override: str = "",
+                       handle: Optional[JobHandle], *, target: dict, prompt_override: str = "",
                        progress_base: float = 0.0, progress_span: float = 1.0) -> dict:
     """渲染一张分镜卡：生成 → 复核 → 需要时按质检意见自动重画一次 → 落库。
     返回更新后的 plan。"""
@@ -459,7 +467,7 @@ async def _render_card(project_id: str, plan: dict, index: int, deliverable: str
         ref_urls, reference_mode,
         on_tick=lambda t: report(f"{role}：生成中（约 {t * 5} 秒）…", min(0.05 + t * 0.02, 0.5)),
         presence=presence, product_scale=product_scale,
-        include_accessories=include_accessories, product_refs=len(product_urls),
+        include_accessories=include_accessories, product_refs=len(product_urls), target=target,
     )
     base_url = generated["url"]
     final_url = base_url
@@ -490,7 +498,7 @@ async def _render_card(project_id: str, plan: dict, index: int, deliverable: str
                 ref_urls, reference_mode,
                 on_tick=lambda t: report(f"{role}：重画中（约 {t * 5} 秒）…", min(0.65 + t * 0.015, 0.9)),
                 presence=presence, product_scale=product_scale,
-                include_accessories=include_accessories, product_refs=len(product_urls),
+                include_accessories=include_accessories, product_refs=len(product_urls), target=target,
             )
             report(f"{role}：重画质检中…", 0.92)
             retry_qa = await review(retried["url"])
@@ -556,7 +564,7 @@ async def run_render_image(project_id: str, body: RenderImageReq,
     deliverable = "aplus" if body.deliverable == "aplus" else "gallery"
     plan = _load_plan(project_id, deliverable)
     plan = await _render_card(project_id, plan, body.index, deliverable, handle,
-                              prompt_override=body.prompt_override)
+                              target=_im.require(), prompt_override=body.prompt_override)
     image = plan["images"][body.index]
     return {"plan": plan, "deliverable": deliverable, "index": body.index,
             "ready": bool((image.get("render_qa") or {}).get("ready"))}
@@ -576,10 +584,11 @@ async def run_render_set(project_id: str, body: RenderSetReq,
         handle.update(total=total, done_count=0)
     succeeded = 0
     failures: list[str] = []
+    target = _im.require() if targets else {}
     for order, index in enumerate(targets):
         try:
             plan = await _render_card(
-                project_id, plan, index, deliverable, handle,
+                project_id, plan, index, deliverable, handle, target=target,
                 progress_base=order / max(1, total) * 0.9,
                 progress_span=0.9 / max(1, total),
             )

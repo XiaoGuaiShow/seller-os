@@ -42,6 +42,7 @@ _DEFAULTS: Dict[str, Any] = {
     "ivyea_agent_api_key": "",
     "ivyea_agent_base_url": "",
     # 生图：任务台作图、图片翻译、Listing 出图共用（services/image_model.py）
+    "image_source": "api",  # 切换到本机时保留已有接口参数
     "image_model": "",
     "image_api_key": "",
     "image_base_url": "",

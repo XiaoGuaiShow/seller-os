@@ -389,7 +389,7 @@ const EMPTY: HubSettings = {
   vision_provider: "", vision_model: "", vision_api_key: "", vision_base_url: "",
   ivyea_agent_url: "http://127.0.0.1:8765", ivyea_agent_token: "", ivyea_agent_auto_start: true,
   ivyea_agent_provider: "", ivyea_agent_model: "", ivyea_agent_api_key: "", ivyea_agent_base_url: "",
-  image_model: "", image_api_key: "", image_base_url: "",
+  image_source: "api", image_model: "", image_api_key: "", image_base_url: "",
   sorftime_key: "", sif_key: "", sellersprite_key: "", source_canary_enabled: false,
   brain_root: "",
   alert_webhook: "", alert_app_id: "", alert_app_secret: "", alert_chat_id: "",
@@ -748,6 +748,7 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
   const { hash } = useLocation();
   const target = focusSection || (hash ? decodeURIComponent(hash.slice(1)) : "");
   const [vals, setVals] = useState<HubSettings>(EMPTY);
+  const localImage = vals.image_source === "local";
   const [loading, setLoading] = useState(true);
   const [loadErr, setLoadErr] = useState("");
 
@@ -850,34 +851,49 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
         </Fold>
 
         <Fold id="image" title="生图模型" defaultOpen={at("image")}
-          summary={vals.image_api_key && vals.image_base_url ? (vals.image_model || "已配置") : "还没配：作图、Listing 出图、图片翻译要用"}>
+          summary={localImage ? "本机 Codex · 使用当前账号" : vals.image_api_key && vals.image_base_url
+            ? (vals.image_model || "自定义 API") : "未配置 · 任务台作图、Listing 出图和图片翻译共用"}>
+        {localImage && !isAdmin ? <div className="hs-hint">当前使用本机 Codex，仅管理员可生图或切换来源。</div> :
         <Section
+          key={vals.image_source}
           title="生图模型"
-          desc={<>任务台作图、Listing 出图、图片翻译共用这一套。任何兼容 OpenAI <code>/images/generations</code> 的平台都行，
-            同步返回图片或返回任务号都支持。</>}
-          keys={["image_base_url", "image_api_key", "image_model"]}
+          desc="任务台作图、Listing 出图和图片翻译共用同一个生图来源。"
+          keys={localImage ? ["image_source"] : isAdmin
+            ? ["image_source", "image_base_url", "image_api_key", "image_model"]
+            : ["image_base_url", "image_api_key", "image_model"]}
           vals={vals} onSave={save}
-          actions={<TestButton settingKey="image_base_url" value={vals.image_base_url} label="测试接口（先保存）" />}
+          actions={localImage
+            ? <TestButton settingKey="image_source" value="local" label="检查本机连接" />
+            : <TestButton settingKey="image_base_url" value={vals.image_base_url} label="测试接口（先保存）" />}
         >
-          <div className="hs-row2">
-            <Field label="接口地址" hint="到 /v1 为止。">
-              <TxtInput value={vals.image_base_url} onChange={v => set("image_base_url", v)} placeholder="https://api.example.com/v1" />
-            </Field>
-            <Field label="API Key">
-              <SecretInput value={vals.image_api_key} onChange={v => set("image_api_key", v)} placeholder="sk-..." />
-            </Field>
-            <Field label="模型名称" hint="点右边从平台的清单里挑；拉不到清单就照平台文档手填。">
-              <ModelNameInput
-                slot="image"
-                provider="" baseUrl={vals.image_base_url} apiKey={vals.image_api_key}
-                value={vals.image_model} onChange={v => set("image_model", v)}
-                placeholder="gpt-image-2" hintKind="image"
-                fallbackModels={["gpt-image-2", "gpt-image-1", "dall-e-3", "flux-1.1-pro",
-                                 "flux-kontext-pro", "seedream-4.0", "Tongyi-MAI/Z-Image-Turbo"]}
-              />
-            </Field>
-          </div>
-        </Section>
+          {isAdmin && <Field label="生图来源" hint={localImage
+            ? "使用 Mac 当前登录的 Codex 账号，消耗订阅额度。仅管理员可用，失败时不会切换到 API。"
+            : "使用兼容 OpenAI 图片接口的服务。切换到本机后会保留这里的设置。"}>
+            <SheetSelect className="hs-input" value={vals.image_source || "api"} title="生图来源" ariaLabel="生图来源"
+              onChange={v => set("image_source", v === "local" ? "local" : "api")}
+              options={[{ value: "local", label: "本机 Codex" }, { value: "api", label: "自定义 API" }]} />
+          </Field>}
+          {!localImage && (
+            <div className="hs-row2">
+              <Field label="接口地址" hint="到 /v1 为止。">
+                <TxtInput value={vals.image_base_url} onChange={v => set("image_base_url", v)} placeholder="https://api.example.com/v1" />
+              </Field>
+              <Field label="API Key">
+                <SecretInput value={vals.image_api_key} onChange={v => set("image_api_key", v)} placeholder="sk-..." />
+              </Field>
+              <Field label="模型名称" hint="点右边从平台的清单里挑；拉不到清单就照平台文档手填。">
+                <ModelNameInput
+                  slot="image"
+                  provider="" baseUrl={vals.image_base_url} apiKey={vals.image_api_key}
+                  value={vals.image_model} onChange={v => set("image_model", v)}
+                  placeholder="gpt-image-2" hintKind="image"
+                  fallbackModels={["gpt-image-2", "gpt-image-1", "dall-e-3", "flux-1.1-pro",
+                                   "flux-kontext-pro", "seedream-4.0", "Tongyi-MAI/Z-Image-Turbo"]}
+                />
+              </Field>
+            </div>
+          )}
+        </Section>}
         </Fold>
 
         {isAdmin && (

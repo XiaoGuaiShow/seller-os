@@ -82,7 +82,7 @@ def test_provider_that_rejects_many_refs_falls_back_to_two(monkeypatch):
     async def materialise(urls):
         return list(urls)
 
-    async def submit(prompt, size, refs, slot):
+    async def submit(prompt, size, refs, slot, *, target=None):
         sent.append(list(refs))
         if len(refs) > 2:
             raise ServiceError(502, "生图失败（HTTP 400）：平台拒绝了这次请求。平台原话：too many images")
@@ -102,7 +102,7 @@ def test_provider_that_rejects_many_refs_falls_back_to_two(monkeypatch):
 
     sent.clear()
 
-    async def submit_5xx(prompt, size, refs, slot):
+    async def submit_5xx(prompt, size, refs, slot, *, target=None):
         sent.append(list(refs))
         raise ServiceError(502, "生图失败（HTTP 500）：平台那边出错了")
     monkeypatch.setattr(I, "_submit_generation", submit_5xx)
