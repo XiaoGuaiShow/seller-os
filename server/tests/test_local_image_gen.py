@@ -79,7 +79,7 @@ assert args[args.index('--sandbox') + 1] == 'read-only'
 assert 'OPENAI_API_KEY' not in os.environ and 'user-prompt' not in args
 assert 'user-prompt' in sys.stdin.read()
 ref = Path(args[args.index('--image') + 1])
-assert ref.parent == Path.cwd() and ref.name == 'reference-0.png'
+assert ref.parent.samefile(Path.cwd()) and ref.name == 'reference-0.png'
 thread = str(uuid.uuid4())
 out = Path(os.environ['CODEX_HOME']) / 'generated_images' / thread
 out.mkdir(parents=True)
