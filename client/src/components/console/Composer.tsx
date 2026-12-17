@@ -630,6 +630,13 @@ export default function Composer({
             onOpenSettings={onModelSettings}
             onSetDefault={onModelDefault}
             openSignal={modelOpen}
+            drawing={/^\/生图(?:\s|$)/.test(value.text)}
+            onDraw={busy ? undefined : () => {
+              const text = /^\/生图(?:\s|$)/.test(value.text) ? value.text.replace(/^\/生图\s*/, "") : "/生图 " + value.text;
+              onChange({ text });
+              setMenu(null);
+              requestAnimationFrame(() => { taRef.current?.focus(); taRef.current?.setSelectionRange(text.length, text.length); });
+            }}
           />
           {busy && onStop && (
             /*

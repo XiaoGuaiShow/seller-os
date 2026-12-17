@@ -11,6 +11,7 @@ import runpy
 import secrets
 import select
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -29,11 +30,11 @@ NAMES = {"codex": "codex", "claude": "claude", "antigravity": "agy"}
 CLAUDE = ["/bin/zsh", "-lic", 'exec "$HOME/.local/bin/claude" "$@"', "seller-os"]
 
 
-def query(cmd):
+def query(cmd, timeout=6):
     with subprocess.Popen(cmd, cwd=ROOT, env=BASE["_env"](), start_new_session=True, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
         try:
-            data, _ = p.communicate(timeout=6)
+            data, _ = p.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL)
             raise
@@ -55,7 +56,7 @@ def codex_home(identity):
     return HOME / "Library/Application Support/orca/codex-accounts" / identity / "home"
 
 
-def discover(name, data):
+def discover(name, data, *, sending=False):
     row = {"installed": os.access(BIN / NAMES[name], os.X_OK), "login": False, "models": []}
     if not row["installed"]:
         return row, None
@@ -95,14 +96,22 @@ def discover(name, data):
                                 cfg.get("chatAgySignedOut") is False)
             identity = (account.get("subject"), account.get("email"))
             row["account"] = "系统默认 · 可按桌面权限使用工具"
-            row["notice"] = "仅发送文本，独立会话可按桌面权限使用工具，可能保留对话记录。"
+            row["notice"] = "独立会话可按桌面权限使用工具并保留记录。生图使用该账号的内置工具。"
+            row["image"] = row["login"]
             try:
                 chat_workspace()
             except (OSError, ValueError):
                 row.update(login=False, problem="请检查桌面客户端和专用空工作区")
                 return row, None
-        answer = query([BASE["CLI"], "agent", "models", "--agent", name, "--environment", "local", "--json"])
-        row["models"] = valid(m.get("id") for m in answer["result"]["models"])
+        cmd = [BASE["CLI"], "agent", "models", "--agent", name, "--environment", "local", "--json"]
+        answer = query(cmd, timeout=15) if sending else query(cmd)
+        models = answer["result"]["models"]
+        row["models"] = valid(m.get("id") for m in models)
+        if name == "antigravity" and sending:
+            # 桌面目录按模型族展示，CLI 用带强度的完整名称。只沿用目录声明的默认值。
+            row["efforts"] = {m["id"]: m["defaultEffort"] for m in models
+                              if m.get("id") in row["models"] and m.get("defaultEffort") in
+                              ("none", "low", "medium", "high", "xhigh")}
     if not row["login"]:
         row["problem"] = "请核对当前登录"
     return row, identity
@@ -328,10 +337,58 @@ def _generated_png(response, home, started):
         return {"error": "failed"}
 
 
+def _agy_image_command(model, prompt):
+    # 与桌面端共用已经核对的系统默认登录。仅发送一个 stdin 事件，不把正文拼进命令行。
+    deny = [f"{action}(*)" for action in
+            ("read_file", "write_file", "command", "unsandboxed", "read_url", "execute_url", "mcp")]
+    policy = {"toolPermission": "request-review", "permissions": {"deny": deny}}
+    args = [str(BIN / "agy"), "--sandbox", "--disable-slash-commands", "--settings", json.dumps(policy),
+            "--input-format", "stream-json", "--output-format", "stream-json"]
+    if model:
+        args.extend(["--model", model])
+    event = {"event": "user", "message": {"content": prompt}}
+    return args, BASE["_env"](), (json.dumps(event, ensure_ascii=False) + "\n").encode()
+
+
+def _agy_png(response, started):
+    """按 CLI 事件绑定到本轮的产物目录，绝不跟随模型给出的链接或路径。"""
+    try:
+        events = [json.loads(line) for line in response.splitlines() if line.strip()]
+        init, = [e for e in events if e["event"] == "init"]
+        result, = [e["result"] for e in events if e["event"] == "result"]
+        sid = chat_id(init["conversation_id"])
+        if "generate_image" not in init["init"]["tools"]:
+            return {"error": "unsupported"}
+        if (result["conversation_id"] != sid or result["status"] != "SUCCESS"
+                or any(e["event"] == "error" for e in events)):
+            return {"error": "generation"}
+        steps = [e["step_update"] for e in events if e["event"] == "step_update"]
+        if any(step.get("conversation_id", sid) != sid for step in steps):
+            return {"error": "generation"}
+        # CLI 自身的受信目录。即使结果正文附带任意文件路径，也只接受新建的唯一 PNG。
+        folder = HOME / ".gemini/antigravity-cli/brain" / sid
+        if folder.resolve() != folder or not folder.is_dir():
+            return {"error": "missing"}
+        files = [p for p in folder.glob("*.png") if p.is_file() and not p.is_symlink()
+                 and p.stat().st_mtime_ns >= started]
+        if len(files) != 1:
+            return {"error": "missing"}
+        with os.fdopen(os.open(files[0], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mtime_ns < started:
+                return {"error": "missing"}
+            raw = stream.read(MAX_IMAGE + 1)
+        if len(raw) > MAX_IMAGE:
+            return {"error": "large"}
+        if not raw.startswith(PNG):
+            return {"error": "missing"}
+        return {"png": base64.b64encode(raw).decode("ascii")}
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, RuntimeError):
+        return {"error": "generation"}
+
+
 def execute(name, identity, model, prompt, seconds, control, refs=None):
-    if name == "antigravity":
-        if refs is not None:
-            return {"error": "changed"}
+    if name == "antigravity" and refs is None:
         try:
             return chat_turn(model, prompt, seconds, control)
         except InterruptedError:
@@ -345,8 +402,17 @@ def execute(name, identity, model, prompt, seconds, control, refs=None):
     # 只在生图时捕获命令行诊断。文件匿名，关闭即删除。
     errors = tempfile.TemporaryFile() if refs is not None else nullcontext(subprocess.DEVNULL)
     with errors as err, tempfile.TemporaryDirectory(prefix="seller-text-") as folder, tempfile.TemporaryFile() as out:
-        argv, env, raw = command(name, identity, model, prompt, folder)
-        if refs is not None:
+        if name == "antigravity":
+            if refs != []:
+                return {"error": "changed"}
+            try:
+                chat_workspace()
+            except (OSError, ValueError):
+                return {"error": "changed"}
+            argv, env, raw = _agy_image_command(model, prompt)
+        else:
+            argv, env, raw = command(name, identity, model, prompt, folder)
+        if name == "codex" and refs is not None:
             argv.pop()  # 把 stdin 标记放在图片参数后
             _attach_images(argv, refs, folder)
         if select.select([control], [], [], 0)[0]:
@@ -376,6 +442,10 @@ def execute(name, identity, model, prompt, seconds, control, refs=None):
                         pass
             out.seek(0)
             response = out.read(LIMIT)
+            if name == "antigravity":
+                if proc.returncode or not response.strip() or len(response) >= LIMIT:
+                    return {"error": "generation"}
+                return _agy_png(response, started)
             if len(response) >= LIMIT:
                 return {"error": "large"}
             if refs is not None:
@@ -396,8 +466,8 @@ class Worker:
     def __init__(self):
         self.current = {}
 
-    def update(self, name, data):
-        row, identity = discover(name, data)
+    def update(self, name, data, *, sending=False):
+        row, identity = discover(name, data, sending=sending and name == "antigravity")
         prev, code = self.current.get(name, (None, ""))
         if not identity or prev != identity or not code:
             code = secrets.token_hex(16)
@@ -406,7 +476,12 @@ class Worker:
         return row
 
     def handle(self, req, control):
-        data = BASE["_account"]("list")
+        try:
+            data = BASE["_account"]("list", timeout=10 if req.get("agent") == "local-antigravity" else 5)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            if req["action"] == "sync":
+                raise
+            return {"error": "account_check"}
         if req["action"] == "sync":
             items = {}
             for name in NAMES:
@@ -417,10 +492,15 @@ class Worker:
                     items["local-" + name] = {"problem": "登录状态或模型目录读取失败", "installed": True}
             return {"items": items}
         name = req["agent"][6:]
-        image = req["action"] == "image" and name == "codex"
+        image = req["action"] == "image" and name in ("codex", "antigravity")
         if (not image and req["action"] != "text") or req["agent"] != "local-" + name or name not in NAMES:
             return {"error": "changed"}
-        row = self.update(name, data)
+        try:
+            row = self.update(name, data, sending=True)
+        except subprocess.TimeoutExpired:
+            return {"error": "catalog_timeout"}
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return {"error": "catalog_check"}
         model = req["model"]
         if (not row["login"] or not row["models"] or not row.get("key") or req.get("key") != row["key"]
                 or not isinstance(model, str) or (model and model not in row["models"])):
@@ -429,14 +509,26 @@ class Worker:
         if image:
             if not row.get("image") or not isinstance(req.get("refs"), list):
                 return {"error": "changed"}
-            count = len(req["refs"])
-            reference = (f"以随消息附上的最后 {count} 张图片为参考（num_last_images_to_include={count}）。"
-                         if count else "")
-            prompt = ("只使用 Codex 内置生图工具（image_gen.imagegen，image_generation 功能）生成一张 PNG。"
-                      + reference + "只调用一次，无论成败都不要重试。不要调用其他工具、脚本或外部 API，"
-                      "不要读写文件。由内置工具自动保存 PNG。完成后只回复结果状态。\n" + req["prompt"])
+            if name == "antigravity" and req["refs"]:
+                return {"error": "unsupported"}
+            effort = row.get("efforts", {}).get(model)
+            if effort and not model.endswith("-" + effort):
+                model += "-" + effort
+            if name == "antigravity":
+                prompt = ("只使用内置 generate_image 工具生成一张 PNG。只调用一次，无论成败都不要重试。"
+                          "不要调用其他工具、脚本或外部 API，不要读写文件。由内置工具自动保存 PNG。"
+                          "完成后只回复结果状态。\n" + req["prompt"])
+            else:
+                count = len(req["refs"])
+                reference = (f"以随消息附上的最后 {count} 张图片为参考（num_last_images_to_include={count}）。"
+                             if count else "")
+                prompt = ("只使用 Codex 内置生图工具（image_gen.imagegen，image_generation 功能）生成一张 PNG。"
+                          + reference + "只调用一次，无论成败都不要重试。不要调用其他工具、脚本或外部 API，"
+                          "不要读写文件。由内置工具自动保存 PNG。完成后只回复结果状态。\n" + req["prompt"])
         else:
-            prompt = "仅根据下列文字回答，不使用工具或访问文件。\n" + req["system"] + "\n" + req["prompt"]
+            hint = ("用户询问能否生图时，说明任务台支持使用当前来源生图，点击生图或输入 /生图 加上画面描述即可。"
+                    "本轮只用文字回答，不生成图片。\n" if row.get("image") else "")
+            prompt = "仅根据下列文字回答，不使用工具或访问文件。\n" + hint + req["system"] + "\n" + req["prompt"]
         if len(prompt.encode()) > 450000 or "\x00" in prompt:
             return {"error": "large"}
         if image:

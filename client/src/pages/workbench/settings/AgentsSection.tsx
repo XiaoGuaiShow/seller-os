@@ -65,8 +65,8 @@ export default function AgentsSection({ onOverview }: {
 
   const select = (r: AgentRow) => run(r.id, "select", async () => {
     if (r.capabilities.local_text && !await confirm({
-      title: "将文本智能体设为全局默认？", confirmText: "设为全局",
-      message: `${r.label} 仅供管理员处理文本。新任务会使用当前账号，可能消耗订阅额度或 API 费用。已有会话保留原智能体。${r.notice || "工具权限以所选智能体为准。"}`,
+      title: "将直连智能体设为全局默认？", confirmText: "设为全局",
+      message: `${r.label} 仅供管理员使用。新任务会使用当前账号，可能消耗订阅额度或 API 费用。已有会话保留原智能体。${r.notice || "工具权限以所选智能体为准。"}`,
     })) return;
     const res = await selectGlobalAgent(r.id);
     setData(res.overview);
@@ -125,13 +125,13 @@ export default function AgentsSection({ onOverview }: {
       {notice && <div className="agx-notice" role="status">{notice}</div>}
 
       {local.length > 0 && <>
-        <div className="agx-source"><b>文本智能体</b>实测和调用会消耗额度。切换账号请到「AI 用量与账号」。</div>
+        <div className="agx-source"><b>直连智能体</b>实测和调用会消耗额度。切换账号请到「AI 用量与账号」。</div>
         <ul className="agx-list">
           {local.map((r) => <AgentItem key={JSON.stringify([r.id, r.model_override, r.models])} r={r} busy={busy[r.id] || ""} probe={probes[r.id]}
             shared={undefined} onSelect={() => void select(r)} onProbe={() => void probe(r)}
             onSaved={() => { setProbes({}); void load(); }} onShared={() => undefined} />)}
         </ul>
-        <div className="agx-source"><b>服务端智能体</b>独立登录。切换文本智能体的账号不会影响 SellerAgent 的订阅。</div>
+        <div className="agx-source"><b>服务端智能体</b>独立登录。切换直连智能体的账号不会影响 SellerAgent 的订阅。</div>
       </>}
       <ul className="agx-list">
         {server.map((r) => (
@@ -170,7 +170,7 @@ function AgentItem({ r, busy, shared, probe, onSelect, onProbe, onShared, onSave
         </div>
         <div className="agx-state">
           {!r.installed && !local ? <span className="agx-muted">没装{r.fix ? ` · ${r.fix}` : ""}</span>
-            : r.ready ? <span className="agx-ok">{local ? "已连接 · 仅文本" : "就绪"}{local ? "" : r.capabilities.vision ? " · 能看图" : " · 不能看图"}</span>
+            : r.ready ? <span className="agx-ok">{local ? "已连接" : "就绪"}{local ? "" : r.capabilities.vision ? " · 能看图" : " · 不能看图"}</span>
               : <span className="agx-bad">{r.problem}{r.fix ? ` · ${r.fix}` : ""}</span>}
           {!local && r.installed && <SharedChip state={shared} builtin={r.capabilities.builtin_shared} busy={busy === "shared"} onToggle={onShared} />}
         </div>

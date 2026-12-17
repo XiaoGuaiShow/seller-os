@@ -46,7 +46,7 @@ export function LocalChat({ rows, initial = "" }: { rows: ReturnType<typeof useL
   }
   return <div className="local-catalog">
     <div className="lx-heading">
-      <select disabled={busy || rows.length === 1} aria-label="文本智能体" value={row.id}
+      <select disabled={busy || rows.length === 1} aria-label="直连智能体" value={row.id}
         onChange={e => change(() => { choose(e.target.value); setChoice(""); })}>
         {rows.map(x => <option key={x.id} value={x.id} disabled={!x.ready}>{x.label} · {x.account || x.problem}</option>)}
       </select>
