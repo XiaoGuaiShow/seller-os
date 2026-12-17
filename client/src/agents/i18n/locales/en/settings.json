@@ -39,8 +39,7 @@
     "codeEditor": "Code Editor",
     "wordWrap": "Word Wrap",
     "showMinimap": "Show Minimap",
-    "lineNumbers": "Line Numbers",
-    "fontSize": "Font Size"
+    "lineNumbers": "Line Numbers"
   },
   "actions": {
     "saveChanges": "Save Changes",
@@ -134,10 +133,6 @@
       "lineNumbers": {
         "label": "Show Line Numbers",
         "description": "Display line numbers in the editor"
-      },
-      "fontSize": {
-        "label": "Font Size",
-        "description": "Editor font size in pixels"
       }
     }
   },

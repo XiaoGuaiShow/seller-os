@@ -39,8 +39,7 @@
     "codeEditor": "Code-Editor",
     "wordWrap": "Zeilenumbruch",
     "showMinimap": "Minimap anzeigen",
-    "lineNumbers": "Zeilennummern",
-    "fontSize": "Schriftgröße"
+    "lineNumbers": "Zeilennummern"
   },
   "actions": {
     "saveChanges": "Änderungen speichern",
@@ -114,10 +113,6 @@
       "lineNumbers": {
         "label": "Zeilennummern anzeigen",
         "description": "Zeilennummern im Editor anzeigen"
-      },
-      "fontSize": {
-        "label": "Schriftgröße",
-        "description": "Editor-Schriftgröße in Pixeln"
       }
     }
   },

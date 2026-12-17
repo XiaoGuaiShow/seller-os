@@ -39,8 +39,7 @@
     "codeEditor": "코드 에디터",
     "wordWrap": "자동 줄바꿈",
     "showMinimap": "미니맵 표시",
-    "lineNumbers": "줄 번호",
-    "fontSize": "글꼴 크기"
+    "lineNumbers": "줄 번호"
   },
   "actions": {
     "saveChanges": "변경사항 저장",
@@ -134,10 +133,6 @@
       "lineNumbers": {
         "label": "줄 번호 표시",
         "description": "에디터에 줄 번호 표시"
-      },
-      "fontSize": {
-        "label": "글꼴 크기",
-        "description": "에디터 글꼴 크기 (픽셀)"
       }
     }
   },

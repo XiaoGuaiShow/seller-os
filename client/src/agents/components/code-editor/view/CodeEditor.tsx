@@ -46,7 +46,6 @@ export default function CodeEditor({
     wordWrap,
     minimapEnabled,
     showLineNumbers,
-    fontSize,
   } = useCodeEditorSettings();
 
   const {
@@ -198,7 +197,7 @@ export default function CodeEditor({
             saving={saving}
             saveSuccess={saveSuccess}
             onToggleMarkdownPreview={() => setMarkdownPreview((previous) => !previous)}
-            onOpenSettings={() => paletteOps.openSettings('appearance')}
+            onOpenSettings={() => paletteOps.openSettings()}
             onDownload={handleDownload}
             onSave={handleSave}
             onToggleFullscreen={() => setIsFullscreen((previous) => !previous)}
@@ -230,7 +229,6 @@ export default function CodeEditor({
               onChange={setContent}
               markdownPreview={markdownPreview}
               isMarkdownFile={isMarkdownFile}
-              fontSize={fontSize}
               showLineNumbers={showLineNumbers}
               extensions={extensions}
             />

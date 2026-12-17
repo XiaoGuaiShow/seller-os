@@ -108,11 +108,6 @@ if (q.get("overflow") === "1") {
   }, 2500);
 }
 
-// ?font=<FONT_OPTIONS 的 id> —— 验字体族那几档。必须**在 import 真实入口之前**
-// 写进 localStorage：applyAppearance() 是在 src/main 里同步跑的，晚一步就来不及。
-const font = q.get("font");
-if (font) localStorage.setItem("seller-os.ui.font", font);
-
 // 灯箱直通车：`window.__openLightbox(src)`。
 //
 // /agents 那棵树（#ccui-root，作用域化 Tailwind）验证台不覆盖，而那边最容易翻的

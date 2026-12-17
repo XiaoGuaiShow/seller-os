@@ -18,5 +18,4 @@ export type CodeEditorSettingsState = {
   wordWrap: boolean;
   minimapEnabled: boolean;
   showLineNumbers: boolean;
-  fontSize: string;
 };

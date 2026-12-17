@@ -39,8 +39,7 @@
     "codeEditor": "代码编辑器",
     "wordWrap": "自动换行",
     "showMinimap": "显示缩略图",
-    "lineNumbers": "行号",
-    "fontSize": "字体大小"
+    "lineNumbers": "行号"
   },
   "actions": {
     "saveChanges": "保存更改",
@@ -134,10 +133,6 @@
       "lineNumbers": {
         "label": "显示行号",
         "description": "在编辑器中显示行号"
-      },
-      "fontSize": {
-        "label": "字体大小",
-        "description": "编辑器字体大小（px）"
       }
     }
   },

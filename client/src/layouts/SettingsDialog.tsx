@@ -91,7 +91,7 @@ export default function SettingsDialog({ section, onClose }: { section?: string;
     return () => { mo.disconnect(); cancelAnimationFrame(raf); };
   }, []);
 
-  // 深链（账户菜单的「字体与字号」）：等目录扫出来、目标真的在了再滚。
+  // 等目录中出现目标分区再滚动。
   useEffect(() => {
     if (!section || !items.length) return;
     if (items.some((x) => x.id === section)) jump(section);

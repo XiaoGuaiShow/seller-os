@@ -1,42 +1,11 @@
 /* SellerOS 工作台 */
 
-/* ── 自带字库（public/fonts/，不走 npm 也不走 CDN）─────────────────────────
- *
- * 为什么要自带：字体族选择器里原来那几档全是"猜用户机器上装了什么"。
- * 「思源黑体」这一档在**原装 Windows 上根本不存在** —— 选了它，栈会一路回落到
- * 微软雅黑，用户看到的是"选了没反应"。自带字库才是"选了就一定是它"。
- *
- * 为什么不从 fonts.googleapis.com 拉：用户和服务器都在国内，那个域名不通，
- * 结果就是白等 30 秒再回落。自带的文件跟着 dist 一起发，离线也在。
- *
- * 为什么不用 npm 装 @fontsource：本机 ~/.npmrc 指着腾讯云内网镜像，任何一次
- * install 都会把 package-lock 的 resolved 写死成外网访问不到的地址（踩过，CI 崩）。
- * 直接放 woff2 文件，lockfile 一个字都不用动。
- *
- * **@font-face 是惰性的**：声明在这儿不等于会下载 —— 只有当页面上真的有字要用
- * 这个族时浏览器才去取。所以这两条对"跟随主题"的默认用户是零成本，
- * 只有在外观设置里主动选了它的人才会付那 2MB。
- */
-/* Inter：只含 latin，48KB。中文 UI 里的数字/ASIN/型号/百分比全是拉丁字形，
-   换掉它们的收益比换汉字大得多，代价却只有 48KB。可变字重，一个文件顶九档。 */
-/* unicode-range 卡在 Latin-1 是**必须的**，不是优化：Inter 的 latin 子集里也有
-   U+2026（…）、U+2014（—）这些通用标点，而它们在拉丁字体里是"三个小圆点贴基线"。
-   中文的省略号写作「……」，用拉丁那支就变成了 "......"，一眼就是错的排版
-   （对比截图里当场看出来的）。卡住范围后，标点仍旧由后面的中文字体出。 */
+/* Inter 仅覆盖基础拉丁字符，中文标点继续使用系统中文字体。 */
 @font-face{
   font-family:"Inter Web";
   src:url("/fonts/inter-latin-var.woff2") format("woff2-variations");
   font-weight:100 900;font-style:normal;font-display:swap;
   unicode-range:U+0020-007E,U+00A0-00FF;
-}
-/* 思源黑体（Noto Sans SC）可变版，**裁到 GB2312 的 6763 字**：全字库 17MB，
-   裁完 2.0MB。GB2312 覆盖现代中文约 99.7%，落在外面的生僻字（人名用字之类）
-   按 CSS 的逐字回退规则由系统中文字体接手，不会变豆腐块。
-   族名带 " Web" 后缀：不叫 "Noto Sans SC"，就不会把用户本机装的同名字体顶掉。 */
-@font-face{
-  font-family:"Noto Sans SC Web";
-  src:url("/fonts/noto-sans-sc-gb2312-var.woff2") format("woff2-variations");
-  font-weight:100 900;font-style:normal;font-display:swap;
 }
 
 *{margin:0;padding:0;box-sizing:border-box}
@@ -91,13 +60,8 @@ html{height:100%;background:var(--bg);color:var(--t);font-family:var(--font);fon
 body{height:100%;
      background-color:var(--bg);
      color:var(--t);font-family:var(--font);font-size:var(--fs-13);overflow:hidden}
-/* zoom: 全局字号缩放（用户在系统配置里调，见 lib/appearance.ts）。CSS zoom 清晰不糊，
-   Chromium/Edge(Windows 默认浏览器)完美支持；覆盖主 UI + agents + cloudcli + 固定定位模态。 */
-/* 高度：① 用 dvh(动态视口高)而非 % —— 手机上 % 链会解析成"大视口"(比可见区大)，导致内部滚动
-   容器算错高、底部滚不到；dvh 跟随地址栏伸缩的可见高度。② 除以 zoom 补偿 —— zoom 不缩放 dvh，
-   不补偿则 zoom<1 底部留白、zoom>1 溢出。100vh 作为不支持 dvh 时的回退。子级(.app)用 height:100%
-   跟随此高度即可。 */
-#root{height:calc(100vh / var(--ui-zoom,1));height:calc(100dvh / var(--ui-zoom,1));background:transparent;color:var(--t);font-family:var(--font);font-size:var(--fs-13);overflow:hidden;zoom:var(--ui-zoom,1);font-weight:var(--ui-weight,400)}
+/* 跟随手机地址栏伸缩后的可见高度，旧浏览器回退到 vh。 */
+#root{height:100vh;height:100dvh;background:transparent;color:var(--t);font-family:var(--font);font-size:var(--fs-13);overflow:hidden}
 
 /* ── HiDPI / Retina ── */
 @media (-webkit-min-device-pixel-ratio:2),(min-resolution:192dpi){
@@ -105,8 +69,6 @@ body{height:100%;
 }
 
 /* --- APP SHELL --- */
-/* height:100% 而非 100vh：#root 有 zoom 且高度已按 zoom 补偿(calc(100%/zoom))；vh 不随 zoom
-   缩放，用 100vh 会在 zoom<1 时渲染成小于 #root→底部露缝。100% 跟随 #root 高度，缩放后正好铺满。 */
 .app{display:flex;height:100%}
 
 /* --- SIDEBAR --- */
@@ -2221,13 +2183,7 @@ body{height:100%;
 }
 .xsel-wrap:focus-visible{outline:2px solid color-mix(in srgb, var(--acc) 50%, transparent);outline-offset:1px}
 
-/* z-index 必须**盖过任何对话框**。
- * 这只浮层是 portal 到 <body> 上的（不然会被 overflow 祖先裁掉），所以它和对话框
- * 是同级兄弟，谁在上面只看 z-index。原来是 300，而「系统配置」弹窗是 9000 ——
- * 于是弹窗里的字体选择器点开之后，浮层**画在弹窗背面**：箭头翻成 ▴ 了、
- * `elementFromPoint` 却打在弹窗的卡片上，用户看到的就是"点了没反应"。
- * 取 10050：比 confirm(9999) 和图片灯箱(10000) 还高一档 —— 一只已经打开的下拉
- * 本来就该压住一切，而且它随外点击/Esc 立刻消失，压不住谁。 */
+/* 下拉层挂在 body，层级要高于设置对话框、确认框和图片灯箱。 */
 .xsel-dropdown{position:absolute;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;max-width:280px;max-height:320px;overflow-y:auto;background:var(--bg1);border:1px solid var(--b);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:10050;padding:4px;animation:mkt-dd-in .15s ease-out}
 .xsel-option{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border-radius:5px;border:none;background:transparent;color:var(--t2);cursor:pointer;font-size:var(--fs-12);font-family:var(--font);text-align:left;transition:background .1s;white-space:nowrap}
 .xsel-option:hover{background:var(--bg2);color:var(--t)}
@@ -3345,14 +3301,6 @@ html[data-family="ivy"] .sb-workspace{--sb-input-fs:var(--fs-9)}
   .app-dialog-close{margin:0 6px 0 0}
   .app-dialog-plain .app-dialog-close-inline{margin:0 0 0 auto}
 }
-/* 深链跳到某个设置分区时，短暂高亮一下 —— 长页面里滚到位了但没有任何反馈，
-   用户会以为"又落到设置首页了"。 */
-.hs-section-hit{animation:hs-hit 1.6s ease-out}
-@keyframes hs-hit{
-  0%{box-shadow:0 0 0 2px var(--acc)}
-  70%{box-shadow:0 0 0 2px var(--acc)}
-  100%{box-shadow:0 0 0 2px transparent}
-}
 .sb-sess-time{font-size:var(--fs-9);color:var(--t3);opacity:.62;flex-shrink:0;
   font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .sb-sess-del{opacity:0;font-size:var(--fs-9);color:var(--t3);flex-shrink:0;padding:0 2px;
@@ -3786,8 +3734,7 @@ html[data-family="ivy"] .sb-workspace{--sb-input-fs:var(--fs-9)}
 /* 卡片等高。原来靠 grid 的 stretch 拉平**同一行**，行与行之间还是各长各的
    （实测 236 / 209），而同一行里简介短的那张下半截全是空白。改成钉死高度 +
    简介截断：任意行、任意简介长度都一样高。
-   min-height 而不是 height —— 字号自定义（--fs-*）和门道/琉璃那几套大字号主题
-   会把行高整体抬上去，写死 height 会在那些主题下把按钮压出卡片外。 */
+   保留最小高度，行高增加时按钮也能留在卡片内。 */
 .mk-card{border:1px solid var(--b);border-radius:10px;padding:12px;background:var(--bg1);
   display:flex;flex-direction:column;gap:7px;min-height:196px}
 .mk-card-b{border-left:3px solid var(--amber)}
@@ -4073,8 +4020,7 @@ html[data-family="ivy"] .sb-workspace{--sb-input-fs:var(--fs-9)}
 /* ── Token 日历热力图（GitHub 贡献图式）──────────────────────────────────
    一格一天，深浅 = 当天 token。色阶是 --acc 单色向 --bg2 递退 —— 顺序型编码
    只允许一个色相，所以 20 套主题各自的强调色都能直接套上，零硬编码颜色。
-   格子尺寸走 --hc/--hg 两个变量：字号自定义那套 --fs-* 在 mendao/lucent 主题里
-   是 13.5px，直接拿它当标签字号会把 11px 的行撑爆，这里让标签跟着格子走。 */
+   标签跟随格子尺寸，避免撑开 11px 高的行。 */
 .heat{--hc:11px;--hg:3px;position:relative}
 .heat-wrap{display:flex;gap:6px;align-items:flex-start}
 .heat-wd{display:grid;grid-template-rows:repeat(7,var(--hc));gap:var(--hg);

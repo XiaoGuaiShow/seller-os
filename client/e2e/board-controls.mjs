@@ -146,7 +146,6 @@ try {
   await checkPicker(".dsx-range");
   await click(send, ".dsx-range-custom button");
   assert.ok(await read(() => document.activeElement.matches(".dsx-range") && document.activeElement.innerText.includes("自定义")));
-  await read(() => document.documentElement.style.setProperty("--ui-zoom", "1.3"));
   await click(send, ".dsx-range");
   await delay(220);
   await click(send, ".dsx-range-presets button:nth-child(3)");
@@ -160,7 +159,7 @@ try {
     pop.scrollTop = pop.scrollHeight;
     return label.innerText === "近 90 天" && range.getClientRects().length === 1 &&
       pop.scrollWidth <= pop.clientWidth + 1 && pop.getBoundingClientRect().bottom <= innerHeight;
-  }), "特大字号下，已选日期预设不折行，面板在窗口内");
+  }), "窄屏下已选日期预设不折行，面板在窗口内");
   await click(send, ".dsx-range-compare button");
   assert.equal(await comparison(), initial, "滚到面板底部仍能操作对比开关");
   await key("Escape");
@@ -248,7 +247,6 @@ try {
   assert.ok(await read(() => document.querySelector('.dsx-notice[role="alert"]').innerText.includes("504 upstream")
     && !document.querySelector(".dsx-empty-action")), "接口错误应保留原始原因");
 
-  await read(() => localStorage.setItem("seller-os.ui.zoom", "1.3"));
   await go("/bi", ".bi-currency .dsx-infotip", 320);
   await read(() => document.querySelector(".bi-currency .dsx-infotip").focus());
   for (const [width, height] of [[320, 680], [320, 270], [390, 680]]) {

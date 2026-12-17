@@ -71,10 +71,9 @@ export function TabStrip({ className, value, children, navigation = false }: {
       if (active && strip.scrollWidth > strip.clientWidth && strip.clientWidth) {
         const box = strip.getBoundingClientRect();
         const item = active.getBoundingClientRect();
-        const scale = box.width / strip.offsetWidth;
-        const pad = Math.min(18 * scale, Math.max(0, (box.width - item.width) / 2));
-        if (item.left < box.left + pad) strip.scrollLeft += (item.left - box.left - pad) / scale;
-        else if (item.right > box.right - pad) strip.scrollLeft += (item.right - box.right + pad) / scale;
+        const pad = Math.min(18, Math.max(0, (box.width - item.width) / 2));
+        if (item.left < box.left + pad) strip.scrollLeft += item.left - box.left - pad;
+        else if (item.right > box.right - pad) strip.scrollLeft += item.right - box.right + pad;
       }
       edges();
     };
@@ -717,9 +716,7 @@ export function TableScroll({ children, className = "" }: { children: ReactNode;
       const rect = table.getBoundingClientRect();
       if (!rect.height) return;
       const top = pinnedHeader && header ? header.getBoundingClientRect().bottom : content.getBoundingClientRect().top;
-      // DOMRect 受工作台字号 zoom 影响，位移用元素自身的 CSS 像素。
-      const scale = rect.height / table.offsetHeight;
-      const offset = Math.max(0, Math.min((top - rect.top) / scale, table.offsetHeight - head.offsetHeight));
+      const offset = Math.max(0, Math.min(top - rect.top, table.offsetHeight - head.offsetHeight));
       head.style.transform = offset ? `translateY(${offset}px)` : "";
     };
     const measure = () => {

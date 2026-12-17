@@ -33,7 +33,6 @@ export default function Pop({ anchor, open, onClose, width = 320, maxHeight = 46
     const el = anchor.current;
     if (!el) return;
     setSheet(window.matchMedia(MOBILE).matches);
-    // 全局字号是 #root 的 zoom，浮层挂在 body 上：按钮量到的已经是屏幕坐标，直接用
     const r = el.getBoundingClientRect();
     const vw = window.innerWidth, vh = window.innerHeight, gap = 8, pad = 12;
     const w = Math.min(width, vw - pad * 2);
