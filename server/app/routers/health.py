@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.security import require_admin
 from app.core.version import app_version
@@ -52,7 +52,7 @@ def health() -> dict:
 class BackupBody(BaseModel):
     passphrase: str = ""          # 给了才把主密钥带进包（加密后）
     include_media: bool = False   # 图片等可再生内容，默认不收
-    keep: int = 7                 # 本地保留份数
+    keep: int = Field(default=7, ge=1)  # 同类手动包保留份数
 
 
 @router.post("/admin/backup")
@@ -64,9 +64,15 @@ def backup_create(body: BackupBody, _admin: str = Depends(require_admin)) -> dic
     """
     from app.core import backup
 
-    path = backup.create(passphrase=body.passphrase, include_media=body.include_media)
-    pruned = backup.prune(keep=body.keep)
-    report = backup.inspect(path)
+    try:
+        path = backup.create(passphrase=body.passphrase, include_media=body.include_media)
+        report = backup.inspect(path)
+    except Exception as exc:
+        logger.error("备份生成失败（%s）", type(exc).__name__)
+        raise HTTPException(500, "备份失败，请检查数据库、配置、主密钥和磁盘空间") from exc
+    if not report["ok"]:
+        raise HTTPException(500, "备份校验失败，已停止轮换")
+    pruned = backup.prune(keep=body.keep, sealed=report["master_key_included"])
     audit_note = "with-key" if report.get("master_key_included") else "no-key"
     from app.core import audit
     audit.record("backup", "create", target=path.name, detail={"mode": audit_note})
@@ -103,15 +109,11 @@ class RestoreBody(BaseModel):
 
 @router.post("/admin/restore")
 def backup_restore(body: RestoreBody, _admin: str = Depends(require_admin)) -> dict:
-    """恢复备份。**默认只干跑**。
-
-    真正覆盖数据要 ``dry_run=false`` **且** ``confirm=true`` —— 两个开关而不是
-    一个，是因为这个动作不可逆：干跑报告和执行之间必须隔着一次有意识的确认。
-    """
+    """默认只预演。即使确认执行，也不能覆盖正在使用的数据目录。"""
     from app.core import audit, backup
 
     if not body.dry_run and not body.confirm:
-        raise HTTPException(400, "恢复会覆盖现有数据：请先看干跑报告，再带 confirm=true 执行")
+        raise HTTPException(400, "请先在空目录预演恢复，再带 confirm=true 执行")
 
     report = backup.restore(Path(body.path), passphrase=body.passphrase,
                             dry_run=body.dry_run)
