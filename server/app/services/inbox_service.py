@@ -19,13 +19,15 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional, Set
 
 logger = logging.getLogger("seller_os.services.inbox")
 
-#: 已读 id 最多记这么多条（最旧的先丢）。收件箱条目本身都有时效，记太多没意义。
+# 历史已读按上限淘汰，仍在当前来源里的消息保留，避免刚点完全部已读又冒出来。
+_read_lock = threading.Lock()
 _READ_CAP = 3000
 #: 异动和定时任务结果只看这么久以内的。
 _RECENT_S = 7 * 86400
@@ -62,16 +64,22 @@ def _read_ids() -> List[str]:
         return []
 
 
-def mark_read(ids: List[str]) -> int:
-    current = _read_ids()
-    seen = set(current)
-    added = [str(i) for i in ids if str(i) and str(i) not in seen]
-    merged = (current + added)[-_READ_CAP:]
-    p = _state_path()
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"read": merged}, ensure_ascii=False), "utf-8")
-    tmp.replace(p)
-    return len(added)
+def mark_read(ids: List[str], *, active_ids: Optional[Callable[[], Set[str]]] = None) -> int:
+    with _read_lock:
+        current = _read_ids()
+        seen = set(current)
+        added = list(dict.fromkeys(i for i in ids if i and i not in seen))
+        if not added:
+            return 0
+        merged = current + added
+        if len(merged) > _READ_CAP:
+            active = active_ids() if active_ids else set()
+            merged = [i for i in merged[:-_READ_CAP] if i in active] + merged[-_READ_CAP:]
+        p = _state_path()
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps({"read": merged}, ensure_ascii=False), "utf-8")
+        tmp.replace(p)
+        return len(added)
 
 
 # ── 各来源 ───────────────────────────────────────────────────────────────────
@@ -273,7 +281,7 @@ def _can_see_mail(is_admin: bool) -> bool:
 
 # ── 聚合 ─────────────────────────────────────────────────────────────────────
 
-def collect(principal: str, is_admin: bool) -> Dict[str, Any]:
+def collect(principal: str, is_admin: bool, *, include_history: bool = False) -> Dict[str, Any]:
     items: List[Dict[str, Any]] = []
     errors: Dict[str, str] = {}
 
@@ -282,7 +290,7 @@ def collect(principal: str, is_admin: bool) -> Dict[str, Any]:
             items.extend(fn())
         except Exception as exc:   # noqa: BLE001 — 一路坏了不拖垮整个收件箱
             logger.warning("收件箱来源 %s 读取失败：%s", name, exc)
-            errors[name] = str(exc)
+            errors[name] = "读取失败"
 
     run("approvals", lambda: _approvals(principal))
     run("connections", lambda: _connections(is_admin))
@@ -301,8 +309,10 @@ def collect(principal: str, is_admin: bool) -> Dict[str, Any]:
         it["read"] = (not it.get("sticky")) and it["id"] in read
     level_rank = {"crit": 0, "warn": 1, "info": 2}
     items.sort(key=lambda x: (x["read"], level_rank.get(x["level"], 3), -int(x.get("ts") or 0)))
+    unread = sum(1 for x in items if not x["read"])
     return {
-        "items": items[:200],
-        "unread": sum(1 for x in items if not x["read"]),
+        # 已读历史只用来补足 200 条。未读和必须处理的消息一条也不截断。
+        "items": items if include_history else items[:max(200, unread)],
+        "unread": unread,
         "errors": errors,
     }

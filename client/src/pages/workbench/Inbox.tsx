@@ -22,6 +22,10 @@ type Filter = "all" | "todo" | InboxKind;
 const KIND_ZH: Record<InboxKind, string> = {
   approval: "审批", ticket: "工单", connection: "连接", alert: "异动", schedule: "定时任务", mail: "买家来信", quota: "AI 额度",
 };
+const SOURCE_NAMES: Record<string, string> = {
+  approvals: "待审批", tickets: "领星工单", connections: "连接状态", alerts: "商品异动",
+  source_health: "数据源状态", quota: "AI 额度", schedules: "定时任务", mail: "买家来信和平台通知",
+};
 const KIND_ICON: Record<InboxKind, string> = {
   approval: "approval", ticket: "todo", connection: "lingxing", alert: "bell", schedule: "schedule", mail: "mail", quota: "gauge",
 };
@@ -66,12 +70,14 @@ export default function Inbox() {
 
   const load = useCallback(async () => {
     const my = ++seq.current;
-    setErr("");
     try {
       const d = await fetchInbox();
-      if (my === seq.current) setData(d);
-    } catch (e) {
-      if (my === seq.current) setErr(errText(e, "读取收件箱失败"));
+      if (my === seq.current) {
+        setData(d);
+        setErr("");
+      }
+    } catch {
+      if (my === seq.current) setErr("收件箱读取失败。");
     } finally {
       if (my === seq.current) setLoading(false);
     }
@@ -113,6 +119,8 @@ export default function Inbox() {
     }
   };
 
+  const missing = Object.keys(data?.errors ?? {}).map((key) => SOURCE_NAMES[key] ?? "其他消息");
+  const incomplete = !!err || missing.length > 0;
   const hasReadable = (data?.items || []).some((it) => !it.read && !it.sticky);
 
   const sticky = items.filter((it) => it.sticky);
@@ -154,10 +162,11 @@ export default function Inbox() {
       <PageHeader<Filter>
         title="收件箱"
         meta={data && <>
-          <MetaItem tone={todo ? "warn" : "good"}>{todo ? `${todo} 件要处理` : "没有要处理的"}</MetaItem>
+          {todo > 0 ? <MetaItem tone="warn">{todo} 件要处理</MetaItem>
+            : !incomplete && <MetaItem tone="good">没有要处理的</MetaItem>}
           {data.unread > 0 && <MetaItem>{data.unread} 条未读</MetaItem>}
         </>}
-        actions={hasReadable && <Button icon="step-ok" onClick={() => void readAll()}>全部已读</Button>}
+        actions={!incomplete && hasReadable && <Button icon="step-ok" onClick={() => void readAll()}>全部已读</Button>}
         toolbar={
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
             { value: "all", label: "全部" },
@@ -172,9 +181,14 @@ export default function Inbox() {
         }
       />
 
-      {err && <Notice tone="bad">{err}</Notice>}
+      {incomplete && (
+        <Notice tone={err ? "bad" : "warn"} action={<Button size="sm" onClick={() => void load()}>重新读取</Button>}>
+          {err ? <>{err}{data && "当前显示上次读取的结果。"}</>
+            : <>{missing.join("、")}未能读取。消息和数量可能不完整。</>}
+        </Notice>
+      )}
 
-      {loading && !data ? <Card><Skeleton rows={4} height={20} /></Card> : items.length === 0 ? (
+      {loading && !data ? <Card><Skeleton rows={4} height={20} /></Card> : items.length === 0 ? !incomplete && (
         <Card>
           <EmptyState icon="bell" title={filter === "all" ? "收件箱是空的" : "这一类没有消息"}
             desc={filter === "all" ? "Agent 停下来等你确认、领星工单、买家来信、ASIN 异动和定时任务的结果，都会出现在这里。" : undefined} />
@@ -194,9 +208,6 @@ export default function Inbox() {
         </div>
       )}
 
-      {data && Object.keys(data.errors).length > 0 && (
-        <Notice tone="neutral">有几类消息这次没读到：{Object.keys(data.errors).join("、")}。</Notice>
-      )}
     </div>
   );
 }

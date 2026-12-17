@@ -409,6 +409,9 @@ def test_no_cache_means_real_error(monkeypatch):
 @pytest.fixture
 def inbox_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(inbox, "_state_path", lambda: tmp_path / "inbox_state.json")
+    for source in ("_approvals", "_connections", "_alerts", "_source_health", "_quota",
+                   "_schedule_runs", "_mail", "_tickets"):
+        monkeypatch.setattr(inbox, source, lambda *args: [])
     return tmp_path
 
 
@@ -442,6 +445,55 @@ def test_sticky_items_cannot_be_read_away(inbox_dir, monkeypatch):
     assert res["unread"] == 2
     # 未读在前，同为未读时 crit 在 warn 前
     assert [x["id"] for x in res["items"]] == ["x:3", "x:1", "x:2"]
+
+
+@pytest.mark.parametrize("size", [201, inbox._READ_CAP + 1])
+def test_read_all_covers_every_unread_and_keeps_actions(inbox_dir, monkeypatch, size):
+    from app.routers import inbox as routes
+
+    info = {"role": "admin", "id": "me"}
+    monkeypatch.setattr(inbox, "_alerts", lambda: [_item(i) for i in range(1, size + 1)])
+    monkeypatch.setattr(inbox, "_approvals", lambda p: [_item(-1, kind="approval", sticky=True)])
+    monkeypatch.setattr(inbox, "_tickets", lambda: [_item(-2, kind="ticket", sticky=True)])
+    before = routes.inbox(info)
+    assert len(before["items"]) == before["unread"] == size + 2
+    assert routes.mark_all_read(info)["added"] == size
+    assert routes.mark_all_read(info)["added"] == 0
+    after = routes.inbox(info)
+    assert after["unread"] == 2
+    assert [x["kind"] for x in after["items"] if not x["read"]] == ["approval", "ticket"]
+    assert len(after["items"]) == 200
+    assert not {"x:-1", "x:-2"}.intersection(inbox._read_ids())
+
+
+def test_inbox_source_errors_are_safe_and_permission_scoped(inbox_dir, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("private detail")
+
+    for source in ("_approvals", "_connections", "_alerts", "_source_health", "_quota",
+                   "_schedule_runs", "_mail", "_tickets"):
+        monkeypatch.setattr(inbox, source, fail)
+    monkeypatch.setattr(inbox, "_can_see_mail", lambda is_admin: is_admin)
+    result = inbox.collect("me", True)
+    assert not result["items"] and len(result["errors"]) == 8
+    assert "private detail" not in str(result)
+    assert set(inbox.collect("staff", False)["errors"]) == {"approvals", "connections", "alerts", "schedules"}
+
+
+def test_read_all_stops_if_a_source_breaks_after_open(inbox_dir, monkeypatch):
+    from fastapi import HTTPException
+    from app.routers import inbox as routes
+
+    info = {"role": "admin", "id": "me"}
+    monkeypatch.setattr(inbox, "_alerts", lambda: [_item(1), _item(2)])
+    assert routes.inbox(info)["unread"] == 2
+    monkeypatch.setattr(inbox, "_tickets", lambda: (_ for _ in ()).throw(RuntimeError("失败")))
+    with pytest.raises(HTTPException) as exc:
+        routes.mark_all_read(info)
+    assert exc.value.status_code == 503
+    assert inbox._read_ids() == []
+    assert routes.mark_read(routes.ReadBody(ids=["x:1"]), info)["added"] == 1
+    assert routes.inbox(info)["unread"] == 1
 
 
 def test_read_ids_are_capped(inbox_dir):

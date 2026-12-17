@@ -47,6 +47,37 @@ try {
     });
   });
 
+  for (const [mode, expected, width] of [
+    ["partial", "待审批未能读取", 1280], ["failed", "领星工单", 390],
+    ["http", "收件箱读取失败", 390], ["partial&filter=todo", "待审批未能读取", 390],
+  ]) {
+    await go("/inbox&inbox=" + mode, ".ib-page .dsx-notice", width);
+    const state = await read(() => {
+      const notice = document.querySelector(".ib-page .dsx-notice");
+      const box = notice.getBoundingClientRect();
+      const first = document.querySelector(".ibx-item");
+      return {
+        text: document.querySelector(".ib-page").innerText,
+        visible: getComputedStyle(notice).visibility === "visible" && box.height > 0
+          && box.left >= 0 && box.right <= innerWidth && box.bottom < innerHeight
+          && (!first || box.bottom <= first.getBoundingClientRect().top),
+      };
+    });
+    assert.ok(state.visible && state.text.includes(expected), JSON.stringify(state));
+    assert.doesNotMatch(state.text, /没有要处理的|收件箱是空的|这一类没有消息|全部已读|private detail/);
+    if (mode === "partial") assert.match(state.text, /商品异动 0/);
+  }
+  await go("/inbox&inbox=empty", ".ib-page .dsx-empty", 390);
+  assert.match(await read(() => document.querySelector(".ib-page").innerText), /收件箱是空的/);
+  await go("/inbox&inbox=many", ".ib-page .dsx-head-actions button", 1280);
+  assert.equal(await read(() => document.querySelectorAll(".ibx-item").length), 202);
+  assert.match(await read(() => document.querySelector(".ib-page").innerText), /202 条未读/);
+  await click(send, ".ib-page .dsx-head-actions button");
+  await waitFor(send, 'document.querySelectorAll(".ibx-unread").length === 0', "普通消息已读", 5000);
+  assert.equal(await read(() => document.querySelectorAll(".ibx-item.sticky").length), 1);
+  assert.match(await read(() => document.querySelector(".ib-page").innerText), /1 条未读/);
+  console.log("inbox: partial, failed, http, filtered, empty, 202 unread → 1 sticky: ok");
+
   await go("/inbox&filter=quota", ".ib-page .dsx-seg .on", 390);
   assert.ok(await tabVisible(), "链接进入时 AI 额度应已可见");
   assert.equal(await read(() => document.querySelector(".ib-page .dsx-seg .on").textContent.includes("AI 额度")), true);
