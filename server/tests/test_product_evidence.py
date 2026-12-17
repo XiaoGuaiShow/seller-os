@@ -340,6 +340,84 @@ def test_sales_alias_matches_only_with_exact_table_record(sales):
     assert "待确认" in _ask("MSKU EXAMPL")
 
 
+@pytest.fixture
+def mixed_sales(sales):
+    """同一型号既可单售也可作为套装部件，表头与旧卡相同。"""
+    files, paths, other = sales
+    first, second = map(json.loads, files[pe._INDEX].splitlines())
+    first["names"].extend(["SOLO-01", "B0ONLY0001"])
+    files[pe._INDEX] = "\n".join(map(json.dumps, [first, second])).encode()
+    for path in (CARD, other):
+        text = files[path].decode()
+        intro, table = text.split("| 公司简称", 1)
+        single = ""
+        if path == CARD:
+            header = "| 公司简称" + "\n".join(table.splitlines()[:2])
+            single = f"### 单售\n\n{header}\n| 甲 | 甲店-US | US | 123 | SOLO-01 | B0ONLY0001 | ONE |\n\n"
+        files[path] = (intro + single + "### 套装\n\n| 公司简称" + table).encode()
+    return files, paths, other
+
+
+@pytest.mark.parametrize("q", ["SOLO-01", "甲店-US ASIN B0ONLY0001 的资料", "SID 123 MSKU SOLO-01 的公头"])
+def test_single_on_pair_card_only_reads_sold_part(mixed_sales, q):
+    _, paths, _ = mixed_sales
+    data = _ask(q)
+    part, = data["部件资料"]
+    assert (part["型号"], part["部件"]) == ("EX-123", "公头")
+    assert paths == [pe._INDEX, CARD]
+    assert [r["MSKU"] for r in data["销售关联"]] == ["SOLO-01"]
+    assert "TEST-20" not in str(data) and "乙店" not in str(data) and "母头" not in str(data)
+    assert "SOLO-01" not in str(_ask("EX-123 的产品资料"))
+
+
+def test_pair_on_mixed_card_still_requires_both_rows(mixed_sales, origin):
+    files, _, other = mixed_sales
+    data = _ask("美国站 TEST-20-BL1 的资料")
+    assert [c["部件"] for c in data["部件资料"]] == ["公头", "母头"]
+    assert "SOLO-01" not in str(data) and "乙店" not in str(data)
+    files[other] = files[other].replace(b"LOCAL1", b"MISMATCH")
+    origin.head = "a" * 40
+    origin.now += 301
+    assert "待确认" in _ask("美国站 TEST-20-BL1 的资料")
+
+
+@pytest.mark.parametrize("q", [
+    "加拿大 SOLO-01 的资料", "SOLO-01 的母头", "SOLO-01 的公头和母头",
+    "SOLO-01 型号 EX-456 的资料", "MSKU SOLO-01 ASIN B0TEST0001", "MSKU SOLO-01-CA",
+])
+def test_mixed_card_never_borrows_another_record(mixed_sales, q):
+    result = _ask(q)
+    assert "待确认" in result and "示例规格" not in str(result)
+
+
+def test_full_dotted_sku_keeps_prefix_and_suffix(mixed_sales):
+    files, _, _ = mixed_sales
+    code = "amzn.gr.SOLO-01-demo_A1B2C3D4-LN"
+    for path in (pe._INDEX, CARD):
+        files[path] = files[path].replace(b"SOLO-01", code.encode())
+    for q in (code, f"甲店-US {code} 的资料", f"MSKU {code}"):
+        assert [r["MSKU"] for r in _ask(q)["销售关联"]] == [code]
+    for q in ("MSKU SOLO-01", code[:-3], f"{code}-X ASIN B0ONLY0001"):
+        assert "待确认" in _ask(q)
+
+
+@pytest.mark.parametrize("fault", ["wrong_kind", "both_single", "unlinked_pair", "duplicate"])
+def test_conflicting_sales_sections_do_not_expose_specs(mixed_sales, fault):
+    files, _, other = mixed_sales
+    if fault in ("wrong_kind", "both_single"):
+        for path in ([other] if fault == "wrong_kind" else [CARD, other]):
+            files[path] = files[path].replace("### 套装".encode(), "### 单售".encode())
+    elif fault == "unlinked_pair":
+        files[pe._INDEX] = files[pe._INDEX].splitlines()[0]
+        files[CARD] = b"\n".join(line for line in files[CARD].splitlines()
+                                 if not line.startswith("本卡对应".encode()))
+    else:
+        files[CARD] = files[CARD].replace(
+            b"SOLO-01 | B0ONLY0001 | ONE", b"TEST-20-BL1 | B0TEST0001 | LOCAL1")
+    data = _ask("美国站 TEST-20-BL1 的资料")
+    assert "待确认" in data and "示例规格" not in str(data)
+
+
 def test_manual_sales_lookup_preserves_readonly_and_skips_timer(sales, tmp_path, monkeypatch):
     from app.services import ivyea_agent_service as agent, schedules
 
