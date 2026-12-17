@@ -67,9 +67,13 @@ class Pending:
 _pending: Dict[str, Pending] = {}
 
 
-def _clean_output(text: str) -> str:
-    """去掉终端控制符，只留最后几行给人看（链接里的一次性参数不往外带）。"""
-    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\a]*\a", "", text).replace("\r", "\n")
+def _failure_detail(p: Pending) -> str:
+    """设备码可能出现在任意一行，失败时不把这类命令的输出送到弹窗或自动排查。"""
+    if p.kind == "device":
+        if p.proc.returncode is None:
+            return "等待设备登录信息超时，请重新获取登录链接"
+        return f"设备登录进程已退出（退出码 {p.proc.returncode}）"
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\a]*\a", "", p.text()).replace("\r", "\n")
     lines = [ln.strip() for ln in text.splitlines() if ln.strip() and "oauth/authorize" not in ln
              and not ln.strip().startswith("WARNING: proceeding")]
     return " ".join(lines[-3:])[:300]
@@ -142,7 +146,7 @@ async def start(adapter: AccountAdapter, binary: str) -> Dict[str, str]:
         if proc.returncode is not None:
             break
         await asyncio.sleep(0.2)
-    detail = _clean_output(p.text())
+    detail = _failure_detail(p)
     await _drop(token)
     raise ServiceError(502, "没拿到登录链接" + (f"：{detail}" if detail else "（命令行没有输出）"))
 
@@ -156,7 +160,7 @@ async def submit(token: str, code: str) -> Path:
     if not code:
         raise ServiceError(400, "验证码是空的")
     if p.proc.returncode is not None:
-        detail = _clean_output(p.text())
+        detail = _failure_detail(p)
         await _drop(token)
         raise ServiceError(410, "登录进程已经退出" + (f"：{detail}" if detail else "") + "。重新获取登录链接")
     assert p.proc.stdin
@@ -175,7 +179,7 @@ async def submit(token: str, code: str) -> Path:
             await asyncio.wait_for(p.reader, 2)
     _pending.pop(token, None)
     if rc != 0:
-        detail = _clean_output(p.text())
+        detail = _failure_detail(p)
         vault.remove_tree(p.dir)
         raise ServiceError(400, "登录没成功" + (f"：{detail}" if detail else f"（退出码 {rc}）")
                            + "。验证码只能用一次，重新获取登录链接")
@@ -199,7 +203,7 @@ async def wait(token: str, timeout: Optional[float] = None) -> Optional[Path]:
             await asyncio.wait_for(p.reader, 2)
     _pending.pop(token, None)
     if rc != 0:
-        detail = _clean_output(p.text())
+        detail = _failure_detail(p)
         vault.remove_tree(p.dir)
         raise ServiceError(400, "登录没成功" + (f"：{detail}" if detail else f"（退出码 {rc}）") + "。重新获取登录链接再试")
     return p.dir
