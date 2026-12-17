@@ -1,3 +1,4 @@
+import { useConfirm } from "../../../components/ConfirmDialog";
 import { useCallback, useEffect, useState } from "react";
 import { draftMail, getMail, patchMail, sendMail, type MailDetail } from "../../../api/mail";
 import { errText } from "../../../lib/errText";
@@ -25,6 +26,7 @@ function due(deadline: number): { text: string; tone: "good" | "warn" | "bad" } 
 export default function MailView({ id, onBack, onChanged }: {
   id: string; onBack: () => void; onChanged: () => void;
 }) {
+  const confirm = useConfirm();
   const [m, setM] = useState<MailDetail | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState("");
@@ -63,9 +65,9 @@ export default function MailView({ id, onBack, onChanged }: {
   const d = buyer ? due(m.deadline) : null;
   const closed = m.status === "replied" || m.status === "ignored" || m.status === "done";
 
-  const send = () => {
+  const send = async () => {
     const to = m.reply_to || m.from_addr;
-    if (!window.confirm(`发给买家（经亚马逊转发到 ${to}）？\n发出后不能撤回。`)) return;
+    if (!await confirm({ title: "发送回复", message: `发给买家（经亚马逊转发到 ${to}）？\n发出后不能撤回。`, confirmText: "发送", danger: true })) return;
     void run("send", () => sendMail(m.id, text));
   };
 

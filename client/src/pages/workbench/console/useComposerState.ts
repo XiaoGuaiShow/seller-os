@@ -56,7 +56,7 @@ export function useComposerState(notify: Notify, setModel: (m: string) => void) 
    */
   const setModelAsDefault = useCallback(async (id: string) => {
     const { provider, model } = splitModelId(id);
-    if (!provider || !model) return;
+    if (!provider || !model || provider.startsWith("text/")) return;
     try {
       const cur = await getSettings();
       const changingProvider = String(cur?.settings?.ivyea_agent_provider || "") !== provider;

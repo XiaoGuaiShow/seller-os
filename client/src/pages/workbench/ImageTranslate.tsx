@@ -1,3 +1,4 @@
+import { useDialogs } from "../../components/ConfirmDialog";
 import Icon from "../../components/Icon";
 import { Button, EmptyState, MetaItem, Notice, PageHeader } from "../../components/ds";
 import { FLAG_URL } from "../../lib/marketplaces";
@@ -28,6 +29,7 @@ const SOURCE_BADGE: Record<string, string> = { upload: "上传", listing: "Listi
 const stripFlagEmoji = (label: string) => label.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "").trim();
 
 export default function ImageTranslate() {
+  const { confirm, prompt, notify } = useDialogs();
   const [imageSource, setImageSource] = useState("api");
   const [langs, setLangs] = useState<Lang[]>([]);
   const [workspace, setWorkspace] = useState<Img[]>([]);
@@ -97,7 +99,7 @@ export default function ImageTranslate() {
 
   async function onDelete(id: string, e: React.MouseEvent) {
     e.stopPropagation();
-    if (!confirm("删除这张图片？")) return;
+    if (!await confirm({ title: "删除图片", message: "删除这张图片？", confirmText: "删除", danger: true })) return;
     try {
       await deleteWorkspaceImage(id);
       setSelectedIds((p) => { const n = new Set(p); n.delete(id); return n; });
@@ -114,19 +116,19 @@ export default function ImageTranslate() {
 
   // ── Folders ──
   async function onNewFolder() {
-    const name = prompt("新建文件夹名称：")?.trim();
+    const name = (await prompt({ title: "新建文件夹名称" }))?.trim();
     if (!name) return;
-    try { const f = await createFolder(name); await refreshFolders(); setActiveFolder(f.id); } catch (e: any) { alert(errText(e, "创建失败")); }
+    try { const f = await createFolder(name); await refreshFolders(); setActiveFolder(f.id); } catch (e: any) { notify(errText(e, "创建失败")); }
   }
   async function onRenameFolder(f: Folder, e: React.MouseEvent) {
     e.stopPropagation();
-    const name = prompt("重命名文件夹：", f.name)?.trim();
+    const name = (await prompt({ title: "重命名文件夹", defaultValue: f.name }))?.trim();
     if (!name || name === f.name) return;
     try { await renameFolder(f.id, name); await refreshFolders(); } catch { /* ignore */ }
   }
   async function onDeleteFolder(f: Folder, e: React.MouseEvent) {
     e.stopPropagation();
-    if (!confirm(`删除文件夹「${f.name}」？里面的图片会移到「未分类」，不会被删除。`)) return;
+    if (!await confirm({ title: "删除文件夹", message: `删除文件夹「${f.name}」？里面的图片会移到「未分类」，不会被删除。`, confirmText: "删除", danger: true })) return;
     try {
       await deleteFolder(f.id);
       if (activeFolder === f.id) setActiveFolder(ALL);
@@ -335,10 +337,9 @@ export default function ImageTranslate() {
 
       {/* Lightbox */}
       {preview && (
-        <div onClick={() => setPreview("")}
-          style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <img src={preview} alt="" style={{ maxWidth: "92vw", maxHeight: "92vh", objectFit: "contain", borderRadius: 6, boxShadow: "0 8px 40px rgba(0,0,0,.5)" }} />
-          <button onClick={() => setPreview("")} aria-label="关闭" style={{ position: "fixed", top: 16, right: 20, color: "#fff", background: "rgb(0 0 0 / .35)", border: "none", borderRadius: 8, width: 36, height: 36, display: "grid", placeItems: "center", cursor: "pointer" }}><Icon name="x" size={20} /></button>
+        <div className="vs-lightbox" onClick={() => setPreview("")}>
+          <img src={preview} alt="" />
+          <button aria-label="关闭"><Icon name="x" size={20} /></button>
         </div>
       )}
     </div>

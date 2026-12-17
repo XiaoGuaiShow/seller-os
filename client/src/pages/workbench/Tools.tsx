@@ -1,7 +1,7 @@
 import Icon from "../../components/Icon";
 import { Button, MetaItem, Notice, PageHeader } from "../../components/ds";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConfirm } from "../../components/ConfirmDialog";
+import { useDialogs } from "../../components/ConfirmDialog";
 import SheetSelect from "../../components/SheetSelect";
 import { marketplaceOptions } from "../../lib/marketplaces";
 import {
@@ -62,7 +62,7 @@ export default function Tools() {
 /* ===================== ASIN Audit Panel ===================== */
 
 function AsinAuditPanel() {
-  const confirm = useConfirm();
+  const { confirm, notify } = useDialogs();
   const [asin, setAsin] = useState("");
   const [marketplace, setMarketplace] = useState("US");
   const [mode, setMode] = useState<"full" | "rewrite_only">("full");
@@ -149,7 +149,7 @@ function AsinAuditPanel() {
   const onStart = async () => {
     const val = asin.trim().toUpperCase();
     if (!/^[A-Z0-9]{10}$/.test(val)) {
-      alert("ASIN 必须是 10 位字母数字");
+      notify("ASIN 必须是 10 位字母数字");
       return;
     }
     setState({ kind: "starting" });
@@ -157,7 +157,7 @@ function AsinAuditPanel() {
       const r = await auditStart(val, marketplace, mode, runner, source);
       startPolling(r.job_id);
     } catch (e: any) {
-      alert(errText(e, "启动失败"));
+      notify(errText(e, "启动失败"));
       setState({ kind: "idle" });
     }
   };
@@ -176,7 +176,7 @@ function AsinAuditPanel() {
         setState({ kind: "failed", jobId, data, error: data.error || data.status });
       }
     } catch (e: any) {
-      alert("加载任务失败");
+      notify("加载任务失败");
     }
   };
 
@@ -310,9 +310,9 @@ function AsinAuditPanel() {
                   try {
                     const r = await auditClearFailed();
                     await loadHistory();
-                    alert(`已清除 ${r.removed} 条失败记录`);
+                    notify(`已清除 ${r.removed} 条失败记录`);
                   } catch (e: any) {
-                    alert(errText(e, "清除失败"));
+                    notify(errText(e, "清除失败"));
                   }
                 }}
               >
@@ -344,7 +344,7 @@ function AsinAuditPanel() {
                       </button>
                       <button className="tbtn" style={{ marginLeft: 4, color: "var(--red)" }} onClick={async () => {
                         if (!await confirm({ title: "删除记录", message: `删除 ${h.asin} 的审计记录？`, confirmText: "删除", danger: true })) return;
-                        try { await auditDelete(h.job_id); loadHistory(); } catch { alert("删除失败"); }
+                        try { await auditDelete(h.job_id); loadHistory(); } catch { notify("删除失败"); }
                       }}>删除</button>
                     </td>
                   </tr>
@@ -360,7 +360,7 @@ function AsinAuditPanel() {
       {isRunning && (
         <Notice tone="neutral" icon="schedule" action={state.kind === "polling" ? (
           <Button kind="ghost" size="sm" onClick={async () => {
-            try { await auditCancel(state.jobId); } catch (e: any) { alert(errText(e, "停止失败")); }
+            try { await auditCancel(state.jobId); } catch (e: any) { notify(errText(e, "停止失败")); }
           }}>停止</Button>
         ) : undefined}>
           <span className="lx-spin-dot" />

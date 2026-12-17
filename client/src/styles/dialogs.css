@@ -1,0 +1,274 @@
+/* 共用浮层外观。位置、宽度和滚动区域由内容决定，避免把编辑器套进小确认框。 */
+:root[data-family="ivy"] {
+  --dialog-mask: rgb(var(--lc-c-ink) / .35);
+  --dialog-shadow: 0 4px 12px rgb(var(--lc-c-shadow) / .07), 0 22px 60px -12px rgb(var(--lc-c-shadow) / .27);
+  --dialog-pad: clamp(16px, 4vw, 22px);
+  --dialog-limit: calc(100dvh - 24px);
+}
+
+html[data-family="ivy"] :is(
+  .app-dialog-backdrop, .modal-bd, .tour-backdrop, .fix-backdrop, .sks-modal-backdrop, .mem-modal,
+  .mk-modal, .dir-back, .pop-back, .cfp-bd, .cp-drawer-backdrop, .src-mask, .market-history-backdrop,
+  .market-sheet-backdrop, .xsel-sheet-backdrop, .ivyea-agent-scrim, .mobile-sidebar-mask
+), .confirm-shell::backdrop {
+  background: var(--dialog-mask);
+  backdrop-filter: blur(4px);
+}
+
+html[data-family="ivy"] :is(
+  .app-dialog, .modal-card, .confirm-card, .tour-card, .fix-dialog, .sks-modal, .mem-modal-box,
+  .mk-modal-body, .src-card, .cp-drawer, .pop.is-center
+) {
+  background: var(--bg1);
+  color: var(--t);
+  border: 1px solid var(--b);
+  border-radius: var(--r-lg);
+  box-shadow: var(--dialog-shadow);
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+html[data-family="ivy"] :is(
+  .app-dialog-head, .sks-modal-head, .modal-card .m-head, .cfp-drawer .m-head, .mk-modal-head, .src-head
+) {
+  flex: none;
+  gap: 10px;
+  padding: 14px var(--dialog-pad);
+  border-bottom: 1px solid var(--b);
+  background: var(--bg1);
+}
+html[data-family="ivy"] :is(
+  .app-dialog-title, .sks-modal-head .t, .modal-card .m-title, .cfp-drawer .m-head .m-title, .src-title,
+  .mk-modal-head b, .mem-modal-box .mem-card-h strong, .cp-drawer-title, .confirm-title, .tour-title, .fix-title
+) {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: normal;
+  color: var(--t);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+html[data-family="ivy"] :is(.app-dialog-close, .src-close, .cp-drawer-x, .cfp-drawer .cc-rail-close, .dialog-close) {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+}
+html[data-family="ivy"] :is(.app-dialog-close, .src-close, .cp-drawer-x, .cfp-drawer .cc-rail-close, .dialog-close):hover {
+  background: var(--bg3);
+  color: var(--t);
+}
+html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot, .hs-autodetect-modal-ft) {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px var(--dialog-pad);
+  border-top: 1px solid var(--b);
+  background: var(--bg2);
+}
+.confirm-foot, .dialog-actions { justify-content: flex-end; }
+.dialog-actions, .tour-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.dialog-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 36px;
+  padding: 7px 15px;
+  border: 1px solid var(--b2);
+  border-radius: 9px;
+  background: var(--bg1);
+  color: var(--t2);
+  font: 500 14px/20px var(--sans);
+  cursor: pointer;
+  transition: background-color .14s, color .14s;
+}
+.dialog-btn:hover { background: var(--bg3); color: var(--t); }
+.dialog-btn:is(.primary, .confirm-ok-normal, .confirm-ok-danger) {
+  background: var(--acc);
+  color: var(--on-acc);
+  border-color: transparent;
+  font-weight: 600;
+}
+.dialog-btn:is(.primary, .confirm-ok-normal):hover { background: var(--acc-ink); }
+.dialog-btn.confirm-ok-danger { background: var(--red); }
+.dialog-btn.confirm-ok-danger:hover { background: color-mix(in srgb, var(--red) 85%, var(--t)); }
+:is(.dialog-btn, .confirm-input, .dialog-close, .app-dialog-close):focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+/* 引导可跟随高亮目标移动。只滚正文，标题、步数和操作始终在卡片里。 */
+.tour-backdrop, .tour-spot { position: fixed; z-index: 100000; }
+.tour-backdrop { inset: 0; }
+.tour-spot {
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px var(--acc), 0 0 0 100vmax var(--dialog-mask);
+  pointer-events: none;
+}
+.tour-card, .confirm-card {
+  display: flex;
+  flex-direction: column;
+  width: min(432px, 100vw - 24px);
+  max-height: var(--dialog-limit);
+  overflow: auto;
+}
+.tour-card { position: fixed; z-index: 100001; padding: var(--dialog-pad); }
+.tour-head, .confirm-heading { display: flex; align-items: center; gap: 10px; }
+.tour-count {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--lc-brand-soft);
+  color: var(--acc-ink);
+}
+.tour-body, .confirm-msg, .fix-dialog {
+  color: var(--t2);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.tour-body, .confirm-msg { margin-top: 12px; white-space: pre-wrap; }
+.tour-body { overflow-y: auto; overscroll-behavior: contain; }
+.tour-foot { flex: none; }
+.tour-skip { margin-right: auto; border-color: transparent; padding-inline: 8px; color: var(--t3); }
+
+/* 原生模态负责焦点隔离，透明外层接收卡片外点击。 */
+.confirm-shell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.confirm-shell[open], .fix-backdrop { display: grid; place-items: center; }
+.confirm-body { padding: var(--dialog-pad); overflow-y: auto; }
+.confirm-icon-ring { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; }
+.confirm-icon-ring.normal { background: var(--lc-brand-soft); color: var(--acc); }
+.confirm-icon-ring.danger { background: var(--lc-bad-bg); color: var(--red); }
+.confirm-input {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--t);
+  background: var(--bg1);
+}
+
+/* 大面板保留各自的内容滚动区。 */
+.provider-options { max-height: 70dvh; overflow-y: auto; padding: 6px; }
+.provider-option {
+  display: grid; grid-template-columns: 1fr minmax(0, 45%) 14px; align-items: center; gap: 8px;
+  width: 100%; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--t); cursor: pointer; font: 500 14px/1.5 var(--sans); text-align: left; overflow-wrap: anywhere;
+}
+.provider-option small { grid-column: 2; font-size: 13px; color: var(--t3); text-align: right; }
+.provider-option span:last-child { grid-column: 3; }
+.provider-option:is(:hover, :focus-visible) { background: var(--bg2); }
+.provider-option[aria-pressed=true] { background: var(--lc-brand-soft); color: var(--acc-ink); }
+.permission-body, .sks-modal-body, .src-body { padding: var(--dialog-pad); overflow-y: auto; overflow-wrap: anywhere; }
+.permission-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; }
+.hs-autodetect-modal { display: flex; flex-direction: column; min-height: 0; }
+.hs-autodetect-modal .hs-section-desc { padding: 12px var(--dialog-pad); }
+.sks-modal-backdrop { align-items: center; padding: 12px; }
+.sks-modal { max-height: var(--dialog-limit); overflow: hidden; }
+.fix-backdrop { position: fixed; inset: 0; z-index: 9999; }
+.fix-dialog { width: min(720px, 100vw - 24px); padding: var(--dialog-pad); max-height: var(--dialog-limit); overflow: auto; }
+.fix-title { margin-bottom: 12px; }
+.mem-modal-box, .cp-drawer { padding: var(--dialog-pad); }
+.mem-modal-box .mem-card-h, .cp-drawer-actions { flex-wrap: wrap; }
+:is(.hs-in-dialog, .manual-doc, .lx-tools-body, .src-body, .mk-modal-scroll, .sks-modal-body, .dir-list) {
+  overscroll-behavior: contain;
+}
+html[data-family="ivy"] :is(.pop, .qpop, .cc-ctx-pop, .cfp-drawer, .market-history-drawer.open, .market-sheet, .xsel-sheet) {
+  border-color: var(--b);
+  background: var(--bg1);
+  box-shadow: var(--dialog-shadow);
+}
+html[data-family="ivy"] :is(.pop:not(.is-center, .is-sheet), .qpop, .cc-ctx-pop) { border-radius: 12px; }
+html[data-family="ivy"] :is(.pop.is-sheet, .market-sheet, .xsel-sheet) { border-radius: var(--r-lg) var(--r-lg) 0 0; }
+:is(.market-sheet-handle, .xsel-sheet-handle, .pop-grip) { background: var(--b2); }
+.vs-lightbox {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+  background: rgb(var(--lc-c-ink) / .82); backdrop-filter: blur(6px); cursor: zoom-out;
+}
+.vs-lightbox img { max-width: calc(100vw - 24px); max-height: var(--dialog-limit); border-radius: 12px; box-shadow: var(--dialog-shadow); }
+.vs-lightbox button {
+  position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--bg1); color: var(--t); border: 1px solid var(--b); cursor: pointer;
+}
+
+/* 智能体的 Tailwind 工具类限定在 #agents-root，编辑器的全屏和侧栏模式单独保留。 */
+html[data-family="ivy"] #agents-root .agent-scrim { background: var(--dialog-mask); backdrop-filter: blur(4px); }
+html[data-family="ivy"] #agents-root :is(.agent-dialog, .agent-workspace) {
+  background: var(--bg1);
+  color: var(--t);
+  border: 1px solid var(--b);
+  border-radius: var(--r-lg);
+  box-shadow: var(--dialog-shadow);
+}
+html[data-family="ivy"] #agents-root .agent-dialog {
+  max-height: min(100% - 24px, var(--dialog-limit));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+html[data-family="ivy"] #agents-root .agent-dialog.fixed { width: calc(100% - 24px); }
+html[data-family="ivy"] #agents-root .agent-dialog > .border-b:first-child { padding: 14px var(--dialog-pad); border-color: var(--b); }
+html[data-family="ivy"] #agents-root .agent-dialog :is(h2, h3):not(.sr-only) { font-size: 17px; line-height: 1.45; font-weight: 600; color: var(--t); }
+html[data-family="ivy"] #agents-root .agent-actions { flex-wrap: wrap; }
+html[data-family="ivy"] #agents-root .agent-actions button { min-height: 36px; border-radius: 9px; font-weight: 500; }
+html[data-family="ivy"] #agents-root .agent-actions button:first-child { border: 1px solid var(--b2); color: var(--t2); }
+html[data-family="ivy"] #agents-root .agent-actions button:first-child:hover { background: var(--bg2); }
+
+@media (max-width: 767px) {
+  html[data-family="ivy"] #agents-root .agent-workspace { border: 0; border-radius: 0; }
+}
+@media (max-width: 720px) {
+  html[data-family="ivy"] .app-dialog:not(.app-dialog-plain) { border: 0; border-radius: 0; }
+  html[data-family="ivy"] :is(.app-dialog-head, .sks-modal-head, .modal-card .m-head, .src-head) { padding-block: 10px; }
+  .mem-modal, .src-mask, .mk-modal { padding: 12px; }
+  .hs-autodetect-item { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
+  .hs-autodetect-key { overflow-wrap: anywhere; }
+  .hs-autodetect-val { grid-column: 2; }
+}
+@media (max-width: 719px) {
+  html[data-family="ivy"] .cp-drawer { border-radius: var(--r-lg) var(--r-lg) 0 0; }
+}
+@media (max-width: 360px), (max-height: 360px) {
+  .dialog-btn { padding-inline: 11px; }
+  .tour-card { padding: 14px; }
+  .tour-foot { margin-top: 12px; }
+  .tour-body { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-card, .modal-card, .tour-card, .sks-modal, .mem-modal-box, .src-card, .fix-dialog, .mk-modal-body {
+    animation: app-dialog-in .16s ease-out;
+  }
+  .tour-spot { transition: top .2s, left .2s, width .2s, height .2s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-dialog-backdrop, .app-dialog, .dir-back, .pop, .pop-back,
+  html[data-family="ivy"] #agents-root :is(.agent-dialog, .agent-scrim) { animation: none; }
+}

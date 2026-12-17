@@ -1,3 +1,4 @@
+import Icon from "../../components/Icon";
 import { ReactNode, useEffect } from "react";
 import { lockBodyScroll } from "../../lib/scrollLock";
 
@@ -51,12 +52,12 @@ export default function Modal({
         <header className="sks-modal-head">
           <span className="t">{title}</span>
           <button
-            className="tbtn"
+            className="dialog-close" aria-label="关闭"
             onClick={onClose}
             disabled={locked}
             title="关闭"
           >
-            ✕
+            <Icon name="x" size={16} />
           </button>
         </header>
         <div className="sks-modal-body">{children}</div>

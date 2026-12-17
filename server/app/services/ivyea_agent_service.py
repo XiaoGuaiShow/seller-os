@@ -382,6 +382,8 @@ def manifest() -> dict[str, Any]:
 
 def _check_turn(payload: dict) -> None:
     raw = str(payload.get("model") or "").strip()
+    if raw.startswith(host.TEXT_PREFIX):
+        raise ServiceError(400, "文本模型不能通过主脑接口调用。")
     if not raw:
         # 只跟随主脑时也要防止外部变更使已停用的服务重新接管请求。
         cfg = hub_settings.load()
@@ -731,7 +733,15 @@ def _management_rows(rows: list[dict], active: dict, cfg: dict) -> list[dict]:
 
 
 def model_providers(refresh: str = "", *, manage: bool = False) -> dict[str, Any]:
-    result = request_json("GET", "/v1/model/providers")
+    try:
+        result = request_json("GET", "/v1/model/providers")
+    except IvyeaAgentError:
+        # 文本通道独立运行。管理页仍须完整核对主脑，避免在未知状态下修改开关。
+        text = host.text_directory()
+        if manage or refresh or not text:
+            raise
+        return {"ok": True, "providers": [], "text_agents": text,
+                "directory_warning": "暂时无法连接 SellerAgent，仅列出可用的文本智能体。"}
     try:
         active = request_json("GET", "/health", timeout=2.0).get("model") or {}
     except IvyeaAgentError:
@@ -760,6 +770,8 @@ def model_providers(refresh: str = "", *, manage: bool = False) -> dict[str, Any
                 row["models"] = list(dict.fromkeys([current, *(row.get("models") or [])]))
                 row["model_count"] = len(row["models"])
     result["providers"] = [model_access.visible(row) for row in rows if row["enabled"]]
+    if host.allowed():
+        result["text_agents"] = host.text_directory()
     if manage:
         result["management"] = _management_rows(rows, active, cfg)
         result["config_aliases"] = model_access.CONFIG_ALIASES

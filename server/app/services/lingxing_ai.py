@@ -41,7 +41,7 @@ def resolve(provider: str) -> str:
     p = _LEGACY_REVIEWERS.get((provider or "").strip(), (provider or "").strip())
     if p == GLOBAL:
         return registry.current_id()
-    if p.startswith("custom:"):
+    if p.startswith(("custom:", "model/", "text/")):
         return p
     return registry.normalize(p)
 
@@ -60,7 +60,7 @@ def available_providers() -> List[Dict[str, Any]]:
     current = registry.detect(registry.current_id())
     out = [{"id": GLOBAL, "label": f"跟随全局智能体（现在是 {current.label}）", "kind": "global", "ok": current.ready}]
     for det in registry.detect_all():
-        if det.installed:
+        if det.installed and not det.capabilities.local_text:
             out.append({"id": det.id, "label": det.label, "kind": "agent", "ok": det.ready})
     for cid, m in _custom_models().items():
         out.append({"id": f"custom:{cid}", "label": m.get("label") or cid, "kind": "custom",

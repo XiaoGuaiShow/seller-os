@@ -1,3 +1,4 @@
+import { useConfirm } from "../../../components/ConfirmDialog";
 import { useEffect, useState } from "react";
 import * as lx from "../../../api/lingxing";
 import type { LxAccount as Account, LxAccountsView as View, LxConn as Conn, LxVerify as Verify } from "../../../api/lingxing";
@@ -23,6 +24,7 @@ function Dot({ c }: { c: Conn }) {
 }
 
 export default function LingxingAccounts() {
+  const confirm = useConfirm();
   const [view, setView] = useState<View | null>(null);
   const [form, setForm] = useState<typeof EMPTY | null>(null);
   const [busy, setBusy] = useState("");
@@ -65,7 +67,7 @@ export default function LingxingAccounts() {
   };
 
   const remove = async (a: Account) => {
-    if (!window.confirm(`删除领星账号「${a.name}」？\n\n它下面的店铺会从各板块消失；经营分析里已经同步的历史数据保留，重新添加后会接上。`)) return;
+    if (!await confirm({ title: "删除领星账号", message: `删除领星账号「${a.name}」？\n\n它下面的店铺会从各板块消失；经营分析里已经同步的历史数据保留，重新添加后会接上。`, confirmText: "删除", danger: true })) return;
     setBusy("del:" + a.id); setMsg(null);
     try {
       setView(await lx.deleteAccount(a.id)); setMsg({ ok: true, text: `已删除「${a.name}」` });

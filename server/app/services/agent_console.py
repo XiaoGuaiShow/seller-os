@@ -1156,7 +1156,12 @@ def external_chat_stream(body: ChatBody, user: str):
     """
     from app.services.agent_backends.protocol import AgentError
     from app.services.console_bridge import turns as bridge
-    payload, ws_name = _resolve_workspace(body, user)
+    if bridge.is_text_turn(body.session_id, body.model):
+        # 文本会话不注入工具、知识检索或工作区文件。
+        payload, ws_name = _chat_payload(body), str(body.workspace or "")
+        payload.pop("workspace", None)
+    else:
+        payload, ws_name = _resolve_workspace(body, user)
     payload = {**payload, "plan_mode": body.plan_mode, "approval": body.approval,
                "interactive": body.interactive}
     holder: dict[str, str] = {}

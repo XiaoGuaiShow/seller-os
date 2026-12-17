@@ -20,8 +20,8 @@ function Settings({ isOpen, onClose }: SettingsProps) {
   }
 
   return (
-    <div className="modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-background/80 backdrop-blur-sm md:p-4">
-      <div className="flex h-full w-full flex-col overflow-hidden border border-border bg-background shadow-2xl md:h-[min(720px,90vh)] md:max-w-2xl md:rounded-xl">
+    <div className="modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center agent-scrim md:p-4">
+      <div className="agent-workspace flex h-full w-full flex-col overflow-hidden border border-border bg-background shadow-2xl md:h-[min(720px,90vh)] md:max-w-2xl md:rounded-xl">
         {/* Header */}
         <div className="flex flex-shrink-0 items-center justify-between border-b border-border px-4 py-3 md:px-5">
           <h2 className="text-base font-semibold text-foreground">外部智能体设置</h2>

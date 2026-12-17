@@ -5,6 +5,7 @@
 // agents 自己的 MemoryRouter 成为顶层 Router,避免 "nested <Router>" invariant。
 // 仍是同一页面、同一 JS bundle、同一份(作用域化的)CSS —— 不是 iframe。
 import { LocalChat, useLocalAgents } from '../../components/LocalAgents';
+import { ConfirmContext, useDialogs } from '../../lib/dialogs';
 import { useAuth } from '../../App';
 import { useState, useEffect, useRef, Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -39,6 +40,8 @@ class CcuiBoundary extends Component<{ children: ReactNode }, { err: Error | nul
 
 export default function Agents() {
   const { role } = useAuth();
+  // 两个 React 根共用同一组弹框，避免确认操作或错误提示被独立路由隔离。
+  const dialogs = useDialogs();
   const locals = useLocalAgents(role === "admin");
   const [local, setLocal] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -68,7 +71,9 @@ export default function Agents() {
     }
     rootRef.current.render(
       <CcuiBoundary>
-        <AgentsApp />
+        <ConfirmContext.Provider value={dialogs}>
+          <AgentsApp />
+        </ConfirmContext.Provider>
       </CcuiBoundary>,
     );
     return () => {
@@ -80,7 +85,7 @@ export default function Agents() {
       appHostRef.current = null;
       portalHostRef.current = null;
     };
-  }, []);
+  }, [dialogs]);
 
   return (
     <div className="lx-base">

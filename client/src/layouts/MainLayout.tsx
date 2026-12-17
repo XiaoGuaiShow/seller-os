@@ -394,7 +394,7 @@ export default function MainLayout() {
   return (
     <div className="app">
       {/* SIDEBAR */}
-      {isMobile && mobileMenu && <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 998 }} onClick={() => setMobileMenu(false)} />}
+      {isMobile && mobileMenu && <div className="mobile-sidebar-mask" style={{ position: "fixed", inset: 0, zIndex: 998 }} onClick={() => setMobileMenu(false)} />}
       <aside
         id="workbench-sidebar" ref={sidebar} tabIndex={isMobile ? -1 : undefined}
         role={isMobile && mobileMenu ? "dialog" : undefined} aria-modal={isMobile && mobileMenu || undefined}

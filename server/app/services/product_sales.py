@@ -26,7 +26,8 @@ def has_field(question: str) -> bool:
 
 def has_code(question: str) -> bool:
     """宽泛问法须带货号，避免把销售天数或软件版本当成产品。"""
-    return any("." not in t and re.search("[a-z]", t) and re.search(r"\d", t) for t in _TOKEN.findall(question))
+    return any(t.startswith("amzn.gr.") or ("." not in t and re.search("[a-z]", t) and re.search(r"\d", t))
+               for t in _TOKEN.findall(question))
 
 
 def _codes(question: str, rows: list[dict]):
@@ -36,7 +37,7 @@ def _codes(question: str, rows: list[dict]):
     # 普通品名不参与匹配。另一个疑似货号即使没有登记也不能被忽略。
     aliases = {normalize(n) for row in rows for n in row.get("names", ())}
     keys.update(t for t in tokens & aliases if re.search(r"\d|-", t))
-    keys.update(t for t in tokens if re.fullmatch(r"b0[a-z0-9]{8}", t))
+    keys.update(t for t in tokens if t.startswith("amzn.gr.") or re.fullmatch(r"b0[a-z0-9]{8}", t))
     if keys:
         keys.update(t for t in tokens if re.fullmatch(r"b0[a-z0-9]+|[a-z][a-z0-9]*-(?:[a-z0-9]+-)+[a-z0-9]+", t)
                     and re.search(r"\d", t))
@@ -71,8 +72,23 @@ def _records(section: str):
     if not lines or lines[0] != _COLUMNS:
         return
     for line in lines[2:]:
+        if line == _COLUMNS:
+            break
         if len(line) == len(_COLUMNS) and all(line):
             yield line
+
+
+def _sales_rows(body: str):
+    """混售卡用「### 单售」「### 套装」分表。未分组的旧表仍按原部件关系校验。"""
+    for block in re.split(r"(?=^### )", body, flags=re.M):
+        kind = ""
+        if block.startswith("### "):
+            heading, _, block = block.partition("\n")
+            kind = heading[4:].strip()
+            if kind not in ("单售", "套装"):
+                continue
+        for record in _records(block):
+            yield record, kind
 
 
 def resolve(rows, question, identifiers, read_cards):
@@ -102,7 +118,7 @@ def resolve(rows, question, identifiers, read_cards):
         roles[model] = role[1] if role else ""
         peers[model] = {unquote(m) for m in re.findall(r"\]\(\.\./([^/]+)/README\.md\)", body)}
         cards[model] = (row, card)
-        for record in _records(body):
+        for record, kind in _sales_rows(body):
             _, store, site, sid, msku, asin, _ = map(normalize, record)
             if store in question:
                 stores.add(store)
@@ -110,23 +126,31 @@ def resolve(rows, question, identifiers, read_cards):
                 continue
             if not markets <= {site} or not sids <= {sid}:
                 continue
-            groups[record].add(model)
+            groups[record].add((model, kind))
     if stores:
         groups = {row: members for row, members in groups.items()
                   if stores <= {normalize(row[0]), normalize(row[1]), row[3]}}
     if not groups:
         return {"待确认": "货号与店铺、站点或资料卡关联不一致，请核对店铺和销售编号。"}
-    variants = {frozenset(group) for group in groups.values()}
+    variants = {frozenset(m for m, _ in group) for group in groups.values()}
     if len(variants) != 1:
         return {"待确认": "同一编号对应不同部件组合，请补充店铺、站点或 MSKU。"}
     models = variants.pop()
-    if any(peers[m] != models - {m} or (roles[m] and not peers[m]) for m in models):
-        return {"待确认": "缺少相互对应的部件卡或同一条销售记录，暂不能确认完整组合。"}
+    for group in groups.values():
+        kinds = {kind for _, kind in group}
+        # 只有明确标为单售且唯一的记录才可以不查配套关系。缺一条套装记录不能当成单售。
+        if "单售" in kinds:
+            if len(group) != 1:
+                return {"待确认": "同一货号的单售与部件记录冲突，请核对销售关联。"}
+            continue
+        if ("套装" in kinds and len(models) < 2) or any(
+                peers[m] != models - {m} or (roles[m] and not peers[m]) for m in models):
+            return {"待确认": "缺少相互对应的部件卡或同一条销售记录，暂不能确认完整组合。"}
     if len(models) > 1 and {roles[m] for m in models} != {"公头", "母头"}:
         return {"待确认": "无法确认各部件的对应关系，请核对商品配置。"}
     requested = set(re.findall("公头|母头", question))
     target = {m for m in models if roles[m] in requested}
-    if requested and not target:
+    if requested - {roles[m] for m in models}:
         return {"待确认": "资料未标明所问部件，请确认型号。"}
     explicit = {r["model"] for r in identifiers}
     if explicit and (not explicit <= models or (target and not explicit <= target)):

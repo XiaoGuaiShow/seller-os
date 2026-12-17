@@ -71,6 +71,7 @@ from app.services.agent_console import (
 
 from app.routers import _sse
 from app.services import agent_console as _svc
+from app.services.agent_backends import host
 from app.services.console_bridge import store as _ext_store
 from app.services.console_bridge import turns as _bridge
 
@@ -139,6 +140,8 @@ def manifest() -> dict[str, Any]:
 @router.post("/chat")
 def chat(body: ChatBody, request: Request,
          user: str = Depends(require_user)) -> dict[str, Any]:
+    if body.model.strip().startswith(host.TEXT_PREFIX):
+        raise HTTPException(400, "请通过文本对话或任务台使用文本模型。")
     if not body.use_tools and not body.persist and _bridge.handles(body.session_id):
         # 一次性的纯文本小活（跟进建议这类）：跟着全局智能体走
         return _svc.one_shot_text(body)
@@ -149,7 +152,18 @@ def chat(body: ChatBody, request: Request,
 @router.post("/chat/stream")
 def chat_stream(body: ChatBody, request: Request,
                 user: str = Depends(require_user)) -> StreamingResponse:
-    if _bridge.handles(body.session_id):
+    text = body.model.strip().startswith(host.TEXT_PREFIX)
+    if text:
+        if not host.allowed():
+            raise HTTPException(403, "文本智能体仅限管理员使用")
+        if body.session_id and not _ext_store.is_external(body.session_id):
+            raise HTTPException(409, "切换到文本智能体请新建任务，原会话会保留。")
+        if body.attachments or body.skill or body.goal_mode or body.approval != "none":
+            raise HTTPException(400, "该型号仅支持只读文本，不能处理附件、技能、目标或写入任务。")
+    # 新任务明确选了服务商型号时直接走原生协议。老会话始终交给原执行端校验。
+    native_override = (not body.session_id and bool(body.model) and not text
+                       and _bridge.is_text_turn("", ""))
+    if text or (not native_override and _bridge.handles(body.session_id)):
         # 全局智能体不是 IvyeaAgent（或续一条外部智能体的会话）：ops 自己跑，见 services/console_bridge
         return _sse.streaming_response(_sse.encode_named(_svc.external_chat_stream(body, user)))
     status = svc.ensure_available()

@@ -108,6 +108,7 @@ export type ConsoleAgent = {
   /** 完整的「谁 · 模型」（悬停提示 / 悬浮球头部）。 */
   display: string;
   per_turn_model: boolean; ready: boolean;
+  text_agent?: string; selected_model?: string;
 };
 
 /** sessionId 空 = 新开的任务（看全局智能体）；给了 = 这条会话归哪家。 */

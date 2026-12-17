@@ -84,6 +84,23 @@ async def _sse(client: httpx.AsyncClient, url: str, payload: dict, headers: dict
 
 
 class IvyeaBackend:
+    requested = ""
+
+    def for_model(self, model: str) -> "IvyeaBackend":
+        from copy import copy
+        bound = copy(self)
+        bound.requested = model
+        return bound
+
+    def _validate_model(self) -> None:
+        from app.services import ivyea_agent_service as svc
+        provider, _, name = self.requested.partition(":")
+        svc.require_model(provider, name)
+        rows = svc.model_providers().get("providers") or []
+        if not any(p["id"] == provider and name in (p.get("models") or [])
+                   and not str(p.get("key_status") or "missing").startswith("missing") for p in rows):
+            raise AgentError(self.id, "型号已停用或不在当前目录，请重新选择", kind="unavailable")
+
     id = "ivyea"
     label = catalog.label("ivyea")
 
@@ -230,6 +247,9 @@ class IvyeaBackend:
             "defer_citation_text": True,
             "system": req.system or _TEXT_SYSTEM,
         }
+        if self.requested:
+            await asyncio.to_thread(self._validate_model)
+            payload["model"] = self.requested
         got, final_text = False, ""
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(req.timeout, connect=30)) as client:

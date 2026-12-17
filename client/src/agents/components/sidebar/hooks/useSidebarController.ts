@@ -1,3 +1,4 @@
+import { useDialogs } from '../../../../lib/dialogs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 
@@ -113,6 +114,7 @@ export function useSidebarController({
   setSidebarVisible,
   sidebarVisible,
 }: UseSidebarControllerArgs) {
+  const { notify } = useDialogs();
   const paletteOps = usePaletteOps();
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [editingProject, setEditingProject] = useState<string | null>(null);
@@ -504,7 +506,7 @@ export function useSidebarController({
           return next;
         });
         console.error('[Sidebar] Failed to toggle project star:', error);
-        alert(t('messages.updateProjectError'));
+        notify(t('messages.updateProjectError'));
       }
     };
 
@@ -543,7 +545,7 @@ export function useSidebarController({
       await onLoadMoreSessions(projectId);
     } catch (error) {
       console.error('[Sidebar] Failed to load more sessions:', error);
-      alert(t('messages.refreshError'));
+      notify(t('messages.refreshError'));
     } finally {
       setLoadingMoreProjects((previous) => {
         const next = new Set(previous);
@@ -712,11 +714,11 @@ export function useSidebarController({
           status: response.status,
           error: errorText,
         });
-        alert(t('messages.deleteSessionFailed'));
+        notify(t('messages.deleteSessionFailed'));
       }
     } catch (error) {
       console.error('[Sidebar] Error deleting session:', error);
-      alert(t('messages.deleteSessionError'));
+      notify(t('messages.deleteSessionError'));
     }
   }, [fetchArchivedSessions, onSessionDelete, sessionDeleteConfirmation, t]);
 
@@ -752,11 +754,11 @@ export function useSidebarController({
         const err = data.error;
         const message =
           typeof err === 'string' ? err : err && typeof err === 'object' && err.message ? err.message : t('messages.deleteProjectFailed');
-        alert(message);
+        notify(message);
       }
     } catch (error) {
       console.error('Error deleting project:', error);
-      alert(t('messages.deleteProjectError'));
+      notify(t('messages.deleteProjectError'));
     } finally {
       setDeletingProjects((prev) => {
         const next = new Set(prev);
@@ -808,7 +810,7 @@ export function useSidebarController({
           status: response.status,
           error: errorText,
         });
-        alert(t('messages.restoreProjectFailed', 'Failed to restore project. Please try again.'));
+        notify(t('messages.restoreProjectFailed', 'Failed to restore project. Please try again.'));
         return;
       }
 
@@ -818,7 +820,7 @@ export function useSidebarController({
       ]);
     } catch (error) {
       console.error('[Sidebar] Error restoring project:', error);
-      alert(t('messages.restoreProjectError', 'Error restoring project. Please try again.'));
+      notify(t('messages.restoreProjectError', 'Error restoring project. Please try again.'));
     }
   }, [fetchArchivedSessions, onRefresh, t]);
 
@@ -831,7 +833,7 @@ export function useSidebarController({
           status: response.status,
           error: errorText,
         });
-        alert(t('messages.restoreSessionFailed', 'Failed to restore session. Please try again.'));
+        notify(t('messages.restoreSessionFailed', 'Failed to restore session. Please try again.'));
         return;
       }
 
@@ -841,7 +843,7 @@ export function useSidebarController({
       ]);
     } catch (error) {
       console.error('[Sidebar] Error restoring session:', error);
-      alert(t('messages.restoreSessionError', 'Error restoring session. Please try again.'));
+      notify(t('messages.restoreSessionError', 'Error restoring session. Please try again.'));
     }
   }, [fetchArchivedSessions, onRefresh, t]);
 
@@ -873,11 +875,11 @@ export function useSidebarController({
           await onRefresh();
         } else {
           console.error('[Sidebar] Failed to rename session:', response.status);
-          alert(t('messages.renameSessionFailed'));
+          notify(t('messages.renameSessionFailed'));
         }
       } catch (error) {
         console.error('[Sidebar] Error renaming session:', error);
-        alert(t('messages.renameSessionError'));
+        notify(t('messages.renameSessionError'));
       } finally {
         setEditingSession(null);
         setEditingSessionName('');

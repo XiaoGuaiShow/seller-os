@@ -19,6 +19,8 @@ export type SendDeps = {
   composer: ComposerValue;
   setComposer: React.Dispatch<React.SetStateAction<ComposerValue>>;
   modelPick: string;
+  textOnly: boolean;
+  modelLoaded: boolean;
   modelSwitchable: boolean;
   agentTakesAttachments: boolean;
   images: string[];
@@ -37,7 +39,7 @@ export type SendDeps = {
 };
 
 export function useSendTurn(d: SendDeps) {
-  const { session, live, notify, composer, setComposer, modelPick, modelSwitchable, agentTakesAttachments,
+  const { textOnly, modelLoaded, session, live, notify, composer, setComposer, modelPick, modelSwitchable, agentTakesAttachments,
           images, setImages, docs, setDocs, picked, setPicked, loadFollowUps, setFollowUps,
           cancelledRef, onNewSessionId } = d;
   const { sessionId, setSessionId, busy, setBusy, setTurns, patchTurn, setUsage, abortRef } = session;
@@ -48,6 +50,15 @@ export function useSendTurn(d: SendDeps) {
   const send = useCallback(async (raw?: string) => {
     const text = (raw ?? composer.text).trim();
     if (!text || busy) return;
+    if (!modelLoaded || (textOnly && !modelSwitchable)) {
+      notify("warn", "正在确认会话模型，请稍后再发送。");
+      return;
+    }
+    if (textOnly && (images.length || docs.length || picked.length || composer.skill || composer.goal ||
+        approvalPayload(composer.approval).approval !== "none")) {
+      notify("warn", "仅支持只读文本。请移除附件、引用和技能，关闭目标模式并选择只读。");
+      return;
+    }
 
     setFollowUps([]);
     setComposer((c) => ({ ...c, text: "" }));
@@ -119,7 +130,8 @@ export function useSendTurn(d: SendDeps) {
           session_id: sessionId || undefined,
           workspace: composer.workspace && composer.workspace !== "默认工作区" ? composer.workspace : undefined,
           skill: composer.skill || undefined,
-          auto_skill: !composer.skill,
+          auto_skill: !textOnly && !composer.skill,
+          use_tools: textOnly ? false : undefined,
           // 本轮主脑。老 agent 不认识这个字段会直接忽略，且没选模型时 ops 后端
           // 会整个剔除它 —— 两个方向都安全。
           model: modelSwitchable && modelPick ? modelPick : undefined,
@@ -140,7 +152,7 @@ export function useSendTurn(d: SendDeps) {
           // 下一轮模型手里一个字都没有，只能否认自己看过图。
           attachments: input.attachments.length ? input.attachments : undefined,
           persist: true,
-          inject_retrieval: true,
+          inject_retrieval: !textOnly,
           // 要模型的思考流：活动行上"它在想什么"比"它在调哪个工具"更贴近现在发生了什么。
           stream_reasoning: true,
           stream_cards: true,
@@ -162,7 +174,7 @@ export function useSendTurn(d: SendDeps) {
       }
       // serve 明说失败（模型报错/额度不足）不走这里：那是 error 事件，由 turnStream 的
       // onError 当场写进气泡。到这里的都是传输层的问题。
-      if (liveSid) {
+      if (liveSid && !e?.status) {
         // 传输断链，但 serve 端的轮次独立继续执行 —— 不重发（重发会把同一个多分钟的
         // agentic 轮次再跑一遍），**改为接回活轮日志**：断的只是这根管子，进度一条
         // 都没丢，重新接上就能继续看它跑。接不上（老 agent 没有这个端点）才退回轮询落盘的回答。
@@ -207,11 +219,11 @@ export function useSendTurn(d: SendDeps) {
     notifyConsoleSessionsChanged();     // 新会话进左栏 / 已有会话更新时间
     const answered = recovered || stream.text();
     // 被用户停掉的轮次不跑跟进建议：那是**又一次模型调用**，而他刚说的是"别做了"。
-    if (answered.trim() && !cancelledRef.current) void loadFollowUps(text, answered);
+    if (!textOnly && answered.trim() && !cancelledRef.current) void loadFollowUps(text, answered);
     cancelledRef.current = false;
     // images / docs / picked / modelPick 都必须在依赖里：send 里读了它们。漏掉的话这个回调会
     // 闭包住旧值 —— 贴完图不打字直接发，图就丢了；换了模型不打字直接发，还用旧模型。
-  }, [composer, busy, sessionId, images, docs, picked, modelPick, modelSwitchable, agentTakesAttachments,
+  }, [textOnly, modelLoaded, composer, busy, sessionId, images, docs, picked, modelPick, modelSwitchable, agentTakesAttachments,
       patchTurn, notify, loadFollowUps, setFollowUps, makeTurnStream, followLive, setComposer, setImages, setDocs, setPicked,
       setTurns, setBusy, setSessionId, setUsage, abortRef, cancelledRef, onNewSessionId]);
 

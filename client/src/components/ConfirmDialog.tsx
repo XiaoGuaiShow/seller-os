@@ -1,50 +1,89 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lockBodyScroll } from "../lib/scrollLock";
+import { ConfirmContext, type ConfirmOptions, type PromptOptions, type Dialogs } from "../lib/dialogs";
 import Icon from "./Icon";
-import { useState, useCallback, createContext, useContext } from "react";
 
-type ConfirmOptions = { title?: string; message: React.ReactNode; confirmText?: string; cancelText?: string; danger?: boolean; icon?: string };
-type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
+export { useConfirm, useDialogs } from "../lib/dialogs";
 
-const ConfirmContext = createContext<ConfirmFn>(() => Promise.resolve(false));
-
-export function useConfirm() {
-  return useContext(ConfirmContext);
-}
+type Request = ConfirmOptions & {
+  id: number;
+  input?: PromptOptions;
+  notice?: boolean;
+  resolve: (result: string | null) => void;
+};
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null);
-
-  const confirm: ConfirmFn = useCallback((opts) => {
-    return new Promise<boolean>((resolve) => setState({ ...opts, resolve }));
+  // 多个请求同时报错时依次显示，不能覆盖等待确认的操作。
+  const [queue, setQueue] = useState<Request[]>([]);
+  const serial = useRef(0);
+  const dialogs = useMemo<Dialogs>(() => {
+    const enqueue = (options: Omit<Request, "id" | "resolve">) =>
+      new Promise<string | null>((resolve) => {
+        const request = { ...options, resolve, id: ++serial.current };
+        setQueue(pending => [...pending, request]);
+      });
+    return {
+      confirm: async options => (await enqueue(options)) !== null,
+      prompt: input => enqueue({ input, title: input.title, message: input.message }),
+      notify: message => { void enqueue({ title: "提示", message, notice: true, confirmText: "知道了" }); },
+    };
   }, []);
-
-  const close = (result: boolean) => { state?.resolve(result); setState(null); };
+  const current = queue[0];
 
   return (
-    <ConfirmContext.Provider value={confirm}>
+    <ConfirmContext.Provider value={dialogs}>
       {children}
-      {state && (
-        <div className="confirm-bd" onClick={() => close(false)}>
-          <div className="confirm-card" onClick={(e) => e.stopPropagation()}>
-            <div className="confirm-body">
-              <div className={`confirm-icon-ring ${state.danger ? "danger" : "normal"}`}>
-                {/* 调用方传的是旧的字符图标（⚠ / 🗑），统一映射成线性图标；字符本身不再上屏 */}
-                <Icon name={state.icon === "🗑" ? "trash" : state.danger || state.icon === "⚠" ? "alert" : "info"} size={20} />
-              </div>
-              {state.title && <div className="confirm-title">{state.title}</div>}
-              <div className="confirm-msg">{state.message}</div>
-            </div>
-            <div className="confirm-foot">
-              <button className="tbtn" onClick={() => close(false)}>{state.cancelText || "取消"}</button>
-              <button
-                className={`tbtn ${state.danger ? "confirm-ok-danger" : "confirm-ok-normal"}`}
-                onClick={() => close(true)}
-              >
-                {state.confirmText || "确认"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {current && <Decision key={current.id} state={current} close={result => {
+        current.resolve(result);
+        setQueue(pending => pending.filter(item => item !== current));
+      }} />}
     </ConfirmContext.Provider>
+  );
+}
+
+function Decision({ state, close }: { state: Request; close: (result: string | null) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  // 顶层原生模态保证设置页、智能体等下层弹框不能抢到点击和焦点。
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    const unlock = lockBodyScroll();
+    el.showModal();
+    input.current?.select();
+    return () => { el.close(); unlock(); };
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="confirm-shell" aria-labelledby="decision-title"
+      aria-describedby={state.message ? "decision-message" : undefined}
+      onCancel={e => { e.preventDefault(); close(null); }}
+      onKeyDown={e => e.stopPropagation()}
+      onClick={e => { if (e.target === e.currentTarget) close(null); }}>
+      <div className="confirm-card">
+        <div className="confirm-body">
+          <div className="confirm-heading">
+            <span className={`confirm-icon-ring ${state.danger ? "danger" : "normal"}`} aria-hidden>
+              <Icon name={state.icon === "🗑" ? "trash" : state.danger || state.icon === "⚠" ? "alert" : "info"} size={18} />
+            </span>
+            <div className="confirm-title" id="decision-title">{state.title || "请确认"}</div>
+          </div>
+          {state.message && <div className="confirm-msg" id="decision-message">{state.message}</div>}
+          {state.input && <input ref={input} className="confirm-input" aria-label={state.input.title}
+            type={state.input.password ? "password" : "text"} autoComplete={state.input.password ? "new-password" : "off"}
+            defaultValue={state.input.defaultValue}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) close(e.currentTarget.value);
+            }} />}
+        </div>
+        <div className="confirm-foot">
+          {!state.notice && <button className="dialog-btn" onClick={() => close(null)}>{state.cancelText || "取消"}</button>}
+          <button className={`dialog-btn ${state.danger ? "confirm-ok-danger" : "confirm-ok-normal"}`}
+            onClick={() => close(input.current?.value ?? "")}>
+            {state.confirmText || "确认"}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }

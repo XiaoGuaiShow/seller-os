@@ -1,0 +1,118 @@
+/** HARNESS_PORT=5272 node e2e/dialogs.mjs — 真实 App + 模拟账号，不执行任何删除或授权。 */
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { WsCDP, chromeArgs, evaluate, waitFor } from "./cdp.mjs";
+import { ORIGIN, startHarness } from "./harnessServer.mjs";
+
+const harness = await startHarness();
+const profile = await mkdtemp(path.join(os.tmpdir(), "seller-os-dialogs-"));
+let chrome;
+try {
+  const browser = await WsCDP.launch(chromeArgs(profile));
+  chrome = browser.chrome;
+  const { cdp } = browser;
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  const send = (method, params = {}) => cdp.send(method, params, sessionId);
+  const read = expression => evaluate(send, expression);
+  const resize = (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  const open = route => send("Page.navigate", { url: ORIGIN + "/?r=" + route });
+  const wait = selector => waitFor(send, `!!document.querySelector('${selector}')`, selector, 20000);
+  const click = async selector => {
+    await wait(selector);
+    await read(`document.querySelector('${selector}').click()`);
+  };
+  async function escape() {
+    for (const type of ["keyDown", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    }
+  }
+  async function checkCard(selector) {
+    await wait(selector);
+    await read(`Promise.all(document.querySelector('${selector}').getAnimations().map(a => a.finished))`);
+    const bounds = await read(`(() => {
+      const el = document.querySelector('${selector}'), r = el.getBoundingClientRect();
+      return [r.left >= 0, r.top >= 0, r.right <= innerWidth + 1, r.bottom <= innerHeight + 1,
+        el.scrollWidth <= el.clientWidth + 1, getComputedStyle(el).borderRadius];
+    })()`);
+    assert.deepEqual(bounds, [true, true, true, true, true, "16px"], selector);
+  }
+
+  await resize(371, 254);
+  await open("/console&wn=fresh");
+  await wait(".tour-count");
+  await read("document.fonts.ready.then(() => true)");
+  for (const [width, height] of [[371, 254], [1440, 900], [390, 844], [320, 568], [371, 254]]) {
+    await resize(width, height);
+    await waitFor(send, `Math.abs(document.querySelector('.tour-card').getBoundingClientRect().x * 2 +
+      document.querySelector('.tour-card').offsetWidth - innerWidth) < 2 &&
+      Math.abs(document.querySelector('.tour-card').getBoundingClientRect().y * 2 +
+      document.querySelector('.tour-card').offsetHeight - innerHeight) < 2`, "引导居中");
+    await checkCard(".tour-card");
+    assert.equal(await read("document.querySelector('.tour-count').innerText"), "1 / 5");
+    for (const selector of width >= 371 ? [".tour-title", ".tour-count"] : [".tour-count"]) {
+      assert.equal(await read(`(() => {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector('${selector}'));
+        return new Set([...range.getClientRects()].map(r => r.top)).size;
+      })()`), 1, selector);
+    }
+  }
+  assert.deepEqual(await read(`(() => {
+    const s = getComputedStyle(document.querySelector(".tour-foot .primary"));
+    return [s.color, s.backgroundColor];
+  })()`), ["rgb(255, 255, 255)", "rgb(64, 84, 214)"]);
+  for (let step = 1; step <= 5; step++) {
+    await waitFor(send, `document.querySelector('.tour-count')?.innerText === '${step} / 5'`, "步骤 " + step);
+    await checkCard(".tour-card");
+    assert.ok(await read(`document.querySelector(".tour-foot").getBoundingClientRect().bottom <= innerHeight`));
+    await click(".tour-foot .primary");
+  }
+  await waitFor(send, "!document.querySelector('.tour-card')", "完成引导");
+
+  await resize(1280, 780);
+  await click(".sb-acct");
+  await click(".sb-menu-item");
+  await checkCard(".app-dialog");
+  await click("#vision > .hsf-hd");
+  await click("#vision .hs-pp");
+  await checkCard(".app-dialog-plain");
+  await wait(".provider-options button");
+  await escape();
+  await waitFor(send, "!document.querySelector('.provider-options')", "关闭服务商列表");
+  await click("#users > .hsf-hd");
+  await click(".usx-del");
+  await checkCard(".confirm-card");
+  assert.equal(await read("document.querySelector('.confirm-title').innerText"), "删除用户");
+  assert.ok(await read("document.querySelector('.confirm-shell').matches(':modal')"));
+  assert.ok(await read("document.activeElement.matches('.confirm-foot button:first-child')"));
+  await escape();
+  await waitFor(send, "!document.querySelector('.confirm-shell')", "取消删除");
+  await click(".usx-act button:first-child");
+  await checkCard(".app-dialog-plain");
+  await resize(320, 568);
+  await checkCard(".app-dialog-plain");
+  await escape();
+  await waitFor(send, "!document.querySelector('.permission-body')", "关闭授权");
+  assert.ok(await read("!!document.querySelector('.hs-in-dialog')"));
+  await read(`Array.from(document.querySelectorAll(".usx-act button")).find(b => b.textContent === "重置密码").click()`);
+  await wait(".confirm-input[type=password]:focus");
+  await click(".confirm-foot button:first-child");
+  assert.ok(await read("!!document.querySelector('.hs-in-dialog')"));
+
+  await open("/image-translate");
+  await click(".itx-newfolder");
+  await wait(".confirm-input[type=text]:focus");
+  await checkCard(".confirm-card");
+  await escape();
+  await waitFor(send, "!document.querySelector('.confirm-shell')", "取消输入");
+  await open("/console&open=tools");
+  await checkCard(".pop-dir.is-center");
+  console.log("dialogs: ok");
+} finally {
+  chrome?.kill("SIGTERM");
+  harness.kill("SIGTERM");
+  await rm(profile, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+}
