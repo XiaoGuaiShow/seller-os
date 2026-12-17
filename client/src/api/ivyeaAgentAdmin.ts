@@ -1,5 +1,6 @@
 // ivyea-agent 的配置面：运行状态、模型 / provider、订阅登录、MCP、技能与工具清单。
 import { api } from "./client";
+import { announceAgentChanged } from "../lib/agentEvents";
 
 export type IvyeaAgentStatus = {
   ok: boolean;
@@ -97,6 +98,7 @@ export async function ivyeaAuthStart(providerId: string) {
 export async function ivyeaAuthPoll(providerId: string, session: string) {
   const { data } = await api.post<AuthPollResp>(
     `/ivyea-agent/auth/${encodeURIComponent(providerId)}/poll`, { session }, { timeout: 60000 });
+  if (data?.status === "ok") announceAgentChanged();
   return data;
 }
 
@@ -104,12 +106,14 @@ export async function ivyeaAuthComplete(providerId: string, session: string, val
   const { data } = await api.post<AuthPollResp>(
     `/ivyea-agent/auth/${encodeURIComponent(providerId)}/complete`, { session, value },
     { timeout: 90000 });
+  if (data?.ok) announceAgentChanged();
   return data;
 }
 
 export async function ivyeaAuthLogout(providerId: string) {
   const { data } = await api.post<AuthPollResp>(
     `/ivyea-agent/auth/${encodeURIComponent(providerId)}/logout`, {}, { timeout: 30000 });
+  if (data?.ok) announceAgentChanged();
   return data;
 }
 
@@ -171,6 +175,8 @@ export type IvyeaProvider = {
   default_model?: string;
   key_status?: string;
   model_count?: number;
+  catalog_source?: "live" | "cache" | "stale" | "unavailable";
+  catalog_warning?: string;
   [k: string]: any;
 };
 
@@ -184,9 +190,9 @@ export function providerModelId(m: unknown): string {
   return "";
 }
 
-export async function ivyeaModelProviders() {
+export async function ivyeaModelProviders(refresh?: string) {
   const { data } = await api.get<{ ok: boolean; providers?: IvyeaProvider[]; active?: any }>(
-    "/ivyea-agent/model/providers",
+    "/ivyea-agent/model/providers", { params: refresh ? { refresh } : undefined },
   );
   return data;
 }

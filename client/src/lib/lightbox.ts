@@ -299,25 +299,3 @@ export function openLightbox(items: LightboxItem[] | LightboxItem | string, inde
   closeCurrent = close;
   (mask.querySelector(".ivl-bar .ivl-btn:last-child") as HTMLElement | null)?.focus();
 }
-
-/**
- * 事件委托版：给一个容器挂上，容器里所有 `<img>` 点击都能看原图，同容器的图自动
- * 成为一组(可左右翻)。调用方不用给每张图单独接 onClick。
- */
-export function lightboxDelegate(
-  opts: { skip?: (el: HTMLImageElement) => boolean } = {},
-): (e: { target: EventTarget | null; currentTarget: EventTarget | null; defaultPrevented?: boolean }) => void {
-  return (e) => {
-    if (e.defaultPrevented) return;
-    const el = e.target as HTMLElement | null;
-    if (!el || el.tagName !== "IMG") return;
-    const img = el as HTMLImageElement;
-    if (opts.skip?.(img)) return;
-    const root = (e.currentTarget as HTMLElement) || document.body;
-    const all = [...root.querySelectorAll("img")].filter(
-      (n): n is HTMLImageElement => n instanceof HTMLImageElement && !opts.skip?.(n),
-    );
-    const idx = Math.max(all.indexOf(img), 0);
-    openLightbox(all.map((n) => ({ src: n.currentSrc || n.src, alt: n.alt })), idx);
-  };
-}

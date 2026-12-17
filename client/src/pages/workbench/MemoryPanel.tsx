@@ -14,7 +14,7 @@ import Icon from "../../components/Icon";
  */
 import { Button, Card, EmptyState, Notice, Pill } from "../../components/ds";
 import { useCallback, useEffect, useState } from "react";
-import { Brain, CheckCircle2, Clock3, Layers, Loader2, RefreshCw, Sparkles, Trash2, XCircle } from "lucide-react";
+import { Clock3, Layers, Sparkles, Trash2 } from "lucide-react";
 import { useAuth } from "../../App";
 import { useConfirm } from "../../components/ConfirmDialog";
 import {

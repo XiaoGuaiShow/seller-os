@@ -1,6 +1,6 @@
 import Icon from "../../components/Icon";
 import { Skeleton } from "../../components/ds";
-// 领星板块共享 UI 原语：按钮/输入样式/小节/状态标签/表格（排序+筛选+分页）/骨架屏
+// 领星板块共享 UI 原语：按钮/输入样式/状态标签/表格（排序+筛选+分页）/骨架屏
 // —— 之前 8 个 LingXing*.tsx 各自抄一份，这里收拢成唯一来源。
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -39,22 +39,6 @@ export function Btn({ onClick, children, primary, danger, disabled, title }: any
   );
 }
 
-export function L({ t, children }: { t: string; children: any }) {
-  return <label className="lxu-field"><span>{t}</span>{children}</label>;
-}
-
-export function Section({ title, children }: any) {
-  return (
-    <div className="lxu-section">
-      <div className="lxu-section-hd">{title}</div>{children}
-    </div>
-  );
-}
-
-export function Chip({ on, label, warn }: { on: boolean; label: string; warn?: boolean }) {
-  return <span className={"dsx-pill " + (warn ? "warn" : on ? "good" : "")}><i />{label}</span>;
-}
-
 export const TICKET_STATUS_ZH: Record<string, string> = {
   verified_applied: "人工核验已生效", verified_not_applied: "人工核验未生效",
   pending_verification: "待核验", not_executed: "未执行", rollback_failed: "回滚失败",
@@ -75,13 +59,7 @@ export function TicketStatus({ s }: { s: string }) {
   );
 }
 
-export const LEVER_COLOR: Record<string, string> = {
-  "否词": "var(--red)", "降bid": "var(--amber)", "加bid": "var(--acc)", "加预算": "var(--blue)", "收割": "var(--purple)",
-};
-
-export const pct = (v: any) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
 export const pct0 = (v: any) => (v == null ? "—" : (v * 100).toFixed(0) + "%");
-export const num = (v: any) => (v == null || v === "" ? "—" : Number(v).toLocaleString("en-US"));
 
 export function fmtCell(v: any) {
   if (v === null || v === undefined || v === "") return "—";
@@ -204,38 +182,11 @@ export function LxTable({ rows, cols, pageSize = 50, filterable = true, empty = 
   );
 }
 
-/* ── 骨架屏：表格形状/KPI 形状 ─────────────────────────────────────────── */
+/* ── 表格骨架屏 ─────────────────────────────────────────── */
 export function LxTableSkeleton({ lines = 6 }: { lines?: number }) {
   return (
     <div style={{ padding: "10px 12px" }}>
       <Skeleton rows={lines} />
-    </div>
-  );
-}
-export function LxKpiSkeleton({ n = 7 }: { n?: number }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8, marginBottom: 10 }}>
-      {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className="card" style={{ padding: "10px 12px" }}>
-          <div className="skeleton line sm" />
-          <div className="skeleton line md" style={{ height: 16 }} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* ── 进度条（优化引擎后台任务用） ─────────────────────────────────────── */
-export function LxProgress({ phase, done, total }: { phase?: string; done?: number; total?: number }) {
-  const p = total ? Math.min(100, Math.round(((done || 0) / total) * 100)) : 0;
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 220, flex: 1 }}>
-      <div style={{ flex: 1, height: 6, borderRadius: 3, background: "var(--bg2)", overflow: "hidden" }}>
-        <div style={{ width: `${p}%`, height: "100%", background: "var(--acc)", transition: "width .4s ease" }} />
-      </div>
-      <span style={{ fontSize: "var(--fs-10)", color: "var(--t3)", whiteSpace: "nowrap" }}>
-        {phase || "运行中"} {total ? `${done}/${total}` : ""}（{p}%）
-      </span>
     </div>
   );
 }

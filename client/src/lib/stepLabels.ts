@@ -135,15 +135,6 @@ export function primeOpsToolLabels(tools: OpsToolInfo[]): void {
   opsToolIndex = next;
 }
 
-export function opsToolInfo(name: string): OpsToolInfo | undefined {
-  return opsToolIndex[name];
-}
-
-/** 已知的板块能力列表（用于任务台的「能力」提示）。 */
-export function knownOpsTools(): OpsToolInfo[] {
-  return Object.values(opsToolIndex);
-}
-
 // ── 参数摘要 ─────────────────────────────────────────────────────────────────
 /** 挑出最能说明「这一步在干嘛」的几个参数值，拼成一行短摘要。 */
 const DETAIL_KEYS = [

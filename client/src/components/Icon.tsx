@@ -199,8 +199,3 @@ export default function Icon({ name, size = 16, strokeWidth = 1.75, className }:
   const Cmp = ICONS[name] || FALLBACK;
   return <Cmp size={size} strokeWidth={strokeWidth} className={className} aria-hidden />;
 }
-
-/** 名字是否登记过 —— 迁移期用来找漏网的字符字形。 */
-export function hasIcon(name: string): boolean {
-  return name in ICONS;
-}

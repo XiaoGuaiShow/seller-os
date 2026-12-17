@@ -61,11 +61,3 @@ export function groupedStoreOptions<V extends string | number>(
   if (useGroups) rows.sort((a, b) => (a.group || "").localeCompare(b.group || "", "zh") || a.label.localeCompare(b.label));
   return rows;
 }
-
-/** 选择器按钮上的名字：多 ERP 账号时带上账号名，免得两家公司的「欧洲-UK」分不清。 */
-export function storeDisplayName(s: StoreLike, all: StoreLike[]): string {
-  const p = storeParts(s);
-  const erps = new Set(all.map((x) => storeParts(x).erp).filter(Boolean));
-  const base = String(s.name ?? s.store ?? s.sid);
-  return erps.size > 1 && p.erp ? `${p.erp} · ${base}` : base;
-}

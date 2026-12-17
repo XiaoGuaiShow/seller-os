@@ -4,7 +4,7 @@ import Icon from "../../../components/Icon";
 import { Notice, Skeleton } from "../../../components/ds";
 import { errText } from "../../../lib/errText";
 import { selectionJob, type JobFull, type SelectionResult } from "../../../api/selection";
-import { VerdictPill, fmtInt, fmtMoney, fmtNum, fmtPct, scoreTone } from "./ui";
+import { VerdictPill, fmtInt, fmtMoney, fmtPct, scoreTone } from "./ui";
 
 type Row = { label: string; get: (r: SelectionResult) => number | null | undefined; fmt: (v: number | null | undefined, r: SelectionResult) => string; better?: "high" | "low" };
 

@@ -1,4 +1,4 @@
-// ivyea-agent 记忆管理：条目、历史、待确认、统计、核心块与情节检索。
+// ivyea-agent 记忆管理：条目、待确认、统计、核心块与反思。
 import { api } from "./client";
 
 /**
@@ -64,13 +64,6 @@ export async function ivyeaMemoryGet(name: string, category = "") {
   return data;
 }
 
-export async function ivyeaMemoryHistory(name: string, category = "") {
-  const { data } = await api.get<{ ok: boolean; versions: MemoryEntry[]; total: number }>(
-    "/ivyea-agent/memory/history", { params: { name, category } },
-  );
-  return data;
-}
-
 export async function ivyeaMemoryPending() {
   const { data } = await api.get<{ ok: boolean; pending: MemoryEntry[]; total: number }>(
     "/ivyea-agent/memory/pending",
@@ -89,13 +82,6 @@ export async function ivyeaMemoryCore(block = "") {
     blocks?: { block: string; file: string; hint: string; text: string }[];
     block?: string; text?: string;
   }>("/ivyea-agent/memory/core", { params: { block } });
-  return data;
-}
-
-export async function ivyeaMemoryEpisodes(query: string, limit = 30) {
-  const { data } = await api.get<{ ok: boolean; episodes: { text: string; ts: number }[] }>(
-    "/ivyea-agent/memory/episodes", { params: { query, limit } },
-  );
   return data;
 }
 

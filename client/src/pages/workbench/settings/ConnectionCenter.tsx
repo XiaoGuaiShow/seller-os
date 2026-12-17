@@ -4,7 +4,7 @@ import type { HubSettings } from "../../../api/settings";
 import {
   checkConnection, checkSourceHealth, getConnections, getSourceHealth, type ConnItem, type SourceHealth,
 } from "../../../api/connections";
-import { ivyeaModelProviders, ivyeaProviderModels, type IvyeaProvider } from "../../../api/ivyeaAgentAdmin";
+import { catalogNote, useModelCatalog } from "../../../hooks/useModelCatalog";
 import SubscriptionLogin from "../../../components/settings/SubscriptionLogin";
 import { errText } from "../../../lib/errText";
 import {
@@ -172,30 +172,18 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const info = PROVIDERS.find((p) => p.id === provider);
-  const [subscription, setSubscription] = useState<IvyeaProvider>();
   const [apiForm, setApiForm] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    if (provider && !info && isAdmin) ivyeaModelProviders().then(d => {
-      if (alive) setSubscription(d.providers?.find(p => p.id === provider));
-    }).catch(() => undefined);
-    return () => { alive = false; };
-  }, [info, provider, isAdmin]);
-  const subscribed = !apiForm && provider && !info && subscription?.id === provider;
-  const reload = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      const { catalog } = await ivyeaProviderModels(provider, true);
-      if (catalog?.source !== "live" || !catalog.models?.length) throw new Error("没有获取到实时清单，已保留原选项");
-      setSubscription(p => p && ({ ...p, models: catalog.models }));
-    } catch (e) { setMsg({ok: false, text: errText(e, "获取清单失败")}); }
-    finally { setBusy(false); }
-  };
+  const subscribed = !!(!apiForm && provider && !info && isAdmin);
+  const directory = useModelCatalog(subscribed);
+  const subscription = directory.providers.find(p => p.id === provider);
+  const candidates = subscription?.models || [];
+  const unavailable = !candidates.includes(model);
+  const pending = directory.loading || !!directory.refreshing;
 
   const connect = async () => {
     if (!provider) { setMsg({ ok: false, text: "先选一家模型厂商" }); return; }
     if (subscribed) {
-      if (!model || !subscription?.models?.includes(model)) return;
+      if (!model || unavailable || pending) return;
       setBusy(true); setMsg(null);
       try {
         await save(["ivyea_agent_model"], {ivyea_agent_model: model});
@@ -234,13 +222,17 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
       )}
       {subscribed ? <div>
         <Field label={`SellerAgent · ${subscription?.label || provider}`} hint="使用服务端订阅。切换本机账号不会改变此连接。">
-          <select className="hs-input" aria-label="SellerAgent 订阅模型" value={model}
+          <select className="hs-input" aria-label="SellerAgent 订阅模型" value={model} disabled={pending || !candidates.length}
             onChange={e => { setModel(e.target.value); setMsg(null); }}>
-            {Array.from(new Set([vals.ivyea_agent_model, ...(subscription?.models || [])])).filter(Boolean)
-              .map(m => <option key={m}>{m}</option>)}
+            {unavailable && <option disabled value={model}>{directory.loading ? "正在读取订阅模型…" :
+              model ? model + "（当前目录未列出）" : "请选择模型"}</option>}
+            {candidates.map(m => <option key={m}>{m}</option>)}
           </select>
         </Field>
-        <button type="button" className="dsx-btn sm" disabled={busy} onClick={() => void reload()}>刷新订阅模型</button>
+        {directory.error && <div className="hs-test-result err" role="alert">{directory.error}</div>}
+        {subscription?.catalog_source && <div className="hs-hint" role="status">{catalogNote(subscription)}</div>}
+        <button type="button" className="dsx-btn sm" disabled={busy || pending}
+          onClick={() => { setMsg(null); void directory.load(subscription); }}>{pending ? "读取中…" : "刷新订阅模型"}</button>
         <button type="button" className="dsx-btn sm" disabled={busy} onClick={() => {
           setApiForm(true); setProvider(""); setModel(""); setApiKey(""); setBaseUrl(""); setMsg(null);
         }}>配置其他接口</button>
@@ -265,7 +257,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
       </div>}
       <div className="hs-hint">此处配置 SellerAgent。其他智能体的账号和模型在「全局智能体」中单独管理。</div>
       <div className="cnx-actions">
-        <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy || !!subscribed && (model === vals.ivyea_agent_model || !subscription?.models?.includes(model))}>
+        <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy || subscribed && (model === vals.ivyea_agent_model || unavailable || pending)}>
           {subscribed ? "保存订阅模型" : busy ? "连接中…（真让模型回一句话）" : "连接"}
         </button>
         {msg && <span className={"hs-test-result " + (msg.ok ? "ok" : "err")}>{msg.text}</span>}

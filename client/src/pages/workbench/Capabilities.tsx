@@ -12,6 +12,7 @@
  * 这一页把两边都标明来源分区列出，不再让人以为只有一套。
  */
 import { LocalCatalog, useLocalAgents } from "../../components/LocalAgents";
+import { catalogNote, useModelCatalog } from "../../hooks/useModelCatalog";
 import Icon from "../../components/Icon";
 import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented, Skeleton } from "../../components/ds";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -32,7 +33,6 @@ import {
   ivyeaMcpDelete,
   ivyeaMcpServers,
   ivyeaMcpUpsert,
-  ivyeaModelProviders,
   ivyeaSkills,
   providerKeyReady,
   providerModelId,
@@ -40,8 +40,7 @@ import {
   type IvyeaSkillInfo,
 } from "../../api/ivyeaAgentAdmin";
 import { agentSyncRun, agentSyncStatus, type AgentSyncStatus } from "../../api/skill";
-import { getSettings, patchSettings } from "../../api/settings";
-import { marketBrowse, marketStatus, type MarketItem } from "../../api/client";
+import { getSettings } from "../../api/settings";
 import { errText } from "../../lib/errText";
 import { APPROVAL_MODES, approvalLabel, type ApprovalWire } from "../../lib/approvalModes";
 import CommunityMarket from "./CommunityMarket";
@@ -585,18 +584,7 @@ function PresetsSection() {
 
 function AgentsTab() {
   const locals = useLocalAgents(useAuth().role === "admin");
-  const [providers, setProviders] = useState<any[]>([]);
-  const [active, setActive] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let alive = true;
-    ivyeaModelProviders()
-      .then((d) => { if (alive) { setProviders(d?.providers || []); setActive(d?.active || null); } })
-      .catch(() => void 0)
-      .finally(() => alive && setLoading(false));
-    return () => { alive = false; };
-  }, []);
+  const { providers, active, loading, error, load, refreshing } = useModelCatalog(true);
 
   return (
     <>
@@ -604,6 +592,7 @@ function AgentsTab() {
       <LocalCatalog rows={locals} />
       {loading ? <div className="skeleton line lg" /> : (
       <Section title="SellerAgent 与模型服务商" sub={`${providers.length} 个 provider · 在「系统配置」里切换和填密钥`}>
+      {error && <div role="alert">{error} <button className="dsx-btn sm" onClick={() => void load()}>重试</button></div>}
       {active && (
         <div className="cap-active">
           当前主脑：<b>{active.label || active.provider || "—"}</b>
@@ -611,7 +600,7 @@ function AgentsTab() {
         </div>
       )}
       <div className="cap-grid">
-        {providers.map((p: any) => {
+        {providers.map(p => {
           // models 是字符串数组，不是对象数组。
           const models = (p.models || []).map(providerModelId).filter(Boolean);
           const shown = models.slice(0, 3);
@@ -631,6 +620,11 @@ function AgentsTab() {
                   ? shown.join(" · ") + (more > 0 ? ` … 等 ${models.length} 个` : "")
                   : "未列出模型"}
               </div>
+              {p.catalog_source && <div className="cap-card-desc" role="status">
+                {catalogNote(p)}{" "}
+                {providerKeyReady(String(p.key_status || "")) && <button type="button" className="dsx-btn sm"
+                  disabled={!!refreshing} onClick={() => void load(p)}>{refreshing === p.id ? "刷新中…" : "刷新模型"}</button>}
+              </div>}
               {more > 0 && <details><summary>查看全部模型</summary>{models.join(" · ")}</details>}
               <div className="cap-card-foot">
                 <code>{p.id}</code>
@@ -656,7 +650,6 @@ const DATA_SOURCES: { key: string; label: string; note: string }[] = [
 ];
 
 function AuthTab() {
-  const navigate = useNavigate();
   const [settings, setSettings] = useState<Record<string, any> | null>(null);
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);

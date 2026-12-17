@@ -1,6 +1,6 @@
 import Icon from "../../components/Icon";
 import { EmptyState, Notice } from "../../components/ds";
-import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import { lazyRetry } from "../../lib/lazyRetry";
 import { useSearchParams } from "react-router-dom";
 import { listSkills, SkillMeta } from "../../api/skill";

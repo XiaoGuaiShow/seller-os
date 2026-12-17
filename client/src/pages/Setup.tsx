@@ -18,7 +18,7 @@
  *
  * On completion calls POST /api/setup/complete, then navigates to /.
  */
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { lazyRetry } from "../lib/lazyRetry";
 import { useNavigate } from "react-router-dom";
 import { completeSetup, installAgentStreamUrl, type SetupChecks } from "../api/setup";
@@ -498,13 +498,11 @@ const DEMO_QUERIES = [
 ];
 
 function StepTryIt({ onNext }: { onNext: () => void }) {
-  const [q, setQ] = useState(DEMO_QUERIES[0]);
   const [rows, setRows] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   const run = async (query: string) => {
-    setQ(query);
     setBusy(true);
     setErr("");
     setRows(null);

@@ -44,9 +44,7 @@ function agentsPortalTarget() {
 }
 
 export default function SidebarModals({
-  projects,
   showSettings,
-  settingsInitialTab,
   onCloseSettings,
   showNewProject,
   onCloseNewProject,
