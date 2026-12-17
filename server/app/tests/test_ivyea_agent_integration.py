@@ -780,11 +780,10 @@ def catalog_login(ctx, monkeypatch, tmp_path):
 
     def read(force=False):
         result = router.model_providers("openai-codex" if force else "")
-        row, other = result["providers"]
+        row, = result["providers"]  # 未启用的服务商只能在管理员清单中看到
         assert row["current_model"] == result["active"]["model"] == "running"
         assert not row["default_model"] and "old" not in row["models"] and "running" not in row["models"]
         assert row["model_count"] == len(row["models"])
-        assert other["models"] == ["original"] and "catalog_source" not in other
         assert "private diagnostic" not in str(result)
         return row
 
@@ -835,3 +834,77 @@ def test_subscription_discards_inflight_login_change_and_uncertain_cache(catalog
     assert not row["models"] and row["catalog_warning"] and not cache.exists()
     state.update(switch=False, login="", source="builtin")
     assert not read()["models"] and not cache.exists()
+
+
+def test_model_switches_enforced_before_calls_and_save(catalog_login, monkeypatch):
+    from app.core import hub_settings as hs
+    from app.services import settings_center as center
+    state, _, _, svc = catalog_login
+    cfg = {"ivyea_agent_provider": "openai-codex", "ivyea_agent_model": "one"}
+    monkeypatch.setattr(hs, "load", lambda: dict(cfg))
+    monkeypatch.setattr(hs, "save", lambda changes: cfg.update(changes) or dict(cfg))
+
+    def patch(**changes):
+        return asyncio.run(center.patch_settings(center.SettingsPatch(settings=changes)))
+
+    def toggle(provider, enabled, hidden):
+        patch(model_access={provider: {"enabled": enabled, "disabled_models": hidden}})
+
+    admin = svc.model_providers(manage=True)
+    assert [r["id"] for r in admin["providers"]] == ["openai-codex"]
+    assert not next(r for r in admin["management"] if r["id"] == "other")["enabled"]
+    with pytest.raises(ServiceError, match="当前主脑"):
+        toggle("openai-codex", False, [])
+    for protected in ["running", "one"]:
+        with pytest.raises(ServiceError, match="当前主脑"):
+            toggle("openai-codex", True, [protected])
+    with pytest.raises(ServiceError):
+        toggle("other", "false", [])
+    with pytest.raises(ServiceError):
+        toggle("nonexistent", True, [])
+    with pytest.raises(ServiceError):
+        patch(model_access={}, ivyea_agent_model="next")
+    with pytest.raises(ServiceError):
+        patch(ivyea_agent_provider="other", ivyea_agent_model="original")
+    assert "model_access" not in cfg
+    toggle("openai-codex", True, ["next"])
+    assert svc.model_providers(refresh="openai-codex")["providers"][0]["models"] == ["one"]
+    for callback in (svc.chat, svc.chat_stream):
+        for mid in ("openai-codex:next", "other:original", "bedrock:x:0", "unknown"):
+            with pytest.raises(ServiceError):
+                callback({"model": mid})
+    with pytest.raises(ServiceError):
+        svc.provider_probe("openai-codex", {"model": "next"})
+    with pytest.raises(ServiceError):
+        patch(ivyea_agent_model="next")
+    toggle("other", True, [])
+    assert svc.model_providers()["providers"][1]["models"] == ["original"]
+    svc._check_turn({"model": "other:original"})
+    toggle("other", False, [])
+    with pytest.raises(ServiceError):
+        svc._check_turn({"model": "other:original"})
+    toggle("openai-codex", True, [])
+    svc._check_turn({"model": "openai-codex:next"})
+    assert cfg["ivyea_agent_model"] == "one"
+    assert state["calls"] == 2
+
+
+def test_model_switch_admin_list_and_defaults(ctx, monkeypatch):
+    from app.core import security, hub_settings
+    svc, router = ctx
+    monkeypatch.setattr(hub_settings, "load", lambda: {"ivyea_agent_provider": "openai-codex"})
+    monkeypatch.setattr(svc, "request_json", lambda *a, **k: {"ok": True, "providers": [
+        {"id": "ollama", "key_status": "none", "models": ["example"]},
+        {"id": "bedrock", "key_status": "aws_sdk", "models": ["test:v1:0"]}]})
+    assert router.model_providers()["providers"] == []
+    token = security.current_user.set({"role": "employee"})
+    try:
+        with pytest.raises(HTTPException) as err:
+            router.model_providers(manage=True)
+        assert err.value.status_code == 403
+        security.current_user.set({"role": "admin"})
+        rows = router.model_providers(manage=True)["management"]
+        assert [p["id"] for p in rows[:2]] == ["ollama", "bedrock"]
+        assert not any(p["enabled"] for p in rows[:2])
+    finally:
+        security.current_user.reset(token)

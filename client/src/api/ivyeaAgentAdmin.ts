@@ -168,7 +168,15 @@ export async function sellerOsTools(params?: { module?: string; query?: string }
  * ⚠️ `models` 是**字符串数组**（["gpt-4.1", "gpt-4o", …]），不是对象数组 ——
  * 按对象取 m.id/m.name 会全取到 undefined，模型列表会静默变空。
  */
+export type ModelSwitch = { enabled: boolean; disabled_models: string[] };
+export type ManagedProvider = IvyeaProvider & ModelSwitch & {
+  local?: boolean;
+  protected: boolean;
+  protected_models: string[];
+};
+
 export type IvyeaProvider = {
+  disabled_models?: string[];
   id: string;
   label?: string;
   models?: string[];
@@ -190,9 +198,12 @@ export function providerModelId(m: unknown): string {
   return "";
 }
 
-export async function ivyeaModelProviders(refresh?: string) {
-  const { data } = await api.get<{ ok: boolean; providers?: IvyeaProvider[]; active?: any }>(
-    "/ivyea-agent/model/providers", { params: refresh ? { refresh } : undefined },
+export async function ivyeaModelProviders(refresh?: string, manage = false) {
+  const { data } = await api.get<{
+    ok: boolean; providers?: IvyeaProvider[]; active?: any;
+    management?: ManagedProvider[]; config_aliases?: Record<string, string>;
+  }>(
+    "/ivyea-agent/model/providers", { params: { refresh, manage: manage || undefined } },
   );
   return data;
 }

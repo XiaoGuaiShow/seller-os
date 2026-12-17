@@ -38,6 +38,7 @@ _DEFAULTS: Dict[str, Any] = {
     "ivyea_agent_auto_start": True,
     "ivyea_agent_provider": "",
     "ivyea_agent_model": "",
+    "model_access": {},  # 仅记录管理员修改的服务商开关和停用型号
     "ivyea_agent_api_key": "",
     "ivyea_agent_base_url": "",
     # 生图：任务台作图、图片翻译、Listing 出图共用（services/image_model.py）

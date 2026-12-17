@@ -23,6 +23,11 @@ from typing import Any
 import httpx
 
 from app.core.config import settings as ops_settings
+from app.core import hub_settings
+from app.core.errors import ServiceError
+from app.services.agent_backends import host, host_link, model_access
+from app.services.agent_backends.settings import agent_model
+from app.services.model_endpoints import PROVIDER_BASE
 from app.core.proc import no_window_kwargs
 from app.core import secret_env as _secret_env
 from app.services import company_knowledge_source as company
@@ -375,13 +380,31 @@ def manifest() -> dict[str, Any]:
     return request_json("GET", "/v1/manifest")
 
 
+def _check_turn(payload: dict) -> None:
+    raw = str(payload.get("model") or "").strip()
+    if not raw:
+        # 只跟随主脑时也要防止外部变更使已停用的服务重新接管请求。
+        cfg = hub_settings.load()
+        if cfg.get("model_access"):
+            active = request_json("GET", "/health", timeout=2.0).get("model") or {}
+            provider = str(active.get("provider") or "")
+            model_access.require(provider, str(active.get("model") or ""), cfg, current=provider)
+        return
+    provider, sep, name = raw.partition(":")
+    if not sep or not name or name != name.strip():
+        raise ServiceError(400, "请选择包含服务商的有效模型。")
+    require_model(provider, name)
+
+
 def chat(payload: dict[str, Any]) -> dict[str, Any]:
+    _check_turn(payload)
     # 复杂运营任务一轮可跑 10 分钟以上（多次模型往返 + 慢 MCP 工具），180s 会把
     # 仍在健康执行的轮次掐断——serve 端独立跑完落盘，用户却看到"超时"。
     return request_json("POST", "/v1/chat", payload, timeout=max(_timeout(), 900.0))
 
 
 def chat_stream(payload: dict[str, Any]) -> Any:
+    _check_turn(payload)
     # 这是"单次 read 无字节"的静默超时：单个慢工具（如市场调研 MCP）可能几分钟
     # 不产出任何 SSE 字节。serve 端已加 15s 心跳；900s 是老版本 serve 的兜底。
     return request_stream("POST", "/v1/chat/stream", payload, timeout=max(_timeout(), 900.0))
@@ -664,16 +687,65 @@ def _subscription_models(force: bool) -> tuple[list[str], str, str]:
         return models, "live", ""
 
 
-def model_providers(refresh: str = "") -> dict[str, Any]:
+def require_model(provider: str, name: str) -> None:
+    cfg = hub_settings.load()
+    current = model_access.saved_primary(cfg)[0]
+    if not current and provider not in (cfg.get("model_access") or {}):
+        current = str((request_json("GET", "/health", timeout=2.0).get("model") or {}).get("provider") or "")
+    model_access.require(provider, name, cfg, current=current)
+
+
+def _access_rows(rows: list[dict], active: dict, cfg: dict) -> list[dict]:
+    saved, saved_model = model_access.saved_primary(cfg)
+    current = active.get("provider")
+    result = []
+    for row in rows:
+        key = row["id"]
+        locked = key in (current, saved)
+        protected = [name for p, name in ((current, active.get("model")), (saved, saved_model)) if p == key and name]
+        enabled, disabled = model_access.rule(cfg, key, default=locked)
+        result.append({**row, "enabled": enabled, "disabled_models": disabled,
+                       "protected": locked, "protected_models": list(dict.fromkeys(protected))})
+    return result
+
+
+def _management_rows(rows: list[dict], active: dict, cfg: dict) -> list[dict]:
+    # 设置页还支持少量仅通过兼容接口接入的服务商。
+    known = {p["id"] for p in rows}
+    extra = set(PROVIDER_BASE) | {active.get("provider"), model_access.saved_primary(cfg)[0]}
+    extras = [{"id": k, "label": k, "models": [], "key_status": "missing"}
+              for k in sorted(filter(None, extra)) if k not in known]
+    result = [*rows, *_access_rows(extras, active, cfg)]
+    if host_link.snapshot().is_file():
+        local = host_link.read()
+        for key, backend in host.BACKENDS.items():
+            item = local.get(key) or {}
+            enabled, hidden = model_access.rule(cfg, key, default=backend.enabled_by_default(cfg))
+            chosen = agent_model(key)
+            locked = key == cfg.get("global_agent")
+            result.append({"id": key, "label": backend.label, "models": item.get("models", []),
+                           "local": True, "key_status": "valid" if item.get("login") else "missing",
+                           "enabled": enabled, "disabled_models": hidden, "protected": locked,
+                           "protected_models": [chosen] if locked and chosen else []})
+    return result
+
+
+def model_providers(refresh: str = "", *, manage: bool = False) -> dict[str, Any]:
     result = request_json("GET", "/v1/model/providers")
     try:
         active = request_json("GET", "/health", timeout=2.0).get("model") or {}
     except IvyeaAgentError:
         active = {}
+    cfg = hub_settings.load()
     current = str(active.get("model") or "")
-    for row in result.get("providers") or []:
+    if current and active.get("provider"):
+        result["active"] = {"provider": active["provider"], "model": current}
+    rows = _access_rows(result.get("providers") or [], active, cfg)
+    for row in rows:
         managed = row.get("id") == _CODEX_ID
-        if managed:
+        if managed and not row["enabled"]:
+            row.update(models=[], model_count=0, default_model="")
+        elif managed:
             if row.get("key_status") in {"authenticated", "authenticated+refresh", "expired+refresh", "valid"}:
                 names, source, warning = _subscription_models(force=refresh == _CODEX_ID)
             else:
@@ -687,6 +759,10 @@ def model_providers(refresh: str = "") -> dict[str, Any]:
             if not managed:
                 row["models"] = list(dict.fromkeys([current, *(row.get("models") or [])]))
                 row["model_count"] = len(row["models"])
+    result["providers"] = [model_access.visible(row) for row in rows if row["enabled"]]
+    if manage:
+        result["management"] = _management_rows(rows, active, cfg)
+        result["config_aliases"] = model_access.CONFIG_ALIASES
     return result
 
 
@@ -798,6 +874,7 @@ def model_catalog(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def provider_probe(provider_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    require_model(provider_id.strip(), str(payload.get("model") or "").strip())
     safe_id = urllib.parse.quote(provider_id.strip(), safe="")
     return request_json("POST", f"/v1/model/providers/{safe_id}/probe", payload)
 
