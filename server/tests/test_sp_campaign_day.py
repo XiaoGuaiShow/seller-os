@@ -178,6 +178,8 @@ def board(monkeypatch):
         return {"rows": [{"campaign_id": 1, "name": "A", "daily_budget": 10, "state": "enabled"}]}
 
     async def read(route, params, **kw):
+        if route.endswith("/spCampaigns"):
+            return page([dict(campaign_id=1, profile_id=9, name="A", daily_budget=10, state="enabled")])
         sid, day = params["sid"], params["report_date"]
         calls.append((sid, day))
         return overrides.get((sid, day), page([row(report_date=day, cost=1 if day == DAY else 2)]))
@@ -269,6 +271,9 @@ def consumers(monkeypatch, feed):
         monkeypatch.setattr(service, "datetime", Clock)
     monkeypatch.setattr(data, "fetch_dataset", fetch)
     monkeypatch.setattr(gw, "is_master_enabled", lambda: True)
+    async def no_config(*args, **kwargs):
+        return {}
+    monkeypatch.setattr(data, "ad_config", no_config)
     monkeypatch.setattr(optimizer, "_cfg", lambda: {"lingxing_opt_window_days": 1})
     monkeypatch.setattr(report._op, "get_ticket", lambda _: {
         "intent": {"op_type": "campaign_budget", "sid": 10, "target_id": "301", "new_value": 5}})
@@ -338,8 +343,7 @@ def test_incomplete_or_mixed_profiles_stop_the_entire_window(consumers, monkeypa
             if consumer == "optimizer":
                 async def empty(sid):
                     return {}
-                for name in ("_store_margin", "_campaign_margins", "_recent_touched"):
-                    monkeypatch.setattr(optimizer, name, empty)
+                monkeypatch.setattr(optimizer, "_recent_touched", empty)
                 asyncio.run(optimizer.run_store(10))
             elif consumer == "advisory":
                 asyncio.run(advisory._collect([10], 2, 40))

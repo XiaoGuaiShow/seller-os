@@ -6,7 +6,7 @@
 
 重点守的是**会让人做错决定**的地方：
 * 未开广告的店必须跳过而不是报错（实测 code=102）；
-* 目标 ACOS 必须由毛利率推，且 per-campaign 目标优先于店铺均值；
+* 手动设置优先，不能用店铺正毛利均值代替目标；
 * "有花费零销售额" 要满足最小点击数才报，否则一次点击就报警会被无视；
 * 每条异常带的调整意图，方向必须对（亏钱降预算、优于目标才提预算）。
 """
@@ -52,7 +52,8 @@ def board_env(monkeypatch):
         "campaigns": CAMPAIGNS,
         "reports": {},          # {"YYYY-MM-DD": [row, ...]}
         "margin": 0.40,
-        "per_campaign_margin": {},
+        "target": 0,
+        "lag": 0,
     }
 
     async def _fetch(dataset, params=None, *, force=False, ttl=None, caller="panel"):
@@ -67,28 +68,23 @@ def board_env(monkeypatch):
         return {"rows": [], "count": 0}
 
     async def _read(route, params, **kwargs):
+        if route.endswith("/spCampaigns"):
+            rows = [dict(r, profile_id=13) for r in state["campaigns"]]
+            return {"code": 0, "total": len(rows), "data": rows}
         assert route.endswith("/spCampaignReports")
         day = params["report_date"]
         rows = [dict(r, report_date=day, profile_id=13) for r in state["reports"].get(day, [])]
         return {"code": 0, "total": len(rows), "data": rows[params["offset"]:][:params["length"]]}
 
-    async def _store_margin(sid):
-        return state["margin"]
-
-    async def _campaign_margins(sid):
-        return state["per_campaign_margin"]
-
-    from app.services import lingxing_optimizer as opt
     monkeypatch.setattr(ab._gw, "is_master_enabled", lambda: True)
     monkeypatch.setattr(ab._gw, "call_openapi_read", _read)
     monkeypatch.setattr(ab._data, "_cache_get", lambda *args: None)
     monkeypatch.setattr(ab._data, "_cache_put", lambda *args: "2026-12-16T00:00:00+00:00")
     monkeypatch.setattr(ab._data, "fetch_dataset", _fetch)
-    monkeypatch.setattr(opt, "_store_margin", _store_margin)
-    monkeypatch.setattr(opt, "_campaign_margins", _campaign_margins)
     monkeypatch.setattr(ab, "_cfg", lambda: {
-        "lingxing_target_acos_factor": 0.7, "lingxing_target_acos_override": 0,
-        "lingxing_margin_override": 0, "lingxing_bid_min_clicks": 15,
+        "lingxing_target_acos_factor": 0.7, "lingxing_target_acos_override": state["target"],
+        "lingxing_opt_exclude_recent_days": state["lag"],
+        "lingxing_margin_override": state["margin"], "lingxing_bid_min_clicks": 15,
         "lingxing_neg_min_clicks": 15, "lingxing_bid_step_pct": 15,
         "lingxing_max_change_pct": 20,
     })
@@ -120,12 +116,12 @@ def test_target_acos_derived_from_margin(board_env):
     assert "毛利率" in store["target"]["note"]
 
 
-def test_per_campaign_target_beats_store_average(board_env):
+def test_explicit_target_beats_margin(board_env):
     board_env["margin"] = 0.40
-    board_env["per_campaign_margin"] = {"111": 0.20}   # 这个活动的产品毛利更低
+    board_env["target"] = 0.14
     _all_days(board_env, [_report(111, cost=10, sales=100, clicks=50, impressions=1000, orders=5)])
     camp = _run(ab.board(days=1))["by_campaign"][0]
-    assert camp["target_acos"] == 0.14                 # 0.7 × 20%，不是店铺均值的 0.28
+    assert camp["target_acos"] == 0.14                 # 手动值优先
 
 
 def test_no_margin_data_is_reported_not_faked(board_env):
@@ -134,7 +130,7 @@ def test_no_margin_data_is_reported_not_faked(board_env):
     _all_days(board_env, [_report(111, cost=10, sales=100, clicks=50, impressions=1000, orders=5)])
     board = _run(ab.board(days=1))
     assert board["by_store"][0]["target"]["target_acos"] is None
-    assert "没有毛利数据" in board["by_store"][0]["target"]["note"]
+    assert "目标待确认" in board["by_store"][0]["target"]["note"]
     assert board["by_campaign"][0]["health"] == "unknown"
 
 
@@ -183,7 +179,7 @@ def test_acos_breach_flags_below_and_above_breakeven(board_env):
     _all_days(board_env, [_report(111, cost=45, sales=100, clicks=50, impressions=1000, orders=5)])
     hit = [a for a in _run(ab.board(days=1))["anomalies"] if a["code"] == "ads.acos_breach"]
     assert hit and hit[0]["severity"] == "crit"      # 45% > 平衡线 40% → 在亏
-    assert "亏" in hit[0]["detail"]
+    assert "手动毛利率参考线" in hit[0]["detail"] and "在亏" not in hit[0]["detail"]
 
 
 def test_budget_pacing_uses_today_spend(board_env):
