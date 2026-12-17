@@ -12,6 +12,8 @@ export interface QuotaProvider {
   plan?: string; account?: string; windows: QuotaWindow[]; left_pct: number | null;
   error_kind?: string; error?: string; next_step?: string; raw?: string;
   fetched_at?: number; took_ms?: number;
+  /** 仅管理员、且本机确认可选时才有。不能传给服务端登录接口。 */
+  host_switch?: string;
 }
 export interface QuotaView {
   providers: QuotaProvider[]; refreshed_at: number; next_at: number; auto: boolean;
@@ -22,6 +24,9 @@ export interface QuotaView {
 
 export async function getQuota(): Promise<QuotaView> {
   return (await api.get("/monitor/quota")).data;
+}
+export async function switchHostAccount(target: string): Promise<QuotaView> {
+  return (await api.post("/monitor/quota/host-switch", { target })).data;
 }
 export async function refreshQuota(): Promise<QuotaView> {
   // 四家命令行并行起，最慢的一家最多 60 秒

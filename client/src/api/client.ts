@@ -7,7 +7,7 @@ export const api = axios.create({
 });
 
 // 经过 Cloudflare 的业务错误也有 Server 和 CF-Ray，不能凭这两个头或状态码跳过排查。
-function isCloudflareGatewayError({ status, data, headers }: AxiosResponse): boolean {
+export function isCloudflareGatewayError({ status, data, headers }: AxiosResponse): boolean {
   if (status !== 502 && status !== 504 && !(status >= 520 && status <= 526)) return false;
   if (headers?.["x-request-id"] || data?.error || data?.error_info) return false;
 

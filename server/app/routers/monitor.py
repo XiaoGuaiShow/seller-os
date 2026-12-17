@@ -6,6 +6,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.core import audit
 from app.core.security import require_admin, require_user, require_user_info
 from app.services import token_report
 from app.services.cli_accounts import service as accounts
@@ -42,6 +43,21 @@ async def quota_refresh(user: dict = Depends(require_user_info)) -> dict:
 @router.post("/quota/settings")
 def quota_settings(body: QuotaSettings, _admin: str = Depends(require_admin)) -> dict:
     return orca.with_orca(quota.save_settings(auto=body.auto, alert_pct=body.alert_pct))
+
+
+class HostSelection(BaseModel):
+    target: str
+
+
+@router.post("/quota/host-switch")
+def switch_host(body: HostSelection, _admin: str = Depends(require_admin)) -> dict:
+    """只允许管理员手动选择本机后续启动的 Codex，不改服务端账号。"""
+    target = ""
+    try:
+        target = orca.switch_host(body.target)
+        return orca.with_orca(quota.view())
+    finally:
+        audit.record("servmon", "host_codex_switch", target=target, outcome="ok" if target else "unconfirmed")
 
 
 

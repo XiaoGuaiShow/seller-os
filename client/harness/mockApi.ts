@@ -1419,6 +1419,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
           { id: "orca:codex:current", label: "Codex · 当前", status: stale ? "error" : "ok", plan: "Pro",
             windows: stale ? [] : [win("weekly", "本周", 47, 115)], left_pct: stale ? null : 53, fetched_at: now - 60 },
           { id: "orca:codex:system", label: "Codex · 系统默认", status: "ok", plan: "Pro Max",
+            host_switch: synced === "manual" ? "1".repeat(32) : undefined,
             windows: [win("weekly", "本周", 74, 112)], left_pct: 26, fetched_at: now - 60 },
           { id: "orca:claude", label: "Claude Code", status: "no_quota", plan: "API Key", windows: [], left_pct: null },
         ] : []),
@@ -2498,6 +2499,8 @@ export function installMockApi(): void {
     return {
       data: full === "/insight/estimate"
         ? { estimate: (INS_DONE.find((j) => j.kind === body.kind) || INS_DONE[0]).estimate }
+        : full.startsWith("/insight/jobs/") && (config as any).method === "delete"
+        ? { ok: true }
         : full === "/insight/jobs" && post
         // 开新报告：回同类那份已跑完的样本（页面接着去取，直接看到报告）；请求体留给 e2e 核对
         ? ((window as any).__lastInsightStart = body, insMeta(INS_DONE.find((j) => j.kind === body.kind && (body.kind !== "playbook" || j.params.mode === (body.params?.mode || "keyword"))) || INS_DONE[0]))
@@ -2977,6 +2980,11 @@ export function installMockApi(): void {
               `2026-${String(i + 1).padStart(2, "0")} search volume ${Math.round(40000 + Math.sin(i / 2 + seed) * 12000 + i * 900)}`) } },
           };
       return Promise.resolve(new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } }));
+    }
+    if (/^\/api\/(market|playbook)\/history(\/|$)/.test(url)) {
+      const receipt = init?.method === "POST" ? { id: JSON.parse(String(init.body)).id }
+        : init?.method === "DELETE" ? { ok: true } : [];
+      return Promise.resolve(Response.json(receipt));
     }
     // 市场调研 / 打法推荐：一条会跑一阵的流，带交叉验证的进度和对比表（表的格式照抄 cross_source.to_markdown）
     if (url.startsWith("/api/market/research") || url.startsWith("/api/playbook/generate")) {

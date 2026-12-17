@@ -24,6 +24,70 @@ const cards = `[...document.querySelectorAll("#quota .qp-card")]`;
 const card = (name) => `${cards}.find((c) => c.querySelector(".qp-name b").innerText === ${JSON.stringify(name)})`;
 const barColors = (name) => `[...${card(name)}.querySelectorAll(".qp-bar i")].map((i) => getComputedStyle(i).backgroundColor)`;
 
+// 手动触发分钟轮询，补读仍用真实计时器。故障只注入验证台的 axios 适配器。
+async function checkPolling(send) {
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    performance.setResourceTimingBufferSize(3000);
+    const polls = new Map(), start = window.setInterval, stop = window.clearInterval;
+    window.setInterval = (fn, ms, ...args) => {
+      const id = start(fn, ms, ...args);
+      if (ms === 60000) polls.set(id, fn);
+      return id;
+    };
+    window.clearInterval = id => { polls.delete(id); stop(id); };
+    window.tick = () => polls.forEach(fn => fn());
+  ` });
+  await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon&synced=manual` });
+  await waitFor(send, 'document.querySelectorAll("#quota .acx-sec").length === 2 && !!document.querySelector(".qfab")', "账号区和额度小标");
+  await evaluate(send, `
+    (async () => {
+      const url = performance.getEntriesByType("resource").find(e => new URL(e.name).pathname.endsWith("/src/api/client.ts")).name;
+      const { api } = await import(url);
+      const normal = api.defaults.adapter;
+      window.fault = { accounts: "network", quota: "gateway", switches: 0 };
+      api.defaults.adapter = async config => {
+        const fail = (status, data) => { throw Object.assign(new Error("Network Error"), {
+          isAxiosError: true, config, code: status ? "ERR_BAD_RESPONSE" : "ERR_NETWORK",
+          response: status ? { status, data } : undefined,
+        }); };
+        if (config.url.endsWith("/switch")) {
+          fault.switches++;
+          fail(409, { detail: "切换失败，请核对账号" });
+        }
+        if (config.url === "/monitor/accounts" || config.url === "/monitor/quota") {
+          const mode = fault[config.url.split("/").pop()];
+          if (mode === "network") fail();
+          if (mode === "gateway") fail(502, { cloudflare_error: true, status: 502, error_code: 502 });
+          if (mode === "business") fail(422, { detail: "账号配置有误" });
+          if (mode === "hidden") fail(403, { detail: "无权限" });
+        }
+        return normal(config);
+      };
+      document.querySelector(".qfab").click();
+      tick();
+    })()
+  `);
+  const alerts = (root) => `[...document.querySelectorAll("${root} .qp-alert")].map(el => el.innerText)`;
+  const combined = (root) => `${alerts(root)}.length === 1 && ${alerts(root)}[0].includes("额度和账号数据暂时")`;
+  await waitFor(send, `${combined("#quota")} && ${combined(".qpop")}`, "页面和小卡各有一条中断提示");
+  assert.match((await evaluate(send, alerts("#quota")))[0], /上次的数据/);
+  assert.match((await evaluate(send, alerts(".qpop")))[0], /上次的额度数据/, "小卡首次读取账号失败，只有额度有缓存");
+  assert.equal(await evaluate(send, 'getComputedStyle(document.querySelector("#quota [role=status].qp-alert")).display'), "block");
+  assert.equal(await evaluate(send, 'document.querySelectorAll("#quota .acx-sec").length'), 2);
+  assert.equal(await evaluate(send, 'document.querySelector("#quota .qp-focus-hd b").innerText'), "Codex · 当前");
+  await evaluate(send, 'fault.quota = null; document.querySelector(".acx-sec .acx-card button[title^=切到]").click()');
+  await waitFor(send, `${alerts("#quota")}.includes("切换失败，请核对账号")`, "手动切换错误");
+  await waitFor(send, `${alerts("#quota")}.some(t => t.startsWith("账号数据暂时"))`, "额度补读成功，账号仍在重试");
+  await evaluate(send, 'fault.accounts = null; window.dispatchEvent(new Event("online"))');
+  await waitFor(send, `${alerts("#quota")}.length === 1 && !${alerts(".qpop")}.length`, "网络恢复");
+  assert.deepEqual(await evaluate(send, alerts("#quota")), ["切换失败，请核对账号"]);
+  assert.equal(await evaluate(send, "fault.switches"), 1, "切换请求只发一次");
+  await evaluate(send, 'fault.accounts = "business"; tick()');
+  await waitFor(send, `${alerts("#quota")}.filter(t => t.includes("账号配置有误")).length === 1`, "显示业务错误");
+  await evaluate(send, 'fault.accounts = "hidden"; tick()');
+  await waitFor(send, '!document.querySelector("#quota .acx")', "失去权限后隐藏旧账号");
+}
+
 async function run() {
   const harness = await startHarness();
   const profile = await mkdtemp(path.join(os.tmpdir(), "ivyea-quota-profile-"));
@@ -135,6 +199,16 @@ async function run() {
       assert.deepEqual(await focus(), ["Codex · 系统默认", "74%"]);
       assert.equal(await evaluate(send, `document.querySelector('${synced} .is-active b').innerText`), "Codex · 当前");
     }
+    // 启用本机手动选择后仅非当前账号有按钮。取消不会改变当前账号。
+    await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon&synced=manual` });
+    await waitFor(send, `document.querySelectorAll('${synced} button').length === 1`, "仅本机备选账号可切换");
+    await evaluate(send, `document.querySelector('${synced} button').click()`);
+    await waitFor(send, `document.querySelector('.confirm-msg')?.innerText.includes('Pro Max')`, "确认目标套餐");
+    assert.match(await evaluate(send, "document.querySelector('.confirm-msg').innerText"), /新启动的 Codex/);
+    await evaluate(send, "document.querySelector('.confirm-foot button').click()");
+    await waitFor(send, "!document.querySelector('.confirm-title')", "取消本机切换");
+    assert.deepEqual(await focus(), ["Codex · 当前", "47%"]);
+    await checkPolling(send);
     assert.deepEqual(errors, []);
     console.log("quota-panel: ok");
   } finally {
