@@ -8,7 +8,7 @@
  * 字段来源（后端 core/marketplaces.store_meta 与 store_accounts.tag_sellers）：
  *   account_name / group_name  卖家账号名（领星的「欧洲」「日本」）
  *   erp_account_name / erp_name  ERP 账号名（只有多个领星账号时才有区分意义）
- * 老数据没有这些字段时，按领星的命名习惯「账号名-站点」从店名里拆。
+ * 老数据没有这些字段时，只从「账号名-站点」推断分组，站点选项始终显示原名。
  */
 
 export type StoreLike = {
@@ -28,15 +28,8 @@ export type StoreParts = { group: string; site: string; erp: string };
 export function storeParts(s: StoreLike): StoreParts {
   const name = String(s.name ?? s.store ?? s.sid ?? "");
   const erp = String(s.erp_account_name ?? s.erp_name ?? "");
-  let group = String(s.account_name ?? s.group_name ?? "");
-  let site = name;
-  if (group && name.startsWith(group)) {
-    site = name.slice(group.length).replace(/^[-_\s·]+/, "") || name;
-  } else if (!group) {
-    const m = name.match(/^(.+?)[-_ ]([A-Za-z]{2})$/);
-    if (m) { group = m[1]; site = m[2].toUpperCase(); }
-  }
-  return { group: group || name, site, erp };
+  const group = String(s.account_name ?? s.group_name ?? "") || name.match(/^(.+?)[-_ ][A-Za-z]{2}$/)?.[1] || name;
+  return { group, site: name, erp };
 }
 
 /**
@@ -45,7 +38,7 @@ export function storeParts(s: StoreLike): StoreParts {
  */
 export function groupedStoreOptions<V extends string | number>(
   stores: StoreLike[], toValue: (s: StoreLike) => V, sub?: (s: StoreLike) => string | undefined,
-): { value: V; label: string; group?: string; sub?: string }[] {
+): { value: V; label: string; group?: string; selectedPrefix: string; sub?: string }[] {
   const parts = stores.map((s) => ({ s, p: storeParts(s) }));
   const erps = new Set(parts.map(({ p }) => p.erp).filter(Boolean));
   const multiErp = erps.size > 1;
@@ -54,8 +47,10 @@ export function groupedStoreOptions<V extends string | number>(
   const useGroups = stores.length > 1 && groups.size < stores.length;
   const rows = parts.map(({ s, p }) => ({
     value: toValue(s),
-    label: useGroups ? p.site : String(s.name ?? s.store ?? s.sid),
+    label: p.site,
     group: useGroups ? (multiErp && p.erp ? `${p.erp} · ${p.group}` : p.group) : undefined,
+    // 店名已是全称，收起时只需额外区分不同的领星账号。
+    selectedPrefix: useGroups && multiErp ? p.erp : "",
     sub: sub?.(s),
   }));
   if (useGroups) rows.sort((a, b) => (a.group || "").localeCompare(b.group || "", "zh") || a.label.localeCompare(b.label));
