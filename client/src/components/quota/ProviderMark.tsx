@@ -11,7 +11,7 @@ import grok from "./logos/grok.svg";
 const LOGOS: Record<string, string> = { claude, codex, antigravity, grok };
 
 export default function ProviderMark({ id, label, size = 22 }: { id: string; label: string; size?: number }) {
-  const src = LOGOS[id];
+  const src = LOGOS[id.startsWith("orca:") ? id.split(":")[1] : id];
   return (
     <span className="qp-mark" style={{ width: size, height: size }} aria-hidden>
       {src ? <img src={src} alt="" width={size - 6} height={size - 6} draggable={false} />
