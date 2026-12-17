@@ -1409,11 +1409,20 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ] }],
   ["/monitor/quota", () => {
     const now = Date.now() / 1000;
+    const synced = new URLSearchParams(location.search).get("synced");
+    const stale = synced === "stale";
     const win = (key: string, label: string, used: number, inH: number, scope = "") =>
       ({ key, label, used_pct: used, left_pct: Math.round((100 - used) * 100) / 100, resets_at: now + inH * 3600, scope });
     return {
       providers: [
-        { id: "claude", label: "Claude Code", status: "ok", plan: "Pro", account: "ab***@example.com", left_pct: 17,
+        ...(synced ? [
+          { id: "orca:codex:current", label: "Codex · 当前", status: stale ? "error" : "ok", plan: "Pro",
+            windows: stale ? [] : [win("weekly", "本周", 47, 115)], left_pct: stale ? null : 53, fetched_at: now - 60 },
+          { id: "orca:codex:system", label: "Codex · 系统默认", status: "ok", plan: "Pro Max",
+            windows: [win("weekly", "本周", 74, 112)], left_pct: 26, fetched_at: now - 60 },
+          { id: "orca:claude", label: "Claude Code", status: "no_quota", plan: "API Key", windows: [], left_pct: null },
+        ] : []),
+        { id: "claude", label: synced ? "Claude Code · 服务端" : "Claude Code", status: "ok", plan: "Pro", account: "ab***@example.com", left_pct: 17,
           windows: [win("session", "当前会话（5 小时）", 83, 2.6), win("weekly", "本周（全部模型）", 56, 129, "全部模型")],
           fetched_at: now - 420, took_ms: 4800 },
         { id: "codex", label: "Codex", status: "error", windows: [], left_pct: null, error_kind: "auth_expired",

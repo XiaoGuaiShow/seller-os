@@ -129,13 +129,13 @@ def _card(key, row, now, offline):
 
     provider, _, slot = key.partition(":")
     suffix = {"current": "当前", "system": "系统默认", "": ""}.get(slot, "其他 " + slot)
-    label = f"{_NAMES[provider]} · Orca {suffix}".rstrip()
+    label = _NAMES[provider] + (f" · {suffix}" if suffix else "")
     at = row.get("at")
     snap = Snapshot("orca:" + key, label, fetched_at=at if _number(at) else 0)
     if offline or not _number(at) or not -60 <= now - at <= READ_TTL:
         snap.status, snap.error_kind = "error", "stale"
-        snap.error = "Orca 同步已中断" if offline else "Orca 暂无近期读数"
-        snap.next_step = "请检查宿主机上的 Orca，等待下一次同步"
+        snap.error = "本机额度同步已中断" if offline else "本机暂无近期读数"
+        snap.next_step = "请检查本机额度同步，等待下一次更新"
     elif row.get("api") is True:
         snap.status, snap.plan = "no_quota", "API Key"
         snap.next_step = "按用量计费，没有订阅额度窗口"
@@ -154,7 +154,7 @@ def _card(key, row, now, offline):
                                        f"{name} · {group}" if group else name, used, reset))
         if not snap.windows:
             snap.status, snap.error_kind = "error", "unavailable"
-            snap.error = "Orca 暂无有效额度，等待更新"
+            snap.error = "本机暂无有效额度，等待更新"
     return snap.to_dict()
 
 
@@ -177,11 +177,17 @@ def with_orca(view):
     except FileNotFoundError:
         return view
     except (OSError, AttributeError, KeyError, TypeError, ValueError, RecursionError):
-        cards = [Snapshot("orca:error", "Orca", status="error", error_kind="failed",
-                          error="Orca 额度文件不可用", fetched_at=0).to_dict()]
+        cards = [Snapshot("orca:error", "本机额度", status="error", error_kind="failed",
+                          error="本机额度文件不可用", fetched_at=0).to_dict()]
     covered = {c["id"].split(":")[1] for c in cards}
-    local = [p for p in view["providers"] if p["id"] not in covered
-             or p.get("error_kind") not in ("not_installed", "not_logged_in")]
+    local = []
+    for p in view["providers"]:
+        if p["id"] in covered:
+            if p.get("error_kind") in ("not_installed", "not_logged_in"):
+                continue
+            # 同一家同时有两份额度时，明确标出服务端，保留原始快照。
+            p = {**p, "label": f"{p.get('label') or _NAMES[p['id']]} · 服务端"}
+        local.append(p)
     return {**view, "providers": cards + local}
 
 
