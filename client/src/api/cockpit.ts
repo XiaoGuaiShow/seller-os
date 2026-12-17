@@ -220,7 +220,7 @@ export interface Ticket {
   created_at: string;
   source: string;
   status: "reviewing" | "awaiting_human" | "guardrail_blocked" | "review_rejected"
-    | "executed" | "failed" | "rejected" | "rolled_back";
+    | "executed" | "failed" | "rejected" | "rolled_back" | "pending_verification" | "rollback_failed";
   intent: Record<string, any>;
   reviews: any | null;
   guardrail: { ok: boolean; checks: { name: string; ok: boolean; detail: string }[] } | null;
