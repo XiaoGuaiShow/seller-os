@@ -118,7 +118,6 @@ export type StudioSettings = {
   snapshot_retention: number;
   trash_ttl_days: number;
   autosave_debounce_ms: number;
-  theme: "dark" | "light";
 };
 
 // ---------------------------------------------------------------------------

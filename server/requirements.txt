@@ -17,10 +17,7 @@ pypdf>=4.0.0
 psd-tools==1.10.2
 Pillow>=11.0.0
 python-multipart>=0.0.9
-pyte>=0.8.2
-# Windows ConPTY backend for the server-terminal board (Unix uses the stdlib pty
-# module). Environment-marked so it's NEVER installed on Linux/macOS — the Linux
-# server + this repo's venv are completely unaffected.
+# Windows 上的外部智能体内嵌终端使用 ConPTY。
 pywinpty>=2.0.10; sys_platform == "win32"
 # Windows 服务端的 zoneinfo 需要 IANA 数据来解析站点时区和额度重置时间。
 tzdata>=2024.1; sys_platform == "win32"

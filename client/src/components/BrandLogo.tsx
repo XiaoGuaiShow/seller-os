@@ -1,14 +1,5 @@
 import { BRAND } from "../lib/brand";
-/**
- * SellerOS 的 Logo。所有「这是我们的品牌标」的地方都用它，不直接写 <img src={BRAND.logo}>。
- *
- * 为什么包一层：Logo 是一张蓝紫渐变的矢量图，放在蓝 / 紫 / 橙 / 红主题和朱墨里很跳（2026-12-10 用户：
- * 「logo 和一些主题不搭的时候，有解决方案吗」）。外面这层 span 在需要时按 Logo 自己的形状做蒙版、
- * 用主题给的颜色重新上色（styles/brand-logo.css，主题在 lib/themes 的 ThemeDef.logo 里声明），里面的
- * <img> 照常负责尺寸、无障碍文字和「品牌原色」时的显示 —— 所以各处原有的尺寸类名放在 img 上照旧生效。
- *
- * 与其他厂商并列时，内置智能体直接使用 BRAND.logo 原色图标。
- */
+
 export default function BrandLogo({ className, alt = "", draggable = false }: {
   className?: string;
   alt?: string;

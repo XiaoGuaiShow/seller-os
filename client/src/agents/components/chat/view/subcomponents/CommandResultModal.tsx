@@ -121,7 +121,7 @@ function MetricCard({
     tone === 'primary'
       ? 'border-primary/35 bg-primary/10 text-primary'
       : tone === 'success'
-        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'
         : 'border-border/70 bg-background/75 text-muted-foreground';
 
   return (

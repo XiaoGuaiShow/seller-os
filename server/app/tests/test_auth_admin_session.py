@@ -8,8 +8,6 @@ thread hop.
 from __future__ import annotations
 
 import importlib
-import sys
-import types
 from pathlib import Path
 
 import bcrypt
@@ -30,22 +28,6 @@ def client(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", "http://testserver")
     monkeypatch.setenv("SELLER_OS_COOKIE_DOMAIN", "")
     monkeypatch.setenv("SELLER_OS_DEV", "1")
-
-    class _DummyScreen:
-        def __init__(self, *args, **kwargs):
-            self.display = []
-
-    class _DummyByteStream:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def feed(self, *args, **kwargs):
-            return None
-
-    pyte_stub = types.ModuleType("pyte")
-    setattr(pyte_stub, "Screen", _DummyScreen)
-    setattr(pyte_stub, "ByteStream", _DummyByteStream)
-    sys.modules.setdefault("pyte", pyte_stub)
 
     from app.core import config as config_mod
     importlib.reload(config_mod)

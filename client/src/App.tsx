@@ -14,8 +14,7 @@ import Setup from "./pages/Setup";
 // Suspense boundary lives in MainLayout (around <Outlet/> and the persistent /
 // keep-alive boards). Home / Login / NotFound / Setup stay eager (shell).
 const Tools = lazyRetry(() => import("./pages/workbench/Tools"));
-const Terminal = lazyRetry(() => import("./pages/workbench/Terminal"));
-const ServerMonitor = lazyRetry(() => import("./pages/workbench/ServerMonitor"));
+const AiUsage = lazyRetry(() => import("./pages/workbench/AiUsage"));
 const Brain = lazyRetry(() => import("./pages/workbench/Brain"));
 const ListingWorkbench = lazyRetry(() => import("./pages/workbench/listing/ListingWorkbench"));
 const Agents = lazyRetry(() => import("./pages/workbench/Agents"));
@@ -33,7 +32,6 @@ const Automation = lazyRetry(() => import("./pages/workbench/Automation"));
 const AsinDetail = lazyRetry(() => import("./pages/workbench/AsinDetail"));
 const Inbox = lazyRetry(() => import("./pages/workbench/Inbox"));
 const BiPage = lazyRetry(() => import("./pages/workbench/bi/BiPage"));
-import { landingPath } from "./lib/navRegistry";
 import { me } from "./api/client";
 import { getSetupStatus, type SetupChecks } from "./api/setup";
 
@@ -223,10 +221,7 @@ export default function App() {
               </RequireAuth>
             }
           >
-            {/* "/" 只做落地分流：新外壳去任务台，经典外壳照旧进运营驾驶舱。
-                驾驶舱本身搬到 /dashboard，两套外壳都能稳定链过去，老书签落到
-                "/" 也还是会被送到该去的地方。 */}
-            <Route index element={<Navigate to={landingPath()} replace />} />
+            <Route index element={<Navigate to="/console" replace />} />
             <Route path="console" element={<Console />} />
             <Route path="capabilities" element={<Capabilities />} />
             <Route path="approvals" element={<Approvals />} />
@@ -247,8 +242,7 @@ export default function App() {
             {/* Skill Studio 已并入能力市场「技能 → 管理」：同一批技能在两处各列一遍，
                 还各带一个「社区市场」。老深链按子路径落到对应位置。 */}
             <Route path="skill/*" element={<SkillStudioRedirect />} />
-            <Route path="terminal" element={<Terminal />} />
-            <Route path="servmon" element={<ServerMonitor />} />
+            <Route path="servmon" element={<AiUsage />} />
             {/* 资讯 / 头程比价已下线（90 天几乎无人使用，资讯 08-27 后再没更新）。
                 老书签不 404，送回驾驶舱。 */}
             <Route path="news" element={<Navigate to="/dashboard" replace />} />

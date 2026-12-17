@@ -1,0 +1,397 @@
+/* 工作台的基础圆角、间距和边框，浮层材质在 lucent-skin.css 中定义。 */
+/* 输入区是整屏视觉重心，半径要最大 —— 参考图里它接近胶囊。 */
+html[data-family="ivy"] .cc-composer { border-radius: 22px !important; }
+html[data-family="ivy"] .cc-bubble { border-radius: 18px !important; }
+html[data-family="ivy"] .tv-panel { border-radius: 18px !important; }
+html[data-family="ivy"] .tv-card { border-radius: 12px !important; }
+html[data-family="ivy"] .sb-menu { border-radius: 14px !important; }
+html[data-family="ivy"] .sb-menu-item,
+html[data-family="ivy"] .sb-acct,
+html[data-family="ivy"] .ni,
+html[data-family="ivy"] .sb-sess { border-radius: 10px !important; }
+
+/* ── ② L0 结构：顶栏 / 侧栏 / 底座 ──────────────────────────────────────── */
+
+/* 顶栏完全透明、与主画面之间不留分界线。它现在只承载"我在哪儿"和一两个
+   板块动作，没有任何需要被框起来的东西。 */
+html[data-family="ivy"] .topbar {
+  background: transparent !important;
+  border-bottom: none !important;
+  height: 46px;
+}
+/* 标题是坐标不是主角 —— 不加粗、用次级色。 */
+html[data-family="ivy"] .tb-path b { font-weight: 500; color: var(--t2); }
+
+/* 侧栏和内容区由表面色差分隔。 */
+html[data-family="ivy"] .sb {
+  box-shadow: none !important;
+  border-right: none !important;
+}
+html[data-family="ivy"] .sb-logo { border-bottom: none !important; }
+html[data-family="ivy"] .sb-nav-dock { border-top: none !important; }
+/* 用留白隔开收藏分组。 */
+html[data-family="ivy"] .sb nav div[style*="background: var(--b)"] {
+  background: transparent !important;
+  margin-top: 10px !important;
+  margin-bottom: 10px !important;
+}
+
+/* 会话滚到输入框底下时的渐隐。
+   去掉 .cc-dock 那条 border-top 之后，正文会**直接被输入框切断**，看着像盖住了
+   而不是滚下去了。参考图里 ChatGPT 用的也是渐隐而不是线 —— 这正是"用留白代替
+   线条"该有的收尾，不补的话去掉的那条线就成了纯损失。
+   .cc-thread-wrap 本来就是 position:relative（给「回到底部」当定位参照）。
+   **只在 .scrolled（没滚到底）时出现。** 无条件挂着的话，滚到底之后它照样罩在
+   最后 44px 上，把回答的末行和「复制/重新生成」那一行蒙成灰的 —— 用户看到的是
+   "复制按钮有点模糊"，而那不是渲染问题，是这层渐隐盖上去的。 */
+html[data-family="ivy"] .cc-thread-wrap.scrolled::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  /* 44 而不是 30：30px 的渐隐吃不掉一整行 16px/1.8 的正文，滚到底下的那行会被
+     齐刷刷切一刀，看着像"输入框压住了字"。要让它是**化开**的，就得比一行高。 */
+  height: 44px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+}
+/* 「回到底部」是浮在渐隐之上的，不抬 z-index 会被那层渐隐洗掉。 */
+html[data-family="ivy"] .cc-tobottom { z-index: 1; }
+
+/* 内容区与任务台底座。
+   `:not(.content-fullpage)` 是必须的 —— 整页板块（任务台 / 外部智能体）
+   的 padding 是 8px，而 `html[data-family="ivy"] .content` 的特异性压过
+   `.content-fullpage`，不排除的话内容会平白多出 20px 内边距、还会算错高度。 */
+html[data-family="ivy"] .main > .content:not(.content-fullpage) {
+  padding: 20px 24px;
+}
+html[data-family="ivy"] .cc-dock { border-top: none !important; }
+
+
+/* ── ③ L2 控件：默认无形，触碰才显形 ──────────────────────────────────────
+   这是 Apple 那套语汇里最值得抄的一条 —— iOS 的按钮本身就是纯文字，边界只在
+   按下时以背景的形式出现。 */
+html[data-family="ivy"] .tbtn,
+html[data-family="ivy"] .cs-btn,
+html[data-family="ivy"] .cc-chip,
+html[data-family="ivy"] .cc-scene,
+html[data-family="ivy"] .hs-test-btn,
+html[data-family="ivy"] .sb-toggle,
+html[data-family="ivy"] .cs-toggle,
+html[data-family="ivy"] .cc-tobottom,
+html[data-family="ivy"] .cc-followup {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+html[data-family="ivy"] .tbtn:hover,
+html[data-family="ivy"] .cs-btn:hover:not(:disabled),
+html[data-family="ivy"] .cc-chip:hover,
+html[data-family="ivy"] .cc-scene:hover,
+html[data-family="ivy"] .hs-test-btn:hover,
+html[data-family="ivy"] .sb-toggle:hover,
+html[data-family="ivy"] .cs-toggle:hover,
+html[data-family="ivy"] .cc-tobottom:hover,
+html[data-family="ivy"] .cc-followup:hover {
+  border-color: transparent !important;
+  background: var(--bg2) !important;
+}
+/* 主按钮是唯一带实底的控件 —— 一屏只该有一个，它就是"下一步做什么"。 */
+html[data-family="ivy"] .cs-btn-primary {
+  background: var(--acc) !important;
+  color: var(--on-acc) !important;
+}
+html[data-family="ivy"] .cs-btn-primary:hover:not(:disabled) {
+  background: var(--acc) !important;
+  filter: brightness(1.08);
+}
+/* 「回到底部」浮在内容上，去框之后需要一点底才不至于和正文糊在一起 */
+html[data-family="ivy"] .cc-tobottom {
+  background: var(--bg1) !important;
+  box-shadow: 0 1px 8px rgb(0 0 0 / .08);
+}
+
+
+/* ── ④ 白名单：有意保留边框 ──────────────────────────────────────────────
+   这不是漏网，是判断。简约不能吃掉三类信号：能填的、要处理的、有风险的。 */
+
+/* 4.1 输入区。参考图里 ChatGPT 的输入框同样是有形的 —— 整个界面里它是唯一
+       "等你动手"的地方，必须一眼可辨。 */
+html[data-family="ivy"] .cc-composer {
+  border: 1px solid var(--b) !important;
+  background: var(--bg1) !important;
+}
+html[data-family="ivy"] .cc-composer:focus-within {
+  border-color: var(--acc) !important;
+}
+
+/* 4.2 表单控件。去框会让人不知道哪里能填、哪里能选。 */
+html[data-family="ivy"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-family="ivy"] select,
+html[data-family="ivy"] textarea,
+html[data-family="ivy"] .hs-input {
+  border: 1px solid var(--b) !important;
+  background: var(--bg1) !important;
+}
+/* SheetSelect 的触发器就是 `.xsel-wrap`，在设置页它带 `.hs-input`（上面已覆盖）、
+   在输入器里它带 `.cc-chip`（属于 L2 控件，该无形）—— 所以这里**不能**按
+   `.xsel-wrap` 一刀切，否则输入器上那几个芯片会把边框长回来。 */
+/* 输入器内部那块 textarea 例外 —— 它的边界由外面的 .cc-composer 承担，
+   再套一层就成了框中框。 */
+html[data-family="ivy"] .cc-input,
+/* 「全部工具」浮层的搜索框同理：整条 header 就是搜索区，外面还有面板自己的
+   边框，再给 input 套一个就成了框中框 —— 而且它没有圆角，看着就是个直角条。 */
+html[data-family="ivy"] .tv-search {
+  border: none !important;
+  background: transparent !important;
+}
+
+/* 4.3 需要你处理 / 有风险。审批卡、危险动作、告警芯片、更新提醒：
+       这些的存在意义就是被看见。 */
+html[data-family="ivy"] .cc-ai .cs-approval,
+html[data-family="ivy"] .cs-approval {
+  border: 1px solid var(--b2) !important;
+}
+html[data-family="ivy"] .cs-approval.cs-destructive { border-color: var(--amber) !important; }
+html[data-family="ivy"] .cc-chip-warn { border: 1px solid var(--amber) !important; }
+/* 审批档位芯片同理：只读那档可以无形（它就是默认），另外两档是"有风险"，
+   边框和那层浅底都得留住 —— 上面 ⑤ 那条把所有 .cc-chip 的底色扒光了，
+   不在这里补回来的话，「完全放行」在简约皮肤下只剩一行红字，和普通芯片一样轻。 */
+html[data-family="ivy"] .cc-chip-mode.tone-warn {
+  border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent) !important;
+  background: color-mix(in srgb, var(--amber) 9%, transparent) !important;
+}
+html[data-family="ivy"] .cc-chip-mode.tone-danger {
+  border: 1px solid color-mix(in srgb, var(--red) 55%, transparent) !important;
+  background: color-mix(in srgb, var(--red) 10%, transparent) !important;
+}
+/* 目标模式开着的时候同理：上面 ③ 那条把所有 .cc-chip 的底色和边框扒光了，
+   不在这里补回来，简约皮肤下"开着"就只剩一行绿字 —— 而它是**唯一**一个会让
+   Agent 自己接着干下去的开关，看不出开没开的代价比多一层底色大得多。
+   用主色不用红：这不是危险档位，是工作方式。 */
+html[data-family="ivy"] .cc-chip-goal.is-on {
+  border: 1px solid color-mix(in srgb, var(--acc) 50%, transparent) !important;
+  background: color-mix(in srgb, var(--acc) 10%, transparent) !important;
+}
+
+/* 4.4 焦点圈。键盘可达性不参与简约。
+   **但不能无差别套。** outline 是矩形的，元素自己没有圆角时画出来就是个直角框；
+   而任务台的输入框恰恰是 border-radius:0 的裸 textarea（它的焦点由外层
+   .cc-composer 换边框色来表达，基础样式里写的是 outline:none）。无差别加上去
+   的结果，就是一进页面输入框里凭空多出一个直角矩形 —— 这条规则上一版就是
+   这么把"简约"变成"多了个框"的。
+   所以：**只给自己有圆角的元素画焦点圈**，并显式排掉那些由容器代为表达焦点的。 */
+html[data-family="ivy"] :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--acc) 60%, transparent) !important;
+  outline-offset: 1px;
+}
+html[data-family="ivy"] .cc-input:focus-visible,
+html[data-family="ivy"] .cc-input:focus,
+html[data-family="ivy"] .tv-search:focus-visible,
+html[data-family="ivy"] .tv-search:focus {
+  outline: none !important;
+}
+
+/* 4.5 **凡是保留了边框的，都必须有圆角。**
+   白名单是按"这块要不要被看见"选的，选完就忘了形状 —— 于是留下来的那几个框
+   全是直角，在一套圆角语汇里格外扎眼。这条兜住它们。 */
+html[data-family="ivy"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-family="ivy"] select,
+html[data-family="ivy"] textarea:not(.cc-input),
+html[data-family="ivy"] .hs-input,
+html[data-family="ivy"] .cs-approval,
+html[data-family="ivy"] .sb-sess-more,
+html[data-family="ivy"] .tv-kbd {
+  border-radius: 10px !important;
+}
+
+
+/* ── ⑤ L1 容器：去框，靠留白和表面色差分组 ──────────────────────────────── */
+html[data-family="ivy"] .card,
+html[data-family="ivy"] .hs-section,
+html[data-family="ivy"] .hs-agent-card,
+html[data-family="ivy"] .cc-rail-panel,
+html[data-family="ivy"] .cs-timeline,
+html[data-family="ivy"] .cc-answer {
+  border-color: transparent !important;
+}
+html[data-family="ivy"] .cs-timeline.cs-open { border-color: transparent !important; }
+html[data-family="ivy"] .cc-rail,
+html[data-family="ivy"] .cc-rail-panel { border-left-color: transparent !important; }
+html[data-family="ivy"] .cc-rail-title { border-bottom: none !important; }
+
+
+/* ── ⑥ 任务台对话流 ──────────────────────────────────────────────────────
+   用户读的是**内容**，不是承载内容的那个盒子。这一段把盒子全部拿掉，只留
+   字和留白。 */
+
+/* 6.1 回答：直接落在画布上，不再是一张卡。 */
+html[data-family="ivy"] .cc-answer {
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--t);
+}
+/* 失败态仍然要红，但也不套框 */
+html[data-family="ivy"] .cc-answer-error {
+  color: var(--red) !important;
+  background: transparent !important;
+}
+
+/* 6.2 阅读行宽。一行 100+ 字的中文读起来极累，眼睛回扫会丢行。
+       ~720px 在 15~16px 字号下约合 45 个汉字，是长文的舒适区。 */
+/* 居中列本身已经提到基础层（workbench.css 里的 --cc-col，以及给 .cc-thread 和
+   .cc-dock 的直接子项加的宽度上限），因为"正文和输入框不对称"是**所有主题**共同的
+   毛病，不是这套皮肤的偏好。这里只把列宽收窄到这套皮肤想要的 720px —— 长文阅读
+   舒适区，一行约 45 个汉字。
+   （注意别在注释里写 .cc-dock 的子选择器：那串字符里的星号加斜杠会把注释就地
+   截断，后面整段都变成无效 CSS —— 刚踩过，表现是这条变量规则压根没生效。） */
+html[data-family="ivy"] .cc-page { --cc-col: 720px; }
+html[data-family="ivy"] .cc-thread { padding: 22px 24px 10px; }
+
+/* 6.3 提问气泡：保留气泡形（参考图里 ChatGPT 也保留），但去掉描边，
+       只留一层极淡的强调色底。 */
+html[data-family="ivy"] .cc-bubble {
+  border: none !important;
+  padding: 10px 15px;
+  background: color-mix(in srgb, var(--acc) 9%, var(--bg2)) !important;
+  font-size: 15px;
+}
+
+/* 6.4 执行过程：去掉外框；展开后用**左侧一条发丝竖线**表达层级，而不是盒子。
+       竖线是"这些属于上一行"的最轻量表达 —— 一根线，不是四根。 */
+/* 边框要**真的去掉**而不只是透明：留着那 1px 会把整条活动行往里挤 1px，
+   于是它和下面的回答差一个像素对不齐（量出来是 472 : 471）。 */
+html[data-family="ivy"] .cs-timeline { background: transparent !important; border-width: 0 !important; }
+/* 活动行左对齐到正文列。cs-live-main 的 11px 内边距是给 hover 底色留的呼吸，
+   框还在的时候看不出来；静谧把框去掉之后，它就变成一段没有来由的缩进 —— 上面的
+   提问、下面的回答都从 0 开始，只有这一行往里缩。用负 margin 把**字**拉回 0，
+   hover 底色照样有内边距。 */
+html[data-family="ivy"] .cs-live-main {
+  padding-left: 8px;
+  margin-left: -8px;
+  border-radius: 8px;
+}
+html[data-family="ivy"] .cs-log-wrap {
+  border-top: none !important;
+  border-left: 1px solid var(--b) !important;
+  margin-left: 6px;   /* 竖线走在图标那一列的正下方 */
+  padding-left: 12px;
+}
+html[data-family="ivy"] .cs-args {
+  border-top: none !important;
+  background: var(--bg2) !important;
+}
+
+/* 6.5 跟进建议：从"带框按钮"变成一行可点的文字。 */
+html[data-family="ivy"] .cc-followup { padding: 7px 0 7px 10px; }
+html[data-family="ivy"] .cc-followup:hover {
+  background: var(--bg2) !important;
+  padding-left: 14px;
+  transform: none !important;
+}
+
+/* 6.6 统计条：去掉竖分隔线，改留白 + 更淡。 */
+html[data-family="ivy"] .cc-stat + .cc-stat { border-left: none !important; padding-left: 0; }
+html[data-family="ivy"] .cc-stats { gap: 4px 18px; opacity: .8; }
+
+/* 6.7 Hero 态。
+   删掉副标题之后，标题和输入框之间的关系变成"一句话 + 一个动作"，参考图里
+   就是这么干净。标题再大一档撑住这块留白；场景入口从"带框胶囊"改成**无框
+   文字行**（ChatGPT 的「撰写或编辑 / 搜索网页」就是这个形态）—— 一排五个
+   描边胶囊等于把刚去掉的框又摆回首屏正中。 */
+html[data-family="ivy"] .cc-hero { gap: 22px; }
+html[data-family="ivy"] .cc-hero-brand { gap: 16px; }
+html[data-family="ivy"] .cc-hero-title { font-size: 32px; letter-spacing: -.015em; }
+/* 上面这条没有限定宽度，特异性又比 workbench.css 的手机档(24px)高，手机上照样是
+   32px；标题左边还有 logo，400px 宽放不下这 9 个字，最后一个字被挤到第二行。
+   这里把手机档还回来。keep-all：再窄或调大了界面字号时，也只在逗号处断开。 */
+@media (max-width: 900px) {
+  html[data-family="ivy"] .cc-hero-title { font-size: 24px; word-break: keep-all; }
+}
+/* 悬浮球面板里的 Hero 只要一行小字（见 ivyea-agent-dock.css），同理会被上面的 32px 盖掉。 */
+html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--fs-14); }
+html[data-family="ivy"] .cc-hero-composer { max-width: 760px; }
+
+/* 首屏输入器：半径再大一档（会话态那只仍是 22px），并且**允许它有投影**。
+   静谧的通则是"表面不浮起"，这里是唯一的例外 —— 整屏就这一个等你动手的地方，
+   它得从光晕里浮出来，否则一块白底套一圈浅线，和背景是糊在一起的。 */
+html[data-family="ivy"] .cc-hero-composer .cc-composer {
+  border-radius: 26px !important;
+  box-shadow: 0 10px 34px rgb(0 0 0 / .06), 0 2px 8px rgb(0 0 0 / .035);
+}
+html[data-family="ivy"] .cc-hero-composer .cc-composer:focus-within {
+  /* 首屏这只框一进页面就是聚焦态，满饱和的绿边会盖过标题（会话态那只不受影响）。 */
+  border-color: color-mix(in srgb, var(--acc) 42%, var(--b)) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 11%, transparent),
+              0 12px 36px rgb(0 0 0 / .08);
+}
+
+/* 场景入口：无框文字行，居中排一行。
+   曾经是两列网格 —— 5 个入口会剩一个落单挂在左下角，版面就歪了；而条数本身
+   随权限变（sceneChips 按可见性算），任何写死的列数都会在某个账号下塌掉。 */
+html[data-family="ivy"] .cc-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  max-width: 720px;
+}
+html[data-family="ivy"] .cc-scene {
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--t2) !important;
+}
+html[data-family="ivy"] .cc-scene:hover {
+  background: var(--bg2) !important;
+  color: var(--t) !important;
+  transform: none !important;
+}
+@media (max-width: 640px) {
+  html[data-family="ivy"] .cc-scenes { max-width: 100%; }
+}
+
+
+/* ── ⑦ Markdown 正文：让层级由字重和留白表达，不由线条 ────────────────────
+   基线样式（含类名定义）在 workbench.css 的「Markdown 报告」一节。 */
+html[data-family="ivy"] .md-h1 {
+  border-bottom: none !important;
+  padding-bottom: 0 !important;
+  font-size: 1.35em;
+}
+html[data-family="ivy"] .md-h2 { font-size: 1.15em; margin-top: 1.6em; }
+html[data-family="ivy"] .md-h3 { color: var(--t) !important; }
+/* 代码块：去框，只留一层 wash 底 */
+html[data-family="ivy"] .md-pre { border: none !important; background: var(--bg2) !important; }
+/* 表格：表头一条实线 + 行发丝线，去掉强调色那条 2px 粗线 */
+html[data-family="ivy"] .md-th { border-bottom: 1px solid var(--b) !important; }
+html[data-family="ivy"] .md-tr { border-bottom: 1px solid var(--b) !important; }
+/* 列表符号回归中性 —— 每一个圆点都是强调色的话，强调色就不强调了 */
+html[data-family="ivy"] .md-bullet { color: var(--t3) !important; }
+html[data-family="ivy"] .md-quote { border-left-color: var(--b2) !important; font-style: normal; }
+html[data-family="ivy"] .md-hr { border-top-color: var(--b) !important; }
+/* 段间距。基线是 6px 的 .md-gap —— 在 16px/1.8 的正文里，段与段之间几乎贴着，
+   一屏下来就是一堵字墙（用户的原话是"凌乱"）。对比 ChatGPT：它的段距接近一个
+   整行。列表项之间同理松一档。 */
+html[data-family="ivy"] .md-gap { height: 15px; }
+html[data-family="ivy"] .md-li { line-height: 1.8; margin: 3px 0; }
+html[data-family="ivy"] .md-quote { margin: 10px 0; padding: 2px 0 2px 14px; }
+
+
+/* ── ⑧ 侧栏项：选中态由左侧色条改为整块淡底 ──────────────────────────────
+   一条 2px 的竖线在无边框语境里显得很突兀（它是"线条风"的语汇）；整块淡底
+   才是 ChatGPT / Finder 那种选中表达。 */
+html[data-family="ivy"] .ni {
+  border-left-color: transparent !important;
+  border-radius: 8px;
+  margin: 1px 8px;
+  padding-left: 10px;
+}
+html[data-family="ivy"] .ni.active {
+  border-left-color: transparent !important;
+  background: var(--bg3) !important;
+  color: var(--t) !important;
+}
+html[data-family="ivy"] .sb.collapsed .ni { margin: 1px 6px; }
+html[data-family="ivy"] .sb.collapsed .ni.active { border-right-color: transparent !important; }

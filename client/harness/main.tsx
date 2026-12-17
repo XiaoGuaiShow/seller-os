@@ -1,14 +1,12 @@
 // 验证台入口 —— 渲染**真实的 <App/>**，只把 HTTP 层换成假的。
 //
 // 用法：`npx vite --config vite.harness.config.ts`，然后
-//   http://127.0.0.1:5199/?t=quiet-light&r=/console
-//   ?t = 主题 id（默认 ivy-light，stored 使用浏览器已有偏好）
+//   http://127.0.0.1:5199/?r=/console
 //   ?r = 初始路由（默认 /console）
 //
 // 和产品的唯一差别是 mockApi 换掉了 axios 适配器与 /api 的 fetch。
 // 组件树、路由、懒加载、样式引入顺序全部走 src/main.tsx 的真实路径。
 import { installMockApi } from "./mockApi";
-import { MIGRATION, MIGRATION_KEY } from "../src/lib/themes";
 
 installMockApi();
 
@@ -20,34 +18,15 @@ if (location.pathname !== route) {
   history.replaceState(null, "", route + location.search);
 }
 
-// 主题：绕开一次性迁移，直接钉死，方便逐套对比。
-// **?t=none —— 装成一台全新的浏览器**：主题和迁移版本号都不写，走 src/main 里
-// 「没存过就吃 DEFAULT_THEME」那条路。改默认主题时只有这样才验得到，钉死一个 id
-// 验的永远是"钉的那个"，不是默认值。
-const theme = q.get("t") || "ivy-light";
-// ?t=mig:<主题> —— 装成停在某个旧默认上、还没跑过这次迁移的老用户：看换默认主题的一次性提示条
-if (theme.startsWith("mig:")) {
-  localStorage.setItem("seller-os.theme", theme.slice(4));
-  localStorage.removeItem(MIGRATION_KEY);
-} else if (theme === "none") {
-  localStorage.removeItem("seller-os.theme");
-  localStorage.removeItem(MIGRATION_KEY);
-} else if (theme !== "stored") {
-  localStorage.setItem("seller-os.theme", theme);
-  // 写**当前**迁移版本号（以前写死 "3"：每推一版迁移，钉的 ?t=ivy-light 就被迁移换走，截到的其实是新默认）
-  localStorage.setItem(MIGRATION_KEY, MIGRATION);
-}
-// 侧栏默认展开，否则截图里全是收起态；?sb=collapsed 用来验收起态
-// （收起态有自己一套 .sb.collapsed 规则，点一下按钮再截图只会拍到动画中间帧）。
-if (theme !== "stored") {
+// 未指定侧栏状态时沿用浏览器偏好，以便验证刷新后的行为。
+if (q.has("sb")) {
   localStorage.setItem("seller-os.sidebar.collapsed", q.get("sb") === "collapsed" ? "1" : "0");
 }
 
 // 模拟首次访问，跳过验证台预设的偏好和引导记录。
 const fresh = q.get("wn") === "fresh";
 if (fresh) {
-  for (const k of ["lingxing.ui.v1", "seller-os-home-tab", "seller-os.theme",
-                   "seller-os.shell", "seller-os-tour:/dashboard", "seller-os-tour:/console"]) {
+  for (const k of ["lingxing.ui.v1", "seller-os-home-tab", "seller-os-tour:/dashboard", "seller-os-tour:/console"]) {
     localStorage.removeItem(k);
   }
 }
@@ -56,7 +35,7 @@ if (fresh) {
 // 直接标记成"看过了"。（真实使用中它只出现一次，不是常态。）
 if (!fresh) {
   for (const p of ["/console", "/dashboard", "/market", "/tools", "/agents",
-                   "/terminal", "/listing", "/skill-hub", "/hub-settings"]) {
+                   "/servmon", "/listing", "/skill-hub", "/hub-settings"]) {
     localStorage.setItem("seller-os-tour:" + p, "1");
   }
 }

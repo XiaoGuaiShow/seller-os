@@ -3,7 +3,7 @@
 
     python3 harness/shot.py <url> <宽> <高> <out.png|-> ["JS 表达式"] [表达式后再等几秒] ["等待后再跑的 JS"]
 
-    python3 harness/shot.py "http://127.0.0.1:5199/?t=quiet-light&r=/console" 390 844 mob.png \
+    python3 harness/shot.py "http://127.0.0.1:5199/?r=/console" 390 844 mob.png \
         "JSON.stringify({w:document.documentElement.clientWidth, sw:document.documentElement.scrollWidth})"
 
 **为什么不能直接用 `google-chrome --headless --window-size=390,844 --screenshot`**：

@@ -83,7 +83,7 @@ export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, fo
   return (
     <>
       {/*
-        * `scrolled` = 还没滚到底。底部那层渐隐（静谧/琉璃皮肤的 .cc-thread-wrap::after）只在
+        * `scrolled` = 还没滚到底。底部那层渐隐（.cc-thread-wrap::after）只在
         * 这时候才该出现 —— 它的意思是"下面还有，正滚过去"。已经到底了还罩着，就变成把**最后
         * 那点内容**（回答的末行、「复制/重新生成」那一行）蒙上一层灰，看起来像渲染糊了。
         */}

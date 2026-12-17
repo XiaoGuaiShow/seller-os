@@ -3,14 +3,7 @@
  *  agents 是移植进来的 claudecodeui，用的是 shadcn 那套 HSL 变量
  *  （`--background: 222 84% 5%` 这种三元组）；ops 用的是自己的 `--bg/--acc/--t`。
  *  这个文件把前者按后者算出来，inline 打在 `#agents-root` 上。
- *
- *  **这里以前手抄了 16 套调色板的 hex。** 那是第三份副本（另外两份在
- *  workbench.css 和 MainLayout.tsx），而且已经漂了：deep-space / smoke-gold /
- *  catppuccin / hermes 四套的 acc 和 CSS 里根本不是一个色，hermes 一个是橙
- *  一个是绿。现在改成**运行时读 `<html>` 上实际生效的变量** —— 新增主题时
- *  这个文件一个字都不用改，也不可能再漂。
  */
-import { themeMode } from '../../lib/themes';
 
 function hexToHsl(hex: string): string {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
@@ -63,18 +56,8 @@ function readColor(cs: CSSStyleDeclaration, name: string, fallback: string): str
   return m ? rgbToHsl(+m[1], +m[2], +m[3]) : hexToHsl(fallback);
 }
 
-export function applySellerOSTheme(themeName: string, target?: HTMLElement): void {
-  const root = target ?? document.documentElement;
-  // 读 <html> 上实际生效的那套 —— 调用方保证 data-theme 已经写好了
-  // （MainLayout.selectTheme 先 setAttribute 再 dispatch，getComputedStyle
-  //  本身会强制一次样式重算，所以同一 tick 读到的就是新值）。
+export function applySellerOSTheme(root: HTMLElement): void {
   const cs = getComputedStyle(document.documentElement);
-  const isLight = themeMode(themeName) === 'light';
-
-  // `.dark` 只由这里写。ThemeContext 以前也写一份，两处算出不同结果时会出现
-  // 「HSL 变量已经是浅色、.dark 还挂着」的撕裂。
-  root.classList.toggle('dark', !isLight);
-
   const bg     = readColor(cs, '--bg',  '#0c0c0c');
   const bg1    = readColor(cs, '--bg1', '#111111');
   const bg2    = readColor(cs, '--bg2', '#161616');
@@ -82,8 +65,6 @@ export function applySellerOSTheme(themeName: string, target?: HTMLElement): voi
   const fg     = readColor(cs, '--t',   '#e8e8e8');
   const fgMut  = readColor(cs, '--t2',  '#a8a8a8');
   const acc    = readColor(cs, '--acc', '#4ade80');
-  // 主按钮色：主题可以单独声明 --ag-primary（朱墨：主按钮是墨、--acc 是朱红数据色），没声明就跟 --acc
-  const primary = cs.getPropertyValue('--ag-primary').trim() ? readColor(cs, '--ag-primary', '#4ade80') : acc;
 
   const vars: Record<string, string> = {
     '--background':             bg,
@@ -92,14 +73,14 @@ export function applySellerOSTheme(themeName: string, target?: HTMLElement): voi
     '--card-foreground':        fg,
     '--popover':                bg1,
     '--popover-foreground':     fg,
-    '--primary':                primary,
-    '--primary-foreground':     isLight ? '0 0% 100%' : bg,
+    '--primary':                acc,
+    '--primary-foreground':     '0 0% 100%',
     '--secondary':              bg2,
     '--secondary-foreground':   fg,
     '--muted':                  bg2,
     '--muted-foreground':       fgMut,
     '--accent':                 acc,
-    '--accent-foreground':      isLight ? '0 0% 100%' : bg,
+    '--accent-foreground':      '0 0% 100%',
     '--destructive':            '0 63% 31%',
     '--destructive-foreground': fg,
     '--border':                 border,

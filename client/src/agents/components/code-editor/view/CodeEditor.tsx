@@ -9,7 +9,7 @@ import { useCodeEditorSettings } from '../hooks/useCodeEditorSettings';
 import { useEditorKeyboardShortcuts } from '../hooks/useEditorKeyboardShortcuts';
 import type { CodeEditorFile } from '../types/types';
 import { createMinimapExtension, createScrollToFirstChunkExtension, getLanguageExtensions } from '../utils/editorExtensions';
-import { getEditorStyles } from '../utils/editorStyles';
+import { editorStyles } from '../utils/editorStyles';
 import { createEditorToolbarPanelExtension } from '../utils/editorToolbarPanel';
 import CodeEditorFooter from './subcomponents/CodeEditorFooter';
 import CodeEditorHeader from './subcomponents/CodeEditorHeader';
@@ -43,7 +43,6 @@ export default function CodeEditor({
   const [markdownPreview, setMarkdownPreview] = useState(false);
 
   const {
-    isDarkMode,
     wordWrap,
     minimapEnabled,
     showLineNumbers,
@@ -76,10 +75,9 @@ export default function CodeEditor({
         file,
         showDiff,
         minimapEnabled,
-        isDarkMode,
       })
     ),
-    [file, isDarkMode, minimapEnabled, showDiff],
+    [file, minimapEnabled, showDiff],
   );
 
   const scrollToFirstChunkExtension = useMemo(
@@ -155,7 +153,6 @@ export default function CodeEditor({
   if (loading) {
     return (
       <CodeEditorLoadingState
-        isDarkMode={isDarkMode}
         isSidebar={isSidebar}
         loadingText={t('loading', { fileName: file.name })}
       />
@@ -189,7 +186,7 @@ export default function CodeEditor({
 
   return (
     <>
-      <style>{getEditorStyles(isDarkMode)}</style>
+      <style>{editorStyles}</style>
       <div className={outerContainerClassName}>
         <div className={innerContainerClassName}>
           <CodeEditorHeader
@@ -222,7 +219,7 @@ export default function CodeEditor({
           />
 
           {saveError && (
-            <div className="border-b border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300">
+            <div className="border-b border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-700">
               {saveError}
             </div>
           )}
@@ -233,7 +230,6 @@ export default function CodeEditor({
               onChange={setContent}
               markdownPreview={markdownPreview}
               isMarkdownFile={isMarkdownFile}
-              isDarkMode={isDarkMode}
               fontSize={fontSize}
               showLineNumbers={showLineNumbers}
               extensions={extensions}

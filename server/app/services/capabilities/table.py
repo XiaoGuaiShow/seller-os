@@ -26,7 +26,7 @@ from dataclasses import dataclass
 BOARDS: dict[str, tuple[str, str, str]] = {
     "amazon": ("ASIN 审计", "tools", "/tools"),
     "ad_audit": ("广告审计", "tools", "/tools"),
-    "monitor": ("服务器监控", "servmon", "/servmon"),
+    "monitor": ("AI 用量与账号", "servmon", "/servmon"),
     "skill": ("技能管理", "skill-hub", "/capabilities"),
     "skill_market": ("能力市场", "skill-hub", "/capabilities"),
     "skill_tools": ("技能运行", "tools", "/capabilities"),
@@ -79,12 +79,6 @@ GET /api/ad-audit/{job_id} | ad_audit.get | R0 | 广告审计结果 | 查一条�
 GET /api/ad-audit/{job_id}/evidence | ad_audit.evidence | R0 | 广告审计证据 | 看一条结论背后的原始数据行
 GET /api/ad-audit/{job_id}/download | ad_audit.download | R0 | 下载广告审计 | 导出广告审计文件
 POST /api/ad-audit/{job_id}/cancel | ad_audit.cancel | R2 | 停止广告审计 | 停掉一条正在跑的广告审计
-GET /api/monitor/snapshot | monitor.snapshot | R0 | 服务器快照 | CPU、内存、磁盘、网络 | legacy=monitor_snapshot
-GET /api/monitor/services | monitor.services | R0 | 服务状态 | systemd 服务状态 | legacy=monitor_services
-GET /api/monitor/logs | monitor.logs | R0 | 访问日志 | nginx 访问日志最近若干行
-GET /api/monitor/processes | monitor.processes | R0 | 进程列表 | 服务器进程及影响说明
-POST /api/monitor/processes/stop | monitor.stop | R4 | 停止进程/服务 | 会直接停掉线上服务，只能在服务器监控页由人操作
-POST /api/monitor/processes/start | monitor.start | R4 | 启动服务 | 启停服务只能在服务器监控页由人操作
 GET /api/monitor/token-usage | monitor.token_usage | R0 | Token 用量 | 各来源 Token 用量与费用 | legacy=monitor_token_usage
 GET /api/monitor/quota | monitor.quota | R0 | AI 额度 | 各家 AI 命令行（Claude Code / Codex / Antigravity / Grok）的订阅额度：每个窗口剩多少、多久后重置；读不到时给原因和下一步（读缓存，不起进程）
 POST /api/monitor/quota/refresh | monitor.quota_refresh | R1 | 刷新 AI 额度 | 马上起各家命令行重读一遍额度（不花额度；10 秒冷却，最慢约 1 分钟）
@@ -93,7 +87,7 @@ GET /api/monitor/accounts | monitor.accounts | R0 | AI 命令行账号 | 各家 
 POST /api/monitor/accounts/refresh | monitor.accounts_refresh | R1 | 刷新各账号额度 | 起官方命令行把每个账号的额度重读一遍（不花额度）
 POST /api/monitor/accounts/settings | monitor.accounts_settings | R2 | 改自动切换设置 | 开关「额度快用完时自动切到剩得最多的账号」、改触发阈值、开关「撞上限后自动接着做」
 DELETE /api/monitor/accounts/login/{login_id} | monitor.accounts_login_cancel | R2 | 取消登录 | 放弃一次还没贴验证码的账号登录（杀掉登录进程、删临时目录）
-POST /api/monitor/accounts/{provider}/login | monitor.accounts_login | R4 | 登录新账号 | 要人在浏览器里授权并贴回验证码（或输入一次性码）；这些是登录凭据，不经对话（不发给模型），只能在服务器监控页由人操作
+POST /api/monitor/accounts/{provider}/login | monitor.accounts_login | R4 | 登录新账号 | 要人在浏览器里授权并贴回验证码（或输入一次性码）；这些是登录凭据，不经对话（不发给模型），请在「AI 用量与账号」页面手动操作
 POST /api/monitor/accounts/{provider}/terminal-hook | monitor.accounts_terminal_hook | R3 | 终端会话撞上限自动续 | 在服务器上那一家命令行的用户设置里装 / 卸 ops 的撞上限钩子：终端里开的会话撞上限后自动换号或等重置再接着做（会改那一家的设置文件）
 POST /api/monitor/accounts/{provider}/{account_id}/switch | monitor.accounts_switch | R3 | 切换账号 | 把这台服务器上这一家命令行（Claude Code / Codex）当前用的订阅账号换成另一个已存的账号（所有会话下一条消息起生效，对话和记忆不受影响；可再切回来）
 POST /api/monitor/accounts/{provider}/{account_id}/name | monitor.accounts_rename | R2 | 给账号改备注名 | 只改显示用的名字
@@ -442,7 +436,7 @@ LEGACY_RISK: dict[str, str] = {
     "listing_start_copy_job": "R1", "listing_get_copy_job": "R0",
     "deep_keyword_competition": "R1", "deep_competitor_lookup": "R1",
     "deep_analysis_history": "R0", "deep_generate_report": "R1", "deep_traffic_diagnosis": "R1",
-    "monitor_snapshot": "R0", "monitor_services": "R0", "monitor_token_usage": "R0",
+    "monitor_token_usage": "R0",
     "skill_tools_list": "R0",
     "lingxing_status": "R0", "bi_query": "R0", "store_inventory": "R0", "store_profit": "R0",
     "bi_margin_diagnosis": "R0", "keyword_strategy": "R1", "launch_check": "R1",

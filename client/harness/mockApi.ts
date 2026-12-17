@@ -170,7 +170,7 @@ const TURNS = [
       "",
       "参考的竞品页在 [这里](https://www.amazon.com/dp/B0EXAMPLE1)，原图也留一份：",
       "",
-      "/art/bg.png",
+      "/selleros.png",
       "",
       "要我把这三条改动生成待审批工单吗？",
     ].join("\n"),
@@ -206,7 +206,7 @@ const DEMO_PLAN = {
       selling_point: "一箱装下两周行李", headline: "PACK TWO WEEKS", asset_mode: "generate",
       text_on_image: true, canvas: "2000x2000", evidence: "容量实测",
       render_prompt: "hero feature poster", slot: "sub1", role: "核心利益",
-      final_url: "/art/bg.png", base_url: "/art/bg.png",
+      final_url: "/selleros.png", base_url: "/selleros.png",
       product_source_url: "https://example.com/p.jpg",
       human_reviewed: true, render_qa: { ready: true, score: 92 },
     },
@@ -944,7 +944,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     categories: { amazon: 2 },
   }],
   ["/skill-tools/runs", { runs: [] }],
-  ["/skill/settings", { snapshot_retention: 20, trash_ttl_days: 30, autosave_debounce_ms: 600, theme: "light" }],
+  ["/skill/settings", { snapshot_retention: 20, trash_ttl_days: 30, autosave_debounce_ms: 600 }],
   ["/skill/bundled", [
     { name: "amazon/amazon-ad-campaign-optimization-xlsx", current: "1.0.0", bundled: "1.1.0",
       digest: "preview", conflicts: [], changes: [{ path: "SKILL.md", diff: "- 旧表\n+ 仅允许本次任务的 plan.xlsx" }] },
@@ -1349,7 +1349,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     // 触发条件（Docker 按钮拆掉后，这里要能验出取代它的是重试 + 浏览器提示）。
     scrape_data: JSON.stringify({
       title: "便携旅行收纳箱", bullets: ["硬壳防摔", "可扩容 8L"], images: [],
-      reference_images: ["/art/bg.png"], scrape_source: "sorftime",
+      reference_images: ["/selleros.png"], scrape_source: "sorftime",
       full_images_available: false, browser_available: false,
       scrape_notes: ["Amazon 直连 5 次都被反爬拦截", "本机没装 Chrome / Chromium，跳过浏览器渲染"],
     }),
@@ -1381,17 +1381,6 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 用 ?vt=1|2|3 切档来验徽标与文案——默认给 T3，因为它是最容易被误当成
   // "功能坏了"的那一档，也是最需要盯住渲染的。
   // 使用手册对话框：文档目录 + 正文。
-  // 服务器终端：两列栅格（终端列表 + 终端）。第三栏「会话内容快照」已移除，
-  // 这里要能验出终端确实铺满了右边、没留白。
-  ["/terminal/live/sessions", { sessions: [
-    { id: "s-1", title: "默认终端", cwd: "/root", status: "running", archived: false,
-      created_at: 1755400000, updated_at: 1755400000 },
-  ] }],
-  // 字段名照抄 server/app/routers/terminal.py 的 get_live_history —— 少一个 items
-  // 前端就是 `data.items.length` 直接崩，整页变「页面渲染出错」。
-  ["/terminal/live/sessions/s-1/history", { items: [], total: 0 }],
-  ["/terminal/status", { active: true, running: true, url: "" }],
-  ["/terminal/bash-history", { items: [] }],
   // 知识库工作台：页头统计 + 四个标签。
   // 字段名照抄 client.ts 的 BrainFileItem —— 这里原来写的是 `title`，组件读的是
   // `name`，于是文件名整列都是空的（渲染出来只剩一个删除叉），漏验了一整块。
@@ -1409,12 +1398,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/brain/chat/status", { configured: true, home: true, label: "SellerAgent 内置知识库", provider: "ivyea-agent",
                            model: "deepseek-v4-pro", mode: "native" }],
   ["/brain/overview", { ready: { db_ready: true, embed_ready: true, actions: [], hint: "" }, counts: {} }],
-  // 服务器监控 / 资讯 / 分析工具：字段名照抄各自的 response model。
+  // AI 用量与账号 / 资讯 / 分析工具：字段名照抄各自的 response model。
   // 这三个页面此前在验证台里整页崩溃 —— 那是 mock 缺字段，不是页面坏了；
   // 但也说明它们在真实降级场景下同样脆弱（见 CHANGELOG 的加固条目）。
   // AI 额度（components/quota）。四家的状态照 2026-12-09 本机真跑的结果摆：
   // Claude 正常两个窗口、Codex 登录失效、Antigravity 只有周窗口、Grok 没登录 —— 正常 / 出错两种卡都要看得到。
   // 账号是虚构的（真实账号是用户的私人邮箱）。时间按「现在」往后推，倒计时才是活的。
+  ["/settings/ai-log", { calls: [
+    { ts: "2026-12-17T09:15:00", ok: true, provider: "示例模型", chars: 160, failures: [] },
+  ] }],
   ["/monitor/quota", () => {
     const now = Date.now() / 1000;
     const win = (key: string, label: string, used: number, inH: number, scope = "") =>
@@ -1425,32 +1417,20 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
           windows: [win("session", "当前会话（5 小时）", 83, 2.6), win("weekly", "本周（全部模型）", 56, 129, "全部模型")],
           fetched_at: now - 420, took_ms: 4800 },
         { id: "codex", label: "Codex", status: "error", windows: [], left_pct: null, error_kind: "auth_expired",
-          error: "Codex 的登录失效了", next_step: "在服务器终端运行 codex login 重新登录",
+          error: "Codex 的登录失效了", next_step: "请管理员在运行 SellerOS 的环境中执行 codex login 重新登录",
           raw: "failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized; content-type=application/json; body={\"error\":{\"message\":\"Could not parse your authentication token. Please try signing in again.\"}}",
           fetched_at: now - 420, took_ms: 2700 },
         { id: "antigravity", label: "Antigravity", status: "ok", plan: "", account: "", left_pct: 45.11,
           windows: [win("weekly:gemini models", "本周 · Gemini Models", 54.89, 150.8, "Gemini 4 Hydrogen")],
           fetched_at: now - 420, took_ms: 5700 },
         { id: "grok", label: "Grok", status: "error", windows: [], left_pct: null, error_kind: "not_logged_in",
-          error: "Grok 没登录", next_step: "在服务器终端运行 grok login", raw: "Authentication required",
+          error: "Grok 没登录", next_step: "请管理员在运行 SellerOS 的环境中执行 grok login", raw: "Authentication required",
           fetched_at: now - 420, took_ms: 8300 },
       ],
       refreshed_at: now - 420, next_at: now + 23 * 60, auto: true, thresholds: [20, 10, 5], interval_min: [20, 40],
       low: [{ provider: "claude", key: "session", threshold: 20 }],
     };
   }],
-  ["/monitor/snapshot", {
-    cpu: { percent: 12.5, count: 2, load_1m: 0.4, load_5m: 0.3, load_15m: 0.2 },
-    memory: { total: 3999997952, used: 2200000000, available: 1700000000, percent: 55.1, percent_used_raw: 58.2 },
-    disk: { total: 52000000000, used: 31000000000, free: 21000000000, percent: 59.6,
-            total_hardware: 53687091200, percent_hardware: 57.7 },
-    network: { bytes_sent_total: 12000000, bytes_recv_total: 34000000,
-               bytes_sent_rate: 1200, bytes_recv_rate: 3400, interface: "eth0" },
-    uptime_seconds: 864000,
-  }],
-  ["/monitor/services", []],
-  ["/monitor/processes", []],
-  ["/monitor/logs", { lines: [] }],
   // Token 统计面板。**数据是真机 /api/monitor/token-usage 的真实快照**，不是编的：
   // 这一屏要验的恰恰是量级关系（缓存占了 99%，总计必然远大于输入+输出），
   // 随手编一组"好看"的数只会把口径 bug 验没了。
@@ -2260,7 +2240,7 @@ function GA_VIEW() {
     row("ivyea", "SellerAgent", { version: "1.16.12", model: "deepseek-flash", capabilities: caps(true, true) }),
     row("claude", "Claude Code", { version: "2.1.337", account: "Claude 账号" }),
     row("codex", "Codex", { version: "0.142.5", logged_in: false, ready: false,
-                            problem: "装好了，还没登录", fix: "在服务器终端运行 codex login" }),
+                            problem: "装好了，还没登录", fix: "请管理员在运行 SellerOS 的环境中执行 codex login" }),
     row("antigravity", "Antigravity", { version: "1.5.27" }),
     row("hermes", "Hermes", { installed: false, ready: false, path: "", problem: "没安装", fix: "按 Hermes 官方说明安装",
                               capabilities: caps(false) }),
@@ -2440,7 +2420,7 @@ function LST_REFS_VIEW() {
   return {
     scraped: [], white_product_source: "/api/listing/images/p-demo/white.png", roles: LST_ROLES,
     uploaded: Object.entries(LST.roles).map(([filename, role]) => ({
-      filename, url: "/art/bg.png", white_ready: role === "primary", role })),
+      filename, url: "/selleros.png", white_ready: role === "primary", role })),
   };
 }
 const LST_COPY = {

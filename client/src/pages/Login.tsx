@@ -60,7 +60,7 @@ export default function Login() {
 
   return (
     <div className="login-wrap">
-      {/* 品牌区：只有常春藤主题、宽屏才显示（refine.css §v4.1f）。纯装饰，读屏跳过。
+      {/* 品牌区：仅宽屏显示（refine.css §v4.1f）。纯装饰，读屏跳过。
           右下那组浮卡是「工作台长什么样」的示意图，数字是示意，不对应任何真实店铺。 */}
       <aside className="login-art" aria-hidden>
         <div className="login-art-brand"><BrandLogo />{BRAND.name}</div>
@@ -104,8 +104,6 @@ export default function Login() {
         <h1>{isReg ? "注册账号" : "欢迎回来"}</h1>
         <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : BRAND.tagline}</p>
 
-        {/* 字段这一组：只有朱墨的手机版把它排成贴底的白色面板；其他主题 display: contents，等于没有这层 */}
-        <div className="login-fields">
         <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
         <input
           id="login-user"
@@ -142,7 +140,6 @@ export default function Login() {
           ) : (
             <>没有账号？<a role="button" tabIndex={0} onClick={() => { setMode("register"); setError(null); setNotice(null); }}>注册一个</a></>
           )}
-        </div>
         </div>
       </form>
     </div>

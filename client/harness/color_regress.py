@@ -39,7 +39,7 @@ ROUTES = [
     "/store?tab=ads", "/store?tab=profit", "/store?tab=inventory", "/store?tab=promo", "/store?tab=tickets",
     "/playbook", "/tools", "/deep-analysis", "/listing", "/image-translate", "/inbox", "/approvals", "/automation",
     "/servmon", "/hub-settings", "/console", "/capabilities", "/skill-hub", "/agents", "/brain", "/users",
-    "/terminal", "/asin/B0TEST0001",
+    "/asin/B0TEST0001",
 ]
 
 # 在页面里跑：收集每个带文字 / 有色底 / 有色边的元素的颜色。颜色一律先画到 1×1 canvas 上

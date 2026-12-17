@@ -98,44 +98,6 @@
       --safe-area-inset-left: constant(safe-area-inset-left);
     }
   }
-
-  /* .dark 这个 class 是打在 #agents-root 自身上的（见 utils/sellerOsTheme.ts），
-     所以写成 #agents-root.dark 而不是后代选择器。同样不能是裸 .dark —— 理由同上。 */
-  #agents-root.dark {
-    /* SellerOS 暗夜主题色系 */
-    --background: 0 0% 5%;           /* #0c0c0c */
-    --foreground: 0 0% 91%;          /* #e8e8e8 */
-    --card: 0 0% 7%;                 /* #111111 */
-    --card-foreground: 0 0% 91%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 91%;
-    --primary: 142 69% 58%;          /* #4ade80 绿色强调 */
-    --primary-foreground: 0 0% 5%;
-    --secondary: 0 0% 9%;            /* #161616 */
-    --secondary-foreground: 0 0% 91%;
-    --muted: 0 0% 9%;
-    --muted-foreground: 0 0% 66%;    /* #a8a8a8 */
-    --accent: 142 69% 58%;
-    --accent-foreground: 0 0% 5%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 91%;
-    --border: 0 0% 15%;              /* #262626 */
-    --input: 0 0% 15%;
-    --ring: 142 69% 58%;
-    --radius: 0.25rem;
-
-    /* Nav tokens */
-    --nav-glass-bg: 0 0% 7% / 0.75;
-    --nav-glass-blur: 20px;
-    --nav-glass-saturate: 1.4;
-    --nav-tab-glow: 142 69% 58% / 0.20;
-    --nav-tab-ring: 142 69% 58% / 0.12;
-    --nav-float-shadow: 0 0% 0% / 0.40;
-    --nav-float-ring: 0 0% 15% / 0.4;
-    --nav-divider-color: 0 0% 15% / 0.6;
-    --nav-input-bg: 0 0% 9% / 0.6;
-    --nav-input-focus-ring: 142 69% 58% / 0.22;
-  }
 }
 
 @layer base {
@@ -326,42 +288,7 @@
     background-color: hsl(var(--muted-foreground) / 0.8);
   }
   
-  /* Dark mode scrollbar styles */
-  #agents-root .dark .scrollbar-thin {
-    scrollbar-color: rgba(156, 163, 175, 0.5) transparent;
-  }
-  
-  #agents-root .dark .scrollbar-thin::-webkit-scrollbar-track {
-    background: rgba(31, 41, 55, 0.3);
-  }
-  
-  #agents-root .dark .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: rgba(156, 163, 175, 0.5);
-    border-radius: 3px;
-  }
-  
-  #agents-root .dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(156, 163, 175, 0.7);
-  }
-  
   /* Global scrollbar styles for main content areas */
-  #agents-root .dark::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  
-  #agents-root .dark::-webkit-scrollbar-track {
-    background: rgba(31, 41, 55, 0.5);
-  }
-  
-  #agents-root .dark::-webkit-scrollbar-thumb {
-    background-color: rgba(107, 114, 128, 0.5);
-    border-radius: 4px;
-  }
-  
-  #agents-root .dark::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(107, 114, 128, 0.7);
-  }
   
   /* Firefox scrollbar styles */
   #agents-root {
@@ -381,91 +308,16 @@
     outline-offset: 2px;
   }
   
-  /* Fix checkbox appearance in dark mode */
-  #agents-root .dark input[type="checkbox"] {
-    background-color: rgb(31 41 55); /* gray-800 */
-    border-color: rgb(75 85 99); /* gray-600 */
-    color: rgb(37 99 235); /* blue-600 */
-    color-scheme: dark;
-  }
-  
-  #agents-root .dark input[type="checkbox"]:checked {
-    background-color: rgb(37 99 235); /* blue-600 */
-    border-color: rgb(37 99 235); /* blue-600 */
-  }
-  
-  #agents-root .dark input[type="checkbox"]:focus {
-    --tw-ring-color: rgb(59 130 246); /* blue-500 */
-    --tw-ring-offset-color: rgb(31 41 55); /* gray-800 */
-  }
-  
-  /* Fix radio button appearance in dark mode */
-  #agents-root .dark input[type="radio"] {
-    background-color: rgb(31 41 55); /* gray-800 */
-    border-color: rgb(75 85 99); /* gray-600 */
-    color: rgb(37 99 235); /* blue-600 */
-    color-scheme: dark;
-  }
-  
-  #agents-root .dark input[type="radio"]:checked {
-    background-color: rgb(37 99 235); /* blue-600 */
-    border-color: rgb(37 99 235); /* blue-600 */
-  }
-  
-  #agents-root .dark input[type="radio"]:focus {
-    --tw-ring-color: rgb(59 130 246); /* blue-500 */
-    --tw-ring-offset-color: rgb(31 41 55); /* gray-800 */
-  }
-  
-  /* Ensure textarea text is always visible in dark mode */
   #agents-root textarea {
-    color-scheme: light dark;
+    color-scheme: light;
   }
   
-  #agents-root .dark textarea {
-    color: rgb(243 244 246) !important; /* gray-100 */
-    -webkit-text-fill-color: rgb(243 244 246) !important;
-    caret-color: rgb(243 244 246) !important;
-  }
-  
-  /* Fix for focus state in dark mode */
-  #agents-root .dark textarea:focus {
-    color: rgb(243 244 246) !important;
-    -webkit-text-fill-color: rgb(243 244 246) !important;
-  }
-  
-  /* Fix for iOS/Safari dark mode textarea issues */
   @supports (-webkit-touch-callout: none) {
-    #agents-root .dark textarea {
-      background-color: transparent !important;
-      color: rgb(243 244 246) !important;
-      -webkit-text-fill-color: rgb(243 244 246) !important;
-    }
-    
-    #agents-root .dark textarea:focus {
-      background-color: transparent !important;
-      color: rgb(243 244 246) !important;
-      -webkit-text-fill-color: rgb(243 244 246) !important;
-    }
   }
   
   /* Ensure parent container doesn't override textarea styles */
-  #agents-root .dark .bg-gray-800 textarea {
-    color: rgb(243 244 246) !important;
-    -webkit-text-fill-color: rgb(243 244 246) !important;
-  }
-  
-  /* Fix focus-within container issues in dark mode */
-  #agents-root .dark .focus-within\:ring-2:focus-within {
-    background-color: rgb(31 41 55) !important; /* gray-800 */
-  }
   
   /* Ensure textarea remains transparent with visible text */
-  #agents-root .dark textarea.bg-transparent {
-    background-color: transparent !important;
-    color: rgb(243 244 246) !important;
-    -webkit-text-fill-color: rgb(243 244 246) !important;
-  }
   
   /* Fix placeholder text color to be properly gray */
   #agents-root textarea::placeholder {
@@ -473,17 +325,7 @@
     opacity: 1 !important;
   }
   
-  #agents-root .dark textarea::placeholder {
-    color: rgb(75 85 99) !important; /* gray-600 - darker gray */
-    opacity: 1 !important;
-  }
-  
   /* More specific selector for chat input textarea */
-  #agents-root .dark .bg-gray-800 textarea::placeholder, #agents-root .dark textarea.bg-transparent::placeholder {
-    color: rgb(75 85 99) !important; /* gray-600 - darker gray */
-    opacity: 1 !important;
-    -webkit-text-fill-color: rgb(75 85 99) !important;
-  }
   
   /* Custom class for chat input placeholder */
   #agents-root .chat-input-placeholder::placeholder {
@@ -491,31 +333,14 @@
     opacity: 1 !important;
   }
 
-  #agents-root .dark .chat-input-placeholder::placeholder {
-    color: rgb(75 85 99) !important;
-    opacity: 1 !important;
-    -webkit-text-fill-color: rgb(75 85 99) !important;
-  }
-
   #agents-root .chat-input-placeholder::-webkit-input-placeholder {
     color: rgb(156 163 175) !important;
     opacity: 1 !important;
-  }
-
-  #agents-root .dark .chat-input-placeholder::-webkit-input-placeholder {
-    color: rgb(75 85 99) !important;
-    opacity: 1 !important;
-    -webkit-text-fill-color: rgb(75 85 99) !important;
   }
   
   /* WebKit specific placeholder styles */
   #agents-root textarea::-webkit-input-placeholder {
     color: rgb(156 163 175) !important;
-    opacity: 1 !important;
-  }
-  
-  #agents-root .dark textarea::-webkit-input-placeholder {
-    color: rgb(75 85 99) !important; /* gray-600 - darker gray */
     opacity: 1 !important;
   }
   
@@ -525,19 +350,9 @@
     opacity: 1 !important;
   }
   
-  #agents-root .dark textarea::-moz-placeholder {
-    color: rgb(75 85 99) !important; /* gray-600 - darker gray */
-    opacity: 1 !important;
-  }
-  
   /* IE/Edge specific placeholder styles */
   #agents-root textarea:-ms-input-placeholder {
     color: rgb(156 163 175) !important;
-    opacity: 1 !important;
-  }
-  
-  #agents-root .dark textarea:-ms-input-placeholder {
-    color: rgb(75 85 99) !important; /* gray-600 - darker gray */
     opacity: 1 !important;
   }
 }
@@ -621,7 +436,7 @@
         opacity: 1 !important;
       }
       
-      #agents-root .hover\:bg-gray-50:hover, #agents-root .hover\:bg-gray-100:hover, #agents-root .hover\:bg-red-200:hover, #agents-root .dark\:hover\:bg-gray-700:hover, #agents-root .dark\:hover\:bg-red-900\/50:hover {
+      #agents-root .hover\:bg-gray-50:hover, #agents-root .hover\:bg-gray-100:hover, #agents-root .hover\:bg-red-200:hover {
         background-color: inherit;
       }
     }
@@ -786,35 +601,9 @@
     background-color: rgba(156, 163, 175, 0.5);
   }
   
-  #agents-root .dark .chat-input-placeholder {
-    scrollbar-color: rgba(107, 114, 128, 0.3) transparent;
-  }
-  
-  #agents-root .dark .chat-input-placeholder::-webkit-scrollbar-thumb {
-    background-color: rgba(107, 114, 128, 0.3);
-  }
-  
-  #agents-root .dark .chat-input-placeholder::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(107, 114, 128, 0.5);
-  }
-  
   /* Enhanced box shadow when textarea expands */
   #agents-root .chat-input-expanded {
     box-shadow: 0 -5px 15px -3px rgba(0, 0, 0, 0.1), 0 -4px 6px -2px rgba(0, 0, 0, 0.05);
-  }
-  
-  #agents-root .dark .chat-input-expanded {
-    box-shadow: 0 -5px 15px -3px rgba(0, 0, 0, 0.3), 0 -4px 6px -2px rgba(0, 0, 0, 0.2);
-  }
-  
-  /* Fix focus ring offset color in dark mode */
-  #agents-root .dark [class*="ring-offset"] {
-    --tw-ring-offset-color: rgb(31 41 55); /* gray-800 */
-  }
-  
-  /* Ensure buttons don't show white backgrounds in dark mode */
-  #agents-root .dark button:focus {
-    --tw-ring-offset-color: rgb(31 41 55); /* gray-800 */
   }
   
   /* Fix mobile select dropdown styling */
@@ -823,18 +612,6 @@
       font-size: 16px !important;
       -webkit-appearance: none;
     }
-  }
-  
-  /* Improve select appearance in dark mode */
-  #agents-root .dark select {
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239CA3AF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: right 0.5rem center;
-    background-size: 1.5em 1.5em;
-    padding-right: 2.5rem;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    appearance: none;
   }
   
   #agents-root select {
@@ -854,11 +631,6 @@
     padding: 8px !important;
     background-color: var(--background) !important;
     color: var(--foreground) !important;
-  }
-  
-  #agents-root .dark select option {
-    background-color: rgb(31 41 55) !important;
-    color: rgb(243 244 246) !important;
   }
 
   /* Tool details chevron animation */

@@ -1,26 +1,4 @@
-"""主题全量扫描：把每个界面都跑一遍，找出"没跟上主题"的元素。
-
-用法（需要本地起一个 ops 前端，见 --base）：
-    python3 client/e2e/theme_audit.py --themes mendao-light,mendao-dark
-    python3 client/e2e/theme_audit.py --themes dark --checks shadow,radius   # 回归基线
-
-为什么要这个东西：ops 有 32 条路由 + 约 31 个**非路由的 tab 子页**，靠人点一遍
-既慢又必然漏。而"换主题"最典型的失败不是整页错，是某个组件写死了颜色 ——
-它在别的主题下看着还行，换一套就瞎。肉眼扫不出来，计算样式能。
-
-**为什么用 --remote-debugging-port 而不是仓库里已有的 pipe 方案**：
-e2e/knowledge-governance.mjs 那套 `--remote-debugging-pipe` 在当前 Chrome 上
-已经跑不通了（Page.navigate 必超时，与本次改动无关，改动前后一模一样）。
-端口方案实测可用。端口用 0 让内核随机分配，避免连上上一次跑残的僵尸实例。
-
-检测项（--checks 选）：
-  radius    圆角残留（flat 皮肤下白名单之外不该有）
-  shadow    阴影残留
-  vars      **无效变量探针** —— <html> 上的 token 若是裸 HSL 三元组就报错。
-            这一项零成本，专抓 agents 那个 chunk 污染 :root 的旧病复发。
-  contrast  正文对比度 < 4.5（专抓"写死浅色配深色底"那类组件）
-  fontsize  计算字号 < 10.5px（门道的最小档）
-"""
+"""按页面检测颜色变量、文字对比度和最小字号。可用 --only 筛选页面。"""
 from __future__ import annotations
 
 import argparse
@@ -87,10 +65,7 @@ class CDP:
 DETECTOR = r"""
 (() => {
   const CHECKS = new Set(__CHECKS__);
-  const out = { radius: [], shadow: [], vars: [], contrast: [], fontsize: [] };
-  // 功能性的圆：和 styles/mendao-skin.css 的白名单一一对应，改那边要改这边
-  const ROUND_OK = ['.animate-spin', '.spin', '.lx-spin-dot', '.cs-run', '.cc-run',
-                    '.vs-switch > span', '.confirm-icon-ring'];
+  const out = { vars: [], contrast: [], fontsize: [] };
   const path = (el) => {
     const bits = [];
     for (let n = el; n && n.nodeType === 1 && bits.length < 4; n = n.parentElement) {
@@ -135,15 +110,6 @@ DETECTOR = r"""
     if (!r.width || !r.height) continue;               // 不可见的不算
     const cs = getComputedStyle(el);
 
-    if (CHECKS.has('radius')) {
-      const br = cs.borderRadius;
-      if (br && br !== '0px' && !ROUND_OK.some((s) => el.matches(s))) {
-        out.radius.push({ sel: path(el), value: br });
-      }
-    }
-    if (CHECKS.has('shadow') && cs.boxShadow && cs.boxShadow !== 'none') {
-      out.shadow.push({ sel: path(el), value: cs.boxShadow.slice(0, 60) });
-    }
     if (CHECKS.has('fontsize')) {
       const fs = parseFloat(cs.fontSize);
       const txt = (el.textContent || '').trim();
@@ -179,8 +145,7 @@ DETECTOR = r"""
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:5198")
-    ap.add_argument("--themes", default="mendao-light,mendao-dark")
-    ap.add_argument("--checks", default="radius,shadow,vars,contrast,fontsize")
+    ap.add_argument("--checks", default="vars,contrast,fontsize")
     ap.add_argument("--only", default="", help="只跑名字里含这个词的界面")
     ap.add_argument("--shots", default="", help="截图落到哪个目录（留空不截）")
     args = ap.parse_args()
@@ -212,52 +177,49 @@ def main() -> None:
                  domain="127.0.0.1", path="/")
         detector = DETECTOR.replace("__CHECKS__", json.dumps(checks))
 
-        for theme in args.themes.split(","):
-            print(f"\n{'=' * 78}\n主题 {theme}\n{'=' * 78}")
-            for s in items:
-                cdp.send("Page.navigate", url=f"{args.base}/")
-                time.sleep(1.0)
-                cdp.eval(f"localStorage.setItem('seller-os.theme','{theme}')")
-                cdp.eval("Object.keys(localStorage).filter(k=>k.startsWith('seller-os-tour:'))"
-                         ".forEach(k=>localStorage.removeItem(k));"
-                         "['/dashboard','/console','/market','/tools','/agents','/brain',"
-                         "'/listing','/servmon','/hub-settings','/capabilities','/lingxing']"
-                         ".forEach(p=>localStorage.setItem('seller-os-tour:'+p,'1'))")
-                for k, v in (s.get("storage") or {}).items():
-                    cdp.eval(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})")
-                cdp.send("Page.navigate", url=f"{args.base}{s['path']}")
-                time.sleep(3.2)
-                if s.get("enter") == "click":
-                    # 没有任何 URL 状态的那几个：点第 n 个 tab，等 DOM 静下来
-                    cdp.eval(
-                        "(()=>{const t=[...document.querySelectorAll("
-                        "'[role=tab],.tab,[class*=-tab] button,[class*=step] button')]"
-                        f".filter(e=>e.offsetParent);const e=t[{s.get('nth', 0)}];"
-                        "if(e)e.click();return !!e;})()")
-                    time.sleep(2.0)
+        for s in items:
+            cdp.send("Page.navigate", url=f"{args.base}/")
+            time.sleep(1.0)
+            cdp.eval("Object.keys(localStorage).filter(k=>k.startsWith('seller-os-tour:'))"
+                     ".forEach(k=>localStorage.removeItem(k));"
+                     "['/dashboard','/console','/market','/tools','/agents','/brain',"
+                     "'/listing','/servmon','/hub-settings','/capabilities','/lingxing']"
+                     ".forEach(p=>localStorage.setItem('seller-os-tour:'+p,'1'))")
+            for k, v in (s.get("storage") or {}).items():
+                cdp.eval(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)})")
+            cdp.send("Page.navigate", url=f"{args.base}{s['path']}")
+            time.sleep(3.2)
+            if s.get("enter") == "click":
+                # 没有任何 URL 状态的那几个：点第 n 个 tab，等 DOM 静下来
+                cdp.eval(
+                    "(()=>{const t=[...document.querySelectorAll("
+                    "'[role=tab],.tab,[class*=-tab] button,[class*=step] button')]"
+                    f".filter(e=>e.offsetParent);const e=t[{s.get('nth', 0)}];"
+                    "if(e)e.click();return !!e;})()")
+                time.sleep(2.0)
 
-                try:
-                    res = json.loads(cdp.eval(detector))
-                except Exception as exc:                       # noqa: BLE001
-                    print(f"  {s['name']:16} ⚠ 检测器没跑起来：{exc}")
-                    continue
-                hits = {k: v for k, v in res.items() if v}
-                if not hits:
-                    print(f"  {s['name']:16} ✓")
-                    continue
-                findings += sum(len(v) for v in hits.values())
-                print(f"  {s['name']:16} {' '.join(f'{k}×{len(v)}' for k, v in hits.items())}")
-                for k, rows in hits.items():
-                    for row in rows[:4]:
-                        extra = f" 「{row['text']}」" if row.get("text") else ""
-                        print(f"      [{k}] {row.get('sel', row.get('name'))} = "
-                              f"{row['value']}{extra}")
-                if args.shots:
-                    os.makedirs(args.shots, exist_ok=True)
-                    png = cdp.send("Page.captureScreenshot", format="png")["data"]
-                    safe = s["name"].replace("/", "_")
-                    with open(os.path.join(args.shots, f"{theme}_{safe}.png"), "wb") as f:
-                        f.write(base64.b64decode(png))
+            try:
+                res = json.loads(cdp.eval(detector))
+            except Exception as exc:                       # noqa: BLE001
+                print(f"  {s['name']:16} ⚠ 检测器没跑起来：{exc}")
+                continue
+            hits = {k: v for k, v in res.items() if v}
+            if not hits:
+                print(f"  {s['name']:16} ✓")
+                continue
+            findings += sum(len(v) for v in hits.values())
+            print(f"  {s['name']:16} {' '.join(f'{k}×{len(v)}' for k, v in hits.items())}")
+            for k, rows in hits.items():
+                for row in rows[:4]:
+                    extra = f" 「{row['text']}」" if row.get("text") else ""
+                    print(f"      [{k}] {row.get('sel', row.get('name'))} = "
+                          f"{row['value']}{extra}")
+            if args.shots:
+                os.makedirs(args.shots, exist_ok=True)
+                png = cdp.send("Page.captureScreenshot", format="png")["data"]
+                safe = s["name"].replace("/", "_")
+                with open(os.path.join(args.shots, f"{safe}.png"), "wb") as f:
+                    f.write(base64.b64decode(png))
         print(f"\n合计 {findings} 条")
     finally:
         chrome.terminate()

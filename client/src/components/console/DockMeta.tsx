@@ -9,7 +9,7 @@
  * 只能让它溢出（右边那几项被裁掉，而最右边恰恰是 token 用量），`text-overflow`
  * 对 flex 子项不生效。所以：**量一下，装不下就把字缩小**，直到装得下为止。
  *
- * 缩放范围 0.76em → 0.56em（静谧主题下 12.2px → 9px）。到底了还装不下就只能裁，
+ * 缩放范围 0.76em → 0.56em（默认字号下 12.2px → 9px）。到底了还装不下就只能裁，
  * 但那需要窄到手机竖屏还开着一堆统计项，实测 390px 下 7 项也能塞进去。
  */
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";

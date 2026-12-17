@@ -13,7 +13,7 @@ from typing import Any, Dict
 #: 只有 core/settings_migrate 会读它们，把还在用的账号搬到新槽。
 RETIRED: Dict[str, Any] = {
     "apimart_key": "", "apimart_base": "", "text_ai_providers": "", "vision_ai_providers": "",
-    "deepseek_api_key": "", "openai_api_key": "", "dashboard_url": "",
+    "deepseek_api_key": "", "openai_api_key": "", "dashboard_url": "", "terminal_url": "",
     "assistant_provider": "", "assistant_model": "", "assistant_vision_model": "", "assistant_api_key": "", "assistant_base_url": "",
     "hermes_provider": "", "hermes_model": "", "hermes_api_key": "", "hermes_base_url": "",
     "hermes_fallback_provider": "", "hermes_fallback_model": "", "hermes_fallback_api_key": "", "hermes_fallback_base_url": "",
@@ -78,8 +78,6 @@ _DEFAULTS: Dict[str, Any] = {
     "alert_threshold": 80,
     "alert_sustain": 5,
     "alert_cooldown": 30,
-    # Embedded service URLs (frontend iframes)
-    "terminal_url": "",
     # Account — stores new password hash set via UI (overrides SELLER_OS_PASSWORD_HASH)
     "password_hash": "",
     # First-run setup wizard completion flag.
@@ -190,11 +188,11 @@ _DEFAULTS: Dict[str, Any] = {
     # 数据源金丝雀：每周用自己监控的词/ASIN/类目真调一遍 Sorftime，检查我们解析得出该有的字段。
     # 每次约 30 点，所以默认关；接口清单比对（不花点）不受它控制，配了 Sorftime 就每天跑。
     "source_canary_enabled": False,
-    # AI 额度监控（服务器监控 → AI 额度）：后台随机 20–40 分钟读一次各家命令行的订阅额度；
+    # AI 额度监控（AI 用量与账号 → AI 额度）：后台随机 20–40 分钟读一次各家命令行的订阅额度；
     # 剩余额度跌到这几档时进收件箱（逗号分隔的百分数）。
     "quota_auto_refresh": True,
     "quota_alert_pct": "20,10,5",
-    # AI 命令行多账号（服务器监控 → AI 额度）：当前账号剩得 ≤ 这个百分数时自动切到剩得最多的账号。
+    # AI 命令行多账号（AI 用量与账号 → AI 额度）：当前账号剩得 ≤ 这个百分数时自动切到剩得最多的账号。
     # 默认关：不做设置的老用户和以前一样，只有手动切换。
     "cli_accounts_auto_switch": False,
     "cli_accounts_switch_at": 5,

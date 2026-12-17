@@ -1,4 +1,4 @@
-/** AI 命令行多账号（服务器监控 → AI 额度）。后端 /api/monitor/accounts*，见 server/app/services/cli_accounts。只给管理员。 */
+/** AI 命令行多账号（AI 用量与账号 → AI 额度）。后端 /api/monitor/accounts*，见 server/app/services/cli_accounts。只给管理员。 */
 import { api } from "./client";
 import type { QuotaProvider } from "./quota";
 

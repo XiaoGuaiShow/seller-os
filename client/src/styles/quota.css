@@ -1,4 +1,4 @@
-/* 服务器监控 → AI 额度（components/quota）。
+/* AI 用量与账号 → AI 额度（components/quota）。
    版式参照 VibeBar：左一块 180° 分段仪表看最紧的一家，右边每家一张卡、每个窗口一条斜纹槽进度条。
    颜色只认通用的数据令牌（ds-craft.css 第 1 节）：--x-data 高亮（常春藤绿、朱墨朱红…）、
    --x-data-2 同卡第二条、--x-hatch 斜纹槽。不读任何主题家族的私有变量。 */

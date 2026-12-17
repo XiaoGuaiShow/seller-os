@@ -34,7 +34,6 @@ export default function PrdEditorWorkspace({
   loadError,
 }: PrdEditorWorkspaceProps) {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
   const [previewMode, setPreviewMode] = useState<boolean>(false);
   const [wordWrap, setWordWrap] = useState<boolean>(true);
   const [showGenerateModal, setShowGenerateModal] = useState<boolean>(false);
@@ -57,7 +56,7 @@ export default function PrdEditorWorkspace({
     >
       <div
         className={cn(
-          'bg-white dark:bg-gray-900 shadow-2xl flex flex-col',
+          'bg-white shadow-2xl flex flex-col',
           'w-full h-full md:rounded-lg md:shadow-2xl',
           isFullscreen
             ? 'md:w-full md:h-full md:rounded-none'
@@ -65,7 +64,7 @@ export default function PrdEditorWorkspace({
         )}
       >
         {loadError && (
-          <div className="border-b border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200">
+          <div className="border-b border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
             {loadError}
           </div>
         )}
@@ -78,8 +77,6 @@ export default function PrdEditorWorkspace({
           onTogglePreview={() => setPreviewMode((current) => !current)}
           wordWrap={wordWrap}
           onToggleWordWrap={() => setWordWrap((current) => !current)}
-          isDarkMode={isDarkMode}
-          onToggleTheme={() => setIsDarkMode((current) => !current)}
           onDownload={onDownload}
           onOpenGenerateTasks={handleOpenGenerateTasks}
           canGenerateTasks={Boolean(content.trim())}
@@ -96,7 +93,6 @@ export default function PrdEditorWorkspace({
             content={content}
             onContentChange={onContentChange}
             previewMode={previewMode}
-            isDarkMode={isDarkMode}
             wordWrap={wordWrap}
           />
         </div>

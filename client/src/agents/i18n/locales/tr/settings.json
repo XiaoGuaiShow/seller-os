@@ -36,9 +36,7 @@
   },
   "appearance": {
     "title": "Görünüm",
-    "theme": "Tema",
     "codeEditor": "Kod Editörü",
-    "editorTheme": "Editör Teması",
     "wordWrap": "Kelime Kaydırma",
     "showMinimap": "Minimap'i Göster",
     "lineNumbers": "Satır Numaraları",
@@ -57,7 +55,6 @@
       "viewOptions": "Görünüm Seçenekleri",
       "inputSettings": "Girdi Ayarları"
     },
-    "darkMode": "Koyu Mod",
     "autoExpandTools": "Araçları otomatik genişlet",
     "showRawParameters": "Ham parametreleri göster",
     "showThinking": "Düşünmeyi göster",
@@ -118,10 +115,6 @@
     }
   },
   "appearanceSettings": {
-    "darkMode": {
-      "label": "Koyu Mod",
-      "description": "Açık ve koyu temalar arasında geçiş yap"
-    },
     "projectSorting": {
       "label": "Proje Sıralama",
       "description": "Projelerin kenar çubuğunda nasıl sıralanacağı",
@@ -130,10 +123,6 @@
     },
     "codeEditor": {
       "title": "Kod Editörü",
-      "theme": {
-        "label": "Editör Teması",
-        "description": "Kod editörü için varsayılan tema"
-      },
       "wordWrap": {
         "label": "Kelime Kaydırma",
         "description": "Editörde kelime kaydırmayı varsayılan olarak etkinleştir"

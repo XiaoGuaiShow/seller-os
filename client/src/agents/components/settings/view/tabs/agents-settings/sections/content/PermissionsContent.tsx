@@ -83,7 +83,7 @@ function ClaudePermissions({
           <AlertTriangle className="h-5 w-5 text-orange-500" />
           <h3 className="text-lg font-medium text-foreground">{t('permissions.title')}</h3>
         </div>
-        <div className="rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-800 dark:bg-orange-900/20">
+        <div className="rounded-lg border border-orange-200 bg-orange-50 p-4">
           <label className="flex items-center gap-3">
             <input
               type="checkbox"
@@ -92,10 +92,10 @@ function ClaudePermissions({
               className="h-4 w-4 rounded border-input bg-card text-primary focus:ring-2 focus:ring-primary"
             />
             <div>
-              <div className="font-medium text-orange-900 dark:text-orange-100">
+              <div className="font-medium text-orange-900">
                 {t('permissions.skipPermissions.label')}
               </div>
-              <div className="text-sm text-orange-700 dark:text-orange-300">
+              <div className="text-sm text-orange-700">
                 {t('permissions.skipPermissions.claudeDescription')}
               </div>
             </div>
@@ -156,8 +156,8 @@ function ClaudePermissions({
 
         <div className="space-y-2">
           {allowedTools.map((tool) => (
-            <div key={tool} className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 p-3 dark:border-green-800 dark:bg-green-900/20">
-              <span className="font-mono text-sm text-green-800 dark:text-green-200">{tool}</span>
+            <div key={tool} className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 p-3">
+              <span className="font-mono text-sm text-green-800">{tool}</span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -209,8 +209,8 @@ function ClaudePermissions({
 
         <div className="space-y-2">
           {disallowedTools.map((tool) => (
-            <div key={tool} className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-900/20">
-              <span className="font-mono text-sm text-red-800 dark:text-red-200">{tool}</span>
+            <div key={tool} className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-3">
+              <span className="font-mono text-sm text-red-800">{tool}</span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -229,15 +229,15 @@ function ClaudePermissions({
         </div>
       </div>
 
-      <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-900/20">
-        <h4 className="mb-2 font-medium text-blue-900 dark:text-blue-100">
+      <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+        <h4 className="mb-2 font-medium text-blue-900">
           {t('permissions.toolExamples.title')}
         </h4>
-        <ul className="space-y-1 text-sm text-blue-800 dark:text-blue-200">
-          <li><code className="rounded bg-blue-100 px-1 dark:bg-blue-800">"Bash(git log:*)"</code> {t('permissions.toolExamples.bashGitLog')}</li>
-          <li><code className="rounded bg-blue-100 px-1 dark:bg-blue-800">"Bash(git diff:*)"</code> {t('permissions.toolExamples.bashGitDiff')}</li>
-          <li><code className="rounded bg-blue-100 px-1 dark:bg-blue-800">"Write"</code> {t('permissions.toolExamples.write')}</li>
-          <li><code className="rounded bg-blue-100 px-1 dark:bg-blue-800">"Bash(rm:*)"</code> {t('permissions.toolExamples.bashRm')}</li>
+        <ul className="space-y-1 text-sm text-blue-800">
+          <li><code className="rounded bg-blue-100 px-1">"Bash(git log:*)"</code> {t('permissions.toolExamples.bashGitLog')}</li>
+          <li><code className="rounded bg-blue-100 px-1">"Bash(git diff:*)"</code> {t('permissions.toolExamples.bashGitDiff')}</li>
+          <li><code className="rounded bg-blue-100 px-1">"Write"</code> {t('permissions.toolExamples.write')}</li>
+          <li><code className="rounded bg-blue-100 px-1">"Bash(rm:*)"</code> {t('permissions.toolExamples.bashRm')}</li>
         </ul>
       </div>
 
@@ -289,7 +289,7 @@ function CodexPermissions({ permissionMode, onPermissionModeChange }: Omit<Codex
 
         <div
           className={`cursor-pointer rounded-lg border p-4 transition-all ${permissionMode === 'acceptEdits'
-            ? 'border-green-400 bg-green-50 dark:border-green-600 dark:bg-green-900/20'
+            ? 'border-green-400 bg-green-50'
             : 'border-border bg-card/50 active:border-border active:bg-accent/50'
             }`}
           onClick={() => onPermissionModeChange('acceptEdits')}
@@ -303,8 +303,8 @@ function CodexPermissions({ permissionMode, onPermissionModeChange }: Omit<Codex
               className="mt-1 h-4 w-4 text-green-600"
             />
             <div>
-              <div className="font-medium text-green-900 dark:text-green-100">{t('permissions.codex.modes.acceptEdits.title')}</div>
-              <div className="text-sm text-green-700 dark:text-green-300">
+              <div className="font-medium text-green-900">{t('permissions.codex.modes.acceptEdits.title')}</div>
+              <div className="text-sm text-green-700">
                 {t('permissions.codex.modes.acceptEdits.description')}
               </div>
             </div>
@@ -313,7 +313,7 @@ function CodexPermissions({ permissionMode, onPermissionModeChange }: Omit<Codex
 
         <div
           className={`cursor-pointer rounded-lg border p-4 transition-all ${permissionMode === 'bypassPermissions'
-            ? 'border-orange-400 bg-orange-50 dark:border-orange-600 dark:bg-orange-900/20'
+            ? 'border-orange-400 bg-orange-50'
             : 'border-border bg-card/50 active:border-border active:bg-accent/50'
             }`}
           onClick={() => onPermissionModeChange('bypassPermissions')}
@@ -327,11 +327,11 @@ function CodexPermissions({ permissionMode, onPermissionModeChange }: Omit<Codex
               className="mt-1 h-4 w-4 text-orange-600"
             />
             <div>
-              <div className="flex items-center gap-2 font-medium text-orange-900 dark:text-orange-100">
+              <div className="flex items-center gap-2 font-medium text-orange-900">
                 {t('permissions.codex.modes.bypassPermissions.title')}
                 <AlertTriangle className="h-4 w-4" />
               </div>
-              <div className="text-sm text-orange-700 dark:text-orange-300">
+              <div className="text-sm text-orange-700">
                 {t('permissions.codex.modes.bypassPermissions.description')}
               </div>
             </div>

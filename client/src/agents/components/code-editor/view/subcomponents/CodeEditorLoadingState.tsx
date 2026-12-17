@@ -1,24 +1,22 @@
-import { getEditorLoadingStyles } from '../../utils/editorStyles';
+import { editorLoadingStyles } from '../../utils/editorStyles';
 
 type CodeEditorLoadingStateProps = {
-  isDarkMode: boolean;
   isSidebar: boolean;
   loadingText: string;
 };
 
 export default function CodeEditorLoadingState({
-  isDarkMode,
   isSidebar,
   loadingText,
 }: CodeEditorLoadingStateProps) {
   return (
     <>
-      <style>{getEditorLoadingStyles(isDarkMode)}</style>
+      <style>{editorLoadingStyles}</style>
       {isSidebar ? (
         <div className="flex h-full w-full items-center justify-center bg-background">
           <div className="flex items-center gap-3">
             <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-blue-600" />
-            <span className="text-gray-900 dark:text-white">{loadingText}</span>
+            <span className="text-gray-900">{loadingText}</span>
           </div>
         </div>
       ) : (
@@ -26,7 +24,7 @@ export default function CodeEditorLoadingState({
           <div className="code-editor-loading flex h-full w-full items-center justify-center p-8 md:h-auto md:w-auto md:rounded-lg">
             <div className="flex items-center gap-3">
               <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-blue-600" />
-              <span className="text-gray-900 dark:text-white">{loadingText}</span>
+              <span className="text-gray-900">{loadingText}</span>
             </div>
           </div>
         </div>

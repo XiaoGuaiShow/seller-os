@@ -1,4 +1,4 @@
-/** AI 命令行订阅额度（服务器监控 → AI 额度）。后端 /api/monitor/quota*，见 server/app/services/quota。 */
+/** AI 命令行订阅额度（AI 用量与账号 → AI 额度）。后端 /api/monitor/quota*，见 server/app/services/quota。 */
 import { api } from "./client";
 
 export interface QuotaWindow {

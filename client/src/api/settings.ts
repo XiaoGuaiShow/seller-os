@@ -40,7 +40,6 @@ export interface HubSettings {
   alert_sustain: number;
   alert_cooldown: number;
   // Embedded URLs
-  terminal_url: string;
   // External integrations
   hermes_bin: string;
   codex_bin: string;

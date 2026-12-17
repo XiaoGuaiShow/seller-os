@@ -8,7 +8,6 @@ import { useEffect, useRef, Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import AgentsApp from '../../agents/App';
 import { applySellerOSTheme } from '../../agents/utils/sellerOsTheme';
-import { DEFAULT_THEME } from '../../lib/themes';
 import { isChunkLoadError } from '../../lib/lazyRetry';
 import '../../agents/index.css';
 
@@ -57,17 +56,7 @@ export default function Agents() {
     appHostRef.current = appHost;
     portalHostRef.current = portalHost;
 
-    // 主题:初始注入 ops 当前主题,并监听 ops 主题切换 —— 注入到 #agents-root 容器
-    const syncTheme = () => {
-      const theme = document.documentElement.dataset.theme || localStorage.getItem('seller-os.theme') || DEFAULT_THEME;
-      applySellerOSTheme(theme, host);
-    };
-    syncTheme();
-    const onThemeChange = (e: Event) => {
-      const t = (e as CustomEvent<string>).detail;
-      applySellerOSTheme(typeof t === 'string' ? t : (document.documentElement.dataset.theme || localStorage.getItem('seller-os.theme') || DEFAULT_THEME), host);
-    };
-    window.addEventListener('seller-os:theme-changed', onThemeChange);
+    applySellerOSTheme(host);
 
     if (!rootRef.current) {
       rootRef.current = createRoot(appHost);
@@ -78,7 +67,6 @@ export default function Agents() {
       </CcuiBoundary>,
     );
     return () => {
-      window.removeEventListener('seller-os:theme-changed', onThemeChange);
       const r = rootRef.current;
       rootRef.current = null;
       r?.unmount();
