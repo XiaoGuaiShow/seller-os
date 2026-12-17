@@ -8,6 +8,9 @@ import { api } from "./client";
 export type InventoryStatus = "out" | "low" | "excess" | "ok" | "unknown";
 
 export interface InventoryRow {
+  sku?: string;
+  fnsku?: string;
+  inbound_parts?: { shipped: number | null; receiving: number | null; working: number | null };
   sid: number;
   store: string;
   currency: string;
@@ -36,6 +39,7 @@ export interface InventoryRow {
 }
 
 export interface StoreSummaryRow {
+  storage_next_month?: number | null;
   sid: number;
   store: string;
   currency?: string;

@@ -1861,10 +1861,37 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/deep-analysis/history", { items: [] }],
   // ── 2026-11 整改：我的店铺·利润/库存、ASIN 详情、收件箱 ───────────────────
   // ?stale=1：装成领星连不上、退回旧缓存的样子。
+  ["/store/inventory/supply", (url: string) => {
+    const source = (rows: unknown[]) => ({ rows, synced_at: ago(1), stale: false });
+    const stores = { "101": "Demo-US", "102": "Demo-UK" };
+    const product = { sid: 101, product: 301, sku: "SKU-1", fnsku: "FN-1", wid: 5, name: "示例 AWD" };
+    if (url.includes("part=transfers")) return { stores, warnings: [], sources: {
+      transfers: source([{ ...product, order: "OWS-DEMO", sent: 80, received: 10, due: "" }]),
+    } };
+    return { stores, warnings: [], sources: {
+      restock: source([1, 2, 3, 4, 5, 6].map(i => ({
+        id: "demo-" + i, msku: "IV-LAMP-" + i, scope: i === 5 ? "Demo-UK" : "Demo-US",
+        listings: [{ sid: i === 5 ? 102 : 101, fnsku: "FN-" + i, asin: "B0DEMO000" + i }],
+        available: [0, 0, 42, 120, 900, 60, 0][i], inbound: [0, 15, 0, 200, 0, 30, 0][i],
+        sales: 90, avg: 3, local: i === 2 ? 20 : 0, overseas: i === 1 ? 120 : 0, transit: i === 1 ? 70 : 0,
+        ordered: i === 6 ? 60 : 0, sync: ago(2), issues: [], trusted: true, excluded: 0,
+        risk: i === 1 ? 1 : 0, risk_date: i === 1 ? "2027-01-05" : "",
+        directions: ["采购", "本地仓发 FBA", "本地仓发海外仓", "海外仓发 FBA"].map((label, j) =>
+          ({ label, quantity: i === 2 && j === 0 ? 45 : i === 1 && j === 3 ? 30 : 0, date: "2026-12-21" })),
+      }))),
+      awd: source([{ ...product, msku: "IV-LAMP-1", asin: "B0DEMO0001", available: 120,
+        reserved: 12, inbound: 70, marked: 80, to_fba: 15 }]),
+      local: source([{ ...product, name: "示例工厂仓", wid: 9, kind: 1, product: 302, sku: "SKU-2", fnsku: "FN-2",
+        factory: true, available: 20, locked: 6, pending: 0, transfer: 0 }]),
+      overseas: source([]), locks: source([]),
+      orders: source([{ ...product, name: "示例工厂仓", wid: 9, product: 306, sku: "SKU-6", fnsku: "FN-6",
+        order: "PO-DEMO", line: 42, ordered: 80, received: 20, pending: 60, returned: 0, exchanged: 0, due: "" }]),
+    } };
+  }],
   ["/store/inventory", () => {
     const stale = new URLSearchParams(location.search).get("stale") === "1";
     const mk = (i: number, o: Record<string, unknown>) => ({
-      sid: 101, store: "Demo-US", currency: "USD", msku: `IV-LAMP-${i}`, asin: `B0DEMO000${i}`,
+      sid: 101, store: "Demo-US", currency: "USD", fnsku: `FN-${i}`, sku: `SKU-${i}`, msku: `IV-LAMP-${i}`, asin: `B0DEMO000${i}`,
       name: ["折叠台灯 暖光", "桌面收纳盒 三层", "旅行收纳袋 6 件套", "硅胶厨房铲", "便携风扇 USB"][i % 5],
       image: "", fulfillable: 0, inbound: 0, reserved: 0, unsellable: 0, days_of_supply: null,
       daily_sales: null, cover_days: null, restock: null, excess: 0, age_181_365: 0, age_365_plus: 0,
