@@ -20,6 +20,16 @@ export function isCloudflareGatewayError({ status, data, headers }: AxiosRespons
     data.includes('id="cf-error-details"') && data.includes("Cloudflare Ray ID:");
 }
 
+export function requestStatus(error: unknown): number | undefined {
+  return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
+
+export function isRequestInterrupted(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  if (error.response) return isCloudflareGatewayError(error.response);
+  return error.code === "ERR_NETWORK" || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
+}
+
 // If a request returns 401, redirect to login.
 api.interceptors.response.use(
   (resp) => resp,

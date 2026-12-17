@@ -682,3 +682,10 @@ def test_ad_write_requires_one_grant_and_verification_stays_manual(app, spy):
     assert not spy
     for mode in ("user", "none", "remote", "auto", "scheduled"):
         assert call("lingxing.verify_ticket", {}, ctx=_ctx(mode))["error"] == "not_allowed"
+
+
+@pytest.mark.parametrize("mode", ["user", "none", "remote", "auto", "scheduled"])
+def test_quota_host_selection_is_manual_only(app, mode):
+    assert table.NOTES["POST", "/api/monitor/quota/host-switch"].risk == "X"
+    assert registry.get("monitor.quota_host_switch") is None
+    assert call("monitor.quota_host_switch", {}, ctx=_ctx(mode))["error"] == "tool_not_found"

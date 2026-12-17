@@ -82,6 +82,7 @@ POST /api/ad-audit/{job_id}/cancel | ad_audit.cancel | R2 | 停止广告审计 |
 GET /api/monitor/token-usage | monitor.token_usage | R0 | Token 用量 | 各来源 Token 用量与费用 | legacy=monitor_token_usage
 GET /api/monitor/quota | monitor.quota | R0 | AI 额度 | 各家 AI 命令行（Claude Code / Codex / Antigravity / Grok）的订阅额度：每个窗口剩多少、多久后重置；读不到时给原因和下一步（读缓存，不起进程）
 POST /api/monitor/quota/refresh | monitor.quota_refresh | R1 | 刷新 AI 额度 | 马上起各家命令行重读一遍额度（不花额度；10 秒冷却，最慢约 1 分钟）
+POST /api/monitor/quota/host-switch | monitor.quota_host_switch | X | 选择本机 Codex | 本机启动配置，不是工作台工具，仅管理员可在额度页手动操作
 POST /api/monitor/quota/settings | monitor.quota_settings | R2 | 改额度监控设置 | 开关后台自动刷新、改低额度提醒阈值（百分数列表）
 GET /api/monitor/accounts | monitor.accounts | R0 | AI 命令行账号 | 各家 AI 命令行存了哪些订阅账号、当前用的是哪个、每个账号的额度（读缓存，不起进程）
 POST /api/monitor/accounts/refresh | monitor.accounts_refresh | R1 | 刷新各账号额度 | 起官方命令行把每个账号的额度重读一遍（不花额度）
