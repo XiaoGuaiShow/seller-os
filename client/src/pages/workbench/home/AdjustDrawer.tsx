@@ -20,7 +20,9 @@ import { errText } from "../../../lib/errText";
  */
 
 const STATUS_TEXT: Record<string, string> = {
-  reviewing: "AI 复核中…",
+  reviewing: "复核中…",
+  pending_verification: "待核验，请勿重复提交",
+  rollback_failed: "回滚失败",
   awaiting_human: "等你确认",
   guardrail_blocked: "被护栏拦下",
   review_rejected: "AI 复核不通过",
@@ -73,13 +75,15 @@ export default function AdjustDrawer({ payload, onClose, onDone }: {
       setTicket(t);
       onDone?.(t);
     } catch (e: any) {
-      setError(errText(e, "执行失败"));
+      const fresh = await fetchTicket(ticket.id).catch(() => null);
+      if (fresh) setTicket(fresh);
+      setError(fresh?.error ? "" : errText(e, "请先核对工单状态，勿重复执行"));
     } finally { setBusy(false); }
   };
 
   const drop = async () => {
     if (!ticket) { onClose(); return; }
-    try { await rejectAdjust(ticket.id); } catch { /* 放弃失败不必打扰用户 */ }
+    try { await rejectAdjust(ticket.id); } catch (e: any) { setError(errText(e, "驳回失败，请刷新工单")); return; }
     onClose();
   };
 
@@ -136,6 +140,9 @@ export default function AdjustDrawer({ payload, onClose, onDone }: {
               {STATUS_TEXT[ticket.status] || ticket.status}
             </div>
 
+            {ticket.status === "awaiting_human" && <div className="cp-drawer-why">
+              店铺 {ticket.intent.sid} · 对象 {ticket.intent.target_id} · {ticket.intent.before?.currency} {payload.cur_value} → {value}
+            </div>}
             {fast && (
               <div className={"cp-lane" + (fast.eligible ? " fast" : " full")}>
                 <span className="cp-lane-tag">{fast.eligible ? "快车道" : "全复核"}</span>
@@ -172,7 +179,9 @@ export default function AdjustDrawer({ payload, onClose, onDone }: {
             {error && <div className="cp-error">{error}</div>}
 
             <div className="cp-drawer-actions">
-              <button className="cp-btn" onClick={drop}>放弃</button>
+              {ticket.status === "awaiting_human"
+                ? <button className="cp-btn" onClick={drop} disabled={busy}>驳回</button>
+                : <button className="cp-btn" onClick={onClose}>关闭</button>}
               <button className="cp-btn primary" onClick={confirm}
                       disabled={busy || ticket.status !== "awaiting_human"}>
                 {busy ? "执行中…" : "确认执行"}

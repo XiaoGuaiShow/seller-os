@@ -788,6 +788,8 @@ async def _lingxing_operate(args: dict[str, Any]) -> Any:
     ticket = await lingxing_console.operate_manual(ManualTicket(**payload))
     tid = (ticket or {}).get("id") or (ticket or {}).get("ticket_id")
     auto = not bool(_hs.get("lingxing_operate_require_human", True))
+    if (ticket or {}).get("status") == "reviewing":
+        return {**ticket, "executed": False, "note": "工单正在复核，尚未执行。请在原工单查看进度，勿重复创建。"}
     if not (auto and tid):
         return {**(ticket or {}), "executed": False,
                 "note": "工单已创建，等待人工确认。当前是「逐项确认」档；"
@@ -795,10 +797,11 @@ async def _lingxing_operate(args: dict[str, Any]) -> Any:
     try:
         done = await lxo.confirm_ticket(str(tid), decided_by="agent")
         return {**(done or {}), "executed": True,
-                "note": "已按「自主执行」档直接执行完成，可在工单页回滚。"}
+                "note": "已取得本单成功回执。回滚条件请在工单页核对。"}
     except Exception as exc:  # noqa: BLE001
-        return {**(ticket or {}), "executed": False, "error": str(exc),
-                "note": "工单已建但执行失败，去工单页看原因。"}
+        current = lxo.get_ticket(str(tid)) or ticket or {}
+        return {**current, "executed": False, "error": str(exc),
+                "note": "请在工单页核对复核进度和执行回执，结果不明时不要重复提交。"}
 
 
 TOOLS: tuple[OpsTool, ...] = (
@@ -965,7 +968,7 @@ TOOLS: tuple[OpsTool, ...] = (
                 reason=_str("为什么要改 —— 会写进审计")),
             _lingxing_operate, destructive=True, long_running=True),
     OpsTool("lingxing_operate_tickets", "lingxing", "领星操作工单", "列出领星操作工单。", _obj(limit=_int(default=50)), _lingxing_operate_tickets),
-    OpsTool("lingxing_operate_enable", "lingxing", "开启领星操作开关", "开启领星可写态；实际写入仍需三重复核和人工确认。", _obj(), _lingxing_operate_enable, destructive=True),
+    OpsTool("lingxing_operate_enable", "lingxing", "开启领星操作开关", "开启领星可写态，执行受当前审批档位和实时核对限制。", _obj(), _lingxing_operate_enable, destructive=True),
     OpsTool("lingxing_operate_disable", "lingxing", "关闭领星操作开关", "关闭领星可写态，恢复只读。", _obj(), _lingxing_operate_disable, destructive=True),
 )
 

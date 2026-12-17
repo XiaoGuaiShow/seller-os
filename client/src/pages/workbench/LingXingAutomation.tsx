@@ -88,7 +88,7 @@ export default function LingXingAutomation({ onGoTickets }: { onGoTickets?: (fir
       const ids: string[] = r.tickets || [];
       for (const e of r.errors || []) toast("warn", `「${e.target || "?"}」创建失败：${e.error}`);
       if (ids.length) {
-        toast("success", `已创建 ${ids.length} 张工单，三重复核后台进行中`);
+        toast("success", `已创建 ${ids.length} 张工单，正在后台核对`);
         setPicked({});
         onGoTickets?.(ids[0]);
       }
@@ -121,7 +121,7 @@ export default function LingXingAutomation({ onGoTickets }: { onGoTickets?: (fir
         <div className="dsx-enter" key={sel?.id || "none"}>
           {!sel ? (
             runs.length === 0
-              ? <EmptyState icon="assistant" title="还没跑过 AI 分析" desc="点「立即分析一次」，或者在右边打开定时。分析只给建议，不会写入领星；要落地得先生成工单、过三重复核。"
+              ? <EmptyState icon="assistant" title="还没跑过 AI 分析" desc="点「立即分析一次」，或者在右边打开定时。分析只给建议，不会写入领星；操作前须建单并按规则复核。"
                   action={<Button kind="primary" onClick={runNow} disabled={running}>{running ? "分析中…" : "立即分析一次"}</Button>} />
               : <EmptyState icon="history" title="选一条运行记录" desc={`右边有 ${runs.length} 次运行，最近一次在 ${fmtTs(lastRun?.started_at)}。`}
                   action={lastRun && <Button onClick={() => openRun(lastRun.id)}>打开最近一次</Button>} />
@@ -158,7 +158,7 @@ export default function LingXingAutomation({ onGoTickets }: { onGoTickets?: (fir
                       ))}
                     </tbody>
                   </table>
-                  <div className="dsx-table-foot"><span>勾选建议 → 生成工单：要过三重复核、护栏和人工确认，确认前不会写入领星。</span></div>
+                  <div className="dsx-table-foot"><span>勾选建议 → 生成工单：按规则复核，执行前核对权限和实时值。</span></div>
                 </div>
               )}
             </>

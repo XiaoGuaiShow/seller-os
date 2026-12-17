@@ -47,6 +47,10 @@ class LingXingError(RuntimeError):
     """Any gateway-level failure (config, transport, protocol, or policy)."""
 
 
+class WriteNotSent(LingXingError):
+    """请求在本地被明确拦截，尚未交给领星。"""
+
+
 # --- tool read/write classification ----------------------------------------
 # Known tools from the official docs (authoritative for these names). The live
 # ``probe`` may surface more; unknown tools default to WRITE (gated) so a
@@ -543,6 +547,9 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
     lim = _openapi_limiter_for(acct.id)
     lim._min = interval
     await lim.acquire()
+    if kind != "read" and not is_operate_active():
+        _audit(caller, route, kind, params, False, "blocked", "write switch expired while waiting")
+        raise WriteNotSent("等待接口期间操作开关已关闭，本单未发送")
     who = caller if acct.primary else f"{caller}@{acct.id}"
     t0 = time.monotonic()
     try:

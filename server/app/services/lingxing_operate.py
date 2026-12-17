@@ -1,30 +1,15 @@
-"""领星 controlled write execution (P3) — the safety-critical path.
-
-A write never happens casually. Each proposed change becomes a **ticket** that
-must clear, in order:
-
-1. **Triple independent review** — three fresh LLM passes with distinct personas
-   (data-rigour / devil's-advocate / business-balance); ALL must approve and the
-   worst risk score must stay under threshold. (generate_text is single-provider,
-   so independence = separate calls + adversarial framing — honest about that.)
-2. **Deterministic guardrails** (code, not LLM, cannot be reasoned around):
-   operate switch active, store in scope (empty scope = nothing writable),
-   magnitude ≤ max_change_pct, sane budget/state.
-3. **Human final confirmation** in the UI (locked on by decision).
-
-Only then does it execute via the gateway (``allow_write=True``), after capturing
-a rollback snapshot. Failures trip a circuit breaker (auto-disable operate +
-alert). Everything is audited.
-"""
+"""领星广告工单。执行和回滚均按原审批依据核对，未取得明确回执时保持待核验。"""
 from __future__ import annotations
 
 
 import asyncio
-import logging
+import hashlib
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
 
@@ -126,21 +111,75 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _save(t: Dict[str, Any]) -> None:
+def _save(t: dict, expected: Optional[str] = "reviewing", *, claim: bool = False) -> None:
+    """按原状态更新。认领与同一对象查重在一次短事务内完成，绝不跨网络持锁。"""
     t["updated_at"] = _now()
+    cols = ("created_at", "updated_at", "source", "status", "intent_json", "reviews_json",
+            "guardrail_json", "snapshot_json", "result_json", "decided_by", "error")
+    values = tuple(_j(t.get(k[:-5])) if k.endswith("_json") else t.get(k, "") for k in cols)
     conn = _gw.connect()
     try:
-        conn.execute(
-            "INSERT OR REPLACE INTO lingxing_op_ticket "
-            "(id,created_at,updated_at,source,status,intent_json,reviews_json,"
-            "guardrail_json,snapshot_json,result_json,decided_by,error) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (t["id"], t.get("created_at"), t["updated_at"], t.get("source"), t.get("status"),
-             _j(t.get("intent")), _j(t.get("reviews")), _j(t.get("guardrail")),
-             _j(t.get("snapshot")), _j(t.get("result")), t.get("decided_by", ""), t.get("error", "")))
-        conn.commit()
+        with conn:
+            if expected is None:
+                conn.execute(f"INSERT INTO lingxing_op_ticket (id,{','.join(cols)}) "
+                             f"VALUES (?,{','.join('?' for _ in cols)})", (t["id"], *values))
+                return
+            if claim:
+                conn.execute("BEGIN IMMEDIATE")
+                intent = t["intent"]
+                history = _history(conn, intent["sid"], _cool_days(), exclude=t["id"])
+                if _object_key(intent) in history:
+                    raise _gw.LingXingError("同一对象仍在冷却期、提交中或待核验，未重复发送")
+            cur = conn.execute("UPDATE lingxing_op_ticket SET " + ",".join(k + "=?" for k in cols)
+                               + " WHERE id=? AND status=?", (*values, t["id"], expected))
+            if cur.rowcount != 1:
+                raise _gw.LingXingError("工单已被处理，请刷新查看原结果")
     finally:
         conn.close()
+
+
+def _record(raw) -> Optional[dict]:
+    try:
+        obj = json.loads(raw) if raw else None
+    except (ValueError, TypeError):
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _reviews_pass(rows) -> bool:
+    return isinstance(rows, list) and len(rows) == 3 and all(
+        isinstance(r, dict) and r.get("approve") is True
+        and type(r.get("risk_score")) in (int, float) and 0 <= r["risk_score"] <= _RISK_THRESHOLD
+        for r in rows)
+
+
+def _present(t: dict) -> dict:
+    t["fast_lane"] = (t.get("guardrail") or {}).get("fast_lane")
+    if t.get("status") == "executing":
+        t.update(status="pending_verification", error="旧工单执行结果不明，请核对原回执，禁止重复提交")
+    fast = t.get("fast_lane") or {}
+    reviews = t.get("reviews") or {}
+    rows = reviews.get("reviews")
+    if isinstance(fast, dict) and fast.get("eligible") is True and fast.get("reason"):
+        text = fast["reason"] if t["status"] == "awaiting_human" else "小幅止血动作，免 AI 复核"
+    elif isinstance(rows, list) and len(rows) == 3 and all(isinstance(r, dict) for r in rows):
+        text = "三重复核通过" if reviews.get("approved") is True and _reviews_pass(rows) else "三重复核未通过"
+    elif t["status"] == "reviewing":
+        text = "复核中"
+    else:
+        text = "复核记录不足"
+    t["review_label"] = text
+    t["status_label"] = {
+        "pending_verification": "待核验", "executed": "已执行", "rolled_back": "已回滚",
+        "rollback_failed": "回滚失败", "failed": "失败", "guardrail_blocked": "护栏拦截",
+        "reviewing": "复核中", "review_rejected": "复核否决", "rejected": "已驳回",
+        "awaiting_human": "待确认",
+    }.get(t["status"], t["status"])
+    op = OP_TYPES.get((t.get("intent") or {}).get("op_type"), {})
+    t["can_rollback"] = bool(t["status"] == "executed" and op.get("reversible")
+                             and (t.get("snapshot") or {}).get("profile_id")
+                             and (t.get("result") or {}).get("completed_at"))
+    return t
 
 
 def _j(v: Any) -> str:
@@ -151,16 +190,16 @@ def list_tickets(limit: int = 50) -> List[Dict[str, Any]]:
     conn = _gw.connect()
     try:
         cur = conn.execute(
-            "SELECT id,created_at,source,status,intent_json,decided_by,error "
+            "SELECT id,created_at,source,status,intent_json,guardrail_json,reviews_json,decided_by,error "
             "FROM lingxing_op_ticket ORDER BY created_at DESC LIMIT ?", (int(limit),))
         cols = [c[0] for c in cur.description]
         out = []
         for r in cur.fetchall():
             d = dict(zip(cols, r))
-            try:
-                d["intent"] = json.loads(d.pop("intent_json") or "null")
-            except Exception:
-                d["intent"] = None
+            for key in ("intent", "guardrail", "reviews"):
+                d[key] = _record(d.pop(key + "_json"))
+            _present(d)
+            del d["reviews"], d["guardrail"], d["can_rollback"]
             out.append(d)
         return out
     finally:
@@ -179,14 +218,10 @@ def get_ticket(tid: str) -> Optional[Dict[str, Any]]:
     finally:
         conn.close()
     for k in ("intent", "reviews", "guardrail", "snapshot", "result"):
-        try:
-            d[k] = json.loads(d.pop(k + "_json") or "null")
-        except Exception:
-            d[k] = None
-    return d
+        d[k] = _record(d.pop(k + "_json"))
+    return _present(d)
 
 
-# --- best-effort alert ------------------------------------------------------
 # --- operate switch ---------------------------------------------------------
 _MAX_TTL_MINUTES = 7 * 24 * 60
 
@@ -209,30 +244,57 @@ def disable_operate() -> Dict[str, Any]:
     return _gw.status()
 
 
-def _recently_touched_sync(sid: Any, days: int) -> Dict[str, str]:
-    """target_id/keyword → last op time, for entities executed within ``days``."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days=int(days))
-    out: Dict[str, str] = {}
-    for t in list_tickets(200):
-        if t.get("status") not in ("executed", "rolled_back"):
+def _cool_days() -> int:
+    days = _hs.get("lingxing_cooldown_days", 7)
+    return int(days if days is not None else 7)
+
+
+def _object_key(intent: dict) -> tuple:
+    op = intent.get("op_type")
+    if op in ("add_keyword", "negate_keyword"):
+        return (op, str(intent.get("campaign_id")), str(intent.get("ad_group_id") or ""),
+                _text_key(intent.get("keyword_text") or ""), str(intent.get("match_type")).casefold())
+    return (op, str(intent.get("target_id")))
+
+
+def _history(conn, sid: Any, days: int, *, exclude: str = "") -> dict:
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    out = {}
+    for status, raw, result, updated in conn.execute(
+        "SELECT status,intent_json,result_json,updated_at FROM lingxing_op_ticket "
+        "WHERE id<>? AND status IN ('executed','rolled_back','rollback_failed','executing','pending_verification')",
+        (exclude,),
+    ):
+        intent = _record(raw)
+        if not intent or not intent.get("sid"):
+            raise _gw.LingXingError("有执行记录缺少店铺依据，无法核对冷却期")
+        if str(intent["sid"]) != str(sid):
             continue
-        intent = t.get("intent") or {}
-        if str(intent.get("sid")) != str(sid):
-            continue
-        ts = t.get("created_at") or ""
-        try:
-            if datetime.fromisoformat(ts) < cutoff:
-                continue
-        except Exception:
-            logger.debug("if datetime.fromisoformat 失败（旁路，已忽略）", exc_info=True)
-        k = str(intent.get("target_id") or intent.get("keyword_text") or "")
-        if k:
-            out[k] = ts
+        receipt = _record(result) or {}
+        if status == "rollback_failed":
+            receipt = receipt.get("prev") or {}  # 回滚被拒绝，原操作仍然有效。
+        stamp = receipt.get("completed_at") or updated
+        if status in ("executed", "rolled_back", "rollback_failed"):
+            # 旧记录只保留最后更新时间，用它保守判断，绝不用建单时间缩短冷却。
+            try:
+                if days <= 0 or datetime.fromisoformat(stamp) < cutoff:
+                    continue
+            except (ValueError, TypeError):
+                stamp = "时间待核"
+        out[_object_key(intent)] = stamp or "待核验"
     return out
 
 
+def _recently_touched_sync(sid: Any, days: int) -> dict:
+    conn = _gw.connect()
+    try:
+        return _history(conn, sid, days)
+    finally:
+        conn.close()
+
+
 # --- deterministic guardrails ----------------------------------------------
-def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
+def check_guardrails(intent: Dict[str, Any], *, rollback: bool = False) -> Dict[str, Any]:
     cfg = _hs.load()
     checks: List[Dict[str, Any]] = []
 
@@ -259,6 +321,11 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
         add("keyword_present", bool(kw), f"词「{kw}」" if kw else "缺少词")
         add("campaign_present", bool(intent.get("campaign_id")),
             "有活动 ID" if intent.get("campaign_id") else "缺少活动 ID")
+        if op.get("has_bid") and intent.get("bid") is not None:
+            bid = _amount(intent["bid"])
+            cap = float(cfg.get("lingxing_bid_ceiling") or 0)
+            add("bid_bounds", bid >= Decimal(str(cfg.get("lingxing_bid_floor") or .02))
+                and (not cap or bid <= Decimal(str(cap))), "核对加词竞价上下限")
         mt = intent.get("match_type")
         add("match_type_valid", mt in op["match_options"], f"匹配方式 {match_cn.get(str(mt), mt)}")
     else:
@@ -268,13 +335,13 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
         change = intent.get("change") or {}
         before = intent.get("before") or {}
         pct_ok, pct_detail = True, f"无{nlabel}变更"
-        if change.get(nf) is not None and before.get(nf):
+        if change.get(nf) is not None:
             try:
-                old, new = float(before[nf]), float(change[nf])
+                old, new = _amount(before.get(nf)), _amount(change[nf])
                 pct = abs(new - old) / old * 100 if old else 999
-                pct_ok = pct <= max_pct
+                pct_ok = pct <= Decimal(str(max_pct))
                 pct_detail = f"{nlabel}幅度 {pct:.1f}% ≤ {max_pct}%" if pct_ok else f"{nlabel}幅度 {pct:.1f}% 超过上限 {max_pct}%"
-            except (TypeError, ValueError, ZeroDivisionError):
+            except (TypeError, ValueError, ZeroDivisionError, _gw.LingXingError):
                 pct_ok, pct_detail = False, "无法计算幅度"
         add("change_magnitude", pct_ok, pct_detail)
         nv = change.get(nf)
@@ -292,12 +359,12 @@ def check_guardrails(intent: Dict[str, Any]) -> Dict[str, Any]:
                 add("bid_bounds", False, "竞价不是有效数字")
 
     # cooldown — don't re-touch the same entity within N days (anti-thrash)
-    cool_days = int(cfg.get("lingxing_cooldown_days") or 7)
+    cool_days = _cool_days()
     tkey = str(intent.get("target_id") or intent.get("keyword_text") or "")
-    if tkey and cool_days > 0:
-        hit = _recently_touched_sync(intent.get("sid"), cool_days).get(tkey)
+    if tkey and not rollback:
+        hit = _recently_touched_sync(intent.get("sid"), cool_days).get(_object_key(intent))
         add("cooldown", hit is None,
-            f"近{cool_days}天已操作过该对象（{hit[:10]}）" if hit else f"近{cool_days}天未重复操作")
+            f"对象仍在冷却期或待核验（{hit[:10]}）" if hit else f"近{cool_days}天未重复操作")
 
     ok = all(c["ok"] for c in checks)
     return {"ok": ok, "checks": checks}
@@ -311,8 +378,11 @@ def _parse_review(text: str) -> Dict[str, Any]:
         t = m.group(0)
     try:
         obj = json.loads(t)
-        return {"approve": bool(obj.get("approve")),
-                "risk_score": float(obj.get("risk_score", 1)),
+        score = obj.get("risk_score")
+        if type(score) not in (int, float) or not 0 <= score <= 1:
+            raise ValueError("风险值无效")
+        return {"approve": obj.get("approve") is True,
+                "risk_score": float(score),
                 "reasons": str(obj.get("reasons", ""))[:600]}
     except Exception:
         return {"approve": False, "risk_score": 1.0, "reasons": "复核响应解析失败（fail-closed 视为不通过）"}
@@ -352,7 +422,7 @@ async def review_intent(intent: Dict[str, Any]) -> Dict[str, Any]:
         prov = (provs[i].strip() if i < len(provs) and provs[i].strip() else "global")
         tasks.append(_one_review(persona, framing, intent, prov))
     reviews = list(await asyncio.gather(*tasks))
-    approved = all(r["approve"] for r in reviews) and max(r["risk_score"] for r in reviews) <= _RISK_THRESHOLD
+    approved = _reviews_pass(reviews)
     return {"approved": approved, "reviews": reviews,
             "max_risk": max(r["risk_score"] for r in reviews)}
 
@@ -411,11 +481,11 @@ def fast_lane_decision(intent: Dict[str, Any]) -> Dict[str, Any]:
         direction_ok, direction_detail = False, f"状态改为 {new_state} 属于放量，走全复核"
     elif change.get(nf) is not None and before.get(nf) not in (None, ""):
         try:
-            old, new = float(before[nf]), float(change[nf])
+            old, new = _amount(before.get(nf)), _amount(change[nf])
             direction_ok = new < old
             direction_detail = (f"{op['num_label']} {old} → {new}（调小，止血）" if direction_ok
                                 else f"{op['num_label']} {old} → {new}（不是调小）")
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, _gw.LingXingError):
             direction_ok, direction_detail = False, "数值无法比较"
     elif new_state == _STANCH_STATE:
         direction_ok, direction_detail = True, "暂停投放（止血）"
@@ -428,11 +498,11 @@ def fast_lane_decision(intent: Dict[str, Any]) -> Dict[str, Any]:
     pct_ok, pct_detail = True, "仅状态变更，无幅度"
     if change.get(nf) is not None and before.get(nf):
         try:
-            old, new = float(before[nf]), float(change[nf])
+            old, new = _amount(before.get(nf)), _amount(change[nf])
             pct = abs(new - old) / old * 100 if old else 999
-            pct_ok = pct <= max_pct
+            pct_ok = pct <= Decimal(str(max_pct))
             pct_detail = f"幅度 {pct:.1f}% {'≤' if pct_ok else '>'} 上限 {max_pct:g}%"
-        except (TypeError, ValueError, ZeroDivisionError):
+        except (TypeError, ValueError, ZeroDivisionError, _gw.LingXingError):
             pct_ok, pct_detail = False, "无法计算幅度"
     ok = add("magnitude", pct_ok, pct_detail) and ok
 
@@ -453,32 +523,106 @@ def _verdict_status(reviewed_ok: bool, guard_ok: bool) -> str:
     return "awaiting_human"
 
 
-async def _refresh_live_before(intent: Dict[str, Any]) -> None:
-    """For modify-type ops, replace the recorded ``before`` with the LIVE value
-    read from LingXing (don't trust hand-typed/stale numbers for the magnitude
-    guardrail), and recompute change_pct. Best-effort: master off / not found
-    keeps the recorded value."""
-    op = OP_TYPES.get(intent.get("op_type") or "")
-    if not op or op["category"] == "add":
-        return
-    nf = op["num_field"]
+def _id(value: Any) -> str:
+    raw = str(value)
+    if not raw.isascii() or not raw.isdecimal() or raw.startswith("0"):
+        raise _gw.LingXingError("缺少有效的广告对象编号")
+    return raw
+
+
+def _amount(value: Any) -> Decimal:
     try:
-        live = await _current_value(intent)
-    except Exception:  # noqa: BLE001
-        return
-    before = dict(intent.get("before") or {})
-    if live.get(nf) is not None:
-        before[nf] = live[nf]
-    if live.get("state"):
-        before.setdefault("state", live["state"])
-    intent["before"] = before
+        n = Decimal(str(value))
+        if n.is_finite() and 0 < n < Decimal("1e24"):
+            return n
+    except InvalidOperation:
+        pass
+    raise _gw.LingXingError("金额缺失或无效，未执行")
+
+
+def _text_key(text: str) -> str:
+    return text.strip().casefold()
+
+
+async def _current_value(intent: Dict[str, Any]) -> Dict[str, Any]:
+    """只接受完整新批次。找不到对象或不能唯一确认归属时不得使用建单旧值。"""
+    sid = int(_id(intent["sid"]))
+    stores, _ = await _data.campaign_stores([sid], caller="ticket", force=True)
+    store = stores.get(sid)
+    if not store or not all(store.get(k) for k in ("seller_id", "marketplace_id", "currency", "erp_account")):
+        raise _gw.LingXingError("无法核实当前店铺和站点")
+    op = OP_TYPES[intent["op_type"]]
+    live = {k: str(store[k]) for k in ("sid", "erp_account", "marketplace_id", "currency")}
+    live["seller"] = hashlib.sha256(str(store["seller_id"]).encode()).hexdigest()
+
+    async def read(dataset):
+        return await _data.ad_config(store, dataset, "ticket", force=True)
+
+    def bind(row, *fields):
+        if not row or row.get("state") not in ("enabled", "paused"):
+            raise _gw.LingXingError("对象不存在或状态无法核实")
+        for key in ("profile_id", "campaign_id", *fields):
+            value = _id(row.get(key))
+            if live.setdefault(key, value) != value or (
+                    intent.get(key) is not None and str(intent[key]) != value):
+                raise _gw.LingXingError("广告账号、活动或广告组归属不符，需重新复核")
+
+    if op["category"] == "modify":
+        tid = _id(intent["target_id"])
+        row = (await read(op["snapshot_dataset"])).get(tid)
+        bind(row, *(() if op["snapshot_dataset"] == "sp_campaigns" else ("ad_group_id",)))
+        if _id(row[op["snapshot_id"]]) != tid:
+            raise _gw.LingXingError("目标编号不符")
+        nf = op["num_field"]
+        value = row.get(op["snapshot_value"])
+        _amount(value)
+        live.update(target_id=tid, state=row["state"])
+        live[nf] = value
+        return live
+
+    cid = _id(intent["campaign_id"])
+    campaign = (await read("sp_campaigns")).get(cid)
+    bind(campaign)
+    live["campaign_state"] = campaign["state"]
+    negative = intent["op_type"] == "negate_keyword"
+    gid = intent.get("ad_group_id")
+    if gid:
+        group = (await read("sp_adgroups")).get(_id(gid))
+        bind(group, "ad_group_id")
+        live["group_state"] = group["state"]
+    elif not negative or not intent.get("campaign_level"):
+        raise _gw.LingXingError("缺少广告组，不能扩大到整个活动")
+    dataset = "sp_negative_keywords" if negative else "sp_keywords"
+    text, match = ("negative_text", "negative_match_type") if negative else ("keyword_text", "match_type")
+    for target_id, row in (await read(dataset)).items():
+        if str(row["profile_id"]) != live["profile_id"]:
+            raise _gw.LingXingError("广告账号不一致")
+        if str(row["campaign_id"]) != cid or str(row.get("ad_group_id") or "0") != str(gid or "0"):
+            continue
+        if not all(isinstance(row.get(k), str) and row[k].strip() for k in (text, match, "state")):
+            raise _gw.LingXingError("无法核实同范围已有投放")
+        if (row["state"] != "archived" and _text_key(row[text]) == _text_key(intent["keyword_text"])
+                and row[match].casefold() == intent["match_type"].casefold()):
+            if "existing_id" in live:
+                raise _gw.LingXingError("存在多个相同投放，无法唯一核实")
+            live.update(existing_id=target_id, state=row["state"])
+    return live
+
+
+async def _refresh_live_before(intent: Dict[str, Any]) -> None:
+    live = await _current_value(intent)
+    if live.get("existing_id"):
+        raise _gw.LingXingError("相同范围已有该词和匹配方式，无需重复提交")
+    old = intent.get("before") or {}
     change = intent.get("change") or {}
-    if change.get(nf) is not None and before.get(nf):
-        try:
-            intent["change_pct"] = round(
-                (float(change[nf]) - float(before[nf])) / float(before[nf]) * 100, 1)
-        except (TypeError, ValueError, ZeroDivisionError):
-            logger.debug("intent 失败（旁路，已忽略）", exc_info=True)
+    nf = OP_TYPES[intent["op_type"]].get("num_field")
+    if nf:
+        if (old.get(nf) is not None and _amount(old[nf]) != _amount(live[nf])) or (
+                old.get("state") and old["state"] != live["state"]):
+            raise _gw.LingXingError(f"建单依据变化，原值 {old.get(nf)}，现值 {live[nf]}，请按现值重新建单")
+        if nf in change:
+            intent["change_pct"] = round(float((_amount(change[nf]) / _amount(live[nf]) - 1) * 100), 1)
+    intent["before"] = live
 
 
 async def _process_ticket(tid: str) -> None:
@@ -500,7 +644,7 @@ async def _process_ticket(tid: str) -> None:
             _save(t)
             return
         fast = fast_lane_decision(intent)
-        t["fast_lane"] = fast
+        guard["fast_lane"] = fast
         _save(t)
         if fast["eligible"]:
             # 护栏已过 + 方向是止血 + 幅度小 + 还得人点确认 → 不再花十几秒过 LLM。
@@ -511,6 +655,9 @@ async def _process_ticket(tid: str) -> None:
         rev = await review_intent(intent)
         t["reviews"] = rev
         t["status"] = _verdict_status(rev["approved"], guard["ok"])
+        _save(t)
+    except _gw.LingXingError as exc:
+        t.update(status="guardrail_blocked", error=str(exc))
         _save(t)
     except Exception as e:  # noqa: BLE001 — never leave a ticket stuck in reviewing
         t["status"] = "failed"
@@ -529,7 +676,7 @@ async def create_ticket(intent: Dict[str, Any], source: str = "manual") -> Dict[
         "snapshot": None, "result": None, "decided_by": "", "error": "",
         "fast_lane": None,
     }
-    _save(t)
+    _save(t, expected=None)
     asyncio.create_task(_process_ticket(t["id"]), name=f"lingxing-ticket-{t['id']}")
     return t
 
@@ -565,26 +712,6 @@ async def create_tickets_from_run(run_id: str) -> Dict[str, Any]:
     return {"created": len(created), "tickets": [t["id"] for t in created]}
 
 
-async def _current_value(intent: Dict[str, Any]) -> Dict[str, Any]:
-    """Live snapshot of the target's numeric value + state, if a read exists for
-    this op type; otherwise fall back to the intent's recorded ``before``."""
-    op = OP_TYPES.get(intent.get("op_type") or "")
-    if not op or not op.get("snapshot_dataset"):
-        return dict(intent.get("before") or {})
-    nf, vf = op["num_field"], op.get("snapshot_value", op["num_field"])
-    # page through the entity list to find the target (large accounts)
-    for offset in range(0, 2000, 300):
-        res = await _data.fetch_dataset(
-            op["snapshot_dataset"], {"sid": int(intent["sid"]), "length": 300, "offset": offset}, force=True)
-        rows = res.get("rows") or []
-        for c in rows:
-            if str(c.get(op["snapshot_id"])) == str(intent["target_id"]):
-                return {nf: c.get(vf), "state": c.get("state")}
-        if len(rows) < 300:
-            break
-    return dict(intent.get("before") or {})
-
-
 def build_body(intent: Dict[str, Any]) -> Dict[str, Any]:
     """Construct the request body for any supported op type."""
     op = OP_TYPES.get(intent.get("op_type") or "")
@@ -614,28 +741,6 @@ def build_body(intent: Dict[str, Any]) -> Dict[str, Any]:
     return {"sid": int(intent["sid"]), op["array"]: [item]}
 
 
-def _extract_target_ids(res: Any) -> List[str]:
-    """Pull the created targetId(s) from an add-keyword/negative response."""
-    ids: List[str] = []
-    data = (res or {}).get("data") if isinstance(res, dict) else None
-    if isinstance(data, dict):
-        for key in ("success", "successTargets", "results", "successKeywords"):
-            v = data.get(key)
-            if isinstance(v, list):
-                for it in v:
-                    tid = (it or {}).get("targetId") or (it or {}).get("keywordId")
-                    if tid:
-                        ids.append(str(tid))
-    return ids
-
-
-def _op_summary(intent: Dict[str, Any]) -> str:
-    op = OP_TYPES.get(intent.get("op_type") or "")
-    if op and op["category"] == "add":
-        return f"{op['label']}「{intent.get('keyword_text')}」({intent.get('match_type')}) 活动{intent.get('campaign_id')}"
-    return f"{intent.get('change')}"
-
-
 async def create_manual_ticket(payload: Dict[str, Any], source: str = "manual") -> Dict[str, Any]:
     """Build a ticket from a hand-entered operation (any supported op type).
 
@@ -658,6 +763,10 @@ async def create_manual_ticket(payload: Dict[str, Any], source: str = "manual") 
             "keyword_text": kw, "match_type": payload.get("match_type") or op["match_options"][0],
             "target_name": kw, "rationale": payload.get("rationale") or "(人工新建)",
         }
+        if payload.get("profile_id") is not None:
+            intent["profile_id"] = str(payload["profile_id"])
+        if op_type == "negate_keyword" and not intent["ad_group_id"]:
+            intent["campaign_level"] = source == "manual" and not payload.get("opt")
         if op.get("has_bid") and payload.get("bid") not in (None, ""):
             intent["bid"] = float(payload["bid"])
         if payload.get("opt"):
@@ -686,7 +795,7 @@ async def create_manual_ticket(payload: Dict[str, Any], source: str = "manual") 
     if change.get(nf) is not None and before.get(nf):
         try:
             change_pct = round((float(change[nf]) - float(before[nf])) / float(before[nf]) * 100, 1)
-        except (TypeError, ValueError, ZeroDivisionError):
+        except (TypeError, ValueError, ZeroDivisionError, _gw.LingXingError):
             change_pct = None
     intent = {
         "op_type": op_type, "op_label": op["label"], "sid": payload["sid"],
@@ -694,6 +803,9 @@ async def create_manual_ticket(payload: Dict[str, Any], source: str = "manual") 
         "change": change, "before": before, "change_pct": change_pct,
         "rationale": payload.get("rationale") or "(人工新建)",
     }
+    for field in ("campaign_id", "ad_group_id", "profile_id"):
+        if payload.get(field) not in (None, ""):
+            intent[field] = str(payload[field])
     if payload.get("opt"):
         intent["opt"] = payload["opt"]
     return await create_ticket(intent, source=source)
@@ -706,7 +818,9 @@ async def create_tickets_batch(payloads: List[Dict[str, Any]],
     collected instead of failing the whole batch."""
     created: List[str] = []
     errors: List[Dict[str, Any]] = []
-    for i, p in enumerate((payloads or [])[:50]):
+    if len(payloads or []) > 50:
+        raise _gw.LingXingError("一次最多创建 50 张工单，本批未创建")
+    for i, p in enumerate(payloads or []):
         try:
             t = await create_manual_ticket(dict(p), source=source)
             created.append(t["id"])
@@ -716,151 +830,263 @@ async def create_tickets_batch(payloads: List[Dict[str, Any]],
     return {"created": len(created), "tickets": created, "errors": errors}
 
 
-async def batch_tickets_action(action: str, ids: List[str], *,
-                               dry_run: bool = False) -> Dict[str, Any]:
-    """Confirm/reject a human-selected set of tickets. Confirms run strictly one
-    by one through the normal gate (every gate re-checked per ticket); a real
-    write failure stops the rest — the circuit breaker has already disabled the
-    operate switch at that point."""
-    if action not in ("confirm", "reject"):
-        raise _gw.LingXingError(f"未知批量动作: {action}")
-    results: List[Dict[str, Any]] = []
-    for tid in (ids or [])[:50]:
-        try:
-            if action == "confirm":
-                t = await confirm_ticket(tid, decided_by="human-batch", dry_run=dry_run)
-            else:
-                t = await reject_ticket(tid, decided_by="human-batch")
-            results.append({"id": tid, "ok": True, "status": t["status"]})
-        except _gw.LingXingError as e:
-            results.append({"id": tid, "ok": False, "error": str(e)})
-            if action == "confirm" and not dry_run:
-                break
-    return {"results": results,
-            "done": sum(1 for r in results if r["ok"]), "total": len(ids or [])}
+def _actor(who: str) -> str:
+    if who not in ("human", "human-batch"):
+        return who
+    from app.core.security import current_user
+
+    user = current_user.get() or {}
+    uid = user.get("id")
+    if not uid or user.get("role") != "admin":
+        raise _gw.LingXingError("未核实当前登录用户，不能确认工单")
+    return f"{who}:{uid}"
 
 
-async def confirm_ticket(tid: str, decided_by: str = "human", dry_run: bool = False) -> Dict[str, Any]:
-    """确认并执行。执行前把每一道闸重新过一遍。
+def _gate(who: str) -> None:
+    if not _gw.is_operate_active():
+        raise _gw.LingXingError("操作开关未开启（或已超时失效）")
+    if who not in ("human", "human-batch") and _hs.get("lingxing_operate_require_human", True):
+        raise _gw.LingXingError("当前是「逐项确认」档，必须由人确认。系统配置中的「自主执行」档才允许自动确认。")
 
-    `decided_by` 不再只是一条审计字段，它现在**决定这次确认算不算数**：
 
-      · `human`  —— 永远允许（人点的）
-      · 其它（`agent` / 自动化）—— 只有「自主执行」档才允许
+def _check_approval(t: dict, live: dict) -> None:
+    intent = t["intent"]
+    before = intent.get("before") or {}
+    if not before.get("profile_id") or (t.get("guardrail") or {}).get("ok") is not True:
+        raise _gw.LingXingError("缺少原复核依据，请重新建单复核")
+    if (t.get("fast_lane") or {}).get("eligible") is True:
+        if not fast_lane_decision(intent)["eligible"]:
+            raise _gw.LingXingError("免复核条件已变化，请重新复核")
+    else:
+        reviews = t.get("reviews") or {}
+        rows = reviews.get("reviews") or []
+        if reviews.get("approved") is not True or not _reviews_pass(rows):
+            raise _gw.LingXingError("缺少完整复核结果，请重新复核")
+    nf = OP_TYPES[intent["op_type"]].get("num_field")
+    if not nf:
+        if live != before:
+            raise _gw.LingXingError("投放范围、已有词或状态变化，请重新核实")
+        return
+    if before.keys() != live.keys() or any(
+            live.get(key) != value for key, value in before.items() if key not in (nf, "state")):
+        raise _gw.LingXingError("账号、店铺或广告归属变化，请重新建单复核")
+    old, now = _amount(before.get(nf)), _amount(live.get(nf))
+    change = intent["change"]
+    if all((now == _amount(val) if key == nf else live.get(key) == val) for key, val in change.items()):
+        raise _gw.LingXingError("当前已是拟改值，无需执行，不能据此确认本单成功")
+    if old != now or before["state"] != live["state"]:
+        msg = f"原值 {old} → 现值 {now}，状态 {before['state']} → {live['state']}"
+        if nf in change:
+            goal = _amount(change[nf])
+            msg += f"，拟改 {goal}，原计划 {(goal/old-1):+.2%}，现为 {(goal/now-1):+.2%}"
+        raise _gw.LingXingError(msg + "。已停止，请按现值重新建单并复核")
 
-    档位复用已有的两个设置，不新造概念（原来 `lingxing_operate_require_human`
-    只在状态接口里显示过，从没有任何地方执行它 —— 一个写着"需要人工确认"却不生效
-    的开关，比没有这个开关更危险）：
 
-      只读     lingxing_operate_enabled = false
-      逐项确认 enabled + require_human = true   （默认，真实账号该用这档）
-      自主执行 enabled + require_human = false  （测试账号 / 明确放开时）
-    """
+def _receipt(intent: dict, response: Any, archive_id: str = "") -> tuple:
+    """一张工单只发一个对象。总码、HTTP 状态或仅有请求编号均不能证明成功。"""
+    pending = ("pending_verification", "回执未能证明该对象的执行结果，待核验，请勿重提")
+    failed = ("failed", "领星明确拒绝了本次操作")
+    if (not isinstance(response, dict) or not isinstance(response.get("request_id"), str)
+            or not response["request_id"].strip()):
+        return pending
+    data = response.get("data")
+    if not isinstance(data, dict) or response.get("_account_errors"):
+        return pending
+    op = OP_TYPES[intent["op_type"]]
+    if op["category"] == "modify":
+        items = data.get("apiResult")
+        if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+            return pending
+        item = items[0]
+        if str(item.get(op["id_field"])) != str(intent["target_id"]):
+            return pending
+        before = intent.get("before") or {}
+        for key, local in (("profileId", "profile_id"), ("campaignId", "campaign_id"),
+                           ("adGroupId", "ad_group_id"), ("sid", "sid")):
+            if key in item and str(item[key]) != str(before.get(local)):
+                return pending
+        if item.get("code") in ("entityStateError", "INVALID_ARGUMENT", "INVALID_VALUE", "REJECTED"):
+            return failed
+        if (str(response.get("code")) != "1" or response.get("success") is not True
+                or item.get("code") != "SUCCESS" or response.get("error_details")
+                or data.get("errors") or data.get("error") or item.get("errors") or item.get("error")
+                or item.get("success") is False or response.get("errors") or response.get("error")):
+            return pending
+        return "executed", ""
+
+    if str(response.get("code")) != "0" or response.get("error_details") or response.get("success") is False:
+        return pending
+    successes = data.get("successTargets" if archive_id else "success")
+    errors = data.get("errors" if archive_id else "error")
+    if not isinstance(successes, list) or not isinstance(errors, list):
+        return pending
+    if archive_id and not isinstance(data.get("notExistTargetIds"), list):
+        return pending
+    if errors or data.get("notExistTargetIds"):
+        if not successes and len(errors) == 1 and isinstance(errors[0], dict) and (
+                (not archive_id and errors[0].get("index") == 0 and errors[0].get("errors"))
+                or (archive_id and str(errors[0].get("targetId")) == archive_id)):
+            return failed
+        return pending
+    if len(successes) != 1 or not isinstance(successes[0], dict):
+        return pending
+    item = successes[0]
+    if not archive_id and item.get("index") != 0:
+        return pending
+    target = item if archive_id else item.get("target")
+    group = str(intent.get("ad_group_id") or "")
+    if (not isinstance(target, dict) or str(target.get("campaignId")) != str(intent["campaign_id"])
+            or str(target.get("adGroupId") or "") != group
+            or target.get("targetType") != "KEYWORD"
+            or target.get("targetLevel") != ("AD_GROUP" if group else "CAMPAIGN")
+            or target.get("state") != ("ARCHIVED" if archive_id else "ENABLED")
+            or not re.fullmatch("[1-9][0-9]*", str(target.get("targetId")))
+            or (archive_id and str(target["targetId"]) != archive_id)):
+        return pending
+    return "executed", ""
+
+
+async def _submit(t: dict, who: str, route: str, body: dict, live: dict, *, rollback: bool = False) -> dict:
+    previous = "executed" if rollback else "awaiting_human"
+    _gate(who)
+    actor = _actor(who)
+    result = {"action": "rollback" if rollback else "execute", "route": route, "body": body,
+              "started_at": _now(), "actor": actor}
+    if rollback:
+        result.update(prev=t["result"], before=live, previous_actor=t.get("decided_by"))
+    else:
+        t["snapshot"] = live
+    # 发送前落库。即使进程在请求途中退出，也只能核验，不能自动重放。
+    t.update(status="pending_verification", decided_by=actor, result=result,
+             error="已登记请求，尚未取得明确回执，禁止重复提交")
+    _save(t, previous, claim=True)
+    try:
+        response = await _gw.call_openapi(route, body, method="POST", allow_write=True,
+                                          caller="operate-rollback" if rollback else "operate")
+        result["response"] = response
+        archive = str(body.get("targetIds", [""])[0])
+        status, error = _receipt(t["intent"], response, archive)
+        if status == "executed":
+            result["completed_at"] = _now()
+            if rollback:
+                status = "rolled_back"
+            elif OP_TYPES[t["intent"]["op_type"]]["category"] == "add":
+                result["created_id"] = str(response["data"]["success"][0]["target"]["targetId"])
+        elif rollback and status == "failed":
+            status = "rollback_failed"
+    except _gw.WriteNotSent as exc:
+        result["sent"] = False
+        status, error = ("rollback_failed" if rollback else "guardrail_blocked"), str(exc)
+    except Exception as exc:
+        # 网关的异常可能发生在对方已经收件后。保留请求，禁止据此重发。
+        status, error = "pending_verification", "未取得明确回执，待核验，请勿重提"
+        result["exception"] = type(exc).__name__
+    t.update(status=status, error=error)
+    _save(t, "pending_verification")
+    if error and result.get("sent") is not False:
+        disable_operate()
+    try:
+        await send_alert(f"工单 {t['id']} " + (error or ("已回滚" if rollback else "已执行")))
+    except Exception:
+        logger.warning("工单结果已保存，通知未送达")
+    if error:
+        raise _gw.LingXingError(error)
+    return _present(t)
+
+
+async def confirm_ticket(tid: str, decided_by: str = "human", dry_run: bool = False) -> dict:
     async with _op_lock:
         t = get_ticket(tid)
-        if not t:
-            raise _gw.LingXingError("未找到工单")
-        if t["status"] != "awaiting_human":
-            raise _gw.LingXingError(f"工单状态 {t['status']} 不可确认")
-        if not _gw.is_operate_active():
-            raise _gw.LingXingError("操作开关未开启（或已超时失效）")
-        if decided_by != "human" and bool(_hs.get("lingxing_operate_require_human", True)):
-            raise _gw.LingXingError(
-                "当前是「逐项确认」档：写操作必须由人确认。"
-                "要让 Agent 自主执行，请到「系统配置 → 领星」把执行档位切到「自主执行」。")
-        # re-verify guardrails at execution time (defence in depth)
-        guard = check_guardrails(t["intent"])
-        if not guard["ok"]:
-            t["status"] = "guardrail_blocked"; t["guardrail"] = guard
-            _save(t)
-            raise _gw.LingXingError("执行前护栏复检未通过")
-
-        t["decided_by"] = decided_by
-        intent = t["intent"]
-        route = OP_TYPES[intent["op_type"]]["route"]
-        # capture rollback snapshot from live state (or recorded before)
-        t["snapshot"] = await _current_value(intent)
-        body = build_body(intent)
-
-        if dry_run:
-            t["status"] = "awaiting_human"  # unchanged; this is a preview
-            t["result"] = {"dry_run": True, "route": route, "body": body}
-            _save(t)
-            return t
-
-        t["status"] = "executing"
-        _save(t)
+        if not t or t["status"] != "awaiting_human":
+            raise _gw.LingXingError("工单不存在或已处理，请刷新查看原结果")
+        _gate(decided_by)
+        intent = t["intent"] or {}
         try:
-            res = await _gw.call_openapi(route, body, method="POST",
-                                         caller="operate", allow_write=True)
-            t["result"] = res
-            if OP_TYPES[intent["op_type"]]["category"] == "add":
-                t["snapshot"] = {"target_ids": _extract_target_ids(res), "add": True}
-            t["status"] = "executed"
-            _save(t)
-            await send_alert(f"已执行：店铺{intent['sid']} {_op_summary(intent)}")
-        except _gw.LingXingError as e:
-            t["status"] = "failed"; t["error"] = str(e)
-            _save(t)
-            # circuit breaker: API-level failure auto-disables the operate switch
-            disable_operate()
-            await send_alert(f"执行失败已熔断（操作开关已关闭）：{e}")
+            if intent.get("op_type") not in OP_TYPES or not intent.get("sid"):
+                raise _gw.LingXingError("原单缺少操作类型或店铺，请重新建单复核")
+            live = await _current_value(intent)
+            _check_approval(t, live)
+            guard = check_guardrails(intent)
+            if not guard["ok"]:
+                raise _gw.LingXingError("执行前复检未通过：" + "，".join(
+                    c["detail"] for c in guard["checks"] if not c["ok"]))
+        except _gw.LingXingError as exc:
+            if not dry_run:
+                t.update(status="guardrail_blocked", error=str(exc), decided_by=_actor(decided_by))
+                _save(t, "awaiting_human")
             raise
-        return t
+        route = OP_TYPES[intent["op_type"]]["route"]
+        body = build_body(intent)
+        if dry_run:
+            return {**t, "result": {"dry_run": True, "route": route, "body": body}}
+        return await _submit(t, decided_by, route, body, live)
 
 
-async def reject_ticket(tid: str, decided_by: str = "human") -> Dict[str, Any]:
+async def reject_ticket(tid: str, decided_by: str = "human") -> dict:
     t = get_ticket(tid)
-    if not t:
-        raise _gw.LingXingError("未找到工单")
-    t["status"] = "rejected"; t["decided_by"] = decided_by
-    _save(t)
-    return t
+    if not t or t["status"] != "awaiting_human":
+        raise _gw.LingXingError("只有待确认工单可以驳回")
+    t.update(status="rejected", decided_by=_actor(decided_by))
+    _save(t, "awaiting_human")
+    return _present(t)
 
 
-async def rollback_ticket(tid: str, decided_by: str = "human") -> Dict[str, Any]:
-    """Revert an executed ticket to its captured pre-execution snapshot."""
+async def rollback_ticket(tid: str, decided_by: str = "human") -> dict:
     async with _op_lock:
         t = get_ticket(tid)
-        if not t:
-            raise _gw.LingXingError("未找到工单")
-        if t["status"] != "executed":
-            raise _gw.LingXingError(f"工单状态 {t['status']} 不可回滚")
-        if not _gw.is_operate_active():
-            raise _gw.LingXingError("操作开关未开启，无法回滚")
-        snap = t.get("snapshot") or {}
-        if not snap:
-            raise _gw.LingXingError("无回滚快照")
+        if not t or not t.get("can_rollback"):
+            raise _gw.LingXingError("当前工单不支持回滚或缺少可靠执行依据")
+        _gate(decided_by)
         intent = t["intent"]
         op = OP_TYPES[intent["op_type"]]
-
+        live = await _current_value(intent)
+        snap = t["snapshot"]
         if op["category"] == "add":
-            if not op.get("reversible"):
-                raise _gw.LingXingError(f"{op['label']} 不支持一键回滚（请到领星暂停/归档该词）")
-            tids = snap.get("target_ids") or []
-            if not tids:
-                raise _gw.LingXingError("无可归档的 targetId（执行响应未返回ID）")
-            res = await _gw.call_openapi(op["archive_route"],
-                                         {"sid": int(intent["sid"]), "targetIds": tids},
-                                         method="POST", caller="operate-rollback", allow_write=True)
-            t["status"] = "rolled_back"; t["result"] = {"rollback": res, "prev": t.get("result")}
-            t["decided_by"] = decided_by
-            _save(t)
-            await send_alert(f"已回滚(归档)：店铺{intent['sid']}「{intent.get('keyword_text')}」")
-            return t
+            created = t["result"].get("created_id")
+            if not created or live != {**snap, "existing_id": created, "state": "enabled"}:
+                raise _gw.LingXingError("否词编号、归属或状态不符，停止回滚")
+            route = op["archive_route"]
+            body = {"sid": int(intent["sid"]), "targetIds": [created]}
+        else:
+            nf = op["num_field"]
+            if live.keys() != snap.keys() or any(
+                    live.get(k) != v for k, v in snap.items() if k not in ("state", nf)):
+                raise _gw.LingXingError("对象或归属已变化，停止回滚")
+            restore = {}
+            for key, value in intent["change"].items():
+                if (_amount(live[key]) != _amount(value) if key == nf else live[key] != value):
+                    raise _gw.LingXingError("执行后该字段已有变化，停止回滚")
+                restore[key] = snap[key]
+            route = op["route"]
+            body = build_body({**intent, "change": restore})
+        guard = check_guardrails({**intent, "before": live, "change": restore if op["category"] == "modify" else {}},
+                                 rollback=True)
+        if not guard["ok"]:
+            raise _gw.LingXingError("回滚前复检未通过")
+        return await _submit(t, decided_by, route, body, live, rollback=True)
 
-        nf = op["num_field"]
-        change = {}
-        if snap.get(nf) is not None:
-            change[nf] = snap[nf]
-        if snap.get("state"):
-            change["state"] = snap["state"]
-        body = build_body({"op_type": intent["op_type"], "sid": intent["sid"],
-                           "target_id": intent["target_id"], "change": change})
-        res = await _gw.call_openapi(op["route"], body, method="POST",
-                                     caller="operate-rollback", allow_write=True)
-        t["status"] = "rolled_back"; t["result"] = {"rollback": res, "prev": t.get("result")}
-        t["decided_by"] = decided_by
-        _save(t)
-        await send_alert(f"已回滚：店铺{intent['sid']} {intent.get('target_name') or intent.get('target_id')} → {change}")
-        return t
+
+async def batch_tickets_action(action: str, ids: List[str], *, dry_run: bool = False) -> dict:
+    if action not in ("confirm", "reject") or (dry_run and action != "confirm"):
+        raise _gw.LingXingError("无效的批量动作")
+    ids = list(dict.fromkeys(ids or []))
+    if not ids or len(ids) > 50:
+        raise _gw.LingXingError("每次请选择 1 至 50 张不同的工单，整批未执行")
+    _actor("human-batch")
+    results = []
+    stopped = False
+    for tid in ids:
+        if stopped:
+            results.append(dict(id=tid, ok=False, status="not_executed", error="前一单未完成，本单未执行"))
+            continue
+        try:
+            t = (await confirm_ticket(tid, "human-batch", dry_run) if action == "confirm"
+                 else await reject_ticket(tid, "human-batch"))
+            results.append(dict(id=tid, ok=True, status="preview" if dry_run else t["status"]))
+        except _gw.LingXingError as exc:
+            current = get_ticket(tid) or {}
+            status = current.get("status")
+            results.append(dict(id=tid, ok=False, error=str(exc),
+                                status=status if status in ("failed", "pending_verification") else "not_executed"))
+            stopped = action == "confirm" and not dry_run
+    return {"results": results, "done": sum(r["ok"] for r in results if not dry_run), "total": len(ids)}

@@ -816,6 +816,12 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .lxt-list-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lxt-list-sub { font-size: 13px; color: var(--x-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lxt-detail { min-height: 360px; }
+.lxt-confirm-items {
+  margin: 10px 0; max-height: min(48dvh, 420px); overflow-y: auto; overscroll-behavior: contain;
+  text-align: left; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6;
+}
+.lxt-confirm-items > div { padding: 10px 0; border-top: 1px solid var(--x-line); }
+.lxt-confirm-items > div:last-child { border-bottom: 1px solid var(--x-line); }
 .lxt-d-hd { padding: 20px 24px 0; }
 .lxt-d-title h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
 .lxt-d-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; font-size: 13px; color: var(--x-ink-3); }

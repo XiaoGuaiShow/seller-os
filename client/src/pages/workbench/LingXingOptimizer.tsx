@@ -97,7 +97,7 @@ export default function LingXingOptimizer({ storeSid, onGoTickets }: {
       setSel({});
       for (const e of r.errors || []) toast("warn", `「${e.target || "?"}」创建失败：${e.error}`);
       if (ids.length) {
-        toast("success", `已创建 ${ids.length} 张工单，三重复核后台进行中`);
+        toast("success", `已创建 ${ids.length} 张工单，正在后台核对`);
         onGoTickets?.(ids[0]);
       }
     } catch (e: any) { toast("error", humanErr(e)); }
@@ -160,7 +160,7 @@ export default function LingXingOptimizer({ storeSid, onGoTickets }: {
 
         {sid && !run && runs.length === 0 && (
           <EmptyState icon="step-plan" title={`还没在 ${storeName} 上跑过`}
-            desc={`按近 ${days} 天的数据算一遍四类杠杆：否词、调 bid、加预算、收割搜索词。数据不够的不出建议；生成工单后还要过三重复核才会真的改线上。`}
+            desc={`按近 ${days} 天的数据算一遍四类杠杆：否词、调 bid、加预算、收割搜索词。数据不够的不出建议；工单执行前会再核对实时值和权限。`}
             action={<Button kind="primary" onClick={start} disabled={busy}>运行优化引擎</Button>} />
         )}
 
