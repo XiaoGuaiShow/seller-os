@@ -312,19 +312,19 @@ export default function ImageTranslate() {
               <div key={g.sourceId} style={{ borderTop: "1px solid var(--b)", paddingTop: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                   {g.sourceUrl && <img src={g.sourceUrl} alt="" onClick={() => setPreview(g.sourceUrl)} style={{ width: 32, height: 32, objectFit: "cover", borderRadius: 4, border: "1px solid var(--b)", cursor: "zoom-in" }} />}
-                  <span style={{ fontSize: "var(--fs-11)", color: "var(--t3)" }}>翻译结果（已自动存入工作区）</span>
+                  <span style={{ fontSize: "var(--type-body)", color: "var(--t3)" }}>翻译结果（已自动存入工作区）</span>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 8 }}>
                   {g.results.map((r) => (
                     <div key={r.code} style={{ border: "1px solid var(--b)", borderRadius: 6, overflow: "hidden", background: "var(--bg2)" }}>
-                      <div style={{ fontSize: "var(--fs-10)", padding: "4px 6px", color: "var(--t)", borderBottom: "1px solid var(--b)" }}>{stripFlagEmoji(langOf(r.code)?.label || r.code)}</div>
+                      <div style={{ fontSize: "var(--type-label)", padding: "4px 6px", color: "var(--t)", borderBottom: "1px solid var(--b)" }}>{stripFlagEmoji(langOf(r.code)?.label || r.code)}</div>
                       {r.url ? (
                         <>
                           <img src={r.url} alt="" onClick={() => setPreview(r.url!)} style={{ width: "100%", display: "block", aspectRatio: "1", objectFit: "cover", cursor: "zoom-in" }} />
-                          <a href={r.url} download style={{ display: "block", fontSize: "var(--fs-10)", textAlign: "center", padding: "4px 0", color: "var(--acc)", textDecoration: "none" }}>下载</a>
+                          <a href={r.url} download style={{ display: "block", fontSize: "var(--type-label)", textAlign: "center", padding: "4px 0", color: "var(--acc)", textDecoration: "none" }}>下载</a>
                         </>
                       ) : (
-                        <div style={{ fontSize: "var(--fs-10)", color: "#dc2626", padding: 8 }}>{r.error || "失败"}</div>
+                        <div style={{ fontSize: "var(--type-label)", color: "#dc2626", padding: 8 }}>{r.error || "失败"}</div>
                       )}
                     </div>
                   ))}

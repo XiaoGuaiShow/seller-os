@@ -1,8 +1,6 @@
 /* SellerOS 界面规范 v2 · 设计系统层
  * ============================================================================
- * 规范正文：docs/design-system.md。这一层**最后加载**，把所有板块收敛到同一套：
- *   字号 13 / 14 / 16 / 20 / 24 · 字重 400 / 500 / 600 · 圆角 6 / 10 / 胶囊 ·
- *   一种发丝线 · 纸底白卡 · 状态色只表达状态。
+ * 布局规则见 docs/design-system.md，字体和字号统一在 typography.css。
  *
  * 作用域：只管内容区 `.content`（侧栏、浮层、任务台对话区、外部智能体子树不碰）。
  * 任务台是 `.content-fullpage`，它有自己的对话版式，这里显式排除。
@@ -16,12 +14,6 @@
 
 /* ── 1. 令牌 ──────────────────────────────────────────────────────────────── */
 :root {
-  --ds-fs-cap: 13px;
-  --ds-fs-body: 14px;
-  --ds-fs-h2: 16px;
-  --ds-fs-h1: 20px;
-  --ds-fs-num: 24px;
-
   --ds-r-ctl: 6px;
   --ds-r-card: 10px;
 
@@ -56,9 +48,7 @@
   --viz-warn-soft: color-mix(in srgb, var(--viz-warn) 14%, transparent);
 }
 
-/* ── 2. 内容区画布 + 旧字号变量收敛 ─────────────────────────────────────────
-   旧变量 --fs-7…--fs-16 在各皮肤下被重映射成五花八门的大小（常春藤下 --fs-14 是
-   21px）。在内容区里把它们统一折到规范的三档：说明 13 / 正文 14 / 标题 16。 */
+/* ── 2. 内容区画布 ── */
 /* 侧栏可拖动，按扣掉侧栏的主区域调整卡片列数。全屏工具沿用自己的尺寸。 */
 .app > .main:has(> .content:not(.content-fullpage)) {
   min-width: 0;
@@ -69,18 +59,15 @@
   /* 上 / 左右内边距写成变量：吸顶页头（ds-craft §2）要用负外边距吃掉它们，两处必须同值 */
   --cpt: 28px; --cpx: 16px;
   padding: var(--cpt) var(--cpx) 56px !important;
-  --fs-7: 13px; --fs-75: 13px; --fs-8: 13px; --fs-85: 13px; --fs-9: 13px; --fs-95: 13px;
-  --fs-10: 14px; --fs-105: 14px; --fs-11: 14px; --fs-115: 14px; --fs-12: 14px; --fs-125: 14px; --fs-13: 14px;
-  --fs-135: 16px; --fs-14: 16px; --fs-15: 16px; --fs-16: 16px;
   --r: var(--ds-r-card);
-  font-size: var(--ds-fs-body);
+  font-size: var(--type-body);
   color: var(--ds-ink);
 }
 :root .content :is(*) { font-variant-numeric: tabular-nums; }
 
 /* ── 3. 页头：九种写法收成一种 ───────────────────────────────────────────── */
 :root .content :is(.ptitle, .home-title, .market-title, .listing-page-title, .bi-title, .ib-title) {
-  font-size: var(--ds-fs-h1) !important;
+  font-size: var(--type-title) !important;
   font-weight: 600 !important;
   line-height: 1.35 !important;
   letter-spacing: 0 !important;
@@ -89,11 +76,11 @@
 }
 :root .content .ptitle { margin: 0 0 24px !important; }
 :root .content :is(.ptitle-sub, .listing-page-sub, .home-date) {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   font-weight: 400 !important;
   color: var(--ds-ink-3) !important;
 }
-:root .content .ptitle-count { font-size: var(--ds-fs-cap) !important; }
+:root .content .ptitle-count { font-size: var(--type-label) !important; }
 :root .content :is(.home-topbar, .market-header, .bi-head) {
   padding: 0 0 20px !important;
   margin: 0 !important;
@@ -107,7 +94,7 @@
 :root .content :is(.bi-section-hd h2, .ad-section-hd h2, .home-section-divider, .cat-block-title,
                    .lst-section-head h3, .kg-head .kg-title, .sch-section-title, .cap-section-title,
                    .ad-section-hd h2) {
-  font-size: var(--ds-fs-h2) !important;
+  font-size: var(--type-card) !important;
   font-weight: 600 !important;
   color: var(--ds-ink) !important;
   letter-spacing: 0 !important;
@@ -115,7 +102,7 @@
 }
 :root .content :is(.ct, .kg-card h3, .hs-section-title, .pulse-insight-title, .mk-card h3,
                    .cap-card-head b, .hs-agent-card-title, .card-title, .sl-title) {
-  font-size: var(--ds-fs-body) !important;
+  font-size: var(--type-body) !important;
   font-weight: 600 !important;
   color: var(--ds-ink) !important;
   letter-spacing: 0 !important;
@@ -123,7 +110,7 @@
 }
 :root .content .ct { margin-bottom: 12px !important; }
 :root .content :is(.hs-section-desc, .cap-card-desc, .kg-subtitle, .pulse-onboard-desc, .lst-section-head p) {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   color: var(--ds-ink-3) !important;
   line-height: 1.6 !important;
 }
@@ -178,24 +165,24 @@
   padding: 16px 18px !important;
 }
 :root .content :is(.bi-kpi-v, .ov-kpi-v, .cp-kpi-v, .cp-kpi-val, .kg-metric-value, .pulse-summary-val, .met-v, .ad-kpi-v) {
-  font-size: var(--ds-fs-num) !important;
+  font-size: var(--type-metric) !important;
   font-weight: 500 !important;
   line-height: 1.25 !important;
   letter-spacing: 0 !important;
 }
 :root .content :is(.bi-kpi-l, .ov-kpi-l, .cp-kpi-l, .cp-kpi-label, .kg-metric-label, .pulse-summary-label, .met-l) {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   font-weight: 400 !important;
   color: var(--ds-ink-3) !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
 }
-:root .content :is(.bi-kpi-d, .cp-kpi-delta, .kg-metric-hint) { font-size: var(--ds-fs-cap) !important; }
+:root .content :is(.bi-kpi-d, .cp-kpi-delta, .kg-metric-hint) { font-size: var(--type-label) !important; }
 
 /* ── 7. 表格 ───────────────────────────────────────────────────────────────── */
 :root .content :is(.tbl, .ov-table, .cp-table, .lx-table, .bi-table, table.hs-table) { border-collapse: collapse; }
 :root .content :is(.tbl, .ov-table, .cp-table, .lx-table) th {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   font-weight: 500 !important;
   color: var(--ds-ink-3) !important;
   letter-spacing: 0 !important;
@@ -206,7 +193,7 @@
   white-space: nowrap;
 }
 :root .content :is(.tbl, .ov-table, .cp-table, .lx-table) td {
-  font-size: var(--ds-fs-body) !important;
+  font-size: var(--type-body) !important;
   color: var(--ds-ink) !important;
   padding: 11px 12px !important;
   border-bottom: 1px solid var(--ds-line) !important;
@@ -239,7 +226,7 @@
   justify-content: center;
   gap: 6px;
   font-family: inherit !important;
-  font-size: var(--ds-fs-body) !important;
+  font-size: var(--type-body) !important;
   font-weight: 500 !important;
   letter-spacing: 0 !important;
   line-height: 1 !important;
@@ -271,10 +258,10 @@
 }
 :root .content :is(.tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .ds-btn):disabled { opacity: .45; cursor: not-allowed; }
 /* 小号按钮（表格行内） */
-:root .content :is(.cp-btn.tiny, .ds-btn.sm) { height: 26px; min-height: 26px; padding: 0 10px !important; font-size: var(--ds-fs-cap) !important; }
+:root .content :is(.cp-btn.tiny, .ds-btn.sm) { height: 26px; min-height: 26px; padding: 0 10px !important; font-size: var(--type-label) !important; }
 /* 文字链接按钮 */
 :root .content :is(.ov-link-btn, .ds-link) {
-  font-size: var(--ds-fs-cap) !important; font-weight: 500 !important; color: var(--acc) !important;
+  font-size: var(--type-label) !important; font-weight: 500 !important; color: var(--acc) !important;
   background: none !important; border: 0 !important; padding: 0 !important; height: auto; text-decoration: none;
 }
 
@@ -285,7 +272,7 @@
   min-height: 32px;
   padding: 0 10px !important;
   font-family: inherit !important;
-  font-size: var(--ds-fs-body) !important;
+  font-size: var(--type-body) !important;
   color: var(--ds-ink) !important;
   background: var(--ds-card) !important;
   border: 1px solid var(--ds-line) !important;
@@ -316,7 +303,7 @@
 }
 :root .content .home-tab {
   padding: 10px 0 11px !important;
-  font-size: var(--ds-fs-body) !important;
+  font-size: var(--type-body) !important;
   color: var(--ds-ink-3) !important;
   border-bottom: 2px solid transparent !important;
   margin-bottom: -1px;
@@ -333,7 +320,7 @@
   align-items: center;
   gap: 6px;
   font-family: inherit !important;
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   font-weight: 500 !important;
   letter-spacing: 0 !important;
   color: var(--ds-ink-2) !important;
@@ -367,7 +354,7 @@
   align-items: center;
   height: 22px;
   padding: 0 8px !important;
-  font-size: 12px !important;
+  font-size: var(--type-caption) !important;
   font-weight: 500 !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
@@ -390,7 +377,7 @@
 
 /* ── 12. 提示条：中性 / 警示两种 ─────────────────────────────────────────── */
 :root .content :is(.sch-notice, .mk-disclaimer, .cat-hint, .ds-note) {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   color: var(--ds-ink-2) !important;
   background: var(--ds-card) !important;
   border: 1px solid var(--ds-line) !important;
@@ -401,14 +388,14 @@
 }
 :root .content .cat-hint { background: transparent !important; border: 0 !important; padding: 0 !important; color: var(--ds-ink-3) !important; }
 :root .content :is(.ov-stale, .lst-callout, .ds-note.warn) {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   background: color-mix(in srgb, var(--ds-warn) 8%, var(--ds-card)) !important;
   border: 1px solid color-mix(in srgb, var(--ds-warn) 25%, var(--ds-line)) !important;
   border-radius: var(--ds-r-ctl) !important;
   color: var(--ds-ink-2) !important;
 }
 :root .content :is(.ov-error, .market-error, .ap-err, .ds-note.bad) {
-  font-size: var(--ds-fs-cap) !important;
+  font-size: var(--type-label) !important;
   background: color-mix(in srgb, var(--ds-bad) 6%, var(--ds-card)) !important;
   border: 1px solid color-mix(in srgb, var(--ds-bad) 22%, var(--ds-line)) !important;
   border-radius: var(--ds-r-ctl) !important;
@@ -422,19 +409,19 @@
 
 /* ── 14. 新代码用的原语（ds-）────────────────────────────────────────────── */
 .ds-page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-.ds-page-head .ds-h1 { font-size: var(--ds-fs-h1); font-weight: 600; line-height: 1.35; margin: 0; color: var(--ds-ink); }
-.ds-page-head .ds-sub { font-size: var(--ds-fs-cap); color: var(--ds-ink-3); margin-top: 4px; }
+.ds-page-head .ds-h1 { font-size: var(--type-title); font-weight: 600; line-height: 1.35; margin: 0; color: var(--ds-ink); }
+.ds-page-head .ds-sub { font-size: var(--type-label); color: var(--ds-ink-3); margin-top: 4px; }
 .ds-page-head .ds-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ds-section { display: flex; flex-direction: column; gap: 12px; margin-bottom: 28px; min-width: 0; }
 .ds-section-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 28px; }
-.ds-section-hd h2 { font-size: var(--ds-fs-h2); font-weight: 600; color: var(--ds-ink); margin: 0; }
+.ds-section-hd h2 { font-size: var(--type-card); font-weight: 600; color: var(--ds-ink); margin: 0; }
 .ds-card { background: var(--ds-card); border: 1px solid var(--ds-line); border-radius: var(--ds-r-card); padding: 18px 20px; min-width: 0; }
 .ds-grid { display: grid; gap: 16px; }
 .ds-grid.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ds-grid.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ds-grid.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.ds-muted { font-size: var(--ds-fs-cap); color: var(--ds-ink-3); }
-.ds-empty { padding: 36px 20px; text-align: center; color: var(--ds-ink-3); font-size: var(--ds-fs-body); }
+.ds-muted { font-size: var(--type-label); color: var(--ds-ink-3); }
+.ds-empty { padding: 36px 20px; text-align: center; color: var(--ds-ink-3); font-size: var(--type-body); }
 
 /* ── 15. 窄屏 ──────────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
@@ -443,8 +430,8 @@
 @media (max-width: 640px) {
   :root .content:not(.content-fullpage) { --cpt: 16px; padding: var(--cpt) var(--cpx) 40px !important; }
   .ds-grid.c2, .ds-grid.c3, .ds-grid.c4 { grid-template-columns: 1fr; }
-  :root .content :is(.ptitle, .home-title, .market-title, .listing-page-title, .bi-title, .ib-title) { font-size: 18px !important; }
-  :root .content :is(.bi-kpi-v, .ov-kpi-v, .cp-kpi-v, .kg-metric-value, .pulse-summary-val) { font-size: 20px !important; }
+  :root .content :is(.ptitle, .home-title, .market-title, .listing-page-title, .bi-title, .ib-title) { font-size: var(--type-title) !important; }
+  :root .content :is(.bi-kpi-v, .ov-kpi-v, .cp-kpi-v, .kg-metric-value, .pulse-summary-val) { font-size: var(--type-metric-compact) !important; }
   :root .content .home-tabs { gap: 18px !important; overflow-x: auto; flex-wrap: nowrap !important; }
 }
 
@@ -460,7 +447,7 @@
   gap: 12px !important;
 }
 :root .content :is(.bi-section-hd, .ad-section-hd, .cp-subhead) { margin: 0 0 4px !important; min-height: 28px; }
-:root .content :is(.cat-block-title, .cp-subhead) { font-size: var(--ds-fs-h2) !important; font-weight: 600 !important; margin-bottom: 8px !important; }
+:root .content :is(.cat-block-title, .cp-subhead) { font-size: var(--type-card) !important; font-weight: 600 !important; margin-bottom: 8px !important; }
 /* 卡片里的表格：不再自己带框，贴着卡片左右边铺开 */
 :root .content :is(.bi-section, .ad-section, .cp-section, .ds-block) :is(.ov-table-wrap, .cp-table-wrap) {
   border: 0 !important;
@@ -482,12 +469,12 @@
 :root .content :is(.bi-note, .cat-hint) { margin-top: 0 !important; }
 
 /* ── 17. 图表 ─────────────────────────────────────────────────────────────── */
-.trendc .lc-axis { font-size: 12px; fill: var(--ds-ink-3); font-family: inherit; }
-.trendc .lc-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 8px; font-size: var(--ds-fs-cap); color: var(--ds-ink-2); }
+.trendc .lc-axis { font-size: var(--type-caption); fill: var(--ds-ink-3); font-family: inherit; }
+.trendc .lc-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 8px; font-size: var(--type-label); color: var(--ds-ink-2); }
 .trendc .lc-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .trendc .lc-dot, .trendc-tip .lc-dot { width: 10px; height: 3px; border-radius: 2px; display: inline-block; border: 0 solid; flex-shrink: 0; }
 .trendc .lc-dot.dashed, .trendc-tip .lc-dot.dashed { height: 0; border-top-width: 2px; border-top-style: dashed; width: 12px; }
-.trendc .lc-empty { padding: 40px 0; text-align: center; color: var(--ds-ink-3); font-size: var(--ds-fs-cap); }
+.trendc .lc-empty { padding: 40px 0; text-align: center; color: var(--ds-ink-3); font-size: var(--type-label); }
 /* v4.1 图表结构：网格是发丝实线（不用虚线，虚线会和「上一期」虚线混）；0 基线深一档，
    有负数时读图的人一眼看到正负分界；柱图悬停时整槽铺一层浅底，其余柱淡出。 */
 .trendc .lc-grid { stroke: var(--ds-grid); stroke-width: 1; shape-rendering: crispEdges; }
@@ -500,14 +487,14 @@
 .trendc-tip {
   position: absolute; top: 28px; z-index: 5; pointer-events: none; min-width: 150px;
   background: var(--ds-card); border: 1px solid var(--ds-line); border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / .10); padding: 10px 12px; font-size: var(--ds-fs-cap);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .10); padding: 10px 12px; font-size: var(--type-label);
 }
 .trendc-tip-date { color: var(--ds-ink-3); margin-bottom: 6px; }
 .trendc-tip-row { display: flex; align-items: center; gap: 8px; line-height: 1.8; }
 .trendc-tip-name { color: var(--ds-ink-2); flex: 1; }
 .trendc-tip-val { color: var(--ds-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .trend-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.trend-pair-title { font-size: var(--ds-fs-cap); color: var(--ds-ink-2); font-weight: 500; margin-bottom: 6px; }
+.trend-pair-title { font-size: var(--type-label); color: var(--ds-ink-2); font-weight: 500; margin-bottom: 6px; }
 @media (max-width: 760px) { .trend-pair { grid-template-columns: 1fr; } }
 /* KPI 组和区块卡片放在可滚动的纵向弹性容器里（.cp-page / .pulse-page）时不能被压缩：
    overflow:hidden 会让弹性子项的最小高度变成 0，整组 KPI 被挤成 2px 高。 */
@@ -525,8 +512,8 @@
   display: flex; align-items: baseline; gap: 10px;
   margin: 0 0 12px !important; padding: 0 !important; border: 0 !important;
 }
-:root .content .cap-section-head b { font-size: var(--ds-fs-h2) !important; font-weight: 600 !important; color: var(--ds-ink) !important; }
-:root .content .cap-section-head > span:not([style]) { font-size: var(--ds-fs-cap) !important; color: var(--ds-ink-3) !important; }
+:root .content .cap-section-head b { font-size: var(--type-card) !important; font-weight: 600 !important; color: var(--ds-ink) !important; }
+:root .content .cap-section-head > span:not([style]) { font-size: var(--type-label) !important; color: var(--ds-ink-3) !important; }
 :root .content :is(.cap-grid, .mk-grid, .g3, .sch-tpls) { gap: 12px !important; }
 
 /* ── 19. 数字用正文色，状态用小圆点 ───────────────────────────────────────────
@@ -534,18 +521,18 @@
    读起来像装饰。规范：大数字一律正文色；需要表达状态的，在标签前放一个状态色小圆点。 */
 :root .content .kg-metric { text-align: left; cursor: default; font-family: inherit; display: flex; flex-direction: column; gap: 4px; }
 :root .content .kg-metric[onclick], :root .content .kg-metric:not(:disabled) { cursor: pointer; }
-:root .content .kg-metric > span { font-size: var(--ds-fs-cap) !important; color: var(--ds-ink-3) !important; display: inline-flex; align-items: center; gap: 6px; }
-:root .content .kg-metric > strong { font-size: var(--ds-fs-num) !important; font-weight: 500 !important; color: var(--ds-ink) !important; line-height: 1.25; }
-:root .content .kg-metric > small { font-size: var(--ds-fs-cap) !important; color: var(--ds-ink-3) !important; }
+:root .content .kg-metric > span { font-size: var(--type-label) !important; color: var(--ds-ink-3) !important; display: inline-flex; align-items: center; gap: 6px; }
+:root .content .kg-metric > strong { font-size: var(--type-metric) !important; font-weight: 500 !important; color: var(--ds-ink) !important; line-height: 1.25; }
+:root .content .kg-metric > small { font-size: var(--type-label) !important; color: var(--ds-ink-3) !important; }
 :root .content :is(.kg-metric-good, .kg-metric-warn, .kg-metric-bad) > span::before {
   content: ""; width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0;
 }
 :root .content .kg-metric-good > span::before { background: var(--ds-good); }
 :root .content .kg-metric-warn > span::before { background: var(--ds-warn); }
 :root .content .kg-metric-bad > span::before { background: var(--ds-bad); }
-:root .content .met .ml { font-size: var(--ds-fs-cap) !important; color: var(--ds-ink-3) !important; margin-bottom: 6px !important; }
-:root .content .met .mv { font-size: var(--ds-fs-num) !important; font-weight: 500 !important; color: var(--ds-ink) !important; }
-:root .content .met .ms { font-size: var(--ds-fs-cap) !important; color: var(--ds-ink-3) !important; }
+:root .content .met .ml { font-size: var(--type-label) !important; color: var(--ds-ink-3) !important; margin-bottom: 6px !important; }
+:root .content .met .mv { font-size: var(--type-metric) !important; font-weight: 500 !important; color: var(--ds-ink) !important; }
+:root .content .met .ms { font-size: var(--type-label) !important; color: var(--ds-ink-3) !important; }
 /* 一组 .met 并排时合成一张 KPI 卡（同经营分析的 KPI 组） */
 :root .content :is(.g4, .g3):has(> .met) {
   gap: 0 !important; background: var(--ds-card); border: 1px solid var(--ds-line); border-radius: var(--ds-r-card); overflow: hidden;
@@ -584,8 +571,8 @@
 /* 系统配置页头：和其他页面一样的标题，不要前置图标 */
 :root .content .hs-header { padding: 0 0 20px !important; border: 0 !important; background: transparent !important; gap: 16px !important; }
 :root .content .hs-header-icon { display: none !important; }
-:root .content .hs-header-title { font-size: var(--ds-fs-h1) !important; font-weight: 600 !important; color: var(--ds-ink) !important; letter-spacing: 0 !important; }
-:root .content .hs-header-sub { font-size: var(--ds-fs-cap) !important; color: var(--ds-ink-3) !important; }
+:root .content .hs-header-title { font-size: var(--type-title) !important; font-weight: 600 !important; color: var(--ds-ink) !important; letter-spacing: 0 !important; }
+:root .content .hs-header-sub { font-size: var(--type-label) !important; color: var(--ds-ink-3) !important; }
 
 /* ── 21. 控件圆角：压住皮肤层的高权重规则 ────────────────────────────────────
    静谧 / 琉璃形状层用 `input:not([type=…]):not(…)…` 这种串联 :not() 写法，权重
@@ -606,15 +593,15 @@
 :root .content .ad-img:not(#ds-x) { border-radius: var(--ds-r-card) !important; }
 
 /* 零散的非规范字号 / 字重 */
-:root .content :is(.cp-kpi-value, .ad-kpi-v) { font-size: var(--ds-fs-num) !important; font-weight: 500 !important; }
+:root .content :is(.cp-kpi-value, .ad-kpi-v) { font-size: var(--type-metric) !important; font-weight: 500 !important; }
 :root .content :is(.lx-badge, .hs-dot) { font-weight: 600 !important; }
 :root .content .listing-workflow-tabs button { font-weight: 500 !important; }
 :root .content .listing-workflow-tabs button.active { font-weight: 600 !important; }
 :root .content .market-empty-icon { font-size: 28px !important; opacity: .6; }
 :root .content .da-ic { font-style: normal; color: var(--acc); display: inline-flex; width: 16px; height: 16px; }
 /* AI 用量与账号热力图的坐标字：图表坐标统一 12px */
-:root .content :is(.heat-wd, .heat-months span, .heat-months) { font-size: 12px !important; color: var(--ds-ink-3) !important; }
-:root .content .lx-badge { font-size: 12px !important; }
+:root .content :is(.heat-wd, .heat-months span, .heat-months) { font-size: var(--type-caption) !important; color: var(--ds-ink-3) !important; }
+:root .content .lx-badge { font-size: var(--type-caption) !important; }
 :root .content .market-empty-icon { display: none !important; }
 :root .content .lst-section img:not(#ds-x) { border-radius: var(--ds-r-ctl) !important; }
 :root .content .kg-nav button:not(#ds-x) { border-radius: var(--ds-r-ctl) !important; }
@@ -628,6 +615,6 @@
 .lc-ghost path { opacity: .14; }
 .lc-zero-note {
   position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
-  padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--ds-ink-2, #3a3d41);
+  padding: 6px 12px; border-radius: 999px; font-size: var(--type-label); color: var(--ds-ink-2, #3a3d41);
   background: var(--ds-card, #fff); box-shadow: 0 0 0 1px var(--ds-line, #e7eaee), 0 1px 2px rgb(20 20 20 / .06);
 }

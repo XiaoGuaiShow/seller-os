@@ -15,7 +15,20 @@ export default {
     preflight: false,
   },
   theme: {
+    // 与工作台共享字阶。保留 Tailwind 的间距单位，文字大小与屏幕像素密度无关。
+    fontSize: {
+      xs: ['var(--type-caption)', '1.5'],
+      sm: ['var(--type-body)', '1.43'],
+      base: ['var(--type-body)', '1.5'],
+      lg: ['var(--type-section)', '1.5'],
+      xl: ['var(--type-title)', '1.4'],
+      '2xl': ['var(--type-title)', '1.4'],
+    },
     extend: {
+      fontFamily: {
+        sans: ['var(--font)'],
+        mono: ['var(--mono)'],
+      },
       colors: {
         // 外部智能体的灰阶来自 lucent-tokens.css 中的 --ag-n*。
         // 必须写成 `rgb(var(--x) / <alpha-value>)` 而不是 `var(--x)`：

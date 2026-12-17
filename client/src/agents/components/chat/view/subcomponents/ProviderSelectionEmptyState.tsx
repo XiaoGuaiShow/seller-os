@@ -248,7 +248,7 @@ export default function ProviderSelectionEmptyState({
                         {currentModelLabel}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[length:var(--fs-11)] text-muted-foreground">
+                    <p className="mt-0.5 text-sm text-muted-foreground">
                       {t("providerSelection.clickToChange", {
                         defaultValue: "点这里换模型",
                       })}
@@ -333,7 +333,7 @@ export default function ProviderSelectionEmptyState({
               values={{ shortcut: MOD_KEY === "⌘" ? "⌘K" : "Ctrl+K" }}
               components={{
                 kbd: (
-                  <kbd className="inline-flex items-center gap-0.5 rounded border border-border/60 bg-muted/40 px-1.5 py-0.5 font-mono text-[length:var(--fs-10)]" />
+                  <kbd className="inline-flex items-center gap-0.5 rounded border border-border/60 bg-muted/40 px-1.5 py-0.5 font-mono text-[length:var(--type-label)]" />
                 ),
               }}
             />

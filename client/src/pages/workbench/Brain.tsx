@@ -577,7 +577,7 @@ export default function Brain() {
         </div>
       )}
 
-      {tab === "templates" && <div className="g3">{TEMPLATES.map((tpl) => <div key={tpl.key} className="card"><div style={{ fontSize: "var(--fs-13)", color: "var(--t)", marginBottom: 8 }}>{tpl.label}</div><div style={{ color: "var(--t3)", fontSize: "var(--fs-10)", lineHeight: 1.6, marginBottom: 10 }}>{tpl.path}</div><button className="tbtn" onClick={() => createTemplate(tpl)}>使用模板</button></div>)}</div>}
+      {tab === "templates" && <div className="g3">{TEMPLATES.map((tpl) => <div key={tpl.key} className="card"><div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8 }}>{tpl.label}</div><div style={{ color: "var(--t3)", fontSize: "var(--type-label)", lineHeight: 1.6, marginBottom: 10 }}>{tpl.path}</div><button className="tbtn" onClick={() => createTemplate(tpl)}>使用模板</button></div>)}</div>}
 
       {tab === "settings" && (
         <div className="g2">
@@ -590,7 +590,7 @@ export default function Brain() {
             <tr><td>状态</td><td>{chatStatus?.configured ? <span className="cell-good">已接入</span> : <span className="cell-warn">不可用</span>}</td></tr>
           </tbody></table></div>
           <div className="card"><div className="ct">治理与迁移</div>
-            <div style={{ color: "var(--t3)", fontSize: "var(--fs-11)", lineHeight: 1.8, marginBottom: 10 }}>
+            <div style={{ color: "var(--t3)", fontSize: "var(--type-body)", lineHeight: 1.8, marginBottom: 10 }}>
               知识卡的审核、覆盖、时效与冲突治理请到「治理中心」。旧 <code>~/brain</code> 内容可在右下角 SellerAgent 面板一键迁移进统一知识库。
             </div>
             <button className="tbtn" onClick={() => setTab("governance")}>前往治理中心</button>

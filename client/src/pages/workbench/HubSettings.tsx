@@ -81,7 +81,7 @@ function AutodetectPanel({ onApply }: {
           <div className="hs-autodetect-modal">
             <div className="hs-section-desc">勾选项点「应用」后写入对应字段（只填当前为空的字段）。</div>
             {entries.length === 0 ? (
-              <div style={{ padding: 20, textAlign: "center", color: "var(--t3)", fontSize: "var(--fs-11)" }}>没有可建议的项。</div>
+              <div style={{ padding: 20, textAlign: "center", color: "var(--t3)", fontSize: "var(--type-body)" }}>没有可建议的项。</div>
             ) : (
               <>
                 <div className="hs-autodetect-list">
@@ -654,7 +654,7 @@ function McpSection() {
             粘进 Claude Desktop 的 <code>claude_desktop_config.json</code> 或 Cursor 的 <code>mcp.json</code>，重启客户端即可。
             对方机器要能访问到这个地址；<b>暴露到公网时务必套 HTTPS</b> —— 令牌是明文放在请求头里的。
           </div>
-          <pre style={{ overflowX: "auto", fontSize: "var(--fs-12)", margin: "8px 0" }}>{snippet}</pre>
+          <pre style={{ overflowX: "auto", fontSize: "var(--type-body)", margin: "8px 0" }}>{snippet}</pre>
           <button className="hs-test-btn" onClick={() => copy(snippet, "cfg")}>
             {copied === "cfg" ? "✓ 已复制" : "复制配置"}
           </button>
@@ -667,7 +667,7 @@ function McpSection() {
           ) : tokens.length === 0 ? (
             <div className="hs-agent-card-desc">还没有发过令牌。</div>
           ) : (
-            <table className="hs-table" style={{ width: "100%", fontSize: "var(--fs-13)" }}>
+            <table className="hs-table" style={{ width: "100%", fontSize: "var(--type-body)" }}>
               <thead>
                 <tr>
                   <th style={{ textAlign: "left" }}>备注</th>

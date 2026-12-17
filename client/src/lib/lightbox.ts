@@ -36,7 +36,7 @@ function ensureStyle(): void {
 .ivl-bar{position:fixed;top:12px;right:12px;display:flex;align-items:center;gap:6px;z-index:${Z + 1}}
 .ivl-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;
   padding:0 9px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.09);
-  color:#fff;font-size:13px;line-height:1;cursor:pointer;transition:background .12s ease,border-color .12s ease}
+  color:#fff;font-size:var(--type-label);line-height:1;cursor:pointer;transition:background .12s ease,border-color .12s ease}
 .ivl-btn:hover{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.32)}
 .ivl-btn:focus-visible{outline:2px solid #7aa2ff;outline-offset:2px}
 .ivl-nav{position:fixed;top:50%;transform:translateY(-50%);width:44px;height:44px;font-size:20px;z-index:${Z + 1}}
@@ -44,7 +44,7 @@ function ensureStyle(): void {
 .ivl-next{right:14px}
 .ivl-meta{position:fixed;left:0;right:0;bottom:14px;display:flex;justify-content:center;pointer-events:none;z-index:${Z + 1}}
 .ivl-meta span{max-width:82vw;padding:5px 12px;border-radius:999px;background:rgba(0,0,0,.5);
-  color:rgba(255,255,255,.86);font-size:12px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  color:rgba(255,255,255,.86);font-size:var(--type-caption);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:640px){
   .ivl-nav{width:38px;height:38px}
   .ivl-img{max-width:96vw;max-height:80vh}

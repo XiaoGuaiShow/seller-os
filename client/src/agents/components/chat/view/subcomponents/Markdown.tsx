@@ -31,7 +31,7 @@ const CodeBlock = ({ node, inline, className, children, ...props }: CodeBlockPro
   if (shouldInline) {
     return (
       <code
-        className={`whitespace-pre-wrap break-words rounded-md border border-gray-200 bg-gray-100 px-1.5 py-0.5 font-mono text-[0.9em] text-gray-900 ${className || ''
+        className={`whitespace-pre-wrap break-words rounded-md border border-gray-200 bg-gray-100 px-1.5 py-0.5 font-mono text-[length:var(--type-code)] text-gray-900 ${className || ''
           }`}
         {...props}
       >
@@ -99,13 +99,12 @@ const CodeBlock = ({ node, inline, className, children, ...props }: CodeBlockPro
         customStyle={{
           margin: 0,
           borderRadius: '0.5rem',
-          fontSize: '0.875rem',
+          fontSize: 'var(--type-code)',
           padding: language && language !== 'text' ? '2rem 1rem 1rem 1rem' : '1rem',
         }}
         codeTagProps={{
           style: {
-            fontFamily:
-              'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+            fontFamily: 'var(--mono)',
           },
         }}
       />

@@ -66,12 +66,12 @@ export default function DeepHistory() {
     return (
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-          <button className="tbtn" style={{ fontSize: "var(--fs-11)" }} onClick={() => setActive(null)}>
+          <button className="tbtn" style={{ fontSize: "var(--type-body)" }} onClick={() => setActive(null)}>
             ← 返回历史
           </button>
           <button
             className="tbtn"
-            style={{ fontSize: "var(--fs-10)", marginLeft: "auto" }}
+            style={{ fontSize: "var(--type-label)", marginLeft: "auto" }}
             onClick={() =>
               structured
                 ? triggerDownload(JSON.stringify(structured, null, 2), `${slug}.json`, "application/json")
@@ -80,7 +80,7 @@ export default function DeepHistory() {
             ⬇ 下载 {structured ? "JSON" : "Markdown"}
           </button>
         </div>
-        <div style={{ fontSize: "var(--fs-11)", color: "var(--t3)", marginBottom: 8 }}>
+        <div style={{ fontSize: "var(--type-body)", color: "var(--t3)", marginBottom: 8 }}>
           {active.title} · {active.query} · {active.country} · {relativeTime(active.ts * 1000)}
         </div>
         {structured ? (

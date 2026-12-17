@@ -40,12 +40,12 @@ button.bi-overview-metric { cursor: pointer; }
   flex-wrap: wrap;
   gap: 4px;
   color: var(--x-ink-2);
-  font-size: 13px;
+  font-size: var(--type-label);
   font-weight: 500;
   min-height: 20px;
 }
 .bi-overview-metric[aria-pressed="true"] .bi-overview-metric-top { color: var(--x-ink); font-weight: 600; }
-.bi-overview-metric strong { font-size: clamp(20px, 2.1cqi, 25px); line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.bi-overview-metric strong { font-size: var(--type-metric); line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
 .bi-overview-metric:focus-visible, .bi-expand:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
 
 .bi-panels {
@@ -54,12 +54,12 @@ button.bi-overview-metric { cursor: pointer; }
   gap: 16px;
 }
 .bi-panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; min-height: 30px; }
-.bi-panel-head h2 small { color: var(--x-ink-3); font-size: 12px; font-weight: 400; }
+.bi-panel-head h2 small { color: var(--x-ink-3); font-size: var(--type-caption); font-weight: 400; }
 .bi-panel-head .dsx-seg button { display: inline-flex; gap: 5px; align-items: center; }
 .bi-daily { padding: 14px 18px 12px; --ds-series-prev: var(--x-ink-3); }
-.bi-daily .dsx-legend { margin: 4px 0 14px; font-size: 12px; gap: 4px 16px; }
-.bi-daily .dsx-foot { margin-top: 6px; font-size: 12px; }
-.bi-no-trend { display: grid; place-items: center; height: 224px; color: var(--x-ink-3); font-size: 13px; }
+.bi-daily .dsx-legend { margin: 4px 0 14px; font-size: var(--type-caption); gap: 4px 16px; }
+.bi-daily .dsx-foot { margin-top: 6px; font-size: var(--type-caption); }
+.bi-no-trend { display: grid; place-items: center; height: 224px; color: var(--x-ink-3); font-size: var(--type-label); }
 .bi-store-summary { padding: 14px 0 8px; }
 .bi-store-summary .bi-panel-head { padding: 0 18px; margin-bottom: 6px; }
 .bi-expand {
@@ -71,12 +71,12 @@ button.bi-overview-metric { cursor: pointer; }
   border: 0;
   color: var(--x-brand);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--type-label);
   font-weight: 500;
 }
 .bi-expand:hover { text-decoration: underline; }
 .bi-store-scroll { overflow: auto; max-height: 254px; scrollbar-width: thin; }
-.bi-store-summary table { width: 100%; border-spacing: 0; border-collapse: separate; font-size: 13px; }
+.bi-store-summary table { width: 100%; border-spacing: 0; border-collapse: separate; font-size: var(--type-label); }
 .bi-store-summary th, .bi-store-summary td { text-align: right; padding: 0 8px; white-space: nowrap; }
 .bi-store-summary th { position: sticky; top: 0; z-index: 1; height: 32px; background: var(--x-card); }
 .bi-store-summary td { height: 44px; border-bottom: 1px solid var(--x-line); }
@@ -98,31 +98,34 @@ button.bi-overview-metric { cursor: pointer; }
   margin: 4px 18px 10px;
   padding-top: 16px;
   border-top: 1px solid var(--x-line);
-  font-size: 13px;
+  font-size: var(--type-label);
   color: var(--x-ink-3);
 }
-.bi-store-extra dd { margin: 3px 0 0; color: var(--x-ink); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.bi-store-extra dd { margin: 3px 0 0; color: var(--x-ink); font-size: var(--type-section); font-weight: 600; overflow-wrap: anywhere; }
 .bi-store-split { margin: 4px 18px 8px; border-top: 1px solid var(--x-line); }
-.bi-store-split h3 { margin: 12px 0 8px; font-size: 13px; font-weight: 500; color: var(--x-ink-2); }
+.bi-store-split h3 { margin: 12px 0 8px; font-size: var(--type-label); font-weight: 500; color: var(--x-ink-2); }
 .bi-store-split .dsx-share { padding: 0; }
-.bi-store-split .dsx-share-legend { font-size: 12px; gap: 4px 12px; }
+.bi-store-split .dsx-share-legend { font-size: var(--type-caption); gap: 4px 12px; }
 .bi-store-split .dsx-share-key { overflow-wrap: anywhere; min-width: 0; }
 .bi-store-split .dsx-share-key i { flex-shrink: 0; }
 .bi-store-split .dsx-share-key b { display: none; }
 .bi-daily .trendc-tip { width: max-content; max-width: 100%; }
+@container bi-overview (width < 1240px) {
+  .bi-overview-metric strong { font-size: var(--type-metric-compact); }
+}
 @container bi-overview (max-width: 840px) {
   .bi-panels { grid-template-columns: minmax(0, 1fr); }
   .bi-overview-metrics { gap: 8px; }
   .bi-overview-metric { padding: 11px 12px; }
 }
 @container bi-overview (min-width: 600px) and (max-width: 800px) {
-  .bi-overview-metric strong { font-size: clamp(15px, 2.5cqi, 20px); }
-  .bi-overview-metric-top { font-size: 12px; }
+  .bi-overview-metric strong { font-size: var(--type-section); }
+  .bi-overview-metric-top { font-size: var(--type-caption); }
 }
 @container bi-overview (max-width: 599px) {
   .bi-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bi-overview-metric strong { font-size: clamp(17px, 4.8cqi, 21px); }
-  .bi-overview-metric-top { font-size: 12px; }
+  .bi-overview-metric strong { font-size: var(--type-title); }
+  .bi-overview-metric-top { font-size: var(--type-caption); }
   .bi-overview-metric .dsx-delta { padding-inline: 5px; }
   .bi-daily { padding: 12px; }
   .bi-store-summary :is(th, td):first-child { padding-left: 12px; }

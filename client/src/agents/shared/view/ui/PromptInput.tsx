@@ -158,7 +158,7 @@ export const PromptInputButton = React.forwardRef<HTMLButtonElement, PromptInput
             tooltip.shortcut ? (
               <span className="flex items-center gap-1.5">
                 {tooltip.content}
-                <kbd className="rounded bg-white/20 px-1 text-[length:var(--fs-10)]">{tooltip.shortcut}</kbd>
+                <kbd className="rounded bg-white/20 px-1 text-[length:var(--type-label)]">{tooltip.shortcut}</kbd>
               </span>
             ) : (
               tooltip.content

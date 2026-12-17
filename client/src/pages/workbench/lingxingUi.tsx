@@ -10,7 +10,7 @@ import { errText } from "../../lib/errText";
 // 领星那几块大量用行内样式引用它，改这一处全部跟着走。
 export const inputStyle: React.CSSProperties = {
   background: "var(--x-card, #fff)", border: "1px solid rgb(13 18 16 / .15)", borderRadius: 8,
-  height: 34, padding: "0 10px", fontSize: 14, color: "var(--x-ink, var(--t))", outline: "none",
+  height: 34, padding: "0 10px", fontSize: "var(--type-body)", color: "var(--x-ink, var(--t))", outline: "none",
   fontFamily: "inherit", boxSizing: "border-box",
 };
 

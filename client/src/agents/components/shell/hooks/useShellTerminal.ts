@@ -84,7 +84,13 @@ export function useShellTerminal({
       return;
     }
 
-    const nextTerminal = new Terminal(TERMINAL_OPTIONS);
+    // xterm 的 Canvas 需要像素数和展开后的字体列表，不能直接传 CSS 变量。
+    const style = getComputedStyle(terminalContainerRef.current);
+    const nextTerminal = new Terminal({
+      ...TERMINAL_OPTIONS,
+      fontFamily: style.getPropertyValue('--mono').trim(),
+      fontSize: Number.parseFloat(style.getPropertyValue('--type-code')),
+    });
     terminalRef.current = nextTerminal;
 
     const nextFitAddon = new FitAddon();

@@ -77,7 +77,7 @@ export default function LazyHighlighter({
         style={{
           margin: 0,
           borderRadius: '0.5rem',
-          fontSize: '0.875rem',
+          fontSize: 'var(--type-code)',
           background: 'var(--bg2)',
           color: 'var(--t)',
           overflowX: 'auto',

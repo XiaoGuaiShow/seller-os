@@ -178,7 +178,7 @@ export default function SidebarProjectItem({
                         }
                       }}
                       style={{
-                        fontSize: '16px',
+                        fontSize: 'var(--type-touch)',
                         WebkitAppearance: 'none',
                         borderRadius: '8px',
                       }}

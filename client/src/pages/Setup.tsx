@@ -49,15 +49,15 @@ const S = {
     padding: "32px 28px",
   } as React.CSSProperties,
   stepHeader: {
-    fontSize: "var(--fs-9)",
+    fontSize: "var(--type-caption)",
     letterSpacing: ".12em",
     color: "var(--t3)",
     textTransform: "uppercase" as const,
     marginBottom: 20,
   },
-  title: { fontSize: 18, fontWeight: 600, color: "var(--t)", marginBottom: 6 },
-  sub: { fontSize: "var(--fs-12)", color: "var(--t2)", lineHeight: 1.6, marginBottom: 24 },
-  label: { fontSize: "var(--fs-11)", color: "var(--t2)", marginBottom: 5, display: "block" },
+  title: { fontSize: "var(--type-title)", fontWeight: 600, color: "var(--t)", marginBottom: 6 },
+  sub: { fontSize: "var(--type-body)", color: "var(--t2)", lineHeight: 1.6, marginBottom: 24 },
+  label: { fontSize: "var(--type-body)", color: "var(--t2)", marginBottom: 5, display: "block" },
   input: {
     width: "100%",
     background: "var(--bg2)",
@@ -65,12 +65,12 @@ const S = {
     borderRadius: 4,
     padding: "7px 10px",
     color: "var(--t)",
-    fontSize: "var(--fs-12)",
+    fontSize: "var(--type-body)",
     fontFamily: "var(--font)",
     boxSizing: "border-box" as const,
     outline: "none",
   } as React.CSSProperties,
-  hint: { fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 4, lineHeight: 1.5 },
+  hint: { fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 4, lineHeight: 1.5 },
   row: { display: "flex", gap: 10, marginTop: 20, justifyContent: "flex-end" },
   btnPrimary: {
     padding: "7px 20px",
@@ -79,7 +79,7 @@ const S = {
     border: "none",
     borderRadius: 4,
     cursor: "pointer",
-    fontSize: "var(--fs-12)",
+    fontSize: "var(--type-body)",
     fontFamily: "var(--font)",
     fontWeight: 600,
   } as React.CSSProperties,
@@ -90,7 +90,7 @@ const S = {
     border: "1px solid var(--b)",
     borderRadius: 4,
     cursor: "pointer",
-    fontSize: "var(--fs-12)",
+    fontSize: "var(--type-body)",
     fontFamily: "var(--font)",
   } as React.CSSProperties,
   pill: (ok: boolean) => ({
@@ -99,7 +99,7 @@ const S = {
     gap: 5,
     padding: "3px 10px",
     borderRadius: 12,
-    fontSize: "var(--fs-11)",
+    fontSize: "var(--type-body)",
     background: ok ? "var(--x-good-soft)" : "var(--x-bad-soft)",
     color: ok ? "var(--x-good)" : "var(--red)",
     border: `1px solid ${ok ? "var(--x-good-line)" : "var(--x-bad-line)"}`,
@@ -109,8 +109,8 @@ const S = {
     border: "1px solid var(--b)",
     borderRadius: 4,
     padding: "8px 10px",
-    fontFamily: "monospace",
-    fontSize: "var(--fs-11)",
+    fontFamily: "var(--mono)",
+    fontSize: "var(--type-body)",
     color: "var(--t2)",
     maxHeight: 180,
     overflowY: "auto" as const,
@@ -215,13 +215,13 @@ function AgentRow({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span style={{ flex: 1, fontSize: "var(--fs-12)", color: "var(--t)" }}>{label}</span>
+        <span style={{ flex: 1, fontSize: "var(--type-body)", color: "var(--t)" }}>{label}</span>
         <span style={S.pill(isOk)}>
           {isOk ? "✓ 已就绪" : state === "installing" ? "⏳ 安装中…" : state === "error" ? "✗ 失败" : managed ? "未检测到本机服务" : "✗ 未安装"}
         </span>
         {!managed && !isOk && state === "idle" && (
           <button
-            style={{ ...S.btnPrimary, padding: "4px 12px", fontSize: "var(--fs-11)" }}
+            style={{ ...S.btnPrimary, padding: "4px 12px", fontSize: "var(--type-body)" }}
             onClick={startInstall}
           >
             安装/修复
@@ -229,7 +229,7 @@ function AgentRow({
         )}
         {!isOk && state === "error" && (
           <button
-            style={{ ...S.btnSecondary, padding: "4px 10px", fontSize: "var(--fs-11)" }}
+            style={{ ...S.btnSecondary, padding: "4px 10px", fontSize: "var(--type-body)" }}
             onClick={startInstall}
           >
             重试
@@ -293,9 +293,9 @@ function StepWelcome({ onNext }: { onNext: () => void }) {
               borderRadius: 6,
             }}
           >
-            <div style={{ fontSize: "var(--fs-16)", marginBottom: 4 }}>{icon}</div>
-            <div style={{ fontSize: "var(--fs-11)", color: "var(--t)", fontWeight: 500 }}>{name}</div>
-            <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 2 }}>{desc}</div>
+            <div style={{ fontSize: "var(--type-title)", marginBottom: 4 }}>{icon}</div>
+            <div style={{ fontSize: "var(--type-body)", color: "var(--t)", fontWeight: 500 }}>{name}</div>
+            <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 2 }}>{desc}</div>
           </div>
         ))}
       </div>
@@ -460,7 +460,7 @@ function StepApiKeys({
       {err && (
         <div
           style={{
-            fontSize: "var(--fs-11)",
+            fontSize: "var(--type-body)",
             color: "var(--red)",
             padding: "6px 10px",
             background: "var(--x-bad-soft)",
@@ -522,7 +522,7 @@ function StepTryIt({ onNext }: { onNext: () => void }) {
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "14px 0" }}>
         {DEMO_QUERIES.map((d) => (
-          <button key={d} style={{ ...S.btnSecondary, fontSize: "var(--fs-12)", padding: "5px 10px" }}
+          <button key={d} style={{ ...S.btnSecondary, fontSize: "var(--type-body)", padding: "5px 10px" }}
                   disabled={busy} onClick={() => run(d)}>
             {d}
           </button>
@@ -544,20 +544,20 @@ function StepTryIt({ onNext }: { onNext: () => void }) {
             {rows.map((r) => (
               <div key={r.id} style={{ padding: 10, background: "var(--bg2)",
                                        border: "1px solid var(--b)", borderRadius: 6 }}>
-                <div style={{ fontSize: "var(--fs-12)", marginBottom: 4 }}>{r.title}</div>
-                <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>
+                <div style={{ fontSize: "var(--type-body)", marginBottom: 4 }}>{r.title}</div>
+                <div style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>
                   {r.category} · {r.source_type} · {r.retrieved_at}
                 </div>
                 {r.source_url && (
                   <a href={r.source_url} target="_blank" rel="noreferrer"
-                     style={{ fontSize: "var(--fs-10)", color: "var(--acc)" }}>
+                     style={{ fontSize: "var(--type-label)", color: "var(--acc)" }}>
                     {String(r.source_url).slice(0, 70)}
                   </a>
                 )}
               </div>
             ))}
           </div>
-          <div style={{ ...S.sub, fontSize: "var(--fs-11)" }}>
+          <div style={{ ...S.sub, fontSize: "var(--type-body)" }}>
             注意每条后面都跟着<b>出处和取回日期</b>。这是这个产品和「AI 随口说一句」
             的区别 —— 结论能被追问到源头。
           </div>
@@ -614,8 +614,8 @@ function StepDone({ onFinish }: { onFinish: () => void }) {
                 textAlign: "left",
               }}
             >
-              <div style={{ fontSize: "var(--fs-11)", color: "var(--acc)", marginBottom: 4 }}>{name}</div>
-              <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>{desc}</div>
+              <div style={{ fontSize: "var(--type-body)", color: "var(--acc)", marginBottom: 4 }}>{name}</div>
+              <div style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>{desc}</div>
             </div>
           ))}
         </div>

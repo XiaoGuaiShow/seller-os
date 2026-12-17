@@ -151,20 +151,20 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
       {!embedded && <Card title="② 测试连接">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Btn onClick={test} disabled={busy}>测试连接（probe）</Btn>
-          {probe?.openapi && <span style={{ fontSize: "var(--fs-11)", color: probe.openapi.ok ? "var(--x-good)" : "var(--red)" }}>
+          {probe?.openapi && <span style={{ fontSize: "var(--type-body)", color: probe.openapi.ok ? "var(--x-good)" : "var(--red)" }}>
             OpenAPI：{probe.openapi.ok ? `✓ 已连通，店铺 ${probe.openapi.probe_seller_count ?? "?"} 个` : `✗ ${probe.openapi.error}`}</span>}
-          {probe?.mcp && <span style={{ fontSize: "var(--fs-11)", color: "var(--t3)" }}>MCP：{probe.mcp.ok === false ? "未连通" : `工具 ${probe.mcp.tool_count ?? "?"} 个`}</span>}
+          {probe?.mcp && <span style={{ fontSize: "var(--type-body)", color: "var(--t3)" }}>MCP：{probe.mcp.ok === false ? "未连通" : `工具 ${probe.mcp.tool_count ?? "?"} 个`}</span>}
         </div>
       </Card>}
 
       {/* ③ switches */}
       <Card title="③ 总开关">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: "var(--fs-12)", color: st?.master_enabled ? "var(--x-good)" : "var(--t3)" }}>数据总开关：{st?.master_enabled ? "已启用" : "关闭"}</span>
+          <span style={{ fontSize: "var(--type-body)", color: st?.master_enabled ? "var(--x-good)" : "var(--t3)" }}>数据总开关：{st?.master_enabled ? "已启用" : "关闭"}</span>
           {st?.master_enabled
             ? <Btn onClick={() => patch({ lingxing_enabled: false }, "已关闭")} disabled={busy}>关闭</Btn>
             : <Btn primary onClick={() => patch({ lingxing_enabled: true }, "已启用")} disabled={busy}>启用数据（只读）</Btn>}
-          <span style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>写操作的「操作开关」在「工单」tab，默认关、带自动失效。</span>
+          <span style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>写操作的「操作开关」在「工单」tab，默认关、带自动失效。</span>
         </div>
 
         {/* 执行档位。**它决定 Agent 能不能自己动手**，所以放在总开关旁边而不是埋进高级项。
@@ -172,7 +172,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
             执行过 —— 一个写着"需要人工确认"却不生效的开关，比没有更危险。现在它是真的。 */}
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--b)",
                       display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: "var(--fs-11)", color: "var(--t2)" }}>Agent 执行档位</span>
+          <span style={{ fontSize: "var(--type-body)", color: "var(--t2)" }}>Agent 执行档位</span>
           <SheetSelect
             value={s.lingxing_operate_require_human === false ? "auto" : "confirm"}
             onChange={(v) => patch(
@@ -186,7 +186,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
               { value: "auto", label: "自主执行", sub: "助手逐笔获批，开关有效且复核通过才执行" },
             ]}
           />
-          <span style={{ fontSize: "var(--fs-10)", color: s.lingxing_operate_require_human === false ? "var(--amber)" : "var(--t3)" }}>
+          <span style={{ fontSize: "var(--type-label)", color: s.lingxing_operate_require_human === false ? "var(--amber)" : "var(--t3)" }}>
             {s.lingxing_operate_require_human === false
               ? "当前：在任务台让它改广告，它会直接改掉。真实账号请切回「逐项确认」。"
               : "当前：在任务台让它改广告，它会建一张工单等你确认。"}
@@ -199,7 +199,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
             没有任何界面能打开它 —— 而 USAGE.md 还写着入口在"系统配置"。 */}
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--b)" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "var(--fs-11)", color: "var(--t2)", paddingBottom: 6 }}>小幅止血快车道</span>
+            <span style={{ fontSize: "var(--type-body)", color: "var(--t2)", paddingBottom: 6 }}>小幅止血快车道</span>
             <SheetSelect
               value={s.lingxing_fast_lane_enabled ? "on" : "off"}
               onChange={(v) => patch({ lingxing_fast_lane_enabled: v === "on" },
@@ -217,7 +217,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
             </Field>
             <Btn onClick={() => patch({ lingxing_fast_lane_max_pct: Number(s.lingxing_fast_lane_max_pct) || 15 }, "幅度上限已保存")} disabled={busy}>保存上限</Btn>
           </div>
-          <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 6, lineHeight: 1.6 }}>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 6, lineHeight: 1.6 }}>
             开启后，<b>只有同时满足三条</b>的调整才免 AI 复核：① 方向是止血（数值只能调小、状态只能转暂停）；
             ② 幅度 ≤ 上限；③ 当前是「逐项确认」档。提预算 / 加 bid / 启用 / 大幅调整<b>永远</b>走全复核。
             省掉的只有那十几秒的复核 —— 确定性护栏、人工确认、回滚快照一道没少。
@@ -250,7 +250,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
           <Btn onClick={runSync} disabled={syncing || cockpit?.sync.running || !st?.master_enabled}>
             {syncing || cockpit?.sync.running ? "后台预热中…" : "立即预热一次"}</Btn>
         </div>
-        <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 6, lineHeight: 1.6 }}>
+        <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 6, lineHeight: 1.6 }}>
           后台先同步优先时段和环比期，再补齐近 60 天的 SP、SB、SD 日报。今天和昨天每 30 分钟更新，
           前 2–7 天每 2 小时、前 8–14 天每 6 小时、更早的每天更新。汇率每小时更新。
           每轮只取缺失或到期的数据，实际更新取决于检查间隔。首次同步较慢并会消耗领星接口配额。
@@ -290,7 +290,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
             lingxing_opt_window_days: Number(s.lingxing_opt_window_days), lingxing_scope_stores: s.lingxing_scope_stores || "",
           }, "参数已保存")} disabled={busy}>保存参数</Btn>
         </div>
-        <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 6 }}>白名单为空时，任何写操作都会被护栏拦截（fail-closed）；只放你确认要自动优化的店铺。</div>
+        <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 6 }}>白名单为空时，任何写操作都会被护栏拦截（fail-closed）；只放你确认要自动优化的店铺。</div>
       </Card>
 
       {/* ⑤ review models */}
@@ -307,15 +307,15 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
               options={avail.map((a) => ({ value: a.id, label: a.label + (a.ok ? "" : "（未配置/未装）"), disabled: !a.ok }))} />
           </Field>
         </div>
-        <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 6 }}>
+        <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 6 }}>
           三位复核默认都跟随全局智能体（系统配置 → 智能体）；要做真异构复核，给「魔鬼代言人」换成本机装好的另一家智能体，或下方自定义的模型。
           某位的模型连不上时，那一位按<b>不通过</b>处理，不会换别的模型顶替。「分析模型」是自动化建议用的（优化引擎是纯规则，不用模型）。
         </div>
 
         <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--b)" }}>
-          <div style={{ fontSize: "var(--fs-11)", color: "var(--t3)", marginBottom: 6 }}>自定义模型（OpenAI 兼容）</div>
+          <div style={{ fontSize: "var(--type-body)", color: "var(--t3)", marginBottom: 6 }}>自定义模型（OpenAI 兼容）</div>
           {models.map((m, i) => (
-            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: "var(--fs-11)", marginBottom: 4 }}>
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: "var(--type-body)", marginBottom: 4 }}>
               <b>{m.label || m.id}</b><span style={{ color: "var(--t3)" }}>{m.model} @ {m.base_url}</span>
               <span style={{ color: "var(--t3)" }}>引用名 custom:{m.id}</span>
               <Btn onClick={() => saveModels(models.filter((_, j) => j !== i))}>删除</Btn>
@@ -340,12 +340,12 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
           <Btn primary onClick={() => patch({ lingxing_rules_doc: rules }, "规则文档已保存")} disabled={busy}>保存规则文档</Btn>
           <Btn onClick={() => setRules(rulesDefault)} disabled={busy}>恢复默认</Btn>
         </div>
-        <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 6 }}>
+        <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 6 }}>
           确定性阈值（否词点击数/步长/冷却等）在「⑤ 优化参数」里调；这里改的是 LLM 复核与分析所遵循的方法论叙述。
         </div>
       </Card>
 
-      {msg && <div style={{ fontSize: "var(--fs-11)", color: "var(--t3)" }}>{msg}</div>}
+      {msg && <div style={{ fontSize: "var(--type-body)", color: "var(--t3)" }}>{msg}</div>}
     </div>
   );
 }

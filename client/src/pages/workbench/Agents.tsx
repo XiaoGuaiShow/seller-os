@@ -22,14 +22,14 @@ class CcuiBoundary extends Component<{ children: ReactNode }, { err: Error | nul
     if (this.state.err) {
       if (isChunkLoadError(this.state.err)) {
         return (
-          <div style={{ padding: 24, fontSize: "var(--fs-13)", lineHeight: 1.7 }}>
+          <div style={{ padding: 24, fontSize: "var(--type-body)", lineHeight: 1.7 }}>
             <div style={{ marginBottom: 8 }}>页面没加载完整：网络不稳或刚更新了版本，刷新一下即可。</div>
             <button className="tbtn" onClick={() => window.location.reload()}>↻ 刷新页面</button>
           </div>
         );
       }
       return (
-        <pre style={{ padding: 16, margin: 0, color: '#ff9090', whiteSpace: 'pre-wrap', fontSize: "var(--fs-12)", lineHeight: 1.5, overflow: 'auto', height: '100%', fontFamily: 'monospace' }}>
+        <pre style={{ padding: 16, margin: 0, color: '#ff9090', whiteSpace: 'pre-wrap', fontSize: "var(--type-body)", lineHeight: 1.5, overflow: 'auto', height: '100%', fontFamily: 'var(--mono)' }}>
           {'这一页出错了：\n\n' + this.state.err.message + '\n\n' + (this.state.err.stack || '')}
         </pre>
       );

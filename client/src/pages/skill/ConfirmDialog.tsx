@@ -64,7 +64,7 @@ export default function ConfirmDialog({
       }
     >
       {err && <div className="sks-error rf-warn-line" style={{ marginBottom: 10 }}><Icon name="alert" size={14} />{err}</div>}
-      <div style={{ fontSize: "var(--fs-12)", color: "var(--t2)", lineHeight: 1.6 }}>{message}</div>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t2)", lineHeight: 1.6 }}>{message}</div>
     </Modal>
   );
 }

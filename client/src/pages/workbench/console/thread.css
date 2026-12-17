@@ -1,0 +1,112 @@
+/* 悬浮助手沿用紧凑布局。只给整页会话留出回复标记的位置。 */
+.cc-embedded .cc-ai > .brand-logo { display: none; }
+
+html[data-family="ivy"] .cc-page:not(.cc-embedded):has(> .cc-main > .cc-thread-wrap) {
+  --cc-col: 780px;
+  background: var(--lc-paper);
+  border: 1px solid var(--lc-hair);
+  border-radius: var(--r-lg);
+
+  .cc-main {
+    container: conversation / inline-size;
+    --thread-inset: 24px;
+  }
+  .cc-thread { padding: 28px var(--thread-inset) 12px; }
+  .cc-thread-inner { gap: 18px; }
+  .cc-user-col { gap: 3px; }
+  .cc-bubble {
+    padding: 10px 16px;
+    background: var(--lc-brand-soft) !important;
+    border-radius: 16px 16px 5px 16px !important;
+  }
+  .cc-user-time, .cc-acts-meta, .cc-turn-clock {
+    font-size: var(--type-caption);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    color: var(--lc-faint);
+  }
+
+  .cc-ai {
+    position: relative;
+    padding-inline-start: 44px;
+    min-width: 0;
+  }
+  .cc-ai > .brand-logo {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    background: var(--lc-wash);
+    border: 1px solid var(--lc-hair);
+    border-radius: 10px;
+  }
+  .cc-reply-logo { width: 19px; height: 19px; }
+  .cc-acts { margin: 0; gap: 2px 4px; }
+  .cc-act {
+    padding-block: 7px;
+    font-size: var(--type-caption);
+    color: var(--lc-faint);
+  }
+  .cc-act:hover { background: var(--lc-brand-soft); color: var(--lc-brand-text); }
+  .cc-act.done { color: var(--lc-ok); }
+  .cc-acts-meta {
+    margin-left: 2px;
+    padding-left: 12px;
+    border-left: 1px solid var(--lc-hair);
+  }
+
+  /* 与正文共享两侧留白。输入区留在正常文档流，展开附件时不会盖住最后一轮。 */
+  .cc-dock { padding: 12px var(--thread-inset) 14px; background: transparent; }
+  .cc-composer.compact { padding: 12px 12px 9px; }
+  .cc-bar {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--lc-hair);
+  }
+  .cc-bar-left { gap: 4px; }
+  .cc-bar .cc-chip { gap: 5px; }
+  .cc-bar .cc-chip:not(.cc-chip-icon) { padding-inline: 8px; }
+  .cc-bar-right :is(.mp-wrap, .cc-chip-model) { max-width: 100%; }
+  .cc-chip-model.mp-overridden { background: var(--lc-brand-soft) !important; color: var(--lc-brand-text); }
+  .cc-chip-model.mp-overridden:hover { background: var(--lc-brand-line) !important; }
+  .cc-stat-k, .cc-collapse-all { color: var(--lc-faint); opacity: 1; }
+  .cc-collapse-all { border-color: var(--lc-hair); }
+  .cc-collapse-all:hover { background: var(--lc-wash); color: var(--lc-brand-text); }
+
+  /* 侧栏宽度可调，按对话区实际宽度判断是否换行。 */
+  @container conversation (width < 760px) {
+    .cc-thread, .cc-dock { --thread-inset: 12px; }
+    .cc-thread { padding-top: 18px; }
+    .cc-thread-inner { gap: 12px; }
+    .cc-user-col { max-width: 90%; }
+    .cc-ai { padding-inline-start: 34px; }
+    .cc-ai > .brand-logo { width: 26px; height: 26px; top: 2px; border-radius: 8px; }
+    .cc-reply-logo { width: 16px; height: 16px; }
+    .cc-acts-meta { margin: 0; padding: 0; border: 0; white-space: normal; }
+    .cc-composer.compact { padding: 10px 8px 8px; }
+    .cc-bar { gap: 4px; margin-top: 8px; padding-top: 6px; }
+    .cc-bar .cc-chip:not(.cc-chip-icon) { padding-inline: 5px; }
+    .cc-bar-right { flex-basis: 100%; gap: 4px; }
+    .cc-bar-right .mp-wrap { margin-right: auto; }
+    .cc-chip-ws .cc-chip-label, .cc-chip-goal .cc-goal-suffix { display: inline; }
+    .cc-chip-ws .cc-chip-label { max-width: 8em; }
+    .cc-dock-meta { gap: 6px; }
+    .cc-ctx-track { width: 28px; }
+    .cc-stats { gap: 5px; }
+    .cc-stat + .cc-stat { padding-left: 5px; }
+  }
+}
+
+/* 默认停在右下角的额度小标需要留出位置。拖走后收回空位。 */
+@container conversation (620px <= width < 1080px) {
+  body:has(.fab-acc-host.is-default.solo) .cc-page:not(.cc-embedded) .cc-main .cc-dock-meta {
+    padding-inline-end: clamp(0px, 540px - 50cqi, 160px);
+  }
+}
+@container conversation (width < 620px) {
+  body:has(.fab-acc-host.is-default.solo) .cc-page:not(.cc-embedded) .cc-main .cc-dock {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom));
+  }
+}

@@ -86,8 +86,8 @@ export default function CodeEditor({
         },
       }),
       EditorView.theme({
-        "&": { fontSize: "13px", height: "100%" },
-        ".cm-scroller": { fontFamily: "var(--font, ui-monospace, monospace)" },
+        "&": { fontSize: "var(--type-code)", height: "100%" },
+        ".cm-scroller": { fontFamily: "var(--mono)" },
         ".cm-content": { padding: "10px 0" },
       }),
     ];

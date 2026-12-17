@@ -1,6 +1,6 @@
-.model-access { display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:var(--fs-13);min-width:0 }
+.model-access { display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:var(--type-body);min-width:0 }
 .model-access p,.model-access small { color:var(--t2);margin:0;line-height:1.6 }
-.model-access small { display:block;font-size:var(--fs-12);margin-top:3px }
+.model-access small { display:block;font-size:var(--type-body);margin-top:3px }
 .model-access .ma-tools,.model-access .ma-head { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
 .model-access .ma-tools input { flex:1 1 15em;min-width:0 }
 .model-access .ma-list { border:1px solid var(--b);border-radius:12px;max-height:min(50vh,460px);overflow:auto;overscroll-behavior:contain }
@@ -15,7 +15,7 @@
 #ai-model-access .ma-head input[type="checkbox"][role="switch"]:checked { background:var(--acc) }
 #ai-model-access .ma-head input[type="checkbox"][role="switch"]::before { content:"";position:absolute;inset:3px auto 3px 3px;width:14px;border-radius:50%;background:var(--bg) }
 #ai-model-access .ma-head input[type="checkbox"][role="switch"]:checked::before { transform:translateX(14px) }
-.model-access .ma-current { margin-left:8px;font-size:var(--fs-12) }
+.model-access .ma-current { margin-left:8px;font-size:var(--type-body) }
 .model-access .ma-current,.model-access [role="status"],.model-access summary { color:var(--acc);font-weight:600 }
 .model-access summary { cursor:pointer;padding-top:6px }
 .model-access .ma-models { margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:4px 12px }

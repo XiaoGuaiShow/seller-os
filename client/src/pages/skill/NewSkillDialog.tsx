@@ -107,7 +107,7 @@ export default function NewSkillDialog({ onClose }: NewSkillDialogProps) {
           placeholder="SKILL.md 的正文，留空后再进编辑器填。"
           rows={6}
           disabled={submitting}
-          style={{ fontFamily: "var(--font, ui-monospace, monospace)", fontSize: "var(--fs-12)" }}
+          style={{ fontFamily: "var(--mono)", fontSize: "var(--type-body)" }}
         />
       </div>
     </Modal>

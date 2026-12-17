@@ -65,7 +65,7 @@ function RecentCalls() {
       <div className="ct">最近 AI 调用</div>
       {failed && <p role="status">调用记录刷新失败，稍后自动重试。{aiLog && "当前显示上一次的记录。"}</p>}
       {!aiLog ? (!failed && <Skeleton rows={2} />) : aiLog.length === 0 ? (
-        <div style={{ color: "var(--t3)", fontSize: "var(--fs-10)", padding: "4px 0" }}>
+        <div style={{ color: "var(--t3)", fontSize: "var(--type-label)", padding: "4px 0" }}>
           暂无记录（启动后还没有 AI 文本调用）
         </div>
       ) : (
@@ -73,7 +73,7 @@ function RecentCalls() {
           {aiLog.map((c, i) => (
             <div
               key={i}
-              style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "var(--fs-11)", flexWrap: "wrap" }}
+              style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "var(--type-body)", flexWrap: "wrap" }}
               title={c.failures?.length ? "之前失败：\n" + c.failures.join("\n") : ""}
             >
               <span style={{ color: c.ok ? "var(--x-good)" : "var(--red)", width: 14, display: "inline-grid" }}><Icon name={c.ok ? "check" : "x"} size={13} /></span>
@@ -395,7 +395,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
                   key={t}
                   onClick={() => setTab(t)}
                   className={`tab${tab === t ? " active" : ""}`}
-                  style={{ padding: "3px 10px", fontSize: "var(--fs-9)", borderBottom: "none" }}
+                  style={{ padding: "3px 10px", fontSize: "var(--type-caption)", borderBottom: "none" }}
                 >
                   {t === "daily" ? "日" : t === "weekly" ? "周" : "月"}
                 </button>
@@ -470,7 +470,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
               </div>
             </>
           ) : (
-            <div style={{ color: "var(--t3)", fontSize: "var(--fs-10)" }}>暂无数据</div>
+            <div style={{ color: "var(--t3)", fontSize: "var(--type-label)" }}>暂无数据</div>
           )}
         </div>
       </div>
@@ -492,7 +492,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
                     <div className="gauge-val dsx-num" style={{ color: inkOf(c), width: 72 }}>{fmtTokens(a.total_tokens)}</div>
                   </div>
                   {a.credits > 0 && (
-                    <div style={{ color: "var(--t3)", fontSize: "var(--fs-10)", margin: "-2px 0 5px 90px" }}>
+                    <div style={{ color: "var(--t3)", fontSize: "var(--type-label)", margin: "-2px 0 5px 90px" }}>
                       {fmtCredits(a.credits)} credits
                     </div>
                   )}
@@ -500,9 +500,9 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
               );
             })
           ) : (
-            <div style={{ color: "var(--t3)", fontSize: "var(--fs-10)" }}>今日暂无可统计 token</div>
+            <div style={{ color: "var(--t3)", fontSize: "var(--type-label)" }}>今日暂无可统计 token</div>
           )}
-          <div style={{ marginTop: 8, color: "var(--t3)", fontSize: "var(--fs-10)" }}>
+          <div style={{ marginTop: 8, color: "var(--t3)", fontSize: "var(--type-label)" }}>
             按服务器本地日期统计，时区：{data.timezone || "Asia/Shanghai"}
           </div>
         </div>
@@ -523,7 +523,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
                     <div className="gauge-val dsx-num" style={{ color: inkOf(c), width: 72 }}>{fmtTokens(a.total_tokens)}</div>
                   </div>
                   {a.credits > 0 && (
-                    <div style={{ color: "var(--t3)", fontSize: "var(--fs-10)", margin: "-2px 0 5px 90px" }}>
+                    <div style={{ color: "var(--t3)", fontSize: "var(--type-label)", margin: "-2px 0 5px 90px" }}>
                       {fmtCredits(a.credits)} credits
                     </div>
                   )}
@@ -531,7 +531,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
               );
             })
           ) : (
-            <div style={{ color: "var(--t3)", fontSize: "var(--fs-10)" }}>暂无数据</div>
+            <div style={{ color: "var(--t3)", fontSize: "var(--type-label)" }}>暂无数据</div>
           )}
         </div>
       </div>

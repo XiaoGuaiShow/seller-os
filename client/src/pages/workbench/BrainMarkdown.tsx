@@ -15,7 +15,7 @@ function CodeBlock({ inline, className, children }: { inline?: boolean; classNam
 
   if (!isBlock) {
     return (
-      <code style={{ background: "rgba(255,255,255,.06)", border: "1px solid var(--b)", borderRadius: 4, padding: "1px 5px", fontSize: "0.92em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>
+      <code style={{ background: "rgba(255,255,255,.06)", border: "1px solid var(--b)", borderRadius: 4, padding: "1px 5px", fontSize: "var(--type-code)", fontFamily: "var(--mono)" }}>
         {children}
       </code>
     );
@@ -25,17 +25,17 @@ function CodeBlock({ inline, className, children }: { inline?: boolean; classNam
   return (
     <div style={{ position: "relative", margin: "8px 0" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 8px", background: "rgba(255,255,255,.04)", border: "1px solid var(--b)", borderBottom: "none", borderTopLeftRadius: 6, borderTopRightRadius: 6 }}>
-        <span style={{ color: "var(--t3)", fontSize: "var(--fs-10)", textTransform: "uppercase", letterSpacing: 0.5 }}>{lang || "code"}</span>
+        <span style={{ color: "var(--t3)", fontSize: "var(--type-label)", textTransform: "uppercase", letterSpacing: 0.5 }}>{lang || "code"}</span>
         <button
           className="tbtn"
-          style={{ padding: "1px 7px", fontSize: "var(--fs-10)" }}
+          style={{ padding: "1px 7px", fontSize: "var(--type-label)" }}
           onClick={() => { navigator.clipboard?.writeText(raw.replace(/\n$/, "")).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}
         >
           {copied ? "已复制" : "复制"}
         </button>
       </div>
-      <pre style={{ margin: 0, padding: 10, background: "rgba(0,0,0,.22)", border: "1px solid var(--b)", borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 6, borderBottomRightRadius: 6, overflow: "auto", fontSize: "var(--fs-12)", lineHeight: 1.55 }}>
-        <code style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", color: "var(--t)" }}>{raw.replace(/\n$/, "")}</code>
+      <pre style={{ margin: 0, padding: 10, background: "rgba(0,0,0,.22)", border: "1px solid var(--b)", borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 6, borderBottomRightRadius: 6, overflow: "auto", fontSize: "var(--type-body)", lineHeight: 1.55 }}>
+        <code style={{ fontFamily: "var(--mono)", color: "var(--t)" }}>{raw.replace(/\n$/, "")}</code>
       </pre>
     </div>
   );
@@ -48,12 +48,12 @@ const components = {
   ul: ({ children }: any) => <ul style={{ margin: "0 0 7px", paddingLeft: 20 }}>{children}</ul>,
   ol: ({ children }: any) => <ol style={{ margin: "0 0 7px", paddingLeft: 20 }}>{children}</ol>,
   li: ({ children }: any) => <li style={{ margin: "2px 0" }}>{children}</li>,
-  h1: ({ children }: any) => <div style={{ fontSize: "var(--fs-15)", fontWeight: 700, margin: "10px 0 6px", color: "var(--t)" }}>{children}</div>,
-  h2: ({ children }: any) => <div style={{ fontSize: "var(--fs-14)", fontWeight: 700, margin: "9px 0 5px", color: "var(--t)" }}>{children}</div>,
-  h3: ({ children }: any) => <div style={{ fontSize: "var(--fs-13)", fontWeight: 700, margin: "8px 0 4px", color: "var(--t)" }}>{children}</div>,
+  h1: ({ children }: any) => <div style={{ fontSize: "var(--type-title)", fontWeight: 700, margin: "10px 0 6px", color: "var(--t)" }}>{children}</div>,
+  h2: ({ children }: any) => <div style={{ fontSize: "var(--type-section)", fontWeight: 700, margin: "9px 0 5px", color: "var(--t)" }}>{children}</div>,
+  h3: ({ children }: any) => <div style={{ fontSize: "var(--type-card)", fontWeight: 700, margin: "8px 0 4px", color: "var(--t)" }}>{children}</div>,
   blockquote: ({ children }: any) => <blockquote style={{ margin: "7px 0", paddingLeft: 10, borderLeft: "3px solid var(--b)", color: "var(--t2)" }}>{children}</blockquote>,
   hr: () => <hr style={{ border: "none", borderTop: "1px solid var(--b)", margin: "10px 0" }} />,
-  table: ({ children }: any) => <div style={{ overflowX: "auto", margin: "7px 0" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: "var(--fs-115)" }}>{children}</table></div>,
+  table: ({ children }: any) => <div style={{ overflowX: "auto", margin: "7px 0" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: "var(--type-body)" }}>{children}</table></div>,
   th: ({ children }: any) => <th style={{ border: "1px solid var(--b)", padding: "4px 8px", textAlign: "left", background: "rgba(255,255,255,.04)" }}>{children}</th>,
   td: ({ children }: any) => <td style={{ border: "1px solid var(--b)", padding: "4px 8px", verticalAlign: "top" }}>{children}</td>,
 };
@@ -77,7 +77,7 @@ function resolveSource(base: string): UrlTransform {
 
 export default function BrainMarkdown({ children, sourceUrl }: { children: string; sourceUrl?: string }) {
   return (
-    <div style={{ fontSize: "var(--fs-12)", lineHeight: 1.65, color: "var(--t)", wordBreak: "break-word" }}>
+    <div style={{ fontSize: "var(--type-body)", lineHeight: 1.65, color: "var(--t)", wordBreak: "break-word" }}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}
         urlTransform={sourceUrl ? resolveSource(sourceUrl) : defaultUrlTransform}>
         {children || ""}

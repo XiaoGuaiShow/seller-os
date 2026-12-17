@@ -227,7 +227,7 @@ html[data-family="ivy"] .cc-rail-title { border-bottom: none !important; }
 html[data-family="ivy"] .cc-answer {
   background: transparent !important;
   padding: 0 !important;
-  font-size: 16px;
+  font-size: var(--type-body);
   line-height: 1.8;
   color: var(--t);
 }
@@ -254,7 +254,7 @@ html[data-family="ivy"] .cc-bubble {
   border: none !important;
   padding: 10px 15px;
   background: color-mix(in srgb, var(--acc) 9%, var(--bg2)) !important;
-  font-size: 15px;
+  font-size: var(--type-body);
 }
 
 /* 6.4 执行过程：去掉外框；展开后用**左侧一条发丝竖线**表达层级，而不是盒子。
@@ -301,15 +301,15 @@ html[data-family="ivy"] .cc-stats { gap: 4px 18px; opacity: .8; }
    描边胶囊等于把刚去掉的框又摆回首屏正中。 */
 html[data-family="ivy"] .cc-hero { gap: 22px; }
 html[data-family="ivy"] .cc-hero-brand { gap: 16px; }
-html[data-family="ivy"] .cc-hero-title { font-size: 32px; letter-spacing: -.015em; }
+html[data-family="ivy"] .cc-hero-title { font-size: var(--type-hero); letter-spacing: -.015em; }
 /* 上面这条没有限定宽度，特异性又比 workbench.css 的手机档(24px)高，手机上照样是
    32px；标题左边还有 logo，400px 宽放不下这 9 个字，最后一个字被挤到第二行。
    这里把手机档还回来。keep-all：窄屏下只在逗号处断开。 */
 @media (max-width: 900px) {
-  html[data-family="ivy"] .cc-hero-title { font-size: 24px; word-break: keep-all; }
+  html[data-family="ivy"] .cc-hero-title { font-size: var(--type-metric-compact); word-break: keep-all; }
 }
 /* 悬浮球面板里的 Hero 只要一行小字（见 ivyea-agent-dock.css），同理会被上面的 32px 盖掉。 */
-html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--fs-14); }
+html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--type-section); }
 html[data-family="ivy"] .cc-hero-composer { max-width: 760px; }
 
 /* 首屏输入器：半径再大一档（会话态那只仍是 22px），并且**允许它有投影**。
@@ -358,9 +358,9 @@ html[data-family="ivy"] .cc-scene:hover {
 html[data-family="ivy"] .md-h1 {
   border-bottom: none !important;
   padding-bottom: 0 !important;
-  font-size: 1.35em;
+  font-size: var(--type-title);
 }
-html[data-family="ivy"] .md-h2 { font-size: 1.15em; margin-top: 1.6em; }
+html[data-family="ivy"] .md-h2 { font-size: var(--type-section); margin-top: 1.6em; }
 html[data-family="ivy"] .md-h3 { color: var(--t) !important; }
 /* 代码块：去框，只留一层 wash 底 */
 html[data-family="ivy"] .md-pre { border: none !important; background: var(--bg2) !important; }
