@@ -14,6 +14,7 @@ import tempfile
 from types import SimpleNamespace
 
 VERSION = "1.16.12"
+MODELS_SHA256 = "ec3e2f37e212081ea1fc08fdb447dfb46bd6dd768f121d6d4468da4dd492a315"
 POLICY_SHA256 = "babeedd00005b7d919959dae3b05e3a48349442c4efa00894da57f6034649492"
 LOOP_SHA256 = "a82495a0f9157da88dd63b980f20e352a478aeb5fe5570a162d59f09ed99ca71"
 UPSTREAM_IDENTITY = 'SYSTEM_PROMPT = """你是 Ivyea Agent：'.encode()
@@ -43,6 +44,19 @@ def patched_identity(data: bytes) -> bytes:
     require(digest == LOOP_SHA256 and original.count(UPSTREAM_IDENTITY) == 1,
             "agent_loop.py 与审核版本不一致，请复核依赖后再构建")
     return original.replace(UPSTREAM_IDENTITY, SELLER_IDENTITY)
+
+
+def patched_vision(data: bytes) -> bytes:
+    # 在用户显式开关和传输协议检查之后，仅补实测过的精确组合。
+    marker = b'    verdict = model_name_has_vision(str(mcfg.get("model") or ""))'
+    probe = (b'    if (mcfg.get("provider"), api_mode, mcfg.get("model")) == '
+             b'("openai-codex", "codex_responses", "gpt-6.3-astra"):\n        return True\n')
+    if b"\r\n" in data:
+        probe = probe.replace(b"\n", b"\r\n")
+    original = data.replace(probe + marker, marker)
+    require(hashlib.sha256(original.replace(b"\r\n", b"\n")).hexdigest() == MODELS_SHA256
+            and original.count(marker) == 1, "models.py 与审核版本不一致，请复核依赖后再构建")
+    return original.replace(marker, probe + marker)
 
 
 def installed_policy() -> Path:
@@ -116,9 +130,11 @@ def main() -> None:
     path = installed_policy()
     loop = path.with_name("agent_loop.py")
     require(loop.is_file() and not loop.is_symlink(), "请检查 agent_loop.py 的安装路径")
+    models = path.with_name("models.py")
+    require(models.is_file() and not models.is_symlink(), "请检查 models.py 的安装路径")
     changes = {}
-    # 两份原件均核验通过后才开始写，兼容已安装旧版名称补丁的环境。
-    for file, patch in ((path, patched_policy), (loop, patched_identity)):
+    # 所有原件均核验通过后才开始写，兼容已安装旧版名称补丁的环境。
+    for file, patch in ((path, patched_policy), (loop, patched_identity), (models, patched_vision)):
         before = file.read_bytes()
         after = patch(before)
         if before != after:
@@ -135,6 +151,10 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as home:
             os.environ.update(HOME=home, USERPROFILE=home, IVYEA_HOME=str(Path(home) / ".ivyea"))
             verify_gate(path)
+            from ivyea_agent import models as installed
+            cfg = {"provider": "openai-codex", "api_mode": "codex_responses", "model": "gpt-6.3-astra"}
+            require(installed.model_has_vision(cfg) and not installed.model_has_vision(
+                {**cfg, "model": "gpt-6.3-astra-text"}), "图像输入判定不符")
     except BaseException:
         for file in reversed(written):
             replace_file(file, changes[file][0])

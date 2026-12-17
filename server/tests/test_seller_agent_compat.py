@@ -42,15 +42,17 @@ def test_identity_only_changes_the_intro(monkeypatch):
             patch(changed + b"# unknown version")
 
 
-def test_failed_check_restores_both_files(tmp_path, monkeypatch):
+def test_failed_check_restores_all_files(tmp_path, monkeypatch):
     main = runpy.run_path(str(SCRIPT))["main"]
     env = main.__globals__
     policy = tmp_path / "policy.py"
     loop = tmp_path / "agent_loop.py"
     policy.write_bytes(b"policy")
     loop.write_bytes(b"loop")
+    models = tmp_path / "models.py"
+    models.write_bytes(b"models")
     monkeypatch.setitem(env, "installed_policy", lambda: policy)
-    for fn in ("patched_policy", "patched_identity"):
+    for fn in ("patched_policy", "patched_identity", "patched_vision"):
         monkeypatch.setitem(env, fn, lambda data: data + b"-patched")
     monkeypatch.setattr(env["sys"], "argv", [str(SCRIPT), "--apply"])
     monkeypatch.setattr(env["sys"], "prefix", str(tmp_path))
@@ -66,3 +68,15 @@ def test_failed_check_restores_both_files(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="verification failed"):
         main()
     assert policy.read_bytes() == b"policy" and loop.read_bytes() == b"loop"
+
+
+def test_vision_patch_is_pinned_exact_and_idempotent(monkeypatch):
+    patch = runpy.run_path(str(SCRIPT))["patched_vision"]
+    data = b'    verdict = model_name_has_vision(str(mcfg.get("model") or ""))\n'
+    monkeypatch.setitem(patch.__globals__, "MODELS_SHA256", hashlib.sha256(data).hexdigest())
+    for original in (data, data.replace(b"\n", b"\r\n")):
+        changed = patch(original)
+        assert b'== ("openai-codex", "codex_responses", "gpt-6.3-astra")' in changed
+        assert patch(changed) == changed
+        with pytest.raises(RuntimeError, match="models.py"):
+            patch(changed + b"# unknown")

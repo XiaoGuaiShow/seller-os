@@ -1338,7 +1338,8 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 只在特定状态下才出现的界面，它们此前在验证台里根本渲染不出来。
   // ?lst=full：多张产品真值（带角色）+ 分析里的看图失败原因 + 文案里的竞品拆解
   ["/listing/projects/p-demo/reference-images", () => (lstFull() ? LST_REFS_VIEW() : { uploaded: [], scraped: [] })],
-  ["/listing/projects/p-demo/jobs", { active: null, jobs: [] }],
+  ["/listing/projects/p-demo/jobs", { active: [], jobs: [] }],
+  ["/listing/projects/p-demo/reviews", { items: [], more: false }],
   ["/listing/projects/p-demo", () => ({
     id: "p-demo", asin: "B0DEMO0001", marketplace: "US", status: "planned",
     title: "便携旅行收纳箱", created_at: Date.now() / 1000, updated_at: Date.now() / 1000,
