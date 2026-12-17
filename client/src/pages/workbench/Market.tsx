@@ -13,7 +13,7 @@ import {
   type SseEvent,
   type HistoryEntry,
 } from "../../api/market";
-import { MarkdownReport } from "../../lib/reportFormat";
+import { MarkdownReport, markdownToCsv } from "../../lib/reportFormat";
 import { FLAG_URL, MARKETPLACES } from "../../lib/marketplaces";
 import { getDataSource, setDataSource, dataSourceMeta, useDataSources, type DataSourceId } from "../../lib/dataSource";
 import DataSourcePicker from "../../components/DataSourcePicker";
@@ -681,83 +681,12 @@ function triggerDownload(content: string, filename: string, mime: string) {
   saveText(content, filename, mime);
 }
 
-// CSV: extract all markdown tables; fall back to section-content structure if none found.
-function markdownToCsv(text: string): string {
-  const lines = text.split("\n");
-  const sections: Array<{ heading: string; headers: string[]; rows: string[][] }> = [];
-  let currentHeading = "";
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    if (/^#{1,3} /.test(line)) {
-      currentHeading = line.replace(/^#+\s*/, "").trim();
-    }
-    if (line.startsWith("|") && i + 1 < lines.length && lines[i + 1].match(/^\|[\s\-|:]+\|$/)) {
-      const headers = parseCells(line).map(stripMd);
-      i += 2;
-      const rows: string[][] = [];
-      while (i < lines.length && lines[i].startsWith("|")) {
-        rows.push(parseCells(lines[i]).map(stripMd));
-        i++;
-      }
-      sections.push({ heading: currentHeading, headers, rows });
-      continue;
-    }
-    i++;
-  }
-
-  if (sections.length === 0) {
-    // No tables: export report as section → content pairs
-    return exportReportStructure(lines);
-  }
-
-  const out: string[] = ["﻿"]; // UTF-8 BOM for Excel
-  for (const sec of sections) {
-    if (sec.heading) out.push(`# ${sec.heading}`);
-    out.push(sec.headers.map(csvCell).join(","));
-    for (const row of sec.rows) out.push(row.map(csvCell).join(","));
-    out.push("");
-  }
-  return out.join("\r\n");
-}
-
-function exportReportStructure(lines: string[]): string {
-  const out: string[] = ["﻿章节,内容"];
-  let heading = "";
-  const buf: string[] = [];
-
-  const flush = () => {
-    const content = buf.join(" ").trim();
-    if (heading || content) out.push(csvCell(heading) + "," + csvCell(content));
-    buf.length = 0;
-  };
-
-  for (const line of lines) {
-    if (/^#{1,3} /.test(line)) {
-      flush();
-      heading = line.replace(/^#+\s*/, "").trim();
-    } else if (line.trim() && !line.startsWith("|")) {
-      buf.push(stripMd(line));
-    }
-  }
-  flush();
-  return out.join("\r\n");
-}
-
 function stripMd(text: string): string {
   return text
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\*(.+?)\*/g, "$1")
     .replace(/`(.+?)`/g, "$1")
     .trim();
-}
-
-function csvCell(s: string): string {
-  if (s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")) {
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
-  return s;
 }
 
 interface HtmlChartSpec {
@@ -1110,8 +1039,7 @@ function relativeTime(ts: number): string {
   return new Date(ts).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
 }
 
-/* Markdown 表格行 → 单元格。MarkdownReport 已改为复用 lib/reportFormat 的共享版，
-   但本页另有三处表格解析（导出 CSV / 图表取数）还在用它，所以这个帮手留在这里。 */
+// HTML 报告和图表仍在本页解析 Markdown 表格。
 function parseCells(line: string): string[] {
   return line.split("|").slice(1, -1).map((c) => c.trim());
 }

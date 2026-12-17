@@ -68,12 +68,24 @@ def test_file_tree(ctx):
 
 
 def test_read_and_save(ctx):
-    c, *_ = ctx
+    c, proj, _ = ctx
     r = c.get("/api/agents/projects/p1/file", params={"filePath": "a.txt"})
     assert r.status_code == 200 and r.json()["content"] == "hello"
-    r = c.put("/api/agents/projects/p1/file", json={"filePath": "a.txt", "content": "world"}, headers=_HDR)
+    r = c.put("/api/agents/projects/p1/file", json={"filePath": "a.txt", "content": "中文"}, headers=_HDR)
     assert r.status_code == 200 and r.json()["success"]
-    assert c.get("/api/agents/projects/p1/file", params={"filePath": "a.txt"}).json()["content"] == "world"
+    assert c.get("/api/agents/projects/p1/file", params={"filePath": "a.txt"}).json()["content"] == "中文"
+    assert (Path(proj) / "a.txt").read_bytes() == "中文".encode("utf-8")
+
+
+def test_create_directory_rejects_duplicate_and_invalid_names(ctx):
+    c, proj, _ = ctx
+    url = "/api/agents/projects/p1/files/create"
+    body = {"type": "directory", "name": "d"}
+    assert c.post(url, json=body, headers=_HDR).status_code == 200
+    assert (Path(proj) / "d").is_dir()
+    assert c.post(url, json=body, headers=_HDR).status_code == 409
+    for name in ("../x", "a/b", "..", ""):
+        assert c.post(url, json={**body, "name": name}, headers=_HDR).status_code == 400
 
 
 def test_create_rename_delete(ctx):
@@ -84,30 +96,37 @@ def test_create_rename_delete(ctx):
 
 
 def test_binary_content(ctx):
-    c, *_ = ctx
-    r = c.get("/api/agents/projects/p1/files/content", params={"path": "a.txt"})
-    assert r.status_code == 200 and r.content == b"hello"
+    c, proj, _ = ctx
+    data = b"\x00\x01\xff"
+    (Path(proj) / "bin.dat").write_bytes(data)
+    r = c.get("/api/agents/projects/p1/files/content", params={"path": "bin.dat"})
+    assert r.status_code == 200 and r.content == data
 
 
 def test_relative_paths_resolve_under_the_project_root(ctx):
-    """相对路径以项目根为基准解析 —— 越级出去就落到项目外的不存在位置。
-
-    这条原名 test_path_traversal_blocked、断言 403。**边界后来被有意移除了**：
-    files._resolve_in_project 现在允许任意绝对路径，理由写在那个函数的注释里
-    （文件面板要能"上一级"浏览，且当时 agents 板块是 admin-only、内置终端本来
-    就给了全盘访问）。所以这条断言早已与实现脱节，只是没人知道——app/tests
-    不在 CI 里。
-
-    ⚠️ 那条"admin-only"的前提**现在也不成立了**：main.py 用的是
-    require_module("agents")，而 permissions.py 的「技术助理」预设默认就授予
-    agents。也就是说非管理员被授予该板块后能读服务器上任意文件。这是个待拍板的
-    产品/安全决定，不该由一条测试悄悄替它选边，所以这里只如实描述当前行为。
-    """
+    """管理员可浏览项目外的路径。相对路径仍按项目目录解析。"""
     c, *_ = ctx
-    r = c.get("/api/agents/projects/p1/file", params={"filePath": "../../../etc/passwd"})
-    # 相对路径拼到项目根之上 → 指向一个不存在的位置 → 404，而不是读到系统文件。
+    r = c.get("/api/agents/projects/p1/file", params={"filePath": "../missing.txt"})
     assert r.status_code == 404
-    assert "root:" not in r.text
+
+
+def test_member_with_agents_permission_stays_in_project(ctx, monkeypatch):
+    from app.core import security
+
+    c, proj, root = ctx
+    member = {"email": "member@example.com", "role": "user", "id": 2, "permissions": ["agents"]}
+    monkeypatch.setattr(security, "_resolve_session_principal", lambda session: member)
+    outside = Path(root) / "other"
+    outside.mkdir()
+    (outside / "private.txt").write_text("other project", encoding="utf-8")
+    url = "/api/agents/projects/p1"
+    assert c.get(f"{url}/file", params={"filePath": "a.txt"}).json()["content"] == "hello"
+    assert c.get(f"{url}/file", params={"filePath": "../other/private.txt"}).status_code == 403
+    assert c.get("/api/agents/browse-filesystem", params={"path": root}).status_code == 403
+    r = c.post(f"{url}/files/upload", files={"files": ("safe.txt", b"sample")},
+               data={"targetPath": str(outside)}, headers=_HDR)
+    assert r.status_code == 403
+    assert not (outside / "safe.txt").exists() and not (Path(proj) / "safe.txt").exists()
 
 
 def test_upload_files(ctx):

@@ -274,6 +274,31 @@ ALICE = {"email": "alice@x.com", "role": "user", "id": 2}
 BOB = {"email": "bob@x.com", "role": "user", "id": 3}
 
 
+def test_external_chat_sse_roundtrip(monkeypatch, tmp_path):
+    import json
+
+    from fastapi import Request
+
+    from app.routers import ivyea_agent
+
+    _route_env(monkeypatch, tmp_path, _StreamBackend([
+        {"kind": "text", "text": "你好"}, {"kind": "done", "text": "你好"},
+    ]))
+    response = ivyea_agent.chat_stream(
+        ivyea_agent.ChatBody(message="问候"), Request({"type": "http"}), ALICE["email"],
+    )
+    assert response.media_type == "text/event-stream"
+    assert response.headers["x-accel-buffering"] == "no"
+
+    async def collect():
+        return [chunk async for chunk in response.body_iterator if not chunk.startswith(":")]
+
+    frames = asyncio.run(collect())
+    assert frames[0].startswith("event: start\n") and frames[-1].startswith("event: final\n")
+    tokens = [json.loads(f.split("data: ", 1)[1])["text"] for f in frames if f.startswith("event: token\n")]
+    assert "".join(tokens).endswith("你好")
+
+
 def test_route_stream_registers_owner_and_serves_detail(monkeypatch, tmp_path):
     from fastapi import HTTPException
 
@@ -293,6 +318,7 @@ def test_route_stream_registers_owner_and_serves_detail(monkeypatch, tmp_path):
     assert sid.startswith("ext-claude-") and fr[-1][0] == "final"
 
     d = mod.chat_session(sid, turns=8, before=None, info=ALICE)
+    assert d["session"]["messages"][0] == {"role": "user", "content": "你好"}
     assert d["session"]["messages"][-1]["content"] == "答" and d["live"] == {"running": False}
     with pytest.raises((HTTPException, ServiceError)) as exc:
         mod.chat_session(sid, turns=8, before=None, info=BOB)
@@ -316,15 +342,29 @@ def test_route_stream_registers_owner_and_serves_detail(monkeypatch, tmp_path):
     assert store.session(sid) is None
 
 
-def test_route_refuses_unready_agent_before_streaming(monkeypatch, tmp_path):
+@pytest.mark.parametrize("installed,problem,fix", [
+    (True, "没登录", "claude /login"),
+    (False, "未安装", "请先安装"),
+])
+def test_route_refuses_unready_agent_before_streaming(monkeypatch, tmp_path, installed, problem, fix):
     from app.core.errors import ServiceError
     from app.services import agent_console as ac
     _route_env(monkeypatch, tmp_path, _StreamBackend([]))
     monkeypatch.setattr(turns.registry, "detect", lambda agent_id, **kw: Detection(
-        id=agent_id, label="Claude Code", installed=True, ready=False, problem="没登录", fix="claude /login"))
+        id=agent_id, label="Claude Code", installed=installed, ready=False, problem=problem, fix=fix))
     with pytest.raises(ServiceError) as exc:
         ac.external_chat_stream(ac.ChatBody(message="x"), "alice@x.com")
-    assert exc.value.status_code == 503 and "claude /login" in str(exc.value.detail)
+    assert exc.value.status_code == 503 and problem in exc.value.detail and fix in exc.value.detail
+
+
+def test_unknown_agent_refused_before_streaming(monkeypatch):
+    from app.core.errors import ServiceError
+    from app.services import agent_console as ac
+
+    monkeypatch.setattr(turns.registry, "current_id", lambda: "unknown-test-agent")
+    with pytest.raises(ServiceError) as exc:
+        ac.external_chat_stream(ac.ChatBody(message="x"), ALICE["email"])
+    assert exc.value.status_code == 503 and "unknown-test-agent" in exc.value.detail
 
 
 def test_ivyea_sessions_stay_on_ivyea(monkeypatch):
