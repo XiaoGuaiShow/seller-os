@@ -336,6 +336,7 @@ def evidence_library(repo, agent):
         row("K071", title="补货需求窗口与交期", scope="按库存池", revision=7),
         row("K093", title="搜索词报表怎样按广告组核对", scope="仅商品推广", revision=5),
         row("K094", title="费用怎么分摊", scope="财务"),
+        row("REF-OPS-02", title="样例流程"),
     ]
     repo.files = {r["path"]: r["title"] + "\n\n" + ("正文。" * 130) + "适用条件见末尾。" for r in repo.rows}
     apply()
@@ -394,6 +395,58 @@ def test_company_evidence_respects_scope(evidence_library, monkeypatch):
     assert _ask("K071") == "保留原有设定"
 
 
+def test_synced_ids_use_catalog_and_keep_order(repo, agent, monkeypatch):
+    auto = "AUTO_K_" + "a1" * 20
+    sop = "COPY-BATCH-01"
+    repo.rows += [row(auto), row(sop, section="sop", path=f"sop/operations/{sop}.md")]
+    repo.files.update({r["path"]: r["title"] for r in repo.rows[-2:]})
+    apply()
+    monkeypatch.setattr(agent, "search", lambda *a, **kw: pytest.fail("unexpected fuzzy search"))
+    paths = {r["id"]: r["path"] for r in repo.rows}
+    for number in (auto, sop, "N01"):
+        doc, = json.loads(_ask(f"请查【{number}】。").splitlines()[-1])
+        assert doc["出处"].startswith(f"[{number} ")
+        assert doc["正文"] == repo.files[paths[number]] + "\n"
+    docs = json.loads(_ask(f"对照{sop}、{sop}和{auto}，还有 N01").splitlines()[-1])
+    assert [d["出处"].split()[0] for d in docs] == [f"[{sop}", f"[{auto}"]
+    for other in ("copy-batch-01", "COPY-BATCH-1", "COPY-BATCH-010", "X" + sop, sop + "-X",
+                  sop + ".pdf", sop + "+V", "v." + sop, "C01"):
+        assert "github.com/" not in _ask(other)
+    assert _ask(sop, inject_retrieval=False) == "保留原有设定"
+
+
+def test_explicit_knowledge_id_does_not_trigger_product_lookup(repo, agent, monkeypatch, tmp_path):
+    from app.services import product_evidence as pe
+
+    apply()
+    monkeypatch.setenv("SELLER_OS_PRODUCT_DOCS_REPO", "example/products")
+    monkeypatch.setenv("SELLER_OS_PRODUCT_DOCS_SSH_DIR", str(tmp_path))
+    queries = []
+    monkeypatch.setattr(pe, "_Products", lambda *args: None)
+
+    def lookup(_, text):
+        queries.append(text)
+        return {"型号": "N01" if "n01" in text else "EX-123", "资料卡正文": "产品证据"}
+
+    monkeypatch.setattr(pe, "_lookup", lookup)
+    prompt = _ask("查 N01")
+    assert queries == [] and "[N01 " in prompt and "本轮产品资料" not in prompt
+    prompt = _ask("按 N01 核对 EX-123 的规格")
+    assert len(queries) == 1 and "ex-123" in queries[0] and "n01" not in queries[0]
+    assert "[N01 " in prompt and "产品证据" in prompt
+    prompt = _ask("查产品型号：N01 的规格")
+    assert "n01" in queries[1] and "产品证据" in prompt and "[N01 " not in prompt
+    agent._sources_file().write_text("invalid")
+    prompt = _ask("查 EX-123 的规格")
+    assert "产品证据" in prompt and "未取得" in prompt
+
+
+def test_missing_explicit_id_never_falls_back_to_related_rule(evidence_library):
+    for reference in ("AUTO_K_" + "a1" * 20, "规则编号 COPY-BATCH-01", "SOP COPY-BATCH-01"):
+        prompt = _ask(f"请查{reference}，公司统一按 60 天备货吗")
+        assert "未取得" in prompt and "github.com/" not in prompt
+
+
 @pytest.mark.parametrize("problem", ["missing", "tampered", "url", "version", "changed", "offline", "oversize"])
 def test_company_evidence_fails_closed(evidence_library, monkeypatch, problem):
     k = evidence_library
@@ -445,11 +498,14 @@ def test_retired_and_personal_cards_never_become_company_evidence(repo, evidence
         assert "未取得" in prompt and "github.com/" not in prompt and "60 天" not in prompt
 
 
-def test_manual_background_reads_question_without_task_template(evidence_library, tmp_path, monkeypatch):
+@pytest.mark.parametrize(("q", "number"), [
+    ("同一个词两个组都出了单，要一起否吗", "K093"),
+    ("按 REF-OPS-02 说明补货流程", "REF-OPS-02"),
+])
+def test_manual_background_reads_question_without_task_template(evidence_library, tmp_path, monkeypatch, q, number):
     from app.services import automation_steps, schedules
     monkeypatch.setattr(schedules, "_db_path", lambda: tmp_path / "schedules.db")
     schedules.init_db()
-    q = "同一个词两个组都出了单，要一起否吗"
     task = schedules.create_task(name="test", cron="0 0 1 1 *", prompt=q, principal="tester", role="user", enabled=False)
     seen = []
     monkeypatch.setattr(kb.ia, "ensure_available", lambda: {"available": True})
@@ -463,12 +519,13 @@ def test_manual_background_reads_question_without_task_template(evidence_library
     payload, = seen
     assert payload["approval"] == "none" and payload["plan_mode"] is True
     assert payload["message"] == q + automation_steps.TASK_FORMAT
-    assert "K093" in payload["system"] and "K071" not in payload["system"]
+    assert number in payload["system"] and "K071" not in payload["system"]
     assert not schedules.get_task(task["id"])["enabled"]
 
 
 @pytest.mark.parametrize(("skill", "task", "titles"), [
     ("keyword-research", "按产品分词位", ["搜索词与内容相关性"]),
+    ("keyword-research", "按 REF-OPS-02 核对", ["样例流程"]),
     ("listing-audit", "帮我审核标题", ["型号与规格证据"]),
     ("listing-audit", "帮我审核标题中的 UL Listed", ["型号与规格证据", "认证范围与市场准入"]),
     ("listing-audit", "核对单一型号缺少的证明", ["型号与规格证据"]),
@@ -479,6 +536,7 @@ def test_marketing_skill_delivers_current_sources(repo, agent, tmp_path, monkeyp
 
     repo.rows = [row(f"K08{i}", title=t) for i, t in enumerate(
         ["搜索词与内容相关性", "型号与规格证据", "认证范围与市场准入"])]
+    repo.rows.append(row("REF-OPS-02", title="样例流程"))
     repo.files = {r["path"]: r["title"] + "\n\n" + "已校验的正文。" * 12 for r in repo.rows}
     apply()
     monkeypatch.setattr(skill_repo, "SKILLS_ROOT", tmp_path)
