@@ -346,8 +346,11 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState("");
   const [output, setOutput]     = useState("");
+  const [interruption, setInterruption] = useState("");
   const [provider, setProvider] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+  const viewId = useRef(0);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const [runs, setRuns]               = useState<SkillRunSummary[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -445,6 +448,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
   };
 
   const run = useCallback(async (override?: Record<string, string>) => {
+    if (abortRef.current) return;
     let effective = override || params;
     if (override) setParams(override);
     for (const inp of tool.inputs) {
@@ -460,17 +464,38 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       }
       if (task.trim()) effective = { ...effective, task: task.trim() };
     }
-    setLoading(true); setError(""); setOutput(""); setProvider(""); setRepair(null);
+    viewId.current++;
+    setLoading(true); setError(""); setOutput(""); setProvider(""); setRepair(null); setInterruption("");
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    let settled = false;
     try {
       await runTool(tool.name, effective, (evt: SseEvent) => {
-        if (evt.type === "token") { setOutput((p) => p + evt.text); setProvider(evt.provider); }
-        else if (evt.type === "error") setError(evt.detail);
+        if (settled || ctrl.signal.aborted) return;
+        if (evt.type === "token") {
+          setOutput((p) => p + evt.text);
+          setProvider(evt.provider);
+        } else if (evt.type === "done") {
+          settled = true;
+          if (evt.text !== undefined) setOutput(evt.text);
+          setProvider(evt.provider);
+        } else if (evt.type === "error") {
+          settled = true;
+          setOutput("");
+          setError(evt.detail);
+        }
       }, ctrl.signal);
     } catch (e: any) {
-      if (e.name !== "AbortError") setError(e?.message || "执行失败");
+      if (!settled && !ctrl.signal.aborted) {
+        settled = true;
+        setOutput("");
+        setError(e?.message || "执行失败");
+      }
     } finally {
+      if (!settled) {
+        setOutput("");
+        setInterruption(ctrl.signal.aborted ? "已停止，未收到完整结果" : "连接中断，未收到完整结果");
+      }
       setLoading(false); abortRef.current = null; loadHistory();
     }
   }, [tool, params, task, needsTask, loadHistory]);
@@ -511,8 +536,12 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
   }, [repair, tool.name, run]);
 
   const viewRun = useCallback(async (id: string) => {
-    try { const f = await getRun(tool.name, id); setOutput(f.output); setProvider(f.provider); setError(f.error || ""); }
-    catch { /**/ }
+    const request = ++viewId.current;
+    try {
+      const f = await getRun(tool.name, id);
+      if (request !== viewId.current) return;
+      setInterruption(""); setOutput(f.output); setProvider(f.provider); setError(f.error || "");
+    } catch { /**/ }
   }, [tool.name]);
 
   const removeRun = useCallback(async (id: string) => {
@@ -655,6 +684,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       </div>
 
       {/* ── Error + repair ── */}
+      {interruption && <div role="status" style={{ marginTop: 12, color: "var(--t2)" }}>{interruption}</div>}
       {error && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: "var(--fs-10)", color: "var(--red)", background: "rgba(248,113,113,.07)", border: "1px solid rgba(248,113,113,.25)", borderLeft: "3px solid var(--red)", borderRadius: "var(--r)", padding: "8px 12px", lineHeight: 1.65 }}>
@@ -784,8 +814,8 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
                       <td style={{ fontSize: "var(--fs-10)", color: "var(--t3)" }}>{r.provider}</td>
                       <td style={{ textAlign: "right" }}>
                         <span style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-                          <button className="tbtn" style={{ fontSize: "var(--fs-9)" }} onClick={() => viewRun(r.id)}>查看</button>
-                          <button className="tbtn" style={{ fontSize: "var(--fs-9)" }} onClick={() => run(Object.fromEntries(Object.entries(r.params).map(([k, v]) => [k, String(v)])))}>重跑</button>
+                          <button className="tbtn" disabled={loading} style={{ fontSize: "var(--fs-9)" }} onClick={() => viewRun(r.id)}>查看</button>
+                          <button className="tbtn" disabled={loading} style={{ fontSize: "var(--fs-9)" }} onClick={() => run(Object.fromEntries(Object.entries(r.params).map(([k, v]) => [k, String(v)])))}>重跑</button>
                           <button className="tbtn" style={{ fontSize: "var(--fs-9)" }} onClick={() => removeRun(r.id)}>删</button>
                         </span>
                       </td>
@@ -802,6 +832,11 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
 }
 
 // ── Markdown renderer (table-aware) ──────────────────────────────────────────
+// 只允许指向固定提交的 GitHub 原文。知识附表使用「— 原文地址」。
+const pinnedSource = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w./%~-]+/.source;
+const markdownSource = new RegExp("\\[([^\\]\\n]+)\\]\\((" + pinnedSource + ")\\)", "g");
+const citationSource = new RegExp(" — (" + pinnedSource + ")(?=\\s|$)", "g");
+
 function renderMarkdown(md: string): string {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -811,8 +846,8 @@ function renderMarkdown(md: string): string {
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/\*(.+?)\*/g, "<em>$1</em>")
       .replace(/`([^`]+)`/g, '<code style="background:var(--bg3);padding:1px 5px;border-radius:2px;font-size:10px">$1</code>')
-      // 只把固定提交的 GitHub 原文转成链接，其他地址保留为文字。
-      .replace(/\[([^\]\n]+)\]\((https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w./%~-]+)\)/g,
+      .replace(citationSource, " — [$1]($1)")
+      .replace(markdownSource,
         '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">$1</a>');
 
   // 有些流式响应会把进度说明的末句和下一条消息的标题拼成一行。
