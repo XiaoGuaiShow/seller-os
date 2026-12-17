@@ -596,7 +596,7 @@
   border-radius: var(--ds-r-ctl) !important;
 }
 :root .content :is(.tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
-                   .ap-btn, .sl-btn, .drawer-btn, .fm-btn, .ds-btn, .cds-btn, .hs-model-btn):not(#ds-x) {
+                   .ap-btn, .sl-btn, .drawer-btn, .fm-btn, .ds-btn, .cds-btn):not(#ds-x) {
   border-radius: var(--ds-r-ctl) !important;
 }
 /* 剩下零散的非规范值：小标签 / 阶段 / 站点代码 → 胶囊；内嵌行 / 警示行 → 控件圆角 */
@@ -608,7 +608,6 @@
 /* 零散的非规范字号 / 字重 */
 :root .content :is(.cp-kpi-value, .ad-kpi-v) { font-size: var(--ds-fs-num) !important; font-weight: 500 !important; }
 :root .content :is(.lx-badge, .hs-dot) { font-weight: 600 !important; }
-:root .content .hs-model-btn { font-size: var(--ds-fs-cap) !important; }
 :root .content .listing-workflow-tabs button { font-weight: 500 !important; }
 :root .content .listing-workflow-tabs button.active { font-weight: 600 !important; }
 :root .content .market-empty-icon { font-size: 28px !important; opacity: .6; }

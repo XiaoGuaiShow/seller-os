@@ -235,11 +235,8 @@ html[data-family="ivy"] .cmdk-row:active {
   transform: scale(.97);
 }
 
-/* 4.3 焦点环。静谧用的是 2px outline；outline 是**矩形**的，在圆角控件上
-   会露出四个角。改成 box-shadow 环 —— 它跟着 border-radius 走。
-   保留静谧那条判断：由容器代为表达焦点的输入框不画环（否则输入框里凭空
-   多出一圈）。 */
-html[data-family="ivy"] :focus-visible {
+/* 4.3 按钮、链接和表单由 refine.css 提供键盘焦点，其它可聚焦元素保留圆角环。 */
+html[data-family="ivy"] :focus-visible:not(:where(button, a, [role=button], [role=tab], input, select, textarea)) {
   outline: none !important;
   box-shadow: 0 0 0 3px rgb(var(--lc-c-brand) / .34) !important;
 }

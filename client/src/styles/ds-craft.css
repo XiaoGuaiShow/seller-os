@@ -1751,8 +1751,11 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 :root .content .hs-page { display: flex; flex-direction: column; gap: 16px; }
 /* 独立配置页和其他工作台页面对齐，单个字段和成组输入各自限制行长。 */
 :root .content > .hs-page { max-width: none; padding: 0 0 40px; }
-:root .content > .hs-page :is(.hs-field, .hs-pp, .hs-key-inline) { min-width: 0; max-width: 720px; }
 :root .content > .hs-page :is(.hs-row2, .hs-row3) { max-width: 1120px; }
+/* 模型设置里有跨两列的地址或模型名，整组跟随单行控件的右边界。 */
+:root .content > .hs-page :is(.hs-field, .hs-pp, .hs-key-inline, .hs-llm, .hs-row2:has(> .hs-field:last-child:nth-child(odd))) {
+  min-width: 0; max-width: 720px;
+}
 :root .content .hs-page > .dsx-head { margin-bottom: 4px; }
 :root .content .hs-section { border-radius: var(--x-r-card) !important; background: var(--x-card) !important; border: 1px solid var(--x-line) !important; box-shadow: var(--x-shadow) !important; padding: 20px 22px !important; }
 :root .content .hs-section-title { font-size: 15px !important; font-weight: 600 !important; }
@@ -2143,8 +2146,6 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .hs-page .cnx-step.bad { color: var(--x-bad); }
 
 .hs-page .cnx-form { display: flex; flex-direction: column; gap: 12px; }
-.hs-page .cnx-form .hs-row2 { align-items: start; }
-.hs-page .cnx-form .hs-row2 .hs-label { min-height: 22px; }
 .hs-page .cnx-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hs-page .cnx-sub-title { font-size: 13px; font-weight: 600; color: var(--x-ink-2); margin-top: 2px; }
 .hs-page .cnx-src-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -2259,35 +2260,41 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 }
 .hs-page .hsf-bd .hs-section .hs-fields > :is(.hs-agent-card, .hs-tier):first-child:not(#ds-x) { border-top: 0 !important; padding-top: 0 !important; }
 .hs-page .hs-key-inline > .hs-input { flex: 1 1 auto; min-width: 0; }
+.hs-page .hs-scope-row > .xsel-wrap { flex: 0 1 auto; width: auto; }
+.hs-page .hs-scope-row > input.hs-input { flex: 1 1 220px; }
 .hs-page .hs-search-acts { margin-top: 2px; }
 
-/* 字段：提示在输入框下面，小一号、浅一档 */
-.hs-page .hs-field > .hs-hint { margin-top: 2px; }
 .hs-page .hs-llm { display: flex; flex-direction: column; }
 .hs-page .hs-llm-hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
 
-/* 服务商选择器、模型清单按钮：长成输入框的样子，不再是灰底小方块 */
+/* 服务商选择器 */
 .hs-page .hs-pp {
-  appearance: none; width: 100%; height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
+  appearance: none; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
   padding: 0 12px; font: inherit; text-align: left; cursor: pointer;
   background: var(--x-card); border: 1px solid var(--x-line-2); border-radius: var(--x-r-ctl); color: var(--x-ink);
   transition: border-color .15s, box-shadow .15s;
 }
-.hs-page .hs-pp:hover { border-color: color-mix(in srgb, var(--x-ink) 28%, transparent); }
-.hs-page .hs-pp.open, .hs-page .hs-pp:focus-visible { outline: none; border-color: var(--x-brand); box-shadow: 0 0 0 3px var(--x-brand-soft); }
 .hs-page .hs-pp-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
 .hs-page .hs-pp-name { font-weight: 500; white-space: nowrap; }
 .hs-page .hs-pp.empty .hs-pp-name { font-weight: 400; color: var(--x-ink-3); }
 .hs-page .hs-pp-hint { font-size: 12px; color: var(--x-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hs-page .hs-pp-chev { flex-shrink: 0; color: var(--x-ink-3); }
-.hs-page .hs-model-row { gap: 0; }
-.hs-page .hs-model-row > .hs-input:not(#ds-x) { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
-.hs-page .hs-model-btn:not(#ds-x) {
-  width: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
-  background: var(--x-card); color: var(--x-ink-3);
-  border: 1px solid var(--x-line-2); border-left: 0; border-radius: 0 var(--x-r-ctl) var(--x-r-ctl) 0;
+
+/* 密钥和模型名共用外框，按钮跟随输入区等高，焦点由外框承接。 */
+.hs-control {
+  display: flex; align-items: stretch; min-width: 0; width: 100%; box-sizing: border-box;
+  background: var(--x-card); border: 1px solid var(--x-line-2); border-radius: var(--x-r-ctl);
+  transition: border-color .12s, box-shadow .12s;
 }
-.hs-page .hs-model-btn:not(#ds-x):hover { color: var(--x-brand); background: var(--x-wash); }
+.hs-control > button {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 36px;
+  padding: 0; border: 0; border-radius: 0 calc(var(--x-r-ctl) - 1px) calc(var(--x-r-ctl) - 1px) 0;
+  color: var(--x-ink-3); background: transparent; cursor: pointer;
+}
+.hs-control > .hs-model-btn { border-inline-start: 1px solid var(--x-line); }
+.hs-control > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--x-brand); background: var(--x-brand-soft);
+}
 
 /* 嵌在折叠和卡片面板里的旧分区：压平，标题交给外层 */
 .hs-page :is(.hsf-bd, .cnx-panel-bd) .hs-section:not(#ds-x) {
@@ -2302,8 +2309,6 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
    在折叠卡里外层已经留了边，再加一次，字段就比说明文字缩进一截 */
 .hs-page :is(.hsf-bd, .cnx-panel-bd) .hs-section > div:not(#ds-x) { padding-left: 0 !important; padding-right: 0 !important; }
 .hs-page :is(.hsf-bd, .cnx-panel-bd) .hs-fields:not(#ds-x) { padding-top: 0 !important; padding-bottom: 0 !important; }
-/* 提示挪到了输入框下面，两栏改成顶端对齐（以前提示在上面，靠底端对齐把输入框拉平） */
-.hs-page :is(.hs-row2, .hs-row3):not(#ds-x) { align-items: start; }
 .hs-page :is(.hsf-bd, .cnx-panel-bd) .hs-section-desc { font-size: 13px; line-height: 1.65; color: var(--x-ink-3); }
 /* 领星高级设置嵌在面板里：步骤编号对不上（①② 在上面的连接表单里），去掉 */
 .hs-page .lxc-embedded .lxc-n { display: none; }
