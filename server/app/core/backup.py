@@ -18,8 +18,8 @@
    主密钥，manifest 里明确标注，恢复时告诉用户"密钥要重填"。
    另外：老装机 hub_settings 里可能还是**明文**凭据，进包前统一加密一遍，
    这样没有主密钥的包里就不存在任何可用的凭据。
-4. **恢复先干跑**。默认 ``dry_run=True`` 只报告"会覆盖什么、版本对不对、包完不
-   完整"，真正落地要显式再来一次。恢复是不可逆动作，不该一次点击就发生。
+4. **恢复只用新目录**。先校验，再在同一文件系统内完整展开，最后一次切换目录。
+   已有数据和写入日志都保留在原处。默认只做预演。
 """
 from __future__ import annotations
 
@@ -28,13 +28,17 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sqlite3
+import stat
 import tempfile
 import time
 import zipfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
 logger = logging.getLogger("seller_os.core.backup")
 
@@ -42,7 +46,10 @@ MANIFEST = "manifest.json"
 FORMAT_VERSION = 1
 
 # 备份里不收的东西：-wal/-shm 由在线备份消化掉；日志、缓存、临时文件丢了无所谓。
-_SKIP_SUFFIXES = (".sqlite3-wal", ".sqlite3-shm", ".db-wal", ".db-shm", ".log", ".tmp")
+_DATABASES = (".sqlite3", ".sqlite", ".db")
+_SIDECARS = tuple(ext + suffix for ext in _DATABASES for suffix in ("-wal", "-shm", "-journal"))
+_SKIP_SUFFIXES = _SIDECARS + (".log", ".tmp")
+_SEALED_KEY = "secrets/master.key.enc"
 # 体量大且可再生 —— 只有 include_media 才带。
 _MEDIA_DIRS = {"imagegen-jobs", "image_workspace", "listing_images",
                "listing_copy_images", "logs"}
@@ -81,45 +88,69 @@ def _unseal(passphrase: str, payload: str) -> bytes:
 
 def _snapshot_db(src: Path, dest: Path) -> None:
     """在线备份：WAL 下直接 cp 会丢掉还在 -wal 里的事务。"""
-    source = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=15.0)
-    target = sqlite3.connect(str(dest))
-    try:
+    uri = src.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=15.0)) as source, \
+            closing(sqlite3.connect(dest)) as target:
         source.backup(target)
-    finally:
-        target.close()
-        source.close()
+        if target.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise sqlite3.DatabaseError("数据库快照完整性检查失败")
 
 
-def _iter_payload(data_dir: Path, include_media: bool, exclude_dir: Optional[Path] = None):
-    """产出 (归档内路径, 磁盘路径, 类型)。
+def _iter_payload(data_dir: Path, include_media: bool, exclude_dir: Path):
+    """沿用旧归档路径，快照方式只看文件类型，不看所在层级。"""
+    excluded = exclude_dir.resolve()
 
-    ``exclude_dir`` 是本次备份的输出目录 —— 用户可以把它指到 data_dir 里的任意
-    位置，那样同样会出现"备份包含自己"，所以除了固定跳过 backups，还要按实际
-    输出位置再挡一道。
-    """
-    excluded = exclude_dir.resolve() if exclude_dir else None
-    for path in sorted(data_dir.iterdir()):
-        name = path.name
-        if name.startswith(".") and name != ".master.key":
-            continue
-        if name.endswith(_SKIP_SUFFIXES):
-            continue
-        if path.is_dir():
-            if name in _NEVER_BACKED_UP_DIRS:
+    def visit(folder: Path):
+        for path in sorted(folder.iterdir()):
+            name = path.name
+            if name == ".master.key" or name.lower().endswith(_SKIP_SUFFIXES):
                 continue
-            if excluded is not None and path.resolve() == excluded:
+            if folder == data_dir and (name.startswith(".") or name in _NEVER_BACKED_UP_DIRS
+                                       or (not include_media and name in _MEDIA_DIRS)):
                 continue
-            if name in _MEDIA_DIRS and not include_media:
-                continue
-            for sub in sorted(path.rglob("*")):
-                if sub.is_file() and not sub.name.endswith(_SKIP_SUFFIXES):
-                    yield f"files/{sub.relative_to(data_dir).as_posix()}", sub, "file"
-        elif path.suffix in (".sqlite3", ".db"):
-            yield f"db/{name}", path, "db"
-        elif name == ".master.key":
-            continue          # 单独处理，见 create()
-        elif path.is_file():
-            yield f"files/{name}", path, "file"
+            mode = path.lstat().st_mode
+            if (path.suffix.lower() in _DATABASES or name == "hub_settings.json") and not stat.S_ISREG(mode):
+                raise ValueError(f"关键输入不是普通文件 {name}")
+            if stat.S_ISDIR(mode):
+                if path.resolve() != excluded:
+                    yield from visit(path)
+            elif stat.S_ISREG(mode):
+                if name.startswith(("seller-os-backup-", "ivyea-ops-backup-")) and name.endswith(".zip"):
+                    continue
+                db = path.suffix.lower() in _DATABASES
+                prefix = "db" if db and folder == data_dir else "files"
+                yield f"{prefix}/{path.relative_to(data_dir).as_posix()}", path, db
+
+    yield from visit(data_dir)
+
+
+def _check_key(key: bytes) -> None:
+    if len(base64.b64decode(key.strip(), altchars=b"-_", validate=True)) != 32:
+        raise ValueError("主密钥文件格式无效")
+
+
+def _settings_payload(payload: bytes, src: Path) -> bytes:
+    from app.core import secrets
+    from app.core.config import settings
+
+    data = json.loads(payload)
+    if not isinstance(data, dict) or src.resolve() != Path(settings.data_dir).resolve():
+        raise ValueError("配置格式或密钥目录错误")
+    # 已有密文时先确认原密钥可用，避免给丢失密钥的旧配置生成一把新密钥。
+    encrypted = [value for value in data.values() if secrets.is_encrypted(value)]
+    if encrypted:
+        _check_key((src / ".master.key").read_bytes())
+        if not all(secrets.decrypt(value) for value in encrypted):
+            raise ValueError("无法解开配置中的已有凭据")
+    return json.dumps(secrets.encrypt_mapping(data), ensure_ascii=False, indent=2).encode()
+
+
+def _group(daily: bool, sealed: bool) -> str:
+    if daily:
+        if sealed:
+            raise ValueError("每日备份不接受口令")
+        return "daily"
+    return "manual-key" if sealed else "manual"
 
 
 def create(
@@ -128,55 +159,53 @@ def create(
     passphrase: str = "",
     include_media: bool = False,
     data_dir: Optional[Path] = None,
+    daily: bool = False,
 ) -> Path:
-    """生成一个备份包，返回它的路径。"""
-    from app.core import secrets as _secrets
+    """校验成功才发布成品。失败直接通知调用方，不跳过关键输入。"""
     from app.core.config import settings
     from app.core.version import app_version
 
     src = Path(data_dir) if data_dir is not None else Path(settings.data_dir)
+    if not src.is_dir() or (src / ".master.key").is_symlink():
+        raise ValueError("数据目录不存在或主密钥路径不安全")
     out_dir = Path(dest_dir) if dest_dir is not None else src / "backups"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = out_dir / f"seller-os-backup-{stamp}.zip"
-
+    group = _group(daily, bool(passphrase))
+    out = out_dir / f"seller-os-backup-{group}-{stamp}-{uuid4().hex}.zip"
     entries: list[dict[str, Any]] = []
-    with tempfile.TemporaryDirectory() as tmp:
-        tmpdir = Path(tmp)
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
-            for arcname, path, kind in _iter_payload(src, include_media, out_dir):
-                if kind == "db":
-                    staged = tmpdir / path.name
+    inputs = list(_iter_payload(src, include_media, out_dir))
+    if not inputs:
+        raise ValueError("未发现可备份的数据")
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix=".backup-") as tmp:
+        archive = Path(tmp) / "pending.tmp"
+        with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as zf:
+            for arcname, path, db in inputs:
+                if db:
+                    staged = Path(tmp) / "snapshot" / path.relative_to(src)
+                    staged.parent.mkdir(parents=True, exist_ok=True)
                     try:
                         _snapshot_db(path, staged)
                     except sqlite3.Error as exc:
-                        logger.warning("跳过打不开的库 %s：%s", path.name, exc)
-                        continue
+                        raise RuntimeError(f"数据库快照失败 {arcname}") from exc
                     payload = staged.read_bytes()
+                    staged.unlink()
                 else:
                     payload = path.read_bytes()
 
-                # 配置里的凭据统一加密后入包：老装机盘上可能还是明文，
-                # 直接塞进备份就等于把密钥随备份一起发出去了。
                 if arcname == "files/hub_settings.json":
                     try:
-                        data = json.loads(payload.decode("utf-8"))
-                        payload = json.dumps(_secrets.encrypt_mapping(data),
-                                             ensure_ascii=False, indent=2).encode("utf-8")
-                    except Exception as exc:  # noqa: BLE001
-                        logger.warning("hub_settings 加密入包失败，改为跳过：%s", exc)
-                        continue
-
+                        payload = _settings_payload(payload, src)
+                    except Exception as exc:
+                        raise RuntimeError("hub_settings.json 读取或加密失败") from exc
                 zf.writestr(arcname, payload)
                 entries.append({"path": arcname, "bytes": len(payload),
                                 "sha256": hashlib.sha256(payload).hexdigest()})
 
-            key_path = src / ".master.key"
-            has_key = False
-            if passphrase and key_path.is_file():
-                # 有口令才带主密钥，且只带密文。
-                zf.writestr("secrets/master.key.enc", _seal(passphrase, key_path.read_bytes()))
-                has_key = True
+            if passphrase:
+                key = (src / ".master.key").read_bytes()
+                _check_key(key)
+                zf.writestr(_SEALED_KEY, _seal(passphrase, key))
 
             manifest = {
                 "format": FORMAT_VERSION,
@@ -184,31 +213,50 @@ def create(
                 "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "created_ts": int(time.time()),
                 "include_media": include_media,
-                "master_key_included": has_key,
+                "master_key_included": bool(passphrase),
                 "entries": entries,
                 "total_bytes": sum(e["bytes"] for e in entries),
             }
             zf.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
 
-    logger.info("备份完成 %s（%d 项，%.1f MB%s）", out.name, len(entries),
-                manifest["total_bytes"] / 1048576,
-                "，含主密钥" if has_key else "，未含主密钥")
+        report = inspect(archive)
+        if not report["ok"] or report["manifest"] != manifest:
+            raise RuntimeError("备份包写入后校验失败")
+        if passphrase:
+            with zipfile.ZipFile(archive) as zf:
+                if _unseal(passphrase, zf.read(_SEALED_KEY).decode("ascii")) != key:
+                    raise RuntimeError("备份主密钥校验失败")
+        archive.chmod(0o600)
+        os.replace(archive, out)
+
+    logger.info("备份完成 %s（%d 项，%.1f MB）", out.name, len(entries),
+                manifest["total_bytes"] / 1048576)
     return out
 
 
 def prune(keep: int = 7, dest_dir: Optional[Path] = None,
-          data_dir: Optional[Path] = None) -> int:
-    """只留最近 N 份，返回删掉几份。"""
+          data_dir: Optional[Path] = None, *, daily: bool = False, sealed: bool = False) -> int:
+    """仅轮换同组的新格式文件名。旧包来源不明，损坏的包也不占有效名额。"""
     from app.core.config import settings
 
     src = Path(data_dir) if data_dir is not None else Path(settings.data_dir)
     out_dir = Path(dest_dir) if dest_dir is not None else src / "backups"
-    if not out_dir.is_dir():
+    if keep < 1 or not out_dir.is_dir():
         return 0
-    files = sorted(out_dir.glob("seller-os-backup-*.zip"),
-                   key=lambda p: p.stat().st_mtime, reverse=True)
-    removed = 0
-    for old in files[max(0, keep):]:
+    group = _group(daily, sealed)
+    pattern = re.compile(rf"seller-os-backup-{group}-[0-9]{{8}}-[0-9]{{6}}-[0-9a-f]{{32}}\.zip")
+    files = [p for p in out_dir.glob(f"seller-os-backup-{group}-*.zip")
+             if pattern.fullmatch(p.name) and not p.is_symlink() and p.is_file()]
+    if len(files) <= keep:
+        return 0
+    valid = removed = 0
+    for old in sorted(files, key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        info = inspect(old)
+        if not info["ok"] or info["master_key_included"] != sealed:
+            continue
+        valid += 1
+        if valid <= keep:
+            continue
         try:
             old.unlink()
             removed += 1
@@ -219,46 +267,112 @@ def prune(keep: int = 7, dest_dir: Optional[Path] = None,
 
 # ── 校验 / 恢复 ─────────────────────────────────────────────────────────
 
+def _relative(name: str) -> Path:
+    """只接受规范的相对路径。密钥单独解封，拒绝带入旧写入日志。"""
+    prefix, _, rel = name.partition("/")
+    parts = rel.split("/")
+    if (prefix not in ("db", "files") or any(p in ("", ".", "..") for p in parts)
+            or "\\" in rel or ":" in rel or parts[-1].lower() == ".master.key"
+            or rel.lower().endswith(_SIDECARS)):
+        raise ValueError("归档路径无效")
+    return Path(*parts)
+
+
+def _inspect(zf: zipfile.ZipFile, report: dict) -> None:
+    names = set(zf.namelist())
+    if MANIFEST not in names or len(names) != len(zf.infolist()):
+        raise ValueError("缺少清单或存在重名文件")
+    manifest = json.loads(zf.read(MANIFEST))
+    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT_VERSION:
+        raise ValueError("备份格式不支持")
+    entries = manifest["entries"]
+    sealed = manifest["master_key_included"]
+    if not isinstance(entries, list) or not entries or not isinstance(sealed, bool):
+        raise ValueError("清单不完整")
+
+    expected = {MANIFEST}
+    if sealed:
+        expected.add(_SEALED_KEY)
+        if _SEALED_KEY not in names:
+            report["problems"].append("清单声明的主密钥密文缺失")
+            return
+        raw = base64.b64decode(zf.read(_SEALED_KEY), altchars=b"-_", validate=True)
+        if len(raw) < 16 + 12 + 16 + 44:
+            raise ValueError("主密钥密文不完整")
+
+    destinations = set()
+    total = 0
+    for entry in entries:
+        name = entry["path"]
+        rel = _relative(name)
+        if rel in destinations or name not in names:
+            raise ValueError("条目重复或缺失")
+        expected.add(name)
+        destinations.add(rel)
+        data = zf.read(name)
+        if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError("文件校验失败")
+        total += len(data)
+    if names != expected or total != manifest["total_bytes"]:
+        raise ValueError("文件清单或总大小不符")
+    report.update(ok=True, manifest=manifest, master_key_included=sealed)
+    if not sealed:
+        report["problems"].append("包里没有主密钥，恢复后请另行提供原主密钥或重填 API 密钥")
+
+
+def _read_error(report: dict, exc: Exception) -> dict:
+    report["ok"] = False
+    report["problems"].append(f"备份包损坏或无法读取（{type(exc).__name__}）")
+    return report
+
+
 def inspect(path: Path) -> dict:
-    """读 manifest 并逐项校验 sha256。恢复前的"这个包能不能用"。"""
-    report: dict[str, Any] = {"ok": False, "path": str(path), "problems": []}
+    """检查清单、路径和内容。密钥认证还需要在预演时提供口令。"""
+    report = {"ok": False, "path": str(path), "problems": []}
     try:
         with zipfile.ZipFile(path) as zf:
-            names = set(zf.namelist())
-            if MANIFEST not in names:
-                report["problems"].append("缺少 manifest.json，这不是 SellerOS 备份包")
-                return report
-            manifest = json.loads(zf.read(MANIFEST).decode("utf-8"))
-            report["manifest"] = manifest
-
-            if int(manifest.get("format", 0)) > FORMAT_VERSION:
-                report["problems"].append(
-                    f"备份格式版本 {manifest.get('format')} 比当前程序（{FORMAT_VERSION}）新，"
-                    "请联系管理员确认服务器支持该备份格式后再恢复")
-
-            corrupted = []
-            for entry in manifest.get("entries", []):
-                name = entry["path"]
-                if name not in names:
-                    corrupted.append(f"{name}（缺失）")
-                    continue
-                if hashlib.sha256(zf.read(name)).hexdigest() != entry["sha256"]:
-                    corrupted.append(f"{name}（校验和不符）")
-            if corrupted:
-                report["problems"].append("内容损坏：" + "、".join(corrupted[:10]))
-
-            report["master_key_included"] = bool(manifest.get("master_key_included"))
-            if not report["master_key_included"]:
-                report["problems"].append(
-                    "包里没有主密钥（备份时未设口令）——恢复后各处 API 密钥需要重填")
-    except (OSError, zipfile.BadZipFile, json.JSONDecodeError, KeyError) as exc:
-        report["problems"].append(f"无法读取备份包：{type(exc).__name__}: {exc}")
-        return report
-
-    # 只有"缺主密钥"这一条不算致命：它是提醒，不是错误。
-    fatal = [p for p in report["problems"] if not p.startswith("包里没有主密钥")]
-    report["ok"] = not fatal
+            _inspect(zf, report)
+    except Exception as exc:
+        return _read_error(report, exc)
     return report
+
+
+def _require_empty(target: Path) -> None:
+    if target.is_symlink() or (target.exists() and (not target.is_dir() or any(target.iterdir()))):
+        raise ValueError("请离线恢复到空目录或新目录，保留原数据和写入日志")
+
+
+def _extract(zf: zipfile.ZipFile, entries: list, key: Optional[bytes], target: Path) -> None:
+    target.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".restore-") as tmp:
+        stage = Path(tmp) / "data"
+        stage.mkdir(mode=0o700)
+        for entry in entries:
+            dest = stage / _relative(entry["path"])
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("xb") as stream:
+                stream.write(zf.read(entry["path"]))
+            if hashlib.sha256(dest.read_bytes()).hexdigest() != entry["sha256"]:
+                raise OSError("还原文件校验失败")
+        if key is not None:
+            key_path = stage / ".master.key"
+            fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(key)
+            if key_path.read_bytes() != key:
+                raise OSError("还原主密钥校验失败")
+        # 同一文件系统内一次发布。POSIX 的 rename 也会拒绝突然变为非空的目标。
+        _require_empty(target)
+        if os.name == "nt" and target.exists():
+            # Windows 不支持替换空目录。rmdir 只在仍为空时成功。
+            target.rmdir()
+            try:
+                stage.rename(target)
+            except OSError:
+                target.mkdir(exist_ok=True)
+                raise
+        else:
+            os.replace(stage, target)
 
 
 def restore(
@@ -268,83 +382,41 @@ def restore(
     dry_run: bool = True,
     data_dir: Optional[Path] = None,
 ) -> dict:
-    """恢复备份。**默认只干跑**。
-
-    干跑报告"会覆盖哪些文件、包完不完整、密钥能不能解开"，真正落地要显式
-    ``dry_run=False`` 再来一次 —— 恢复是不可逆的，不该一次点击就发生。
-    """
+    """预演与实际恢复使用相同门槛，校验和解包共用一个已打开的归档。"""
     from app.core.config import settings
 
     target = Path(data_dir) if data_dir is not None else Path(settings.data_dir)
-    report = inspect(path)
-    report["dry_run"] = dry_run
-    report["data_dir"] = str(target)
-    if not report["ok"]:
-        return report
-
-    with zipfile.ZipFile(path) as zf:
-        manifest = report["manifest"]
-        will_overwrite = []
-        for entry in manifest.get("entries", []):
-            dest = _dest_for(target, entry["path"])
-            if dest is not None and dest.exists():
-                will_overwrite.append(str(dest.relative_to(target)))
-        report["will_overwrite"] = will_overwrite
-
-        if manifest.get("master_key_included"):
-            if not passphrase:
-                report["ok"] = False
-                report["problems"].append("这个包里的主密钥是加密的，需要提供备份口令")
+    report: dict[str, Any] = {"ok": False, "path": str(path), "problems": [],
+                              "dry_run": dry_run, "data_dir": str(target),
+                              "restored": 0, "will_overwrite": []}
+    try:
+        with zipfile.ZipFile(path) as zf:
+            _inspect(zf, report)
+            if not report["ok"]:
                 return report
+            entries = report["manifest"]["entries"]
+            key = None
+            if report["master_key_included"]:
+                try:
+                    key = _unseal(passphrase, zf.read(_SEALED_KEY).decode("ascii"))
+                    _check_key(key)
+                except Exception:
+                    report["ok"] = False
+                    report["problems"].append("请检查备份口令或主密钥密文")
+                    return report
+
             try:
-                key_bytes = _unseal(passphrase, zf.read("secrets/master.key.enc").decode("ascii"))
-            except Exception:  # noqa: BLE001 — 口令错和包损坏对用户是同一件事
+                if target.is_dir() and not target.is_symlink():
+                    paths = [_relative(entry["path"]) for entry in entries]
+                    report["will_overwrite"] = [str(p) for p in paths if (target / p).exists()]
+                _require_empty(target)
+                if not dry_run:
+                    _extract(zf, entries, key, target)
+                    report["restored"] = len(entries)
+            except (ValueError, OSError) as exc:
                 report["ok"] = False
-                report["problems"].append("备份口令不对，或主密钥部分已损坏")
-                return report
-        else:
-            key_bytes = None
-
-        if dry_run:
-            report["restored"] = 0
-            return report
-
-        target.mkdir(parents=True, exist_ok=True)
-        restored = 0
-        for entry in manifest.get("entries", []):
-            dest = _dest_for(target, entry["path"])
-            if dest is None:
-                continue
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dest.with_suffix(dest.suffix + ".restoring")
-            tmp.write_bytes(zf.read(entry["path"]))
-            os.replace(tmp, dest)          # 原子替换：中途断电不会留下半个库
-            restored += 1
-
-        if key_bytes is not None:
-            key_dest = target / ".master.key"
-            fd = os.open(str(key_dest), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            try:
-                os.write(fd, key_bytes)
-            finally:
-                os.close(fd)
-
-        report["restored"] = restored
+                report["problems"].append(str(exc) if isinstance(exc, ValueError)
+                                          else "无法完整写入恢复目录，请检查剩余空间和目录权限")
+    except Exception as exc:
+        return _read_error(report, exc)
     return report
-
-
-def _dest_for(target: Path, arcname: str) -> Optional[Path]:
-    """把归档内路径映射回 data 目录，并挡住 zip 路径穿越。"""
-    if arcname.startswith("db/"):
-        rel = arcname[len("db/"):]
-    elif arcname.startswith("files/"):
-        rel = arcname[len("files/"):]
-    else:
-        return None
-    dest = (target / rel).resolve()
-    root = target.resolve()
-    # zip 里的 ../ 是经典的解压穿越写法，别人给的备份包不能无条件信。
-    if dest != root and not str(dest).startswith(str(root) + os.sep):
-        logger.warning("备份包里有越界路径，已跳过：%s", arcname)
-        return None
-    return dest
