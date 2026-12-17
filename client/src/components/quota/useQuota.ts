@@ -23,6 +23,8 @@ export interface QuotaState {
   reload: () => void;
   /** 读到额度的几家，剩余最少的排前面 */
   live: QuotaProvider[];
+  /** 仪表和悬浮小标的默认账号。 */
+  defaultProvider: QuotaProvider | undefined;
   thresholds: number[];
 }
 
@@ -68,7 +70,10 @@ export function useQuota(enabled = true): QuotaState {
     .filter((p) => p.status === "ok" && p.windows.length)
     .sort((a, b) => (a.left_pct ?? 101) - (b.left_pct ?? 101)), [view]);
 
+  // 从完整列表识别当前账号，切号后等待读数时也不能借用其他账号的额度。
+  const current = view?.providers.find((p) => p.id.startsWith("orca:") && p.id.endsWith(":current"));
+  const defaultProvider = current ?? live[0];
   const reload = useCallback(() => { void load(); }, [load]);
 
-  return { view, busy, readError, err, refresh, save, reload, live, thresholds: view?.thresholds || [20, 10, 5] };
+  return { view, busy, readError, err, refresh, save, reload, live, defaultProvider, thresholds: view?.thresholds || [20, 10, 5] };
 }

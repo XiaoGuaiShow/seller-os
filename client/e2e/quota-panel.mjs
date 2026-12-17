@@ -4,7 +4,7 @@
  * 验证额度显示、提醒跳转和移动布局。
  *   1. 四家都列出来：读到的写每个窗口的「已用」（2026-12-10 用户：各家官方都显示已用，剩余显示看不惯），
  *      剩余写在小字里；读不到的照实写原因 + 下一步，原文能展开；每家有自己的标志
- *   2. 仪表默认看最紧的那一家（Claude 当前会话已用 83% / 剩 17%），点别的卡切过去
+ *   2. 小标和仪表优先看当前账号，没有当前账号才看余量最少的一家。点其他卡片只影响仪表。
  *   3. 页面上不出现完整邮箱（只给打码后的账号）
  *   4. 额度提醒使用警示色，常态进度条保持绿色。
  *   5. 收件箱有额度提醒时多一个「AI 额度」筛选，点提醒跳回 /servmon#quota
@@ -23,6 +23,17 @@ import { ORIGIN, startHarness } from "./harnessServer.mjs";
 const cards = `[...document.querySelectorAll("#quota .qp-card")]`;
 const card = (name) => `${cards}.find((c) => c.querySelector(".qp-name b").innerText === ${JSON.stringify(name)})`;
 const barColors = (name) => `[...${card(name)}.querySelectorAll(".qp-bar i")].map((i) => getComputedStyle(i).backgroundColor)`;
+
+async function checkBadge(send, label, text) {
+  await waitFor(send, '!!document.querySelector(".qfab .qp-mark img")', "额度小标读取完成");
+  const badge = await evaluate(send, `(() => {
+    const el = document.querySelector(".qfab");
+    return { title: el.title, text: el.innerText.replace(/\\s/g, ""), visible: el.checkVisibility({ visibilityProperty: true }) };
+  })()`);
+  assert.ok(badge.visible, "额度小标应可见");
+  assert.ok(badge.title.includes(label), badge.title);
+  assert.equal(badge.text, text);
+}
 
 // 手动触发分钟轮询，补读仍用真实计时器。故障只注入验证台的 axios 适配器。
 async function checkPolling(send) {
@@ -137,6 +148,7 @@ async function run() {
     // 2
     const focus = () => evaluate(send, `[document.querySelector("#quota .qp-focus-hd b").innerText, document.querySelector("#quota .qg-num").innerText.replace(/\\s/g, "")]`);
     assert.deepEqual(await focus(), ["Claude Code", "83%"]);
+    await checkBadge(send, "Claude Code", "5h83%周56%");
     await evaluate(send, `${card("Antigravity")}.click()`);
     await waitFor(send, `document.querySelector("#quota .qp-focus-hd b").innerText === "Antigravity"`, "切到 Antigravity");
     assert.deepEqual(await focus(), ["Antigravity", "55%"]);
@@ -187,6 +199,8 @@ async function run() {
       await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon&synced=${state}` });
       await waitFor(send, `document.querySelectorAll('${synced} [role=listitem]').length === 3`, "本机账号");
       assert.deepEqual(await focus(), ["Codex · 当前", state === "ok" ? "47%" : "—%"]);
+      const badgeText = state === "ok" ? "周47%" : "当前—";
+      await checkBadge(send, "Codex · 当前", badgeText);
       assert.equal(await evaluate(send, `document.querySelectorAll('${synced} button').length`), 0);
       const text = await evaluate(send, `document.querySelector('#quota').innerText`);
       assert.doesNotMatch(text, /Orca|本机|Codex 现在没有登录/i);
@@ -197,6 +211,7 @@ async function run() {
       await evaluate(send, `${card("Codex · 系统默认")}.click()`);
       await waitFor(send, `document.querySelector(".qp-focus-hd b").innerText === "Codex · 系统默认"`, "查看系统默认额度");
       assert.deepEqual(await focus(), ["Codex · 系统默认", "74%"]);
+      await checkBadge(send, "Codex · 当前", badgeText);
       assert.equal(await evaluate(send, `document.querySelector('${synced} .is-active b').innerText`), "Codex · 当前");
     }
     // 启用本机手动选择后仅非当前账号有按钮。取消不会改变当前账号。
