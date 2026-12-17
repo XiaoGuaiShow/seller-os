@@ -21,6 +21,19 @@ export default {
         // 必须写成 `rgb(var(--x) / <alpha-value>)` 而不是 `var(--x)`：
         // agents 里有 362 处带透明度修饰符的写法（`bg-gray-800/60`），
         // 后一种写法会让它们**静默失效**。
+        // 智能体原生控件使用 blue-*，保留 Tailwind 透明度修饰符。
+        blue: {
+          50: 'rgb(var(--ag-b50) / <alpha-value>)',
+          100: 'rgb(var(--lc-c-brand-soft) / <alpha-value>)',
+          200: 'rgb(var(--lc-c-brand-line) / <alpha-value>)',
+          300: 'rgb(var(--ag-b300) / <alpha-value>)',
+          400: 'rgb(var(--ag-b400) / <alpha-value>)',
+          500: 'rgb(var(--ag-b500) / <alpha-value>)',
+          600: 'rgb(var(--lc-c-brand) / <alpha-value>)',
+          700: 'rgb(var(--lc-c-brand-text) / <alpha-value>)',
+          800: 'rgb(var(--lc-c-brand-pressed) / <alpha-value>)',
+          900: 'rgb(var(--ag-b900) / <alpha-value>)',
+        },
         gray: {
           50:  'rgb(var(--ag-n50)  / <alpha-value>)',
           100: 'rgb(var(--ag-n100) / <alpha-value>)',

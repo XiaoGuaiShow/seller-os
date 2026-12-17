@@ -585,7 +585,7 @@ function ScoreBar({ score }: { score: number }) {
   const s = Math.max(0, Math.min(10, Number(score) || 0));
   const pct = s * 10;
   const color =
-    s >= 8 ? "var(--acc)" : s >= 5 ? "var(--amber)" : "var(--red)";
+    s >= 8 ? "var(--x-good)" : s >= 5 ? "var(--amber)" : "var(--red)";
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
       <div
@@ -791,7 +791,7 @@ function TrafficStructureChart({ scorecard }: { scorecard: NonNullable<AuditStru
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {scorecard.map((it) => {
           const pct = (Math.min(it.score, max) / max) * 100;
-          const color = it.score >= 8 ? "var(--acc)" : it.score >= 5 ? "var(--amber)" : "var(--red)";
+          const color = it.score >= 8 ? "var(--x-good)" : it.score >= 5 ? "var(--amber)" : "var(--red)";
           return (
             <div key={it.dimension} style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)", width: 90, textAlign: "right", flexShrink: 0 }}>{it.dimension}</span>

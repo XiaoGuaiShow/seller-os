@@ -69,9 +69,7 @@
   position: sticky; top: calc(-1 * var(--cpt, 28px)); z-index: 30;
   margin: calc(-1 * var(--cpt, 28px)) calc(-1 * var(--cpx, 16px)) 18px;
   padding: 0 var(--cpx, 16px);
-  background: color-mix(in srgb, var(--x-canvas, #fff) 90%, transparent);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
-  backdrop-filter: saturate(1.4) blur(14px);
+  background: var(--x-card);
 }
 .dsx-head-row {
   display: flex; align-items: stretch; flex-wrap: wrap; gap: 0 28px;
@@ -431,6 +429,7 @@
 .dsx-ftile.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--x-brand); }
 .dsx-ftile-label { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--x-ink-3); }
 .dsx-ftile.on .dsx-ftile-label { color: var(--x-ink-2); font-weight: 500; }
+.dsx-ftile.on:not(.bad, .warn, .good) :is(.dsx-ftile-label, .dsx-ftile-value) { color: var(--acc-ink); }
 .dsx-ftile-value { margin-top: auto; font-size: var(--x-metric-size, 24px); }
 .dsx-ftile .dsx-dot { width: 6px; height: 6px; box-shadow: none; }
 /* 带色调的统计格：要注意的数自己就是彩色的，不能只靠旁边一颗小圆点。
@@ -953,7 +952,7 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .inv-status { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .inv-action { font-size: 12px; color: var(--x-warn); font-weight: 500; }
 .inv-zero { color: var(--x-bad) !important; font-weight: 600; }
-.inv-restock { color: var(--x-brand); }
+.inv-restock { color: var(--x-ink); }
 /* 占比条右边的数字跟着条的颜色走：只剩 6 天的「6 天」本身就该是橙色 */
 .dsx-meter.is-bad .dsx-meter-label { color: var(--x-bad); font-weight: 600; }
 .dsx-meter.is-warn .dsx-meter-label { color: var(--x-warn); font-weight: 600; }
@@ -1058,7 +1057,7 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .lxt-kw b { font-weight: 600; color: var(--x-ink); }
 .lxt-mt { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; }
 .lxt-mt.neg { background: var(--x-bad-soft); color: var(--x-bad); }
-.lxt-mt.pos { background: var(--x-brand-soft); color: var(--x-brand); }
+.lxt-mt.pos { background: var(--x-good-soft); color: var(--x-good); }
 .lxt-where { color: var(--x-ink-2); }
 .lxt-from { color: var(--x-ink-3); }
 .lxt-fromto .lxo-arrow, .lxt-change .lxo-arrow { color: var(--x-brand); font-weight: 600; margin: 0 2px; }
@@ -1620,7 +1619,7 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .lsx-step:hover { background: var(--x-hover); }
 .lsx-step.on { background: var(--x-brand-soft); }
 .lsx-step-dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--x-ink-3); background: var(--x-wash); border: 1px solid var(--x-line-2); }
-.lsx-step.done .lsx-step-dot { color: #fff; background: var(--x-brand); border-color: var(--x-brand); }
+.lsx-step.done .lsx-step-dot { color: #fff; background: var(--x-good); border-color: var(--x-good); }
 .lsx-step.run .lsx-step-dot { color: var(--x-brand); border-color: var(--x-brand); background: var(--x-card); }
 .lsx-step.on .lsx-step-dot { box-shadow: 0 0 0 3px var(--x-brand-soft); border-color: var(--x-brand); }
 .lsx-step-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -1765,20 +1764,6 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .nfx .dsx-btn { text-decoration: none; }
 .usx-email, .usx-card td.dsx-num { white-space: nowrap; }
 
-/* 图表和投影的工作台默认值。 */
-:root[data-family="ivy"] {
-  --x-shadow-rgb: 16 24 20;
-  --ds-series-1: #00873c;
-}
-
-/* 侧栏：纯白，和浅灰内容区之间一条极淡的线 —— 三层（侧栏 / 底 / 卡）一眼分得开 */
-@media (min-width: 901px) {
-  html[data-family="ivy"] .app > .sb { background: #fff !important; box-shadow: inset -1px 0 0 rgb(13 18 16 / .08) !important; }
-}
-html[data-family="ivy"] .sb .ni.active { background: rgb(var(--lc-c-brand) / .09) !important; color: rgb(var(--lc-c-brand)) !important; font-weight: 600; }
-html[data-family="ivy"] .sb .ni.active svg { color: rgb(var(--lc-c-brand)) !important; }
-html[data-family="ivy"] .sb .ni:hover:not(.active) { background: rgb(13 18 16 / .045) !important; }
-
 /* 按钮：次要按钮一律白底 + 细边 + 轻投影，不再有「贴在背景上的文字」。
    ghost 只在卡片里当文字按钮用；放在页头、工具行这些灰底上时自动变成次要按钮。 */
 .dsx-btn { border-color: rgb(13 18 16 / .14); box-shadow: 0 1px 2px rgb(16 24 20 / .06); }
@@ -1791,7 +1776,7 @@ html[data-family="ivy"] .sb .ni:hover:not(.active) { background: rgb(13 18 16 / 
 .dsx-btn:disabled { opacity: .45; box-shadow: none; }
 .dsx-btn.primary:disabled { background: color-mix(in srgb, var(--x-brand) 45%, #fff); opacity: 1; }
 
-/* 分段控件：灰槽放在灰底上看不见 —— 改成白槽 + 细边，选中项浅绿底 + 绿字 */
+/* 分段控件：灰槽放在灰底上看不见 —— 改成白槽 + 细边，选中项浅蓝底 + 靛蓝字 */
 .dsx-seg { background: var(--x-card); box-shadow: inset 0 0 0 1px rgb(13 18 16 / .12), 0 1px 2px rgb(16 24 20 / .05); }
 .dsx-seg button { color: var(--x-ink-2); }
 .dsx-seg button:hover:not(.on) { background: rgb(13 18 16 / .04); }
@@ -2602,7 +2587,7 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .pop-row.on .pop-tx b { font-weight: 600; }
 .pop-tx.line { flex-direction: row; gap: 10px; align-items: baseline; }
 .pop-tx.line b { flex-shrink: 0; max-width: 55%; }
-.pop-ok { color: var(--x-brand); flex-shrink: 0; }
+.pop-ok { color: var(--x-good); flex-shrink: 0; }
 .pop-ic { width: 34px; height: 34px; border-radius: 9px; background: var(--x-wash); color: var(--x-ink-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .pop-ic.plain { width: 20px; height: 20px; background: none; color: var(--x-ink-3); }
 .pop-row.tone-calm .pop-ic { background: var(--x-good-soft); color: var(--x-good); }
@@ -2816,35 +2801,32 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
   box-shadow: none !important;
 }
 
-/* 38. 经营总览汇总条（ADR-0054 §12，v4.1g）：浅薄荷 + 亮绿光。
-   原来是深墨绿（全站唯一深色），维护者要求亮一些 → 改浅：底是薄荷渐变 + 右下一团亮绿光 + 绿色发丝描边，
-   数字深墨色、柱子亮绿，靠色相和体量从页面上跳出来，不靠暗底。 */
+/* 38. 经营总览。金额用正文色，销售柱使用与主图相同的系列色。 */
 .bi-hero {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); gap: 28px; align-items: stretch;
-  padding: 22px 26px; border-radius: 14px; color: #0f1a14; position: relative; overflow: hidden;
-  background:
-    radial-gradient(520px 280px at 100% 120%, rgb(47 191 113 / .30), transparent 70%),
-    radial-gradient(360px 220px at 0% -30%, rgb(255 255 255 / .9), transparent 70%),
-    linear-gradient(135deg, #dcf2e4 0%, #eaf7ef 50%, #f5fbf7 100%);
-  box-shadow: inset 0 0 0 1px rgb(var(--rf-fill-rgb, 18 161 80) / .16), 0 1px 2px rgb(16 60 36 / .05), 0 10px 28px -16px rgb(16 60 36 / .22);
+  padding: 22px 26px; border-radius: var(--x-r-card); color: var(--x-ink); position: relative; overflow: hidden;
+  background: var(--x-card); box-shadow: inset 0 0 0 1px var(--x-line), var(--x-shadow);
 }
 .bi-hero-main { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; }
-.bi-hero-label { font-size: 13px; font-weight: 500; color: #3a5a47; }
+.bi-hero-label { font-size: 13px; font-weight: 500; color: var(--x-ink-3); }
 .bi-hero-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.bi-hero-num { font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: 0; color: #0f1a14; }
+.bi-hero-num { font-size: 34px; line-height: 42px; font-weight: 700; letter-spacing: 0; color: var(--x-ink); }
 .bi-hero-delta { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .bi-hero-delta small { font-weight: 400; opacity: .8; font-size: 12px; }
-.bi-hero-delta.good { background: #fff; color: var(--rf-on-soft, #00753a); box-shadow: inset 0 0 0 1px rgb(var(--rf-fill-rgb, 18 161 80) / .22); }
-.bi-hero-delta.bad { background: #fff; color: #c4262c; box-shadow: inset 0 0 0 1px rgb(229 72 77 / .25); }
-.bi-hero-delta.flat { background: rgb(255 255 255 / .8); color: #565b61; box-shadow: inset 0 0 0 1px rgb(16 60 36 / .1); }
+.bi-hero-delta.good { color: var(--x-good); background: var(--x-good-soft); }
+.bi-hero-delta.bad { color: var(--x-bad); background: var(--x-bad-soft); }
+.bi-hero-delta.flat { color: var(--x-ink-3); background: var(--x-wash); }
 .bi-hero-subs { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 8px; }
 .bi-hero-subs span { display: flex; flex-direction: column; gap: 2px; }
-.bi-hero-subs small { font-size: 12px; color: #4d6a58; }
-.bi-hero-subs b { font-size: 16px; font-weight: 600; color: #0f1a14; }
+.bi-hero-subs small { font-size: 12px; color: var(--x-ink-3); }
+.bi-hero-subs b { font-size: 16px; font-weight: 600; color: var(--x-ink); }
 .bi-hero-viz { position: relative; display: flex; align-items: flex-end; gap: 3px; min-height: 104px; }
-.bi-hero-viz i { flex: 1; min-width: 2px; max-width: 14px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--rf-fill-2, #2fbf71), var(--rf-fill, #12a150)); }
-.bi-hero-viz i.last { background: linear-gradient(180deg, var(--rf-fill, #12a150), var(--rf-g600, #00873c)); }
-.bi-hero-viz.empty i { background: rgb(var(--rf-fill-rgb, 18 161 80) / .16); }
+.bi-hero-viz i {
+  flex: 1; min-width: 2px; max-width: 14px; border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--viz-sales) 82%, var(--x-card));
+}
+.bi-hero-viz i.last { background: var(--viz-sales); }
+.bi-hero-viz.empty i { background: var(--viz-fill-soft); }
 .bi-hero-empty {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
   font-size: 13px; color: #3a3d41; padding: 5px 12px; border-radius: 999px; background: rgb(255 255 255 / .92);
@@ -2869,7 +2851,7 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .lxa-row + .lxa-row { border-top: 1px solid var(--x-line); }
 .lxa-row.off .lxa-title, .lxa-row.off .lxa-sub { color: var(--x-ink-3); }
 .lxa-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--x-ink-4, #c4c8cf); }
-.lxa-dot.ok { background: var(--x-good, #12a150); }
+.lxa-dot.ok { background: var(--x-good); }
 .lxa-dot.err { background: var(--x-bad, #d64545); }
 .lxa-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .lxa-title { font-size: 14px; font-weight: 600; color: var(--x-ink); display: flex; align-items: center; gap: 8px; }

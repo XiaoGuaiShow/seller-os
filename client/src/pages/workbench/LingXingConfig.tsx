@@ -145,7 +145,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
       {!embedded && <Card title="② 测试连接">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Btn onClick={test} disabled={busy}>测试连接（probe）</Btn>
-          {probe?.openapi && <span style={{ fontSize: "var(--fs-11)", color: probe.openapi.ok ? "var(--acc)" : "var(--red)" }}>
+          {probe?.openapi && <span style={{ fontSize: "var(--fs-11)", color: probe.openapi.ok ? "var(--x-good)" : "var(--red)" }}>
             OpenAPI：{probe.openapi.ok ? `✓ 已连通，店铺 ${probe.openapi.probe_seller_count ?? "?"} 个` : `✗ ${probe.openapi.error}`}</span>}
           {probe?.mcp && <span style={{ fontSize: "var(--fs-11)", color: "var(--t3)" }}>MCP：{probe.mcp.ok === false ? "未连通" : `工具 ${probe.mcp.tool_count ?? "?"} 个`}</span>}
         </div>
@@ -154,7 +154,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
       {/* ③ switches */}
       <Card title="③ 总开关">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: "var(--fs-12)", color: st?.master_enabled ? "var(--acc)" : "var(--t3)" }}>数据总开关：{st?.master_enabled ? "已启用" : "关闭"}</span>
+          <span style={{ fontSize: "var(--fs-12)", color: st?.master_enabled ? "var(--x-good)" : "var(--t3)" }}>数据总开关：{st?.master_enabled ? "已启用" : "关闭"}</span>
           {st?.master_enabled
             ? <Btn onClick={() => patch({ lingxing_enabled: false }, "已关闭")} disabled={busy}>关闭</Btn>
             : <Btn primary onClick={() => patch({ lingxing_enabled: true }, "已启用")} disabled={busy}>启用数据（只读）</Btn>}

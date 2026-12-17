@@ -33,7 +33,7 @@ export function ConsoleHero({ embedded, composer, scenes, onScene }: {
           44px 的 logo + 24px 大标题会把输入框顶到看不见的地方。 */}
       <div className="cc-hero-brand">
         {!embedded && <BrandLogo alt="SellerOS" className="cc-hero-logo" />}
-        <h1 className="cc-hero-title">{embedded ? "有什么可以帮你？" : "意念所至，行动随行"}</h1>
+        <h1 className="cc-hero-title">{embedded ? "有什么可以帮你？" : "今天，想先解决什么问题？"}</h1>
       </div>
       <div className="cc-hero-composer">{composer}</div>
       {/* 悬浮窗里也给常用场景：空白窗口里只有一句问候，用户不知道能问什么 */}

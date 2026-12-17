@@ -115,7 +115,7 @@
 .ov-kpi-l{font-size:var(--fs-12);color:var(--t3);margin-top:4px}
 .ov-kpi.bad .ov-kpi-v{color:var(--red)}
 .ov-kpi.warn .ov-kpi-v{color:var(--amber)}
-.ov-kpi.good .ov-kpi-v{color:var(--acc)}
+.ov-kpi.good .ov-kpi-v{color:var(--x-good)}
 
 .ov-store-line{display:flex;gap:16px;flex-wrap:wrap;font-size:var(--fs-12);color:var(--t3)}
 .ov-store-line span{color:var(--t2)}
@@ -290,7 +290,7 @@ a.asin-card-title:hover{color:var(--acc)}
 .bi-kpi-l{font-size:var(--fs-12);color:var(--t3)}
 .bi-kpi-v{font-size:22px;font-weight:500;color:var(--t);margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bi-kpi-d{font-size:var(--fs-12);color:var(--t3);margin-top:2px;font-variant-numeric:tabular-nums}
-.bi-kpi-d.good{color:var(--acc)}
+.bi-kpi-d.good{color:var(--x-good)}
 .bi-kpi-d.bad{color:var(--red)}
 
 .bi-table th.bi-sortable{cursor:pointer;user-select:none}

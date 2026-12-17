@@ -46,7 +46,7 @@
   border: 2px solid var(--ivyea-agent-surface);
 }
 
-.ivyea-agent-fab.ok .ivyea-agent-fab-dot { background: var(--acc); }
+.ivyea-agent-fab.ok .ivyea-agent-fab-dot { background: var(--x-good); }
 .ivyea-agent-fab.bad .ivyea-agent-fab-dot { background: var(--red); }
 
 .ivyea-agent-panel {

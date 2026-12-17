@@ -25,9 +25,8 @@
   --ds-r-ctl: 6px;
   --ds-r-card: 10px;
 
-  /* 纸底要比卡片明显深一档，分组才看得出来；常春藤的 paper 和 canvas 只差 2%，不够。 */
-  --ds-page: color-mix(in srgb, var(--bg2) 55%, var(--bg1));
-  --ds-card: color-mix(in srgb, var(--bg) 70%, #fff);
+  --ds-page: var(--lc-canvas);
+  --ds-card: var(--lc-paper);
   --ds-line: var(--b);
   --ds-hover: color-mix(in srgb, var(--t) 3%, transparent);
 
@@ -35,16 +34,11 @@
   --ds-ink-2: var(--t2);
   --ds-ink-3: var(--t3);
 
-  --ds-good: var(--acc);
+  --ds-good: var(--lc-ok);
   --ds-warn: var(--amber, #b7791f);
   --ds-bad: var(--red, #c8352b);
 
-  /* 图表分类色：固定顺序，dataviz 校验器浅色全部通过（2026-11-29） */
-  --ds-series-1: #4f7a35;
-  --ds-series-2: #2f6fb5;
-  --ds-series-3: #d9792b;
-  --ds-series-4: #7a5bc7;
-  --ds-series-prev: #9aa394;
+  /* 图表系列色随基础色板定义。 */
   --ds-grid: color-mix(in srgb, var(--t) 7%, transparent);
 
   /* 图表的语义色（v4.1）：图表组件只认这几个名字，每套主题各自给值。

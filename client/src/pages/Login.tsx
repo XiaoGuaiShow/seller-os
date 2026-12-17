@@ -7,6 +7,8 @@ import Icon from "../components/Icon";
 import Flag from "../components/Flag";
 import BrandLogo from "../components/BrandLogo";
 
+const LOGIN_SLOGAN = <>看清生意，<em>找准下一步</em></>;
+
 const ART_CHIPS = [
   { label: "经营分析", icon: "bi", tone: "var(--viz-sales)" },
   { label: "广告优化", icon: "store", tone: "var(--viz-ads)" },
@@ -65,7 +67,7 @@ export default function Login() {
       <aside className="login-art" aria-hidden>
         <div className="login-art-brand"><BrandLogo />{BRAND.name}</div>
         <div className="login-art-copy">
-          <div className="login-art-title">意念所至，<em>行动随行</em></div>
+          <div className="login-art-title">{LOGIN_SLOGAN}</div>
           <div className="login-art-sub">{BRAND.tagline}</div>
           <ul className="login-art-chips">
             {ART_CHIPS.map((c) => (
@@ -102,7 +104,10 @@ export default function Login() {
           <span>{BRAND.name}</span>
         </div>
         <h1>{isReg ? "注册账号" : "欢迎回来"}</h1>
-        <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : BRAND.tagline}</p>
+        <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : <>
+          <span className="login-compact-slogan">{LOGIN_SLOGAN}</span>
+          <span className="login-tagline">{BRAND.tagline}</span>
+        </>}</p>
 
         <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
         <input

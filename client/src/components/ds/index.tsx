@@ -4,7 +4,7 @@
  *
  * 设计依据见 docs/design-system.md 与 ADR-0041。几条贯穿全部组件的取舍：
  *   - 数字一律 Inter 等宽数字（.dsx-num），大字轻、小字重。
- *   - 颜色只表达状态：好 / 注意 / 问题；品牌绿只给选中、主按钮、链接、第一系列。
+ *   - 选中、主按钮与链接使用品牌色。状态色和图表系列按业务含义区分。
  *   - 不靠边框和底色区分层级，靠留白、字阶和一层极淡的投影。
  */
 import { Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";

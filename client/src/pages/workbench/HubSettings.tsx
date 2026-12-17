@@ -501,7 +501,7 @@ function NotifySection({
           </button>
         </div>
         {result && (
-          <div className="ms" style={{ marginTop: 6, color: result.ok ? "var(--acc)" : "var(--red)" }}>
+          <div className="ms" style={{ marginTop: 6, color: result.ok ? "var(--x-good)" : "var(--red)" }}>
             {result.ok ? "✓ " : "× "}{result.detail}
           </div>
         )}

@@ -151,9 +151,9 @@ async function run() {
     await writeFile(path.join(shots, "quota-panel.png"),
       Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
     // 当前会话余量偏低，本周余量正常。
-    const ivy = await evaluate(send, barColors("Claude Code"));
-    assert.notEqual(ivy[0], ivy[1]);
-    assert.equal(ivy[1], "rgb(18, 161, 80)", "常春藤第二条应是常春藤绿：" + ivy);
+    const bars = await evaluate(send, barColors("Claude Code"));
+    assert.notEqual(bars[0], bars[1]);
+    assert.equal(bars[1], "rgb(8, 113, 78)", "正常余量应使用成功色");
 
     // 5
     await send("Page.navigate", { url: `${ORIGIN}/?r=/inbox` });

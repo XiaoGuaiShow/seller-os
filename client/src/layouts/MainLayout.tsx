@@ -43,7 +43,6 @@ import SessionRail from "../components/console/SessionRail";
 import { BOARD_PREFS_EVENT, getPinnedBoards, pushRecentBoard } from "../lib/boardPrefs";
 import { TOURS, hasTour } from "../lib/tours";
 import { INBOX_CHANGED_EVENT, fetchInbox } from "../api/insights";
-import { pageTone } from "../lib/pageTone";
 import BrandLogo from "../components/BrandLogo";
 
 // Boards with long-running tasks (research / generation / audit). These are kept
@@ -537,8 +536,7 @@ export default function MainLayout() {
                     style={{ marginRight: 4, display: "inline-flex", alignItems: "center", justifyContent: "center" }} aria-label="打开侧边栏"><Icon name="menu" size={20} /></button>
           </div>
         )}
-        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "")}
-             data-tone={pageTone(location.pathname) || undefined}>
+        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "")}>
           {/* Persistent boards (agents) are always mounted after their
               first visit but hidden when not active, so their WebSocket and
               session state survive board switches.

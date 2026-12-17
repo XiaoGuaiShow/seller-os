@@ -75,8 +75,6 @@ const S = {
   btnPrimary: {
     padding: "7px 20px",
     background: "var(--acc)",
-    // 跟全站主按钮同一个前景色变量：常春藤绿底上原来的黑字对比度太低，
-    // 而深色主题的亮绿底又需要深色字 —— 各主题自己定 --on-acc。
     color: "var(--on-acc, #fff)",
     border: "none",
     borderRadius: 4,
@@ -102,9 +100,9 @@ const S = {
     padding: "3px 10px",
     borderRadius: 12,
     fontSize: "var(--fs-11)",
-    background: ok ? "rgba(74,222,128,.1)" : "rgba(248,113,113,.1)",
-    color: ok ? "var(--acc)" : "var(--red)",
-    border: `1px solid ${ok ? "rgba(74,222,128,.2)" : "rgba(248,113,113,.2)"}`,
+    background: ok ? "var(--x-good-soft)" : "var(--x-bad-soft)",
+    color: ok ? "var(--x-good)" : "var(--red)",
+    border: `1px solid ${ok ? "var(--x-good-line)" : "var(--x-bad-line)"}`,
   } as React.CSSProperties),
   logBox: {
     background: "var(--bg)",
@@ -138,7 +136,7 @@ function StepDots({ current, total }: { current: number; total: number }) {
             width: i === current ? 18 : 6,
             height: 6,
             borderRadius: 3,
-            background: i === current ? "var(--acc)" : i < current ? "rgba(74,222,128,.35)" : "var(--b2)",
+            background: i === current ? "var(--acc)" : i < current ? "var(--x-good-line)" : "var(--b2)",
             transition: "all .2s",
           }}
         />
@@ -465,8 +463,8 @@ function StepApiKeys({
             fontSize: "var(--fs-11)",
             color: "var(--red)",
             padding: "6px 10px",
-            background: "rgba(248,113,113,.08)",
-            border: "1px solid rgba(248,113,113,.2)",
+            background: "var(--x-bad-soft)",
+            border: "1px solid var(--x-bad-line)",
             borderRadius: 4,
             marginBottom: 10,
           }}
