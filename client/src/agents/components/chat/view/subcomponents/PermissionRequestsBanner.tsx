@@ -1,4 +1,3 @@
-import React from 'react';
 import { ShieldAlertIcon } from 'lucide-react';
 
 import type { PendingPermissionRequest } from '../../types/types';

@@ -33,10 +33,6 @@ export function getPinnedBoards(): string[] {
   return read(PIN_KEY);
 }
 
-export function isBoardPinned(to: string): boolean {
-  return read(PIN_KEY).includes(to);
-}
-
 /** 钉 / 取消钉。返回操作后是否处于钉住状态。 */
 export function toggleBoardPin(to: string): boolean {
   const list = read(PIN_KEY);

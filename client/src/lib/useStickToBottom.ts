@@ -174,5 +174,3 @@ export function useStickToBottom(
 
   return { atBottom, scrollToBottom, scrollTo, setFollow };
 }
-
-export default useStickToBottom;

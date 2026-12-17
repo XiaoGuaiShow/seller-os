@@ -3,10 +3,6 @@ import { listAudit } from "../../api/lingxing";
 import { Btn, LxTable, LxTableSkeleton, fmtTs, type LxCol } from "./lingxingUi";
 import { errText } from "../../lib/errText";
 
-const STATUS_COLOR: Record<string, string> = {
-  ok: "var(--acc)", denied: "var(--t3)", blocked: "var(--red)", error: "var(--red)",
-};
-
 const STATUS_ZH: Record<string, string> = { ok: "成功", denied: "被拒", blocked: "被拦截", error: "出错" };
 const STATUS_TONE: Record<string, string> = { ok: "good", denied: "warn", blocked: "warn", error: "bad" };
 

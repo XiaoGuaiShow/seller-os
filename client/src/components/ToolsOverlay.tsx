@@ -140,8 +140,7 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     // pinTick 不参与：最近列表由路由变化写入，浮层每次打开重算即可
   }, [open, allBoards]);
 
-  // 一次读、一个 Set —— 逐张卡片调 isBoardPinned 会在每次渲染里跑 18 次
-  // localStorage 读 + JSON.parse。
+  // 一次读取所有置顶项，避免逐张卡片读取和解析 localStorage。
   const pinnedSet = useMemo(() => new Set(getPinnedBoards()), [pinTick]);
   const pinned = useMemo(
     () => getPinnedBoards()

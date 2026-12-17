@@ -51,37 +51,6 @@ export function StaleBanner({ reason, syncedAt, fixLink }: { reason: string; syn
   );
 }
 
-export function Kpi({ label, value, tone, hint }: { label: string; value: string | number; tone?: "bad" | "warn" | "good"; hint?: string }) {
-  return (
-    <div className={"ov-kpi" + (tone ? " " + tone : "")} title={hint}>
-      <div className="ov-kpi-v">{value}</div>
-      <div className="ov-kpi-l">{label}</div>
-    </div>
-  );
-}
-
-export function AsinLink({ asin, marketplace }: { asin: string; marketplace?: string }) {
-  if (!asin) return <span className="ov-muted">—</span>;
-  const q = marketplace ? `?marketplace=${encodeURIComponent(marketplace)}` : "";
-  return <Link className="ov-asin" to={`/asin/${encodeURIComponent(asin)}${q}`}>{asin}</Link>;
-}
-
-export function Chips<T extends string>({ value, onChange, options }: {
-  value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[];
-}) {
-  return (
-    <div className="ov-chips" role="tablist">
-      {options.map((o) => (
-        <button key={o.value} role="tab" aria-selected={value === o.value}
-                className={"ov-chip" + (value === o.value ? " active" : "")}
-                onClick={() => onChange(o.value)}>
-          {o.label}{o.count != null && <span className="ov-chip-n">{o.count}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /**
  * 没拉到数据的店铺。同一个原因（凭证失效时 9 个店都是同一个 2001013）只说一次，
  * 而不是把同一句报错重复九遍。

@@ -27,7 +27,7 @@ import { ivyeaSkills, type IvyeaSkillInfo } from "../../api/ivyeaAgentAdmin";
 import { errText } from "../../lib/errText";
 import Icon from "../../components/Icon";
 import {
-  Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Select, Skeleton, Switch,
+  Button, Card, EmptyState, Notice, Pill, Select, Skeleton, Switch,
 } from "../../components/ds";
 
 const BLANK = { name: "", cron: "0 9 * * *", prompt: "", skill: "", enabled: true };

@@ -1,12 +1,6 @@
 /**
  * 板块注册表 —— 全站唯一的板块真相源。
  *
- * 改造前这些信息散在四张互相平行、必须手工保持同步的表里：
- *   - MainLayout 的 `NAV`              侧边栏分组与 RBAC
- *   - MainLayout 的 `PATH_LABEL`       顶栏面包屑
- *   - MainLayout 的 `KEEP_ALIVE_BOARDS` 常驻挂载的长任务板块
- *   - lib/tours 的 `TOURS`             各板块引导（仍留在原处，这里只判断有无）
- *
  * 侧边栏和全部工具共用板块定义与权限判断。
  */
 
@@ -26,7 +20,7 @@ export type SceneChip = {
 export type BoardEntry = {
   /** 链接目标，可带 query（如 /brain?tab=governance）。 */
   to: string;
-  /** 用于路由匹配和面包屑的纯 pathname；省略时取 `to` 的 ? 之前部分。 */
+  /** 用于路由匹配的纯 pathname；省略时取 `to` 的 ? 之前部分。 */
   path?: string;
   /**
    * 图标名，对应 components/Icon.tsx 里那张表（不是字符字形）。
@@ -37,8 +31,6 @@ export type BoardEntry = {
   /** 一句话说它是干什么的，板块目录里显示。 */
   desc?: string;
   group: NavGroup;
-  /** 顶栏面包屑文案（如 "~/首页"）；省略则显示 "~/"。 */
-  pathLabel?: string;
   /** true = 仅管理员可见（非管理员需在 permissions 里拿到 `key`）。语义与改造前的 canSee 完全一致。 */
   admin?: boolean;
   /** 可授权的模块 key，对应后端 MODULE_CATALOG。 */
@@ -62,26 +54,26 @@ export const BOARDS: BoardEntry[] = [
   // ── 一级项 ────────────────────────────────────────────────────────────
   {
     to: "/console", icon: "console", label: "任务台", group: "console",
-    pathLabel: "~/任务台", fullPage: true, ready: true,
+    fullPage: true, ready: true,
   },
   {
     to: "/capabilities", icon: "capability", label: "能力市场", group: "capability",
-    pathLabel: "~/能力市场", ready: true,
+    ready: true,
   },
   {
     // 收件箱：审批 / 工单 / 连接失败 / 异动 / 定时任务结果收到一处，侧栏带未读数。
     to: "/inbox", icon: "bell", label: "收件箱", group: "automation",
-    pathLabel: "~/收件箱", ready: true,
+    ready: true,
   },
   {
     to: "/approvals", icon: "approval", label: "待审批", group: "automation",
-    pathLabel: "~/待审批", admin: false, key: "agents", ready: true,
+    admin: false, key: "agents", ready: true,
   },
   {
     // 原「定时任务」：按业务线看各个自动化环节（定时任务模板、后台同步、买家来信……）。
     // 旧路由 /schedules 跳到这里。
     to: "/automation", icon: "schedule", label: "自动化", group: "automation",
-    pathLabel: "~/自动化", admin: false, key: "agents", ready: true,
+    admin: false, key: "agents", ready: true,
   },
 
   // ── 工具───────────────────────────────────────
@@ -90,11 +82,11 @@ export const BOARDS: BoardEntry[] = [
     // 经营分析：生意整体怎么样、为什么（领星产品表现按天入本地仓）。只有管理员 ——
     // 和我的店铺一样是自家经营数据，后端 /api/bi 挂着 require_admin。
     to: "/bi", icon: "bi", label: "经营分析", desc: "销售、广告、利润看板", group: "tools", toolSection: "运营",
-    pathLabel: "~/经营分析", admin: true, ready: true,
+    admin: true, ready: true,
   },
   {
     to: "/dashboard", icon: "home", label: "市场看板", desc: "大盘、关键词、竞品", group: "tools", toolSection: "运营",
-    pathLabel: "~/市场看板", ready: true,
+    ready: true,
     // 原「领星 ERP」板块的场景芯片。板块并进来了，芯片就得跟过来 ——
     // sceneChips() 是从这张表派生的，跟着板块一起删掉的话，任务台首页会
     // 静默少一个入口，而且没有任何地方会报错。
@@ -107,11 +99,11 @@ export const BOARDS: BoardEntry[] = [
     // 我的店铺：原驾驶舱的经营侧（领星）。只有管理员 —— 广告看板能发起会改线上
     // 投放的调整，后端 /api/cockpit 与 /api/lingxing 也有真闸。
     to: "/store", icon: "store", label: "我的店铺", desc: "广告、利润、库存、工单", group: "tools", toolSection: "运营",
-    pathLabel: "~/我的店铺", admin: true, ready: true,
+    admin: true, ready: true,
   },
   {
     to: "/market", icon: "market", label: "市场调研", desc: "词和 ASIN 的调研", group: "tools", toolSection: "运营",
-    pathLabel: "~/市场调研", keepAlive: true, ready: true,
+    keepAlive: true, ready: true,
     scene: {
       icon: "market", label: "市场调研",
       prompt: "帮我对「」这个关键词做一份美国站市场调研报告，用市场调研板块的真实数据。",
@@ -119,7 +111,7 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/playbook", icon: "playbook", label: "打法推荐", desc: "打法和投放节奏", group: "tools", toolSection: "运营",
-    pathLabel: "~/打法推荐", keepAlive: true, ready: true,
+    keepAlive: true, ready: true,
     scene: {
       icon: "playbook", label: "打法推荐",
       prompt: "帮我给「」这个产品出一份美国站的站内打法方案，售价按 USD 计。",
@@ -127,7 +119,7 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/keywords", icon: "hash", label: "关键词策略", desc: "广告分组、出价和否定词", group: "tools", toolSection: "运营",
-    pathLabel: "~/关键词策略", keepAlive: true, ready: true,
+    keepAlive: true, ready: true,
     scene: {
       icon: "hash", label: "关键词策略",
       prompt: "帮我给 ASIN  出一套美国站的广告关键词策略：分组、出价和否定词。",
@@ -135,7 +127,7 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/listing", icon: "listing", label: "Listing 工作台", desc: "采集、文案、整套主图", group: "tools", toolSection: "运营",
-    pathLabel: "~/Listing 工作台", admin: true, key: "listing", ready: true,
+    admin: true, key: "listing", ready: true,
     scene: {
       icon: "listing", label: "Listing 诊断",
       prompt: "ASIN  这条 Listing 为什么不转化？帮我拉真实数据做质量诊断。",
@@ -143,11 +135,11 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/image-translate", icon: "translate", label: "图片翻译", desc: "图里的字换成别的语言", group: "tools", toolSection: "运营",
-    pathLabel: "~/图片翻译", admin: true, key: "image-translate", ready: true,
+    admin: true, key: "image-translate", ready: true,
   },
   {
     to: "/tools", icon: "analysis", label: "分析工具", desc: "审计、流量、评论分析", group: "tools", toolSection: "运营",
-    pathLabel: "~/分析工具", admin: true, key: "tools", keepAlive: true, ready: true,
+    admin: true, key: "tools", keepAlive: true, ready: true,
     scene: {
       icon: "analysis", label: "关键词竞争",
       prompt: "帮我分析「」这个关键词在美国站的竞争格局，并给出切入建议。",
@@ -166,15 +158,15 @@ export const BOARDS: BoardEntry[] = [
   {
     to: "/brain?tab=governance", path: "/brain", icon: "brain", label: "知识库", desc: "资料、问答、记忆",
     group: "tools", toolSection: "知识",
-    pathLabel: "~/知识库", admin: true, key: "brain", ready: true,
+    admin: true, key: "brain", ready: true,
   },
   {
     to: "/servmon", icon: "monitor", label: "AI 用量与账号", desc: "订阅额度、账号和 Token 用量", group: "tools", toolSection: "系统",
-    pathLabel: "~/AI 用量与账号", admin: true, key: "servmon", ready: true,
+    admin: true, key: "servmon", ready: true,
   },
   {
     to: "/agents", icon: "agents", label: "外部智能体", desc: "Claude Code、Codex 等", group: "tools", toolSection: "系统",
-    pathLabel: "~/外部智能体", admin: true, key: "agents",
+    admin: true, key: "agents",
     persistent: true, fullPage: true, ready: true,
   },
 
@@ -198,38 +190,6 @@ export const BOARDS: BoardEntry[] = [
 /** `to` 去掉 query 后的 pathname。 */
 export function boardPath(b: BoardEntry): string {
   return b.path ?? b.to.split("?")[0];
-}
-
-/**
- * 有路由但不在侧边栏里的板块（从别处跳进去）。只为面包屑存在。
- * 改造前这些也只在 PATH_LABEL 里出现，行为一致。
- */
-const EXTRA_PATH_LABELS: Record<string, string> = {
-  // 重定向那一瞬间也别显示成 "~/"（看着像走丢了）。
-  "/lingxing": "~/我的店铺",
-  "/asin": "~/ASIN",
-};
-
-const PATH_LABELS: Record<string, string> = (() => {
-  const map: Record<string, string> = { ...EXTRA_PATH_LABELS };
-  for (const b of BOARDS) {
-    if (b.pathLabel) map[boardPath(b)] = b.pathLabel;
-  }
-  return map;
-})();
-
-/**
- * 顶栏面包屑。精确匹配优先；没登记过就按最长前缀回退到父板块 ——
- * 之前 /skill/browse 这类子路由一律显示成 "~/"，看着像走丢了。
- */
-export function pathLabel(pathname: string): string {
-  const exact = PATH_LABELS[pathname];
-  if (exact) return exact;
-  let best = "";
-  for (const key of Object.keys(PATH_LABELS)) {
-    if (key !== "/" && pathname.startsWith(key + "/") && key.length > best.length) best = key;
-  }
-  return best ? PATH_LABELS[best] : "~/";
 }
 
 const READY = BOARDS.filter((b) => b.ready !== false);

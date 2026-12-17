@@ -247,11 +247,6 @@ export default function AdAuditPanel() {
     state.kind === "polling" ||
     uploading;
 
-  const currentData =
-    state.kind === "polling" || state.kind === "done" || state.kind === "failed"
-      ? state.data
-      : null;
-
   return (
     <section className="dsx-card tlx-card">
       <div className="tlx-hd">
