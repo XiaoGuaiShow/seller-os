@@ -79,7 +79,7 @@ export function fmtBudget(v: any, cur?: Cur): string {
  * **宁可没有符号，也不能有一个错的符号。**
  */
 const SYMBOL_BY_CODE: Record<string, string> = {
-  USD: "$", CAD: "C$", MXN: "MX$", BRL: "R$", GBP: "£", EUR: "€",
+  USD: "$", CNY: "¥", CAD: "C$", MXN: "MX$", BRL: "R$", GBP: "£", EUR: "€",
   SEK: "kr", PLN: "zł", TRY: "₺", JPY: "¥", AUD: "A$", SGD: "S$",
   INR: "₹", AED: "AED ", SAR: "SAR ", EGP: "EGP ",
 };

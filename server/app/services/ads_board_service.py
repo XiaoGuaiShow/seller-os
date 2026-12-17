@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
 from app.core import hub_settings as _hs
@@ -37,6 +38,7 @@ _PAST_TTL_S = _data.campaign_ttl(4)
 _TODAY_TTL_S = _data.campaign_ttl(0)
 #: 小时数据单次最多拉多少个活动（保护限流）。
 MAX_HOURLY_CAMPAIGNS = 12
+DEFAULT_CURRENCY = "USD"
 
 SEVERITY_ORDER = {"crit": 0, "warn": 1, "info": 2}
 
@@ -85,11 +87,117 @@ def _derive(m: Dict[str, float]) -> Dict[str, Any]:
 def _pct_change(now: float, before: float) -> Optional[float]:
     if not before:
         return None
-    return round((now - before) / before * 100, 1)
+    return float(round((now - before) / before * 100, 1))
 
 
 async def _stores(sids: Optional[List[int]]) -> tuple:
     return await _data.campaign_stores(sids, caller="ads_board")
+
+
+def _month_rates(body: dict, month: str) -> dict[str, Decimal]:
+    """领星「我的汇率」为 1 单位原币对应的人民币金额。空值、冲突值不能补猜。"""
+    if (not isinstance(body, dict) or str(body.get("code")) != "0" or body.get("error_details")
+            or body.get("success") is False or body.get("_account_errors")
+            or not isinstance(body.get("data"), list) or type(body.get("total")) is not int
+            or body["total"] != len(body["data"])):
+        raise ValueError("月汇率响应不完整")
+    rates = {}
+    seen = set()
+    for row in body["data"]:
+        if not isinstance(row, dict) or row.get("date") != month or not isinstance(row.get("code"), str):
+            raise ValueError("月汇率范围不符")
+        code = row["code"]
+        if code in seen:
+            rates.pop(code, None)
+            continue
+        seen.add(code)
+        try:
+            rate = Decimal(str(row.get("my_rate")))
+        except InvalidOperation:
+            continue
+        if rate.is_finite() and rate > 0 and (code != "CNY" or rate == 1):
+            rates[code] = rate
+    return rates
+
+
+async def _load_rates(account: str, month: str, force: bool) -> dict[str, Decimal]:
+    dataset = "ads.currency_month"
+    scope = {"erp_account": account, "date": month}
+    key = _data._params_hash(dataset, scope)
+    cached = None if force else _data._cache_get(dataset, key, 3600)
+    if cached:
+        try:
+            return _month_rates(cached["payload"], month)
+        except ValueError:
+            pass
+    try:
+        body = await _gw.call_openapi_read("/erp/sc/routing/finance/currency/currencyMonth",
+                                          {"date": month}, read_account=account, caller="ads_board")
+        rates = _month_rates(body, month)
+    except (_gw.LingXingError, TimeoutError, ValueError):
+        if force:
+            # 主动刷新已失败，下次切换币种不能悄悄恢复到旧的「我的汇率」。
+            _data._cache_put(dataset, key, scope, None)
+        raise
+    _data._cache_put(dataset, key, scope, body if rates else None)
+    return rates
+
+
+class _BoardFX:
+    """同一次看板请求中，各店和两个窗口共享所属账号同月的同一份汇率。"""
+
+    def __init__(self, currency: str, force: bool):
+        self.currency = currency
+        self.force = force
+        self.tables: dict[tuple, dict] = {}
+        self.used: dict[tuple, dict] = {}
+        self.missing: dict[str, set] = {"current": set(), "previous": set()}
+
+    async def factor(self, store: dict, day: str, period: str, rows: list, paused: set) -> Optional[Decimal]:
+        source, account, month = store["currency"], store["erp_account"], day[:7]
+        if source == self.currency or not any(_f(r["cost"]) or _f(r["sales"]) for r in rows):
+            return Decimal(1)
+        key = (account, month)
+        if key not in self.tables:
+            try:
+                self.tables[key] = {} if account in paused else await _load_rates(account, month, self.force)
+            except (_gw.LingXingError, TimeoutError, ValueError):
+                logger.warning("广告汇率读取失败：%s %s", account, month)
+                self.tables[key] = {}
+        rates = self.tables[key]
+        label = store.get("erp_account_name") or ("主账号" if account == "main" else account)
+        missing = [code for code in (source, self.currency) if code not in rates]
+        if missing:
+            self.missing[period].update(f"{label} · {month} · {code}" for code in missing)
+            return None
+        used = self.used.setdefault(key, {"account": label, "month": month, "rates": {}})
+        for code in (source, self.currency):
+            used["rates"][code] = str(rates[code])
+        return rates[source] / rates[self.currency]
+
+
+def _summary_bucket() -> dict:
+    return {"spend": Decimal(0), "sales": Decimal(0), "orders": 0, "clicks": 0, "impressions": 0}
+
+
+def _add_summary(bucket: dict, row: dict, factor: Optional[Decimal]) -> Decimal:
+    for key in ("orders", "clicks", "impressions"):
+        bucket[key] += int(float(row[key]))
+    if factor is None:
+        return Decimal(0)  # 这个窗口的金额统一隐藏，数量仍可核对。
+    cost = Decimal(str(row["cost"])) * factor
+    bucket["spend"] += cost
+    bucket["sales"] += Decimal(str(row["sales"])) * factor
+    return cost
+
+
+def _summary(bucket: dict, missing_rates: bool) -> dict:
+    # 只在汇总后舍入，金额及衍生指标用同一份未舍入的合计。
+    result = _derive(bucket)
+    for key in ("spend", "sales", "acos", "roas", "cpc"):
+        if result[key] is not None:
+            result[key] = None if missing_rates else float(result[key])
+    return result
 
 
 async def _reports(store: dict, now: datetime, days: int, force: bool, paused: set) -> tuple:
@@ -239,7 +347,7 @@ def _anomalies(camp: Dict[str, Any], cfg: Dict[str, Any],
 
 async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 force: bool = False, top: int = 25,
-                caller: str = "cockpit") -> Dict[str, Any]:
+                caller: str = "cockpit", currency: str = DEFAULT_CURRENCY) -> Dict[str, Any]:
     """广告看板的全部数据（不含小时曲线，那个按需单独取）。"""
     if not _gw.is_master_enabled():
         raise _gw.LingXingError("领星集成未启用（总开关关闭）")
@@ -248,13 +356,19 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     cfg = _cfg()
     now = datetime.now(timezone.utc)
 
-    totals, prev_totals = _bucket(), _bucket()
+    if len(stores) == 1:
+        currency = next(iter(stores.values()))["currency"]
+    fx = _BoardFX(currency, force)
+    totals, prev_totals = _summary_bucket(), _summary_bucket()
+    campaign_spend: dict[str, Decimal] = {}
+    store_spend: dict[int, Decimal] = {}
     by_store: Dict[int, Dict[str, float]] = {}
     by_campaign: Dict[str, Dict[str, Any]] = {}
     eligible: Dict[str, dict] = {}
     lag = advice.wait_days(cfg)
     prev_by_campaign: Dict[str, Dict[str, float]] = {}
-    by_day: Dict[str, Dict[str, float]] = {}
+    by_day: Dict[str, dict] = {}
+    missing_fx_days: set[str] = set()
     today_spend: Dict[str, float] = {}
     targets_by_store: Dict[int, Dict[str, Any]] = {}
     errors: List[Dict[str, Any]] = []
@@ -298,23 +412,29 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                               else f"。预算建议另核对 {cutoff} 之前的数据，剔除最近 {lag} 天")
         targets_by_store[sid] = basis
         sb = by_store.setdefault(sid, _bucket())
+        store_spend[sid] = Decimal(0)
         for rows in periods["today"].values():
             for row in rows:
                 today_spend[f"{sid}:{row['campaign_id']}"] = _f(row["cost"])
         if sid not in missing["previous"]:
-            for rows in periods["previous"].values():
+            for day, rows in periods["previous"].items():
+                factor = await fx.factor(store, day, "previous", rows, paused)
                 for row in rows:
-                    _add(prev_totals, row)
+                    _add_summary(prev_totals, row, factor)
                     key = f"{sid}:{row['campaign_id']}"
                     _add(prev_by_campaign.setdefault(key, _bucket()), row)
         for day, rows in periods["current"].items():
-            db = by_day.setdefault(day, _bucket())
+            db = by_day.setdefault(day, _summary_bucket())
+            factor = await fx.factor(store, day, "current", rows, paused)
+            if factor is None:
+                missing_fx_days.add(day)
             for row in rows:
                 cid = str(row.get("campaign_id"))
                 key = f"{sid}:{cid}"
-                _add(totals, row)
+                cost = _add_summary(db, row, factor)
+                store_spend[sid] += cost
+                campaign_spend[key] = campaign_spend.get(key, Decimal(0)) + cost
                 _add(sb, row)
-                _add(db, row)
                 conf = config.get(cid, {})
                 if str(conf.get("profile_id")) != str(row["profile_id"]):
                     conf = {}
@@ -373,41 +493,55 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                                   "campaign_id": raw["campaign_id"], "name": raw["name"]})
         campaigns.append(camp)
 
-    campaigns.sort(key=lambda c: c["spend"], reverse=True)
+    for daily in by_day.values():
+        for field in totals:
+            totals[field] += daily[field]
+    if fx.missing["current"]:
+        campaigns.sort(key=lambda c: (c["sid"], -c["spend"]))
+    else:
+        campaigns.sort(key=lambda c: campaign_spend[f"{c['sid']}:{c['campaign_id']}"], reverse=True)
     all_anomalies.sort(key=lambda a: SEVERITY_ORDER.get(a["severity"], 9))
 
     stores_out = [{"sid": sid, "store": stores[sid]["name"], "marketplace": stores[sid]["code"],
                    "currency": stores[sid]["currency"],
                    "target": targets_by_store.get(sid, {}), **_derive(b)}
                   for sid, b in by_store.items()]
-    stores_out.sort(key=lambda s: s["spend"], reverse=True)
+    if not fx.missing["current"]:
+        stores_out.sort(key=lambda s: store_spend[s["sid"]], reverse=True)
 
     complete = bool(stores) and not missing["current"]
     comparable = complete and not missing["previous"]
     # 巡检旧契约把缺失总计解释为零曝光。未支持分店缺项前，不能向它返回这种结果。
     if caller == "automation" and missing["current"]:
         raise _gw.LingXingError("活动日报未取全，暂停本次广告巡检结论")
-    totals_d, prev_d = _derive(totals), _derive(prev_totals)
+    totals_d = _summary(totals, bool(fx.missing["current"]))
+    prev_d = _summary(prev_totals, bool(fx.missing["previous"]))
+    money_comparable = comparable and not any(fx.missing.values())
     return {
         "generated_at": now.isoformat(),
         "source": "lingxing",
+        "currency": currency,
+        "exchange": {"months": list(fx.used.values()),
+                     "missing": {k: sorted(v) for k, v in fx.missing.items()}},
         "scope": {"sids": sorted(stores.keys()), "days": days,
                   "store_count": len(stores), "skipped": skipped},
         "coverage": coverage,
         "totals": totals_d if complete else None,
         "prev_totals": prev_d if comparable else None,
         "delta": {
-            "spend_pct": _pct_change(totals["spend"], prev_totals["spend"]) if comparable else None,
-            "sales_pct": _pct_change(totals["sales"], prev_totals["sales"]) if comparable else None,
+            "spend_pct": _pct_change(totals["spend"], prev_totals["spend"]) if money_comparable else None,
+            "sales_pct": _pct_change(totals["sales"], prev_totals["sales"]) if money_comparable else None,
             "orders_pct": _pct_change(totals["orders"], prev_totals["orders"]) if comparable else None,
-            "acos_delta": (round(totals_d["acos"] - prev_d["acos"], 4)
-                           if comparable and totals_d["acos"] is not None and prev_d["acos"] is not None else None),
+            "acos_delta": (float(round(totals["spend"] / totals["sales"]
+                                       - prev_totals["spend"] / prev_totals["sales"], 4))
+                           if money_comparable and totals["sales"] and prev_totals["sales"] else None),
         },
         "by_store": stores_out,
         "by_campaign": campaigns[:max(1, int(top))],
         "campaign_count": len(campaigns),
         "configured_campaigns": sum(campaigns_by_store.values()),
-        "trend": [{"date": d, **_derive(b)} for d, b in sorted(by_day.items())] if complete else [],
+        "trend": [{"date": d, **_summary(b, d in missing_fx_days)}
+                  for d, b in sorted(by_day.items())] if complete else [],
         "anomalies": all_anomalies,
         "errors": errors,
     }

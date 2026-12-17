@@ -544,7 +544,12 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       errors: [],
     };
   })()],
-  ["/cockpit/ads", (() => {
+  ["/cockpit/ads", (url: string) => {
+    const params = new URL(url, location.origin).searchParams;
+    const sid = Number(params.get("sids"));
+    const currency = sid === 1863 ? "GBP" : sid === 1872 ? "JPY" : params.get("currency") || "USD";
+    const missing = !sid && new URLSearchParams(location.search).has("fxgap");
+    const scale = currency === "CNY" ? 7 : 1;
     const m = (spend: number, sales: number, orders: number, clicks: number, impressions: number) => ({
       spend, sales, orders, clicks, impressions,
       acos: sales ? +(spend / sales).toFixed(4) : null,
@@ -558,13 +563,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       targeting_type: "manual", breakeven_acos: 0.4, target_acos: 0.28,
       prev: null, spend_change_pct: null, anomalies: [], ...o,
     });
-    return {
-      generated_at: new Date(now).toISOString(), source: "lingxing",
+    const board = {
+      generated_at: new Date(now).toISOString(), source: "lingxing", currency,
+      exchange: { months: sid ? [] : [{ account: "主账号", month: "2026-08", rates: { GBP: "9", JPY: "0.05", USD: "7" } }],
+        missing: { current: missing ? ["main · 2026-08 · JPY"] : [], previous: [] } },
       scope: { sids: [1863, 1872], days: 7, store_count: 2,
                skipped: [{ sid: 1870, name: "欧洲-TR", reason: "该店未开通广告" },
                          { sid: 1871, name: "欧洲-PL", reason: "该店未开通广告" }] },
-      totals: m(1284.4, 4630.2, 173, 2416, 148900),
-      prev_totals: m(1102.0, 4890.0, 191, 2288, 151200),
+      totals: m(scale === 7 ? 8138.02 : 1162.57, scale === 7 ? 30755.49 : 4393.64, 173, 2416, 148900),
+      prev_totals: m(997.19 * scale, 4639.54 * scale, 191, 2288, 151200),
       delta: { spend_pct: 16.6, sales_pct: -5.3, orders_pct: -9.4, acos_delta: 0.0524 },
       by_store: [
         { sid: 1863, store: "欧洲-UK", marketplace: "UK", currency: "GBP", ...m(902.1, 3410.5, 128, 1702, 101300),
@@ -627,7 +634,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       ],
       errors: [],
     };
-  })()],
+    if (sid) {
+      const store = board.by_store.find(s => s.sid === sid)!;
+      return { ...board, scope: { ...board.scope, sids: [sid], store_count: 1, skipped: [] },
+        totals: store, by_store: [store], by_campaign: board.by_campaign.filter(c => c.sid === sid),
+        anomalies: board.anomalies.filter(a => a.sid === sid) };
+    }
+    return missing ? { ...board, totals: { ...board.totals, spend: null, sales: null, acos: null, cpc: null, roas: null },
+      delta: { ...board.delta, spend_pct: null, sales_pct: null, acos_delta: null } } : board;
+  }],
   ["/cockpit/ads/hourly", {
     sid: 1863, date: new Date(now).toISOString().slice(0, 10),
     series: [{ campaign_id: "125876403477002",

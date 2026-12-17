@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -51,10 +51,10 @@ async def promotions(sids: str = "", horizon_days: int = 30,
 
 @router.get("/ads")
 async def ads(sids: str = "", days: int = 7, top: int = 25,
-              force: bool = False) -> Dict[str, Any]:
+              force: bool = False, currency: Literal["USD", "CNY"] = _ads.DEFAULT_CURRENCY) -> Dict[str, Any]:
     """广告看板：总览 / 分店 / 分活动 / 趋势 / 异常。"""
     try:
-        return await _ads.board(_sids(sids), days=days, top=top, force=force)
+        return await _ads.board(_sids(sids), days=days, top=top, force=force, currency=currency)
     except _gw.LingXingError as exc:
         raise _guard(exc) from exc
 
