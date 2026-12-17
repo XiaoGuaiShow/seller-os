@@ -298,6 +298,11 @@ def test_market_keyword_report(offline):
     res = run_kind("market_keyword", {"keyword": "yoga mat", "site": "US"})
     doc = res["doc"]
     assert doc["verdict"]["label"] == "进入难度高"
+    facts = res["facts"]
+    assert (facts["月搜索量"], facts["CPC"], facts["币种"]) == (792588, 1.51, "USD")
+    # 录制的原字段是 2.57，报告口径是同一窗口的成交量 ÷ 点击量。
+    assert facts["点击转化率%"] == round(80407 / 968500 * 100, 2)
+    assert res["cross"] is None
     md = all_renders(doc)
     assert "8.3%" in md                                   # 点击转化 80407 / 968500
     assert "| mat yoga | 场景词 | 2,650 | 0.90 | — |" in md   # 没点击的词显示 —，不是 0%
@@ -305,6 +310,43 @@ def test_market_keyword_report(offline):
     assert res["spent"] == fetch.cost_of(["keyword_detail", "keyword_trend", "keyword_extends", "keyword_search_results",
                                           "category_search_from_product_name", "similar_product_feature", "potential_product",
                                           "category_report", "category_products"])
+
+
+def test_market_keyword_conflicting_sources(offline, monkeypatch):
+    from app.services import cross_source
+
+    # 第二家的数值人为构造，只验证冲突展示和主来源选择。
+    volumes = {"sorftime": 792588, "sellersprite": 300000}
+
+    async def snapshot(source, mode, query, marketplace):
+        assert (mode, query, marketplace) == ("keyword", "yoga mat", "US")
+        return {"source": source, "label": cross_source.label_of(source),
+                "metrics": {"search_volume": volumes[source]}}
+
+    monkeypatch.setattr(cross_source, "configured", lambda surface: [{"id": k} for k in volumes])
+    monkeypatch.setattr(cross_source, "snapshot", snapshot)
+    res = run_kind("market_keyword", {"keyword": "yoga mat", "site": "US", "cross_sources": ["sellersprite"]})
+    row = next(r for r in res["cross"]["rows"] if r["key"] == "search_volume")
+    assert row["level"] == "diverge" and row["values"] == volumes
+    assert res["facts"]["月搜索量"] == volumes["sorftime"]
+    md = D.to_markdown(res["doc"])
+    assert "792,588" in md and "300,000" in md and cross_source.LEVEL_ZH["diverge"] in md
+
+
+def test_market_keyword_missing_clicks(offline, monkeypatch):
+    call = FakeSession.call
+
+    async def without_clicks(self, tool, args):
+        data, error = await call(self, tool, args)
+        if tool == "keyword_detail":
+            data.pop("click_90d")
+        return data, error
+
+    monkeypatch.setattr(FakeSession, "call", without_clicks)
+    res = run_kind("market_keyword", {"keyword": "yoga mat", "site": "US"})
+    assert res["facts"]["点击转化率%"] is None
+    assert res["facts"]["月搜索量"] == 792588
+    assert "| 点击转化率（90 天） | — |" in D.to_markdown(res["doc"])
 
 
 def test_market_asin_report(offline):
@@ -613,6 +655,37 @@ def test_router_end_to_end_and_downloads(offline):
         assert c.get("/api/insight/jobs/zzzzzzzzzzzz").status_code == 404
         assert c.get("/api/insight/jobs", params={"group": "deep"}).json()[0]["id"] == jid
         assert c.post("/api/insight/jobs", json={"kind": "market_asin", "params": {"asin": "bad"}}).status_code == 400
+
+
+def test_market_keyword_history_downloads_without_refetch(offline):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    async def generate():
+        meta = jobs.create("market_keyword", {"keyword": "yoga mat", "site": "US"})
+        return await jobs.wait(meta["id"])
+
+    done = asyncio.run(generate())
+    assert done["status"] == "done", done.get("error")
+    FakeSession.log.clear()
+    with _client({"role": "admin", "email": "a"}) as c:
+        saved = c.get("/api/insight/jobs", params={"group": "market"}).json()
+        assert [j["id"] for j in saved] == [done["id"]]
+        path = f"/api/insight/jobs/{done['id']}"
+        assert c.get(path).json()["result"]["facts"] == done["result"]["facts"]
+        exports = {fmt: c.get(path + "/download", params={"fmt": fmt}) for fmt in ("html", "md", "xlsx", "json")}
+        assert all(r.status_code == 200 for r in exports.values())
+        assert exports["md"].text == done["report_md"]
+        assert "792,588" in exports["html"].text
+        workbook = load_workbook(BytesIO(exports["xlsx"].content), read_only=True)
+        try:
+            overview = {row[1]: row[2] for row in workbook["概览"].values}
+            assert overview["月搜索量"] == "792,588" and overview["CPC"] == "1.51 USD"
+        finally:
+            workbook.close()
+        assert exports["json"].json()["facts"] == done["result"]["facts"]
+    assert not FakeSession.log
 
 
 def test_router_deep_tools_need_the_tools_module(offline):

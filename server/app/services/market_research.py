@@ -10,23 +10,18 @@ docs/decisions/0062）。
 from __future__ import annotations
 
 import asyncio
-import logging
 import sqlite3
 import time
 import uuid
+from functools import partial
 from typing import Any, AsyncGenerator, List
 
-from app.core.streaming import HEARTBEAT
-from app.services import ai_synthesis_service
-from app.services.report_sources import (  # noqa: F401 —— 对外接口，Agent 工具和测试按这个名字取
-    HEARTBEAT_INTERVAL_S as _HEARTBEAT_INTERVAL_S, has_collected_data, normalize_data_source,
-    pipeline_for, source_label, stream_synthesis as _stream_synthesis,
-)
-from app.services import report_sources
+from app.services import ai_synthesis_service, report_sources
+from app.services.report_sources import normalize_data_source, source_label
+from app.services.report_sources import pipeline_for as pipeline_for  # seller_os_tools 的选源入口
 
-logger = logging.getLogger("seller_os.services.market_research")
 
-_SURFACE = "market"
+cross_list = partial(report_sources.cross_list, surface="market")
 
 
 # ── History DB ────────────────────────────────────────────────────────────────
@@ -120,21 +115,11 @@ def clear_history() -> dict:
     return {"ok": True}
 
 
-# ── 数据源 ────────────────────────────────────────────────────────────────────
-
-def cross_list(primary: str, extra: List[str], mode: str = "keyword") -> List[str]:
-    """主数据源排第一，其余去重、只留市场调研能用的；凑不够两家返回空。"""
-    return report_sources.cross_list(primary, extra, mode, surface=_SURFACE)
-
-
 # ── 报告（无 SSE，给 Agent 工具 / 面板桥用）──────────────────────────────────
 
 async def generate_report(mode: str, query: str, marketplace: str,
                           data_source: str = "sorftime") -> dict:
-    """Collect + synthesize + persist one market report (no SSE), then return it.
-    Used by the IvyeaAgent panel bridge so an agent-driven 市场调研 lands in the
-    panel's 历史. Synthesis skips the ivyea-agent provider to avoid agent→ops→agent
-    nesting (the caller is already IvyeaAgent)."""
+    """智能体生成报告。统一报告引擎保存自己的任务，其他来源沿用本页历史库。"""
     mode = mode if mode in ("keyword", "asin") else "keyword"
     marketplace = (marketplace or "US").strip().upper()
     data_source = normalize_data_source(data_source)
@@ -149,30 +134,11 @@ async def generate_report(mode: str, query: str, marketplace: str,
                 "elapsed_s": res["elapsed_s"], "warnings": res["warnings"], "report": res["report"],
                 "saved_to": "insight_jobs", "verdict": res["job"].get("verdict")}
 
-    async def _noop(*_a) -> None:
-        return None
-
     start = time.time()
-    _svc = pipeline_for(data_source)
-    if mode == "keyword":
-        data, errors = await _svc.keyword_pipeline(query, marketplace, _noop)
-    else:
-        data, errors = await _svc.asin_pipeline(query, marketplace, _noop)
-    if not has_collected_data(data):
-        detail = "; ".join(errors[:3]) or "未返回任何数据"
-        raise RuntimeError(f"{source_label(data_source)} 数据采集失败：{detail}")
-    parts: list[str] = []
-    provider = "unknown"
-    async for prov, chunk in ai_synthesis_service.synthesize(mode, query, marketplace, data, source=source_label(data_source)):
-        if prov == "_attempt":
-            continue
-        if prov == "error":
-            raise RuntimeError(chunk)
-        provider = prov
-        parts.append(chunk)
-    report = "".join(parts).strip()
-    if not report:
-        raise RuntimeError("AI 合成返回空")
+    provider, report, errors = await report_sources.collect_report(
+        mode, query, marketplace, data_source,
+        synthesize=partial(ai_synthesis_service.synthesize, mode, query, marketplace),
+    )
     elapsed = round(time.time() - start, 1)
     entry_id = save_history(mode=mode, query=query, marketplace=marketplace, provider=provider,
                             data_source=data_source,
@@ -185,196 +151,14 @@ async def generate_report(mode: str, query: str, marketplace: str,
 
 # ── 调研流程（事件流）──────────────────────────────────────────────────────────
 
-async def research_events(mode: str, query: str, marketplace: str, data_source: str,
-                          cross_sources: List[str] | None = None, agent: str = "") -> AsyncGenerator[Any, None]:
-    """连接断开（点了停止 / 关了页面）时，把还在跑的采集和交叉验证一起取消，别白花接口额度。"""
-    # 页面上「AI 分析」选的那家，只管这一次请求；"" = 跟随全局（调用方已用 insight.jobs.clean_agent 校验过）
-    from app.services.ai_synthesis_service import preferred_agent
-    preferred_agent.set(agent or "")
-    tasks: list = []
-    try:
-        async for chunk in _research_inner(mode, query, marketplace, data_source, list(cross_sources or []), tasks):
-            yield chunk
-    finally:
-        for t in tasks:
-            if not t.done():
-                t.cancel()
-
-
-async def _research_inner(mode: str, query: str, marketplace: str, data_source_in: str,
-                          cross_sources: List[str], _tasks: list) -> AsyncGenerator[Any, None]:
-    start = time.time()
-    data_source = normalize_data_source(data_source_in)
-    src_label = source_label(data_source)
-    cross = cross_list(data_source, cross_sources, mode)
-    dropped = [s for s in (cross_sources or []) if s not in cross and s != data_source]
-    from app.services import cross_source
-    shown_label = src_label if not cross else (
-        f"{src_label} · 交叉验证 " + "、".join(cross_source.label_of(s) for s in cross[1:]))
-    yield ({"type": "source", "requested": data_source, "actual": data_source, "label": shown_label,
-                "cross": cross})
-    if dropped and cross_sources:
-        names = "、".join(cross_source.label_of(s) for s in dropped)
-        mode_word = "ASIN" if mode == "asin" else "关键词"
-        yield ({"type": "warn", "detail": f"{names} 没有{mode_word}的统一指标接口（或没配好），这次不参与交叉验证"})
-    # Always collect market data through the server-side MCP client. It reads the
-    # single SellerOS system setting and works for every signed-in user. Depending
-    # on a per-OS/per-user Hermes config caused first-run Windows sessions to call
-    # Sorftime without a key even though the key was present in System Settings.
-    hermes_first = False
-
-    # ── Path A: hermes-native ─────────────────────────────────────────────────
-    # hermes has sorftime MCP configured; give it tool-calling instructions so
-    # it collects and synthesises in one pass — no sorftime pre-fetch needed.
-    if hermes_first and data_source == "sorftime":
-        yield ({"type": "phase", "phase": "synthesizing"})
-        provider = "unknown"
-        hermes_ok = False
-        async for kind, a, b in _stream_synthesis(
-            lambda: ai_synthesis_service.synthesize_native(mode, query, marketplace)
-        ):
-            if kind == "hb":
-                yield HEARTBEAT
-            elif kind == "exc":
-                yield ({"type": "error", "detail": f"AI 合成失败: {a}"})
-                return
-            else:
-                prov, chunk = a, b
-                if prov == "_attempt":
-                    yield ({"type": "attempt", "provider": chunk})
-                elif prov == "error":
-                    # hermes failed — fall through to Path B below
-                    break
-                else:
-                    provider = prov
-                    hermes_ok = True
-                    yield ({"type": "token", "text": chunk, "provider": prov})
-        if hermes_ok:
-            elapsed = round(time.time() - start, 1)
-            yield ({"type": "done", "provider": provider, "elapsed_s": elapsed,
-                        "data_source": data_source, "data_source_label": shown_label, "cross": cross})
-            return
-        # hermes failed → fall back to Path B (sorftime pre-fetch + other providers)
-        yield ({"type": "warn", "detail": "hermes 原生调用失败，回退到数据预采集模式"})
-
-    # ── Path B: pre-fetch sorftime data, then synthesise ─────────────────────
-    progress_queue: asyncio.Queue = asyncio.Queue()
-
-    async def on_progress(step: str, done: int, total: int) -> None:
-        await progress_queue.put({"type": "progress", "step": step, "done": done, "total": total})
-
-    async def drain_progress() -> None:
-        while not progress_queue.empty():
-            evt = progress_queue.get_nowait()
-            yield (evt)
-
-    yield ({"type": "phase", "phase": "collecting"})
-
-    _svc = pipeline_for(data_source)
-    if mode == "keyword":
-        pipeline_task = asyncio.create_task(
-            _svc.keyword_pipeline(query, marketplace, on_progress)
-        )
-    else:
-        pipeline_task = asyncio.create_task(
-            _svc.asin_pipeline(query, marketplace, on_progress)
-        )
-
-    _tasks.append(pipeline_task)
-    # 交叉验证和主采集同时跑：每家按统一口径取核心指标，取完一家报一次进度
-    cross_task = None
-    cross_got: dict = {}
-    if cross:
-        async def on_cross(snap: dict) -> None:
-            cross_got[snap["source"]] = snap
-            await progress_queue.put({"type": "crosscheck", "phase": "source", "source": snap["label"],
-                                      "ok": not snap.get("error"), "error": snap.get("error")})
-        cross_task = asyncio.create_task(
-            cross_source.collect(cross, mode, query, marketplace, on_cross))
-        _tasks.append(cross_task)
-        yield ({"type": "crosscheck", "phase": "start",
-                    "sources": [cross_source.label_of(s) for s in cross]})
-
-    last_yield = time.time()
-    primary_done_at = None
-    while not pipeline_task.done() or (cross_task is not None and not cross_task.done()):
-        # 主数据齐了以后，交叉验证最多再等一小会：某一家卡住不能把整份报告拖住
-        if pipeline_task.done():
-            if pipeline_task.cancelled() or pipeline_task.exception() is not None:
-                break   # 主采集失败就直接报错，不再陪交叉验证等
-            primary_done_at = primary_done_at or time.time()
-            if time.time() - primary_done_at > cross_source.GRACE_AFTER_PRIMARY_S:
-                break
-        await asyncio.sleep(0.2)
-        emitted = False
-        async for chunk in drain_progress():
-            yield chunk
-            emitted = True
-            last_yield = time.time()
-        if not emitted and (time.time() - last_yield) >= _HEARTBEAT_INTERVAL_S:
-            yield HEARTBEAT
-            last_yield = time.time()
-
-    async for chunk in drain_progress():
-        yield chunk
-
-    try:
-        data, pipe_errors = pipeline_task.result()
-    except Exception as exc:
-        if cross_task is not None and not cross_task.done():
-            cross_task.cancel()
-        yield ({"type": "error", "detail": f"数据采集失败: {exc}"})
-        return
-
-    extra = ""
-    if cross_task is not None and has_collected_data(data):
-        # 对比表放在报告最前面：它是报告正文的一部分，保存历史、下载文件都带着
-        result = cross_source.compare(cross_source.finish(cross_task, cross, cross_got), mode)
-        yield ({"type": "token", "text": cross_source.to_markdown(result), "provider": "seller-os"})
-        yield ({"type": "crosscheck", "phase": "done", "counts": result["counts"],
-                    "compared": result["compared"]})
-        extra = cross_source.prompt_block(result, src_label)
-
-    if not has_collected_data(data):
-        # 主数据没拿到就不出报告了：还在取的交叉验证一并取消，别白花接口额度
-        if cross_task is not None and not cross_task.done():
-            cross_task.cancel()
-        detail = "; ".join(pipe_errors[:3]) or "未返回任何数据"
-        yield ({"type": "error", "detail": f"{src_label} 数据采集失败：{detail}"})
-        return
-
-    for err in pipe_errors:
-        yield ({"type": "warn", "detail": err})
-
-    yield ({"type": "phase", "phase": "synthesizing"})
-
-    # Determine provider chain for Path B: skip hermes (already failed in
-    # Path A native mode, or hermes wasn't first so skip it here too since
-    # it would just receive a 40KB dump without MCP benefit).
-    provider = "unknown"
-    async for kind, a, b in _stream_synthesis(
-        lambda: ai_synthesis_service.synthesize(mode, query, marketplace, data, source=src_label,
-                                                extra=extra)
-    ):
-        if kind == "hb":
-            yield HEARTBEAT
-        elif kind == "exc":
-            yield ({"type": "error", "detail": f"AI 合成失败: {a}"})
-            return
-        else:
-            prov, chunk = a, b
-            if prov == "_attempt":
-                yield ({"type": "attempt", "provider": chunk})
-                continue
-            provider = prov
-            if prov == "error":
-                yield ({"type": "error", "detail": chunk})
-                return
-            yield ({"type": "token", "text": chunk, "provider": prov})
-
-    elapsed = round(time.time() - start, 1)
-    yield ({"type": "done", "provider": provider, "elapsed_s": elapsed,
-                "data_source": data_source, "data_source_label": shown_label, "cross": cross})
+def research_events(
+    mode: str, query: str, marketplace: str, data_source: str,
+    cross_sources: List[str] | None = None, agent: str = "",
+) -> AsyncGenerator[Any, None]:
+    return report_sources.report_events(
+        mode, query, marketplace, data_source, cross_sources, agent,
+        select_sources=cross_list, synthesize=partial(ai_synthesis_service.synthesize, mode, query, marketplace),
+    )
 
 
 # ── 单词快查（keyword_detail + keyword_trend，两次并发调用）──────────────────────

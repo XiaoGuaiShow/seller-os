@@ -177,17 +177,19 @@ def test_without_cross_the_stream_is_unchanged(monkeypatch):
 
 def test_playbook_stream_passes_crosscheck(monkeypatch):
     from app.routers import playbook
-    from app.services import playbook_synthesis_service
+    from app.services import ai_synthesis_service, playbook_synthesis_service
     _fake_pipelines(monkeypatch)
     seen = {}
 
     async def synth(mode, q, m, price, cost, data, source="Sorftime", extra=""):
         seen["extra"] = extra
+        seen["params"] = (price, cost, source, ai_synthesis_service.preferred_agent.get())
         yield "ivyea-agent", "手册"
     monkeypatch.setattr(playbook_synthesis_service, "synthesize", synth)
-    req = playbook.PlaybookReq(mode="keyword", query="yoga mat", price="25", data_source="sellersprite",
-                               cross_sources=["sorftime"])
+    req = playbook.PlaybookReq(mode="keyword", query="yoga mat", price="25.00", cost="8.60",
+                               data_source="sellersprite", cross_sources=["sorftime"], agent="offline")
     ev = _events(playbook._run(req))
+    assert seen["params"] == ("25.00", "8.60", "卖家精灵", "offline")
     assert next(e for e in ev if e["type"] == "token")["text"].startswith("## 多源交叉验证")
     assert "主体数据来自「卖家精灵」" in seen["extra"]
 
@@ -309,13 +311,24 @@ def test_dropped_source_is_explained(monkeypatch):
     assert not any(e["type"] == "crosscheck" for e in ev)
 
 
-def test_empty_primary_cancels_cross_collection(monkeypatch):
-    from app.routers import market
+def _report_stream(surface):
+    from app.routers import market, playbook
+    params = {"query": "x", "data_source": "sorftime", "cross_sources": ["sellersprite"]}
+    if surface == "playbook":
+        return playbook._run(playbook.PlaybookReq(price="25", **params))
+    return market._run_research(market.ResearchReq(**params))
+
+
+@pytest.mark.parametrize("surface", ["market", "playbook"])
+@pytest.mark.parametrize("raises", [False, True])
+def test_failed_primary_cancels_cross_before_error(monkeypatch, surface, raises):
     from app.services import sorftime_service
     _fake_pipelines(monkeypatch)
-    state = {"cancelled": False}
+    cancelled = asyncio.Event()
 
     async def empty(q, m, prog=None):
+        if raises:
+            raise RuntimeError("连接中断")
         return {}, ["接口没返回"]
     monkeypatch.setattr(sorftime_service, "keyword_pipeline", empty)
     monkeypatch.setattr(cs, "GRACE_AFTER_PRIMARY_S", 0.2)
@@ -324,18 +337,29 @@ def test_empty_primary_cancels_cross_collection(monkeypatch):
         try:
             await asyncio.sleep(30)
         except asyncio.CancelledError:
-            state["cancelled"] = True
+            cancelled.set()
             raise
         return _snap(source, source)
     monkeypatch.setattr(cs, "snapshot", snap)
-    ev = _events(market._run_research(market.ResearchReq(query="x", data_source="sorftime", cross_sources=["sellersprite"])))
-    assert ev[-1]["type"] == "error"
-    assert state["cancelled"]
+    async def run():
+        gen = _report_stream(surface)
+        try:
+            async for chunk in gen:
+                if chunk.startswith("data: ") and json.loads(chunk[6:])["type"] == "error":
+                    assert ("连接中断" if raises else "接口没返回") in chunk
+                    # 前端收到错误就可能停读。在请求下一帧或主动关闭前，交叉采集已经停止。
+                    await asyncio.wait_for(cancelled.wait(), timeout=1)
+                    return
+            pytest.fail("没有收到采集错误")
+        finally:
+            await gen.aclose()
+
+    asyncio.run(run())
 
 
-def test_aborted_stream_cancels_collection(monkeypatch):
+@pytest.mark.parametrize("surface", ["market", "playbook"])
+def test_aborted_stream_cancels_collection(monkeypatch, surface):
     """点了停止 / 关了页面：生成流被关掉时，还在跑的主采集和交叉验证一起取消。"""
-    from app.routers import market
     from app.services import sorftime_service
     _fake_pipelines(monkeypatch)
     state = {"primary": False, "cross": False}
@@ -359,7 +383,7 @@ def test_aborted_stream_cancels_collection(monkeypatch):
     monkeypatch.setattr(cs, "snapshot", snap)
 
     async def run():
-        gen = market._run_research(market.ResearchReq(query="x", data_source="sorftime", cross_sources=["sellersprite"]))
+        gen = _report_stream(surface)
         async for chunk in gen:
             if '"crosscheck"' in chunk:
                 break
@@ -368,3 +392,31 @@ def test_aborted_stream_cancels_collection(monkeypatch):
         await asyncio.sleep(0.05)
     asyncio.run(run())
     assert state == {"primary": True, "cross": True}
+
+
+@pytest.mark.parametrize("surface", ["market", "playbook"])
+def test_aborted_stream_cancels_synthesis(monkeypatch, surface):
+    from app.services import ai_synthesis_service, playbook_synthesis_service
+    _fake_pipelines(monkeypatch)
+    stopped = asyncio.Event()
+
+    async def synth(*args, **kwargs):
+        try:
+            yield "offline", "已开始生成"
+            await asyncio.sleep(30)
+        finally:
+            stopped.set()
+
+    service = playbook_synthesis_service if surface == "playbook" else ai_synthesis_service
+    monkeypatch.setattr(service, "synthesize", synth)
+
+    async def run():
+        gen = _report_stream(surface)
+        async for chunk in gen:
+            if "已开始生成" in chunk:
+                await gen.aclose()
+                assert stopped.is_set()
+                return
+        pytest.fail("没有收到合成正文")
+
+    asyncio.run(run())
