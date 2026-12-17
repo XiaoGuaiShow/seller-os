@@ -113,3 +113,43 @@ for (const other of [{ condition: 4 }, { condition: null, msku: "amzn.gr.used" }
   assert.equal(withPeer(other).focus, "need");
 }
 console.log("缺货分类、同店同款、跨站来货、缺数与授权变化通过");
+
+// 展示与试算只能消费已归组的数据，不改变库存，也不能用组内的其他站点补齐。
+const viewSource = await readFile(new URL("../src/pages/workbench/home/inventoryView.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(viewSource, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+});
+const { stationView, planFor, salesGap, sortedRows, trialDays, purchaseSummary, followKey } =
+  await import("data:text/javascript;base64," + Buffer.from(compiled.outputText).toString("base64"));
+const active = { ...link, status: 1, sales30: 88 };
+const moved = focus({ items: [{...fba, transferring: 12}], links: [active],
+  report: {...single, sales: 85, effective: 20, directions: [{quantity:165}]} });
+const view = stationView(moved, "");
+const plan = planFor(moved, view, true, false);
+assert.equal(plan.trial, 12);
+assert.match(plan.body, /4\.1 天/);
+assert.match(plan.tasks[1][1], /165 件/);
+assert.equal(trialDays(6, 88), "2.0");
+assert.equal(trialDays(0, 88), "0.0");
+assert.equal(view.available, 0);
+assert.equal(salesGap(moved, ""), 3);
+assert.equal(planFor(moved, view, false, false).trial, undefined);
+const stopped = focus({items:[{...fba,transferring:12}]});
+assert.match(planFor(stopped, stationView(stopped, ""), true, false).title, /停售/);
+const mixed = focus({ ...sharedFocus, items: [{...stock,inbound:240}, stock].map((r,i)=>({...r,sid:7+i})),
+  links:[active,other], report:{...main,sales:10} });
+assert.equal(stationView(mixed, "").inbound, "分站");
+assert.equal(stationView(mixed, "7").inbound, 240);
+assert.equal(stationView(mixed, "8").inbound, 0);
+assert.equal(salesGap(mixed, "7"), null);
+const isolated = focus({report:null, extra:{orders:[po]}});
+assert.equal(stationView(isolated, "").po, 60);
+assert.deepEqual(purchaseSummary([isolated], "po1"), {count:1,total:60});
+assert.equal(purchaseSummary([isolated], "po"), undefined);
+assert.equal(purchaseSummary([{...isolated, orders:[{...po,pending:null}]}], "po1").total, null);
+for (const descending of [true,false]) {
+  assert.equal(sortedRows([mixed,moved], "", {column:2,descending})[1], mixed);
+}
+assert.notEqual(followKey(moved, "other"), followKey(moved, "s"));
+assert.notEqual(followKey(moved, "s"), followKey({...moved,msku:"other"}, "s"));
+console.log("库存试算、停售提醒、分站排序、单据合计和清单隔离通过");

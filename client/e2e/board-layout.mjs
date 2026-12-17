@@ -169,19 +169,36 @@ try {
       const row = document.querySelector(".inv-summary");
       const wrap = row.closest(".inv-wrap");
       return getComputedStyle(row).display === "grid" && wrap.scrollWidth <= wrap.clientWidth + 1 &&
-        [".inv-product", 'td[data-label="建议采购"]', "td:last-child"].every(sel => {
+        [".inv-product", 'td[data-label="采购未交"]', 'td[data-label="FBA 在途"]', ".inv-state", ".inv-mark"].every(sel => {
           const box = row.querySelector(sel).getBoundingClientRect();
           return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
         });
     });
-    assert.ok(visible, w + "px 库存卡片应显示商品、建议采购和状态");
+    assert.ok(visible, w + "px 库存卡片应显示商品、采购未交、在途、状态和跟进");
     await noOverflow();
   }
+  await waitFor(send, '!!document.querySelector(".inv-expanded .inv-hero")', "默认展开首行");
+  assert.equal(await read(() => document.querySelectorAll(".inv-nodes button").length), 6);
+  await read(() => document.querySelector(".inv-toggle").click());
+  await waitFor(send, '!document.querySelector(".inv-expanded")', "收起商品");
   await read(() => document.querySelector(".inv-toggle").click());
   await waitFor(send, '!!document.querySelector(".inv-expanded")', "打开库存分组明细");
+  await read(() => document.querySelector(".inv-nodes button").click());
+  await waitFor(send, 'document.querySelector(".inv-evidence")?.innerText.includes("采购与交付")', "核对采购单");
+  await read(() => document.querySelectorAll(".inv-links button")[3].click());
+  await waitFor(send, '!!document.querySelector(".inv-advice")', "显示领星建议");
+  assert.ok(await read(() => !document.querySelector(".inv-panels") && !document.querySelector(".inv-stations")));
+  await read(() => document.querySelector(".inv-follow").click());
+  await waitFor(send, '!!document.querySelector(".inv-mark[aria-pressed=true]")', "加入跟进");
+  await read(() => document.querySelector(".inv-follow").click());
+  await waitFor(send, '!!document.querySelector(".inv-todo textarea")', "查看清单");
+  await read(() => document.querySelector(".inv-todo input").click());
+  await waitFor(send, '!!document.querySelector(".inv-todo s")', "标为已完成");
+  await read(() => document.querySelector(".inv-todo .dsx-btn").click());
+  await waitFor(send, '!document.querySelector(".inv-list") && !!document.querySelector(".inv-summary.is-open .inv-mark[aria-pressed=true]")', "清单定位商品");
   await noOverflow();
   await read(() => document.querySelector(".inv-toggle").click());
-  await read(() => document.querySelector(".inv-find").focus());
+  await read(() => { const input = document.querySelector(".inv-find"); input.focus(); input.select(); });
   await send("Input.insertText", { text: "no-such-sku" });
   await waitFor(send, 'document.querySelector(".content").innerText.includes("没有符合条件的记录")', "库存空结果");
   assert.ok(await read(() => !!document.querySelector('.dsx-empty-title[role="status"]')));
