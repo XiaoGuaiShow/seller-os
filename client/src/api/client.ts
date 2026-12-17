@@ -721,11 +721,6 @@ export async function brainOverview() {
   return data;
 }
 
-export async function brainDoctor() {
-  const { data } = await api.get<any>("/brain/doctor", { timeout: 120000 });
-  return data;
-}
-
 export async function brainSearch(query: string, mode: "search" | "query" = "search") {
   const { data } = await api.post<BrainSearchResponse>(
     "/brain/search",
@@ -858,117 +853,8 @@ export type BrainChatStatus = {
   mode?: string;
 };
 
-export type BrainChatSession = {
-  id: string;
-  title: string;
-  mode: "knowledge" | "general" | "amazon_operator" | string;
-  created_at: string;
-  updated_at: string;
-  archived: boolean;
-  last_message_preview: string;
-};
-
-export type BrainChatMessage = {
-  id: string;
-  session_id: string;
-  role: "user" | "assistant" | "system" | string;
-  content: string;
-  citations: BrainSearchItem[];
-  created_at: string;
-};
-
 export async function brainChatStatus() {
   const { data } = await api.get<BrainChatStatus>("/brain/chat/status");
-  return data;
-}
-
-// One-time, idempotent migration of legacy brain_chat transcripts into the
-// agent's native session store, so the dock and the workbench chat share one
-// history. Safe to call on every chat mount.
-export async function brainChatMigrateToAgent() {
-  const { data } = await api.post<{ ok: boolean; migrated: number; skipped: number; total: number }>(
-    "/brain/chat/migrate-to-agent", {}, { timeout: 120000 },
-  );
-  return data;
-}
-
-export async function brainChatSessions() {
-  const { data } = await api.get<{ sessions: BrainChatSession[] }>("/brain/chat/sessions");
-  return data;
-}
-
-export async function brainChatCreate(title?: string, mode: "knowledge" | "general" | "amazon_operator" = "knowledge") {
-  const { data } = await api.post<{ session: BrainChatSession; messages: BrainChatMessage[] }>("/brain/chat/sessions", { title, mode });
-  return data;
-}
-
-export async function brainChatGet(sessionId: string) {
-  const { data } = await api.get<{ session: BrainChatSession; messages: BrainChatMessage[] }>(`/brain/chat/sessions/${sessionId}`);
-  return data;
-}
-
-export async function brainChatUpdate(sessionId: string, body: { title?: string; archived?: boolean }) {
-  const { data } = await api.patch<{ session: BrainChatSession; messages: BrainChatMessage[] }>(`/brain/chat/sessions/${sessionId}`, body);
-  return data;
-}
-
-export async function brainChatSend(sessionId: string, content: string) {
-  const { data } = await api.post<{
-    user_message: BrainChatMessage;
-    assistant_message: BrainChatMessage;
-    citations: BrainSearchItem[];
-    model: BrainChatStatus;
-  }>(`/brain/chat/sessions/${sessionId}/messages`, { content }, { timeout: 240000 });
-  return data;
-}
-
-export type BrainChatStreamEvent =
-  | { type: "start"; user_message: BrainChatMessage | null; citations: BrainSearchItem[]; regenerated: boolean }
-  | { type: "token"; text: string }
-  | { type: "done"; assistant_message: BrainChatMessage; truncated?: boolean; engine?: string; citations_count?: number }
-  | { type: "error"; detail: string };
-
-/** Stream a hermes answer over SSE. Calls onEvent for each event; resolves when the stream ends. */
-export async function brainChatSendStream(
-  sessionId: string,
-  body: { content?: string; regenerate?: boolean; category?: string | null },
-  onEvent: (evt: BrainChatStreamEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const resp = await fetch(`/api/brain/chat/sessions/${encodeURIComponent(sessionId)}/messages/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ content: body.content ?? "", regenerate: body.regenerate ?? false, category: body.category ?? null }),
-    signal,
-  });
-  if (!resp.ok || !resp.body) {
-    const text = await resp.text().catch(() => "");
-    throw new Error(`HTTP ${resp.status}: ${text}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const parts = buf.split("\n\n");
-    buf = parts.pop() ?? "";
-    for (const part of parts) {
-      const line = part.trim();
-      if (!line.startsWith("data:")) continue;
-      try {
-        onEvent(JSON.parse(line.slice(5).trim()) as BrainChatStreamEvent);
-      } catch {
-        /* ignore malformed / heartbeat */
-      }
-    }
-  }
-}
-
-export async function brainChatDeleteMessage(messageId: string) {
-  const { data } = await api.delete<{ deleted: boolean; id: string }>(`/brain/chat/messages/${encodeURIComponent(messageId)}`);
   return data;
 }
 

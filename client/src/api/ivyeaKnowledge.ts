@@ -1,34 +1,5 @@
-// ivyea-agent 知识库：检索状态、知识卡 / 文件、治理（变更、评审、发布、证据）、上传与导入。
+// ivyea-agent 知识库：知识卡、文件、治理、上传和会话附件。
 import { api } from "./client";
-
-export type RetrievalStatus = {
-  ok: boolean;
-  index: {
-    enabled?: boolean;
-    backend?: string;
-    chunks?: number;
-    knowledge_cards?: number;
-    memory_chunks?: number;
-    needs_rebuild?: boolean;
-    [key: string]: any;
-  };
-};
-
-export type RetrievalEmbeddings = {
-  ok: boolean;
-  embeddings: {
-    configured_backend?: string;
-    active_backend?: string;
-    semantic_enabled?: boolean;
-    vector_kind?: string;
-    model?: string;
-    model_path?: string;
-    package_available?: boolean;
-    offline_model_available?: boolean;
-    fallback_reason?: string;
-    [key: string]: any;
-  };
-};
 
 export type KnowledgeUpload = {
   id: string;
@@ -69,38 +40,6 @@ export type KnowledgeCard = {
   source_type?: string;
   source_url?: string;
   body_hash?: string;
-};
-
-export type KnowledgeDirectoryImport = {
-  ok: boolean;
-  import: {
-    ok: boolean;
-    root: string;
-    namespace: string;
-    confirm: boolean;
-    scanned_files: number;
-    candidates: Array<{
-      source_path: string;
-      target_path: string;
-      action: string;
-      card_id: string;
-      title: string;
-      size: number;
-      text_chars?: number;
-      warnings?: string[];
-    }>;
-    summary: {
-      candidate_files: number;
-      skipped_files: number;
-      create: number;
-      update: number;
-      noop: number;
-      imported: number;
-      unchanged: number;
-      limit_reached?: boolean;
-    };
-    indexes?: any;
-  };
 };
 
 export type KnowledgeReviewStatus = "pending" | "approved" | "rejected" | "superseded";
@@ -241,21 +180,6 @@ export type KnowledgeEvidencePayload = {
   rebuild?: boolean;
 };
 
-export async function ivyeaRetrievalStatus() {
-  const { data } = await api.get<RetrievalStatus>("/ivyea-agent/retrieval/status");
-  return data;
-}
-
-export async function ivyeaRetrievalEmbeddings() {
-  const { data } = await api.get<RetrievalEmbeddings>("/ivyea-agent/retrieval/embeddings");
-  return data;
-}
-
-export async function ivyeaRetrievalSync() {
-  const { data } = await api.post<any>("/ivyea-agent/retrieval/sync", {}, { timeout: 180000 });
-  return data;
-}
-
 export async function ivyeaKnowledgeFiles(limit = 500) {
   const { data } = await api.get<{
     ok: boolean;
@@ -306,27 +230,8 @@ export async function ivyeaKnowledgeSearch(q: string, limit = 8) {
   return data;
 }
 
-export async function ivyeaKnowledgeWatchlist() {
-  const { data } = await api.get<{ ok: boolean; summary: any; sources: any[] }>("/ivyea-agent/knowledge/watchlist");
-  return data;
-}
-
 export async function ivyeaKnowledgeGovernance() {
   const { data } = await api.get<KnowledgeGovernance>("/ivyea-agent/knowledge/governance");
-  return data;
-}
-
-export async function ivyeaKnowledgeCoverage() {
-  const { data } = await api.get<{ ok: boolean; coverage: KnowledgeGovernance["coverage"] }>(
-    "/ivyea-agent/knowledge/coverage",
-  );
-  return data;
-}
-
-export async function ivyeaKnowledgeFreshness() {
-  const { data } = await api.get<{ ok: boolean; freshness: KnowledgeGovernance["freshness"] }>(
-    "/ivyea-agent/knowledge/freshness",
-  );
   return data;
 }
 
@@ -343,22 +248,6 @@ export async function ivyeaKnowledgeChanges(status = "", limit = 100) {
     changes: KnowledgeChange[];
     review_required: boolean;
   }>("/ivyea-agent/knowledge/changes", { params: { status, limit } });
-  return data;
-}
-
-export async function ivyeaKnowledgeReviews(eventId = "", limit = 100) {
-  const { data } = await api.get<{ ok: boolean; summary: any; reviews: any[] }>(
-    "/ivyea-agent/knowledge/reviews",
-    { params: { event_id: eventId, limit } },
-  );
-  return data;
-}
-
-export async function ivyeaKnowledgePublications(eventId = "", limit = 100) {
-  const { data } = await api.get<{ ok: boolean; summary: any; publications: any[] }>(
-    "/ivyea-agent/knowledge/publications",
-    { params: { event_id: eventId, limit } },
-  );
   return data;
 }
 
@@ -450,45 +339,6 @@ export async function ivyeaKnowledgeSync(sourceIds: string[] = [], force = false
   return data;
 }
 
-export async function ivyeaKnowledgeApplyText(params: {
-  title: string;
-  body: string;
-  tags?: string;
-  sourceType?: string;
-  sourceUrl?: string;
-  id?: string;
-  rebuild?: boolean;
-}) {
-  const tags = (params.tags || "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  const { data } = await api.post<{
-    ok: boolean;
-    result: {
-      applied?: boolean;
-      action?: string;
-      card?: KnowledgeCard;
-      draft?: KnowledgeDraft;
-      error?: string;
-    };
-  }>(
-    "/ivyea-agent/knowledge/update/apply",
-    {
-      id: params.id || "",
-      title: params.title,
-      body: params.body,
-      source_type: params.sourceType || "user",
-      source_url: params.sourceUrl || "",
-      tags,
-      confirm: true,
-      rebuild: params.rebuild !== false,
-    },
-    { timeout: 120000 },
-  );
-  return data;
-}
-
 /** 这一轮带下去的会话附件（只这次对话用，**不进知识库**）。 */
 export type SessionFile = { name: string; text: string; chars: number;
                             truncated: boolean;
@@ -542,40 +392,5 @@ export async function ivyeaKnowledgeUpload(params: {
     headers: { "Content-Type": "multipart/form-data" },
     timeout: 120000,
   });
-  return data;
-}
-
-export async function ivyeaKnowledgeApplyUpload(uploadId: string, confirm = true, rebuild = true) {
-  const { data } = await api.post<{
-    ok: boolean;
-    upload: KnowledgeUpload;
-    draft: KnowledgeDraft;
-    result: any;
-  }>("/ivyea-agent/knowledge/uploads/apply", {
-    upload_id: uploadId,
-    confirm,
-    rebuild,
-  });
-  return data;
-}
-
-export async function ivyeaKnowledgeImportDirectory(params?: {
-  root?: string;
-  namespace?: string;
-  confirm?: boolean;
-  rebuild?: boolean;
-  maxFiles?: number;
-}) {
-  const { data } = await api.post<KnowledgeDirectoryImport>(
-    "/ivyea-agent/knowledge/import-directory",
-    {
-      root: params?.root || "",
-      namespace: params?.namespace || "gbrain",
-      confirm: !!params?.confirm,
-      rebuild: params?.rebuild !== false,
-      max_files: params?.maxFiles || 1000,
-    },
-    { timeout: 180000 },
-  );
   return data;
 }
