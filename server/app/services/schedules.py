@@ -413,7 +413,7 @@ def run_engine(task_id: str, step_id: str, trigger: str, *, engine: Any = None) 
         rep = _on_main_loop(engine(ctx, muted) if engine else auto_reports.run(step_id, ctx, muted), slot)
         failed = rep["verdict"] == "error"
         _finish_run(run_id, task_id, status="error" if failed else "done", output=rep["headline"],
-                    error=rep["headline"] if failed else "", report=rep)
+                    error=rep["headline"] if failed else "", session_id=rep.pop("_session_id", ""), report=rep)
         automation.after_report(step_id, _task_name(task_id), rep, trigger)
     except AlreadyRunning:
         raise
@@ -523,14 +523,27 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
     回落成管理员，照那么跑，普通用户建的定时任务会拿到管理员权限去调板块工具。
     """
     from app.core.security import current_user
+    from app.services.auto_reports import briefing
     from app.services import automation_steps as automation
     from app.services import ivyea_agent_service as svc
 
     # 模板任务走引擎（数据由代码算）。用户自己改过提示词的，原样交给 Agent。
     step_id = automation.engine_for(task)
+    is_briefing = (task.get("name") == briefing.NAME and task.get("prompt") == briefing.PROMPT
+                   and task.get("role") == "admin" and task.get("principal") == settings.admin_user
+                   and not task.get("workspace") and not task.get("skill"))
+    if is_briefing:
+        step_id = f"task:{task['id']}"
     if step_id:
         token = current_user.set(_task_principal(task))
         try:
+            if is_briefing:
+                async def news(ctx, muted):
+                    history = [r["report"] for r in list_runs(task["id"], limit=8)
+                               if r["status"] == "done" and r.get("report")]
+                    return await briefing.generate(ctx, muted, history)
+
+                return run_engine(task["id"], step_id, trigger, engine=news)
             return run_engine(task["id"], step_id, trigger)
         finally:
             current_user.reset(token)
