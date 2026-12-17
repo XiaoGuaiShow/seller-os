@@ -1,28 +1,16 @@
-import ReportHistory, { toggleHistory } from "../../components/ReportHistory";
 import MarketplacePicker from "../../components/MarketplacePicker";
 import { Button, MetaItem, Notice, PageHeader, Segmented } from "../../components/ds";
 import Icon from "../../components/Icon";
-import { useEffect, useState } from "react";
-import {
-  fetchHistory,
-  saveHistoryEntry,
-  deleteHistoryEntry,
-  clearHistory as apiClearHistory,
-  type HistoryEntry,
-} from "../../api/playbook";
-import { getDataSource, setDataSource, dataSourceMeta, useDataSources, type DataSourceId } from "../../lib/dataSource";
+import { useState } from "react";
+import type { DataSourceId } from "../../lib/dataSource";
 import DataSourcePicker from "../../components/DataSourcePicker";
 import { AgentPicker, useInsightOptions } from "../../components/insight/AnalysisPickers";
-import { useAllSources } from "../../components/CrossCheck";
-import { allSourcesChoice } from "../../lib/sourceScope";
 import type { ReportMode } from "../../api/reportStream";
-import { isLiveJob, reportHistoryItems, ReportResult } from "./ReportPanels";
+import { ReportResult } from "./ReportPanels";
+import { useReportHistory, useReportSource } from "./useReportPage";
 import { ReportStatus, useReportStream } from "./ReportStream";
 import { MARKETPLACES, currencyOf } from "../../lib/marketplaces";
 import DeepAnalysisPanel, { type DeepAnalysisType } from "../../components/DeepAnalysisPanel";
-import {
-  insightDelete, insightError, insightJobs, insightKinds, insightStart, type InsightJob, type InsightJobMeta,
-} from "../../api/insight";
 import JobView from "./insight/JobView";
 
 const EXAMPLE_QUERIES: Record<ReportMode, string[]> = {
@@ -61,156 +49,62 @@ export default function Playbook() {
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
   const [marketplace, setMarketplace] = useState("US");
-  const [pickedSource, setDataSourceState] = useState<DataSourceId>(getDataSource);
-  const [agent, setAgent] = useState("");          // "" = 跟随全局智能体
+  const [agent, setAgent] = useState("");
   const agentOpts = useInsightOptions();
-  // 数据源下拉第一项「全部已接的」（ADR-0072）：第一家能用的出报告，其余已接的一起核对核心数字；选某一家 = 只用它
-  const all = useAllSources("playbook", mode);
-  const sourceList = useDataSources();
-  const firstReady = sourceList.map((s) => dataSourceMeta(s.id, "playbook")).find((m) => m.ready)?.id;
-  const allChoice = allSourcesChoice(dataSourceMeta(firstReady ?? pickedSource, "playbook").name, all.usable.length);
-  const allOn = all.on && allChoice.ready && !!firstReady;
-  const dataSource: DataSourceId = allOn && firstReady ? firstReady : pickedSource;
-  const changeDataSource = (id: DataSourceId) => { setDataSource(id); setDataSourceState(id); all.setOn(false); };
-  const dsReady = dataSourceMeta(dataSource, "playbook").ready;
-  const stream = useReportStream("playbook", dataSource);
-  const { phase, provider, actualDataSource, report, elapsedS, liveTimer, isRunning } = stream;
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  // Sorftime 走统一报告任务：利润、ACoS、出价、预算全由程序按公式算（可在报告里逐行核对），AI 只解读
-  const [insightOn, setInsightOn] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [jobRunning, setJobRunning] = useState(false);
-  const [jobHist, setJobHist] = useState<InsightJobMeta[]>([]);
-  const viaInsight = insightOn && dataSource === "sorftime";
+  const source = useReportSource("playbook", mode);
+  const stream = useReportStream("playbook", source.id);
+  const { phase, report, liveTimer, isRunning } = stream;
+  const history = useReportHistory(stream, { mode, query, marketplace, price, cost }, {
+    resume: true,
+    selectJob(j) {
+      const p = j.params as { mode?: string; query?: string; site?: string; price?: number | null; cost?: number | null };
+      setMode(p.mode === "asin" ? "asin" : "keyword");
+      setQuery(p.query || "");
+      if (p.site) setMarketplace(p.site);
+      setPrice(p.price != null ? String(p.price) : "");
+      setCost(p.cost != null ? String(p.cost) : "");
+    },
+    selectEntry(entry) {
+      setMode(entry.mode);
+      setQuery(entry.query);
+      setMarketplace(entry.marketplace);
+      if ("price" in entry) {
+        setPrice(entry.price);
+        setCost(entry.cost);
+      }
+      const loadedSource = (entry.data_source || "sorftime") as DataSourceId;
+      source.restore(loadedSource);
+      stream.restore({ ...entry, elapsedS: entry.elapsed_s }, loadedSource);
+    },
+  });
+  const { jobId, jobRunning, onJobUpdate } = history;
+  const viaInsight = history.configured && source.id === "sorftime";
   const cur = currencyOf(marketplace);
   // 新流程售价可不填（程序按对标竞品现价 / 主流价格带中位价算）；老流程（AI 直接写）仍然必填
   const priceOk = viaInsight ? (!price.trim() || Number(price) > 0) : !!price.trim();
 
   const handleSubmit = async () => {
-    if (!query.trim() || !priceOk || isRunning) return;
-    if (!dsReady) return;  // selected data source not wired yet — button is disabled
-    // 「全部已接的」= 其余已接的几家一起核对核心数字；选了某一家 = 只用它（ADR-0072）。
-    // 利润 / 出价仍只用出报告那一家算，交叉验证单列一节（以前新流程不做，用户在下拉里找不到「全部」以为没法比）
-    const crossSources = allOn ? all.crossFor(dataSource) : [];
+    if (!query.trim() || !priceOk || isRunning || !source.meta.ready || history.busy) return;
     if (viaInsight) {
-      stream.reset();
-      try {
-        const meta = await insightStart("playbook", {
-          mode, query: query.trim(), site: marketplace,
-          price: price.trim() || null, cost: cost.trim() || null, agent, cross_sources: crossSources,
-        });
-        setJobHist((prev) => [meta, ...prev.filter((x) => x.id !== meta.id)]);
-        setJobRunning(true);
-        setJobId(meta.id);
-      } catch (e) {
-        setJobId(null);
-        stream.fail(insightError(e, "没能开始生成"));
-      }
-      return;
+      if (jobRunning) return;
+      return history.startJob("playbook", {
+        mode, query: query.trim(), site: marketplace,
+        price: price.trim() || null, cost: cost.trim() || null, agent, cross_sources: source.crossSources,
+      });
     }
-    setJobId(null);
+    history.closeJob();
     await stream.start({
       mode, query: query.trim(), marketplace,
       price: price.trim(), cost: cost.trim(),
-      data_source: dataSource, cross_sources: crossSources, agent,
+      data_source: source.id, cross_sources: source.crossSources, agent,
     });
   };
-
-  // ── History ───────────────────────────────────────────────────────────────
-  useEffect(() => {
-    fetchHistory().then((entries) => {
-      if (Array.isArray(entries) && entries.every(Boolean)) setHistory(entries);
-    }).catch(() => {});
-    insightKinds().then((k) => setInsightOn(!!k.configured)).catch(() => {});
-    insightJobs({ group: "playbook" }).then((list) => {
-      setJobHist(list);
-      const live = list.find(isLiveJob);
-      if (live) openJob(live);
-    }).catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const openJob = (j: InsightJobMeta) => {
-    const p = j.params as { mode?: string; query?: string; site?: string; price?: number | null; cost?: number | null };
-    setMode(p.mode === "asin" ? "asin" : "keyword");
-    setQuery(p.query || "");
-    if (p.site) setMarketplace(p.site);
-    setPrice(p.price != null ? String(p.price) : "");
-    setCost(p.cost != null ? String(p.cost) : "");
-    stream.reset();
-    setJobRunning(isLiveJob(j));
-    setJobId(j.id);
-    setHistoryOpen(false);
-  };
-
-  const onJobUpdate = (j: InsightJob) => {
-    setJobRunning(isLiveJob(j));
-    setJobHist((prev) => prev.map((x) => (x.id === j.id
-      ? { ...x, status: j.status, verdict: j.verdict, spent: j.spent, finished_at: j.finished_at, steps: j.steps } : x)));
-  };
-
-  useEffect(() => {
-    if (!stream.shouldSave) return;
-    const ts = Date.now();
-    const apiEntry: HistoryEntry = {
-      id: ts.toString(),
-      mode, query, marketplace, price, cost,
-      provider, data_source: actualDataSource, elapsed_s: elapsedS ?? 0,
-      ts, report,
-    };
-    saveHistoryEntry(apiEntry).catch(() => {});
-    setHistory((prev) => [apiEntry, ...prev].slice(0, 60));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stream.shouldSave]);
-
-  const handleLoadHistory = (entry: HistoryEntry) => {
-    setJobId(null);
-    setMode(entry.mode);
-    setQuery(entry.query);
-    setMarketplace(entry.marketplace);
-    setPrice(entry.price);
-    setCost(entry.cost);
-    const loadedSource = (entry.data_source || "sorftime") as DataSourceId;
-    setDataSource(loadedSource);
-    setDataSourceState(loadedSource);
-    stream.restore({ ...entry, elapsedS: entry.elapsed_s }, loadedSource);
-    setHistoryOpen(false);
-  };
-
-  const handleDeleteHistory = (id: string) => {
-    deleteHistoryEntry(id).catch(() => {});
-    setHistory((prev) => prev.filter((h) => h.id !== id));
-  };
-
-  const handleClearHistory = () => {
-    apiClearHistory().catch(() => {});
-    setHistory([]);
-    const done = jobHist.filter((j) => !isLiveJob(j));
-    done.forEach((j) => { insightDelete(j.id).catch(() => {}); });
-    setJobHist((prev) => prev.filter(isLiveJob));
-    if (jobId && done.some((j) => j.id === jobId)) setJobId(null);
-  };
-
-  const handleDeleteJob = (id: string) => {
-    insightDelete(id).catch(() => {});
-    setJobHist((prev) => prev.filter((j) => j.id !== id));
-    if (jobId === id) setJobId(null);
-  };
-
-  const items = reportHistoryItems({
-    kind: stream.kind, jobId, jobs: jobHist, entries: history,
-    openJob, openEntry: handleLoadHistory, deleteJob: handleDeleteJob, deleteEntry: handleDeleteHistory,
-  });
-
-  // 没打开报告、没在生成：历史直接摆在表单下面（ReportHistory）
-  const idle = !jobId && !report && !isRunning;
 
   return (
     <div className="market-page mkx dsx-enter">
       <PageHeader title="打法推荐"
         meta={isRunning ? <MetaItem tone="warn">生成中 · <span className="dsx-num">{liveTimer}s</span></MetaItem> : <MetaItem>{viaInsight ? "给一个产品，算清利润、广告打不打得平、每个词出多少价" : "给一个产品和目标售价，生成纯白帽的站内打法手册"}</MetaItem>}
-        actions={<Button kind="ghost" icon="history" onClick={() => toggleHistory(idle, setHistoryOpen)}>历史{items.length > 0 && <span className="dsx-num"> {items.length}</span>}</Button>} />
+        actions={history.toggle} />
 
       <section className="dsx-card mkx-hero">
         <div className="mkx-top">
@@ -218,8 +112,7 @@ export default function Playbook() {
             { value: "keyword", label: "产品名 / 类目词" }, { value: "asin", label: "竞品 ASIN" },
           ]} />
           <div className="mkx-src">
-            <DataSourcePicker value={pickedSource} onChange={changeDataSource} disabled={isRunning} surface="playbook"
-                              all={{ on: allOn, choice: allChoice, onPick: () => all.setOn(true) }} />
+            <DataSourcePicker {...source.picker} disabled={isRunning} />
             <AgentPicker opts={agentOpts} value={agent} onChange={setAgent} />
             <MarketplacePicker value={marketplace} onChange={setMarketplace} options={MARKETPLACES} />
           </div>
@@ -264,8 +157,8 @@ export default function Playbook() {
             <Button kind="danger" onClick={stream.stop}>停止</Button>
           ) : (
             <>
-              <Button kind="primary" onClick={handleSubmit} disabled={!query.trim() || !priceOk || !dsReady || (viaInsight && jobRunning)}
-                      title={!dsReady ? `数据源「${dataSourceMeta(dataSource, "playbook").name}」当前不可用`
+              <Button kind="primary" onClick={handleSubmit} disabled={!query.trim() || !priceOk || !source.meta.ready || history.busy || (viaInsight && jobRunning)}
+                      title={!source.meta.ready ? `数据源「${source.meta.name}」当前不可用`
                         : viaInsight && jobRunning ? "上一份还在生成，等它跑完（或在下面停止）再开新的" : undefined}>生成打法</Button>
             </>
           )}
@@ -279,11 +172,12 @@ export default function Playbook() {
             <span className="mkx-ex-hint">只用站内流量，纯白帽</span>
           </div>
         )}
-        {!dsReady && (
-          <Notice tone="warn">数据源「{dataSourceMeta(dataSource, "playbook").name}」当前不可用于打法推荐：{dataSourceMeta(dataSource, "playbook").note || "请切换数据源"}。</Notice>
+        {!source.meta.ready && (
+          <Notice tone="warn">数据源「{source.meta.name}」当前不可用于打法推荐：{source.meta.note || "请切换数据源"}。</Notice>
         )}
       </section>
 
+      {history.feedback}
       <ReportStatus stream={stream} />
 
       {jobId && (
@@ -304,11 +198,7 @@ export default function Playbook() {
         />
       )}
 
-      {/* 历史：页面空着时摆在表单下面，看报告时收进右侧抽屉 */}
-      <ReportHistory inline={idle} open={historyOpen} onClose={() => setHistoryOpen(false)}
-                     onClear={items.length ? handleClearHistory : undefined}>
-        {items}
-      </ReportHistory>
+      {history.panel}
     </div>
   );
 }

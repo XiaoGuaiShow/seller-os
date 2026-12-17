@@ -118,7 +118,8 @@ export async function insightCancel(id: string): Promise<void> {
 }
 
 export async function insightDelete(id: string): Promise<void> {
-  await api.delete(`/insight/jobs/${encodeURIComponent(id)}`);
+  const { data } = await api.delete(`/insight/jobs/${encodeURIComponent(id)}`);
+  if (data?.ok !== true) throw new Error("未确认删除报告任务");
 }
 
 export type InsightFormat = "html" | "md" | "xlsx" | "json";

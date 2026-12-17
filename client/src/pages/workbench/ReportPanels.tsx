@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { InsightJobMeta } from "../../api/insight";
-import type { HistoryEntry as MarketEntry } from "../../api/market";
-import type { HistoryEntry as PlaybookEntry } from "../../api/playbook";
+import type { ReportEntry } from "../../api/reportHistory";
 import type { ReportRequests } from "../../api/reportStream";
 import Icon from "../../components/Icon";
 import { dataSourceMeta, type DataSourceId } from "../../lib/dataSource";
@@ -123,12 +122,13 @@ export function isLiveJob(job: InsightJobMeta) {
   return job.status === "queued" || job.status === "running";
 }
 
-// 直接返回卡片数组，让 ReportHistory 能按实际条数折叠。两类记录的打开、删除仍由各页处理。
-export function reportHistoryItems<T extends MarketEntry | PlaybookEntry>({
-  kind, jobId, jobs, entries, openJob, openEntry, deleteJob, deleteEntry,
+// 直接返回卡片数组，让 ReportHistory 能按实际条数折叠。useReportHistory 负责打开和删除，各页负责表单回填。
+export function reportHistoryItems<T extends ReportEntry>({
+  kind, jobId, jobs, entries, openJob, openEntry, deleteJob, deleteEntry, locked,
 }: {
   kind: keyof ReportRequests;
   jobId: string | null;
+  locked: boolean;
   jobs: InsightJobMeta[];
   entries: T[];
   openJob: (job: InsightJobMeta) => void;
@@ -187,7 +187,7 @@ export function reportHistoryItems<T extends MarketEntry | PlaybookEntry>({
         <span className={"market-history-mode " + mode}>{mode === "keyword" ? "词" : "ASIN"}</span>
         <span className="market-history-item-query" title={query}>{query}</span>
         {remove && (
-          <button className="market-history-item-del" title="删除" aria-label="删除"
+          <button className="market-history-item-del" disabled={locked} title="删除" aria-label="删除"
                   onClick={(e) => { e.stopPropagation(); remove(); }}>
             <Icon name="x" size={13} />
           </button>
