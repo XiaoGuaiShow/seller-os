@@ -29,8 +29,8 @@ export const M: Record<string, MetricDef> = {
   cpc: { key: "cpc", label: "CPC", kind: "money", good: "down" },
   ctr: { key: "ctr", label: "点击率", kind: "pct", good: "up" },
   ad_order_share: { key: "ad_order_share", label: "广告订单占比", kind: "pct", good: "down", hint: "越高越依赖广告" },
-  predict_gross_profit: { key: "predict_gross_profit", label: "订单毛利", kind: "money", good: "up", hint: "按下单时估算，当天就有数" },
-  margin: { key: "margin", label: "毛利率", kind: "pct", good: "up", hint: "订单毛利 ÷ 销售额" },
+  predict_gross_profit: { key: "predict_gross_profit", label: "订单预估毛利", kind: "money", good: "up", hint: "按下单时估算，当天就有数" },
+  margin: { key: "margin", label: "预估毛利率", kind: "pct", good: "up", hint: "订单预估毛利 ÷ 销售额" },
   gross_profit: { key: "gross_profit", label: "结算毛利", kind: "money", good: "up", hint: "按结算口径，最近几天会偏低" },
   settled_margin: { key: "settled_margin", label: "结算毛利率", kind: "pct", good: "up" },
   return_count: { key: "return_count", label: "退款量", kind: "num", good: "down" },
@@ -200,7 +200,7 @@ export function BiTableView({ rows, cols, dim, sort, desc, onSort, currency, com
               <td className="bi-first">{rowLabel(r, dim)}{r.pending && <span className="dsx-pill">本期缺行，待核</span>}</td>
               {cols.map((c) => {
                 const v = Number((r as any)[c.key]);
-                const neg = (c.key === "predict_gross_profit" || c.key === "margin" || c.key === "gross_profit") && v < 0;
+                const neg = (c.key === "predict_gross_profit" || c.key === "margin" || c.key === "gross_profit" || c.key === "settled_margin") && v < 0;
                 return (
                   <td key={c.key} className={"num" + (neg ? " neg" : "")}>
                     {c.render ? c.render(r) : c.def ? fmtMetric(c.def, (r as any)[c.key], currency) : String((r as any)[c.key] ?? "—")}

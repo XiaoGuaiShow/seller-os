@@ -495,13 +495,15 @@ def test_history_reports_are_cached_even_when_force_refreshing(monkeypatch):
     from app.services import lingxing_data as data
     seen = []
 
-    async def fetch(ds, params, **kw):
+    async def fetch(store, day, **kw):
         seen.append((kw["force"], kw["ttl"]))
-        return {"rows": []}
-    monkeypatch.setattr(data, "fetch_dataset", fetch)
-    for age in (0, 1, 3, 10):
-        run(ads._daily_rows(1, "2026-11-01", age=age, force=True, errors=[]))
-    assert [f for f, _ in seen] == [True, True, False, False] and seen[3][1] == 7 * 86400 and seen[2][1] == 6 * 3600
+        return {"rows": [], "complete": True}
+    monkeypatch.setattr(data, "campaign_day", fetch)
+    from datetime import datetime, timezone
+    store = {"marketplace_id": "ATVPDKIKX0DER", "country": "美国", "erp_account": "main"}
+    run(ads._reports(store, datetime(2026, 11, 1, tzinfo=timezone.utc), 5, True, set()))
+    assert [f for f, _ in seen] == [True, True] + [False] * 9
+    assert seen[10][1] == 7 * 86400 and seen[3][1] == 6 * 3600
 
 
 def test_scan_pick_keeps_its_marketplace(sorftime, monkeypatch):

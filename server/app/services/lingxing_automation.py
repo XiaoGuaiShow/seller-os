@@ -20,7 +20,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from app.core import hub_settings as _hs
@@ -89,8 +89,9 @@ def _f(v: Any) -> float:
         return 0.0
 
 
-async def _collect_store(sid: int, days: int, problems: List[str]) -> List[Dict[str, Any]]:
+async def _collect_store(store: dict, days: int, now: datetime) -> List[Dict[str, Any]]:
     """Aggregate per-campaign metrics for one store over the last ``days`` days."""
+    sid = store["sid"]
     # campaign base data (budget/state/name)
     camps = await _data.fetch_dataset("sp_campaigns", {"sid": sid, "length": 200})
     base: Dict[str, Dict[str, Any]] = {}
@@ -99,18 +100,10 @@ async def _collect_store(sid: int, days: int, problems: List[str]) -> List[Dict[
         base[cid] = {"campaign_id": cid, "name": c.get("name"),
                      "state": c.get("state"), "daily_budget": _f(c.get("daily_budget")),
                      "targeting_type": c.get("targeting_type")}
-    # daily reports (past dates immutable → cache aggressively)
     agg: Dict[str, Dict[str, float]] = {}
-    for d in range(1, days + 1):
-        day = (datetime.now(timezone.utc) - timedelta(days=d)).strftime("%Y-%m-%d")
-        try:
-            rep = await _data.fetch_dataset(
-                "sp_campaign_report", {"sid": sid, "report_date": day, "length": 300},
-                ttl=7 * 86400 if d > 3 else 6 * 3600)
-        except Exception as exc:  # noqa: BLE001
-            problems.append(str(exc))
-            continue
-        for r in (rep.get("rows") or []):
+    today = _data.campaign_today(store, now)
+    async for _, rows in _data.campaign_window(store, today, range(1, days + 1), caller="lingxing_automation"):
+        for r in rows:
             cid = str(r.get("campaign_id"))
             a = agg.setdefault(cid, {"spend": 0, "sales": 0, "orders": 0, "clicks": 0, "impressions": 0})
             a["spend"] += _f(r.get("cost"))
@@ -139,15 +132,20 @@ async def _collect_store(sid: int, days: int, problems: List[str]) -> List[Dict[
 
 async def _collect(sids: List[int], days: int, max_campaigns: int,
                    problems: Optional[List[str]] = None) -> List[Dict[str, Any]]:
-    """problems 收集取数失败的原因：一家都没取到和「确实没有广告」必须分得开。"""
+    """跨店排名只使用核齐的完整窗口，缺页时不向模型提交部分数据。"""
+    if not sids:
+        return []
+    now = datetime.now(timezone.utc)
     rows: List[Dict[str, Any]] = []
-    problems = problems if problems is not None else []
-    for sid in sids:
-        try:
-            rows.extend(await _collect_store(sid, days, problems))
-        except _gw.LingXingError as exc:
-            problems.append(str(exc))
-            continue
+    try:
+        stores, _ = await _data.campaign_stores(sids, caller="lingxing_automation")
+        for store in stores.values():
+            rows.extend(await _collect_store(store, days, now))
+    except _gw.LingXingError as exc:
+        if problems is None:
+            raise
+        problems.append(str(exc))
+        return []
     rows.sort(key=lambda x: x["spend"], reverse=True)
     return rows[:max_campaigns]
 
@@ -239,14 +237,11 @@ async def run_once(trigger: str = "manual") -> Dict[str, Any]:
             max_pct = int(_hs.get("lingxing_max_change_pct") or 20)
             sids = await _resolve_sids()
             run["scope"] = {"sids": sids, "days": days, "max_campaigns": max_c}
-            problems: List[str] = []
-            metrics = await _collect(sids, days, max_c, problems)
+            metrics = await _collect(sids, days, max_c)
             run["metrics"] = metrics
             run["status"] = "analyzing"
             _save_run(run)
 
-            if not metrics and problems:
-                raise _gw.LingXingError(f"领星取数失败 {len(problems)} 次，一条广告数据都没拿到：{problems[0]}")
             if not metrics:
                 run.update(status="done", summary="窗口内无广告数据，无建议。",
                            proposals=[], finished_at=datetime.now(timezone.utc).isoformat())

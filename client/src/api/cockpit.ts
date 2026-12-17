@@ -128,7 +128,7 @@ export interface Campaign extends Metrics {
   targeting_type: string;
   target_acos: number | null;
   breakeven_acos: number | null;
-  today_spend: number;
+  today_spend: number | null;
   budget_used_pct: number | null;
   acos_vs_target: number | null;
   health: Health;
@@ -151,7 +151,15 @@ export interface AdsBoard {
     sids: number[]; days: number; store_count: number;
     skipped: { sid: number; name: string; reason: string }[];
   };
-  totals: Metrics;
+  totals: Metrics | null;
+  coverage?: {
+    sid: number; store: string; marketplace: string; currency: string;
+    gaps: {
+      period: "today" | "current" | "previous"; date: string; reason: string;
+      prior?: Metrics & { synced_at: string };
+    }[];
+    verified?: (Metrics & { date: string })[];
+  }[];
   prev_totals: Metrics | null;
   delta: {
     spend_pct: number | null; sales_pct: number | null;

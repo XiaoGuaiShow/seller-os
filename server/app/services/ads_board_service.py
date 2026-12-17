@@ -20,8 +20,7 @@
 * 小时数据 ``spCampaignHourData`` **一次只能取一个活动一天**。11 个店 × 几十个
   活动 = 几百次调用，撞限流。所以它不在 board() 里，是单独按需取的接口，
   且调用数有上限。
-* 日报表的历史日期是不变量，缓存可以放很长（7 天）；**今天**的数据一直在回填，
-  只能短缓存。两者 TTL 必须分开，否则要么看不到今天的变化、要么天天重拉历史。
+* 按站点业务日区分今天、近期和历史的缓存时间。历史也可能回填，不能混用不同批次的分页。
 """
 from __future__ import annotations
 
@@ -30,18 +29,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from app.core import hub_settings as _hs
-from app.core import marketplaces as _mkt
 from app.services import lingxing_data as _data
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.ads_board")
 
-#: 历史日期的报表是不变量 —— 缓存一周。
-_PAST_TTL_S = 7 * 86400
-#: 归因窗口内（近 3 天）还会变 —— 6 小时。
-_RECENT_TTL_S = 6 * 3600
-#: 今天的数据一直在回填 —— 5 分钟。
-_TODAY_TTL_S = 300
+_PAST_TTL_S = _data.campaign_ttl(4)
+_TODAY_TTL_S = _data.campaign_ttl(0)
 #: 小时数据单次最多拉多少个活动（保护限流）。
 MAX_HOURLY_CAMPAIGNS = 12
 
@@ -96,23 +90,7 @@ def _pct_change(now: float, before: float) -> Optional[float]:
 
 
 async def _stores(sids: Optional[List[int]]) -> tuple:
-    """返回 (可投广告的店铺, 被跳过的店铺及原因)。"""
-    sellers = await _data.fetch_dataset("sellers", {}, caller="ads_board")
-    usable: Dict[int, Dict[str, Any]] = {}
-    skipped: List[Dict[str, Any]] = []
-    for row in (sellers.get("rows") or []):
-        meta = _mkt.store_meta(row)
-        sid = meta["sid"]
-        if not isinstance(sid, int):
-            continue
-        if sids and sid not in sids:
-            continue
-        if not meta["has_ads"]:
-            # 实测：这类店查广告报表回 code=102，不是我们的 bug，是没开广告。
-            skipped.append({"sid": sid, "name": meta["name"], "reason": "该店未开通广告"})
-            continue
-        usable[sid] = meta
-    return usable, skipped
+    return await _data.campaign_stores(sids, caller="ads_board")
 
 
 async def _campaign_config(sid: int, force: bool, errors: List[str]) -> Dict[str, Dict[str, Any]]:
@@ -140,24 +118,40 @@ async def _campaign_config(sid: int, force: bool, errors: List[str]) -> Dict[str
     return out
 
 
-def _report_ttl(age_days: int) -> int:
-    """一天的报表缓存多久：今天一直在回填；亚马逊归因窗口内（近 3 天）还会变；更早的不变。"""
-    if age_days <= 0:
-        return _TODAY_TTL_S
-    return _RECENT_TTL_S if age_days <= 3 else _PAST_TTL_S
-
-
-async def _daily_rows(sid: int, day: str, *, age: int, force: bool, errors: List[str]) -> List[Dict[str, Any]]:
-    # 强制刷新只对还会变的那几天有意义。以前预热每 30 分钟把两周历史全部强拉一遍，
-    # 一家没有广告的账号三个月打了 50 万次领星接口，拿回来的都是同一份空结果。
-    try:
-        res = await _data.fetch_dataset(
-            "sp_campaign_report", {"sid": sid, "report_date": day, "length": 300},
-            ttl=_report_ttl(age), force=force and age <= 1, caller="ads_board")
-    except (_gw.LingXingError, ValueError) as exc:
-        errors.append(str(exc))
-        return []
-    return res.get("rows") or []
+async def _reports(store: dict, now: datetime, days: int, force: bool, paused: set) -> tuple:
+    """同一站点按当地业务日取数。缺一日只停用它所在的窗口。"""
+    today = _data.campaign_today(store, now)
+    periods = {"today": {}, "current": {}, "previous": {}}
+    gaps: List[dict] = []
+    profile = None
+    for age in range(2 * days + 1):
+        day = (today - timedelta(days=age)).isoformat()
+        period = "today" if not age else "current" if age <= days else "previous"
+        if store["erp_account"] in paused:
+            gaps.append({"period": period, "date": day, "reason": "账号限流，已停止本轮读取"})
+            continue
+        result = await _data.campaign_day(store, day, ttl=_data.campaign_ttl(age), force=force and age <= 1)
+        if result.get("limited"):
+            paused.add(store["erp_account"])
+        rows = result["rows"]
+        if result["complete"]:
+            if rows:
+                pid = str(rows[0]["profile_id"])
+                if profile and profile != pid:
+                    gaps.append({"period": period, "date": day, "reason": "跨日广告账号不一致"})
+                    continue
+                profile = pid
+            periods[period][day] = rows
+            continue
+        gap = {"period": period, "date": day, "reason": result["reason"]}
+        if result.get("prior"):
+            old = result["prior"]
+            bucket = _bucket()
+            for row in old["rows"]:
+                _add(bucket, row)
+            gap["prior"] = {"synced_at": old["synced_at"], **_derive(bucket)}
+        gaps.append(gap)
+    return periods, gaps
 
 
 async def _targets_for(sid: int) -> Dict[str, Any]:
@@ -308,7 +302,6 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     stores, skipped = await _stores(sids)
     cfg = _cfg()
     now = datetime.now(timezone.utc)
-    today = now.strftime("%Y-%m-%d")
 
     totals, prev_totals = _bucket(), _bucket()
     by_store: Dict[int, Dict[str, float]] = {}
@@ -319,36 +312,51 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     targets_by_store: Dict[int, Dict[str, Any]] = {}
     errors: List[Dict[str, Any]] = []
     campaigns_by_store: Dict[int, int] = {}
+    missing = {"current": set(), "previous": set(), "today": set()}
+    coverage: List[dict] = []
+    paused: set = set()
 
     for sid, store in stores.items():
         problems: List[str] = []
-        config = await _campaign_config(sid, force, problems)
+        periods, gaps = await _reports(store, now, days, force, paused)
+        for gap in gaps:
+            missing[gap["period"]].add(sid)
+        coverage.append({"sid": sid, "store": store["name"], "marketplace": store["code"],
+                         "currency": store["currency"], "gaps": gaps})
+        if gaps:
+            errors.append({"sid": sid, "store": store["name"], "failed": len(gaps),
+                           "error": gaps[0]["date"] + " " + gaps[0]["reason"]})
+        if sid in missing["current"]:
+            # 本店不参与排名或建议。保留可核实的日汇总，不把部分天数相加冒充本期。
+            verified = []
+            for day, rows in periods["current"].items():
+                daily = _bucket()
+                for row in rows:
+                    _add(daily, row)
+                verified.append({"date": day, **_derive(daily)})
+            coverage[-1]["verified"] = verified
+            continue
+
+        limited = store["erp_account"] in paused
+        config = {} if limited else await _campaign_config(sid, force, problems)
         campaigns_by_store[sid] = len(config)
         try:
-            targets_by_store[sid] = await _targets_for(sid)
+            targets_by_store[sid] = {} if limited else await _targets_for(sid)
         except Exception as exc:  # noqa: BLE001
             targets_by_store[sid] = {"margin": None, "breakeven_acos": None,
                                      "target_acos": None, "per_campaign": {},
                                      "note": f"目标ACOS 计算失败：{exc}"}
         sb = by_store.setdefault(sid, _bucket())
-
-        # 今日（用于预算进度）
-        for row in await _daily_rows(sid, today, age=0, force=force, errors=problems):
-            cid = str(row.get("campaign_id"))
-            today_spend[f"{sid}:{cid}"] = today_spend.get(f"{sid}:{cid}", 0.0) + _f(row.get("cost"))
-
-        # 本期 1..days（不含今天，今天数据不完整会把趋势拉歪）+ 上一等长周期
-        for offset in range(1, 2 * days + 1):
-            day = (now - timedelta(days=offset)).strftime("%Y-%m-%d")
-            rows = await _daily_rows(sid, day, age=offset, force=force, errors=problems)
-            if not rows:
-                continue
-            if offset > days:
+        for rows in periods["today"].values():
+            for row in rows:
+                today_spend[f"{sid}:{row['campaign_id']}"] = _f(row["cost"])
+        if sid not in missing["previous"]:
+            for rows in periods["previous"].values():
                 for row in rows:
                     _add(prev_totals, row)
-                    key = f"{sid}:{row.get('campaign_id')}"
+                    key = f"{sid}:{row['campaign_id']}"
                     _add(prev_by_campaign.setdefault(key, _bucket()), row)
-                continue
+        for day, rows in periods["current"].items():
             db = by_day.setdefault(day, _bucket())
             for row in rows:
                 cid = str(row.get("campaign_id"))
@@ -380,6 +388,7 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         derived = _derive(raw)
         target_acos = (tgt.get("per_campaign", {}) or {}).get(raw["campaign_id"]) \
             or tgt.get("target_acos")
+        today_ok = sid not in missing["today"]
         camp = {
             **{k: raw[k] for k in ("sid", "store", "marketplace", "currency",
                                    "campaign_id", "name", "state", "serving_status",
@@ -387,9 +396,9 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
             **derived,
             "target_acos": target_acos,
             "breakeven_acos": tgt.get("breakeven_acos"),
-            "today_spend": round(today_spend.get(key, 0.0), 2),
+            "today_spend": round(today_spend.get(key, 0.0), 2) if today_ok else None,
             "budget_used_pct": (round(today_spend.get(key, 0.0) / raw["daily_budget"] * 100, 1)
-                                if raw.get("daily_budget") else None),
+                                if today_ok and raw.get("daily_budget") else None),
         }
         camp["acos_vs_target"] = (round(camp["acos"] - target_acos, 4)
                                   if camp["acos"] is not None and target_acos else None)
@@ -399,7 +408,7 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         prev_derived = _derive(prev) if prev else None
         camp["prev"] = prev_derived
         camp["spend_change_pct"] = _pct_change(raw["spend"], prev["spend"]) if prev else None
-        camp["anomalies"] = _anomalies(camp, cfg, prev_derived)
+        camp["anomalies"] = _anomalies(camp, cfg, prev_derived) if today_ok and tgt else []
         for a in camp["anomalies"]:
             all_anomalies.append({**a, "sid": sid, "store": raw["store"],
                                   "campaign_id": raw["campaign_id"], "name": raw["name"]})
@@ -414,26 +423,32 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                   for sid, b in by_store.items()]
     stores_out.sort(key=lambda s: s["spend"], reverse=True)
 
+    complete = bool(stores) and not missing["current"]
+    comparable = complete and not missing["previous"]
+    # 巡检旧契约把缺失总计解释为零曝光。未支持分店缺项前，不能向它返回这种结果。
+    if caller == "automation" and missing["current"]:
+        raise _gw.LingXingError("活动日报未取全，暂停本次广告巡检结论")
     totals_d, prev_d = _derive(totals), _derive(prev_totals)
     return {
         "generated_at": now.isoformat(),
         "source": "lingxing",
         "scope": {"sids": sorted(stores.keys()), "days": days,
                   "store_count": len(stores), "skipped": skipped},
-        "totals": totals_d,
-        "prev_totals": prev_d if prev_totals["spend"] or prev_totals["sales"] else None,
+        "coverage": coverage,
+        "totals": totals_d if complete else None,
+        "prev_totals": prev_d if comparable else None,
         "delta": {
-            "spend_pct": _pct_change(totals["spend"], prev_totals["spend"]),
-            "sales_pct": _pct_change(totals["sales"], prev_totals["sales"]),
-            "orders_pct": _pct_change(totals["orders"], prev_totals["orders"]),
+            "spend_pct": _pct_change(totals["spend"], prev_totals["spend"]) if comparable else None,
+            "sales_pct": _pct_change(totals["sales"], prev_totals["sales"]) if comparable else None,
+            "orders_pct": _pct_change(totals["orders"], prev_totals["orders"]) if comparable else None,
             "acos_delta": (round(totals_d["acos"] - prev_d["acos"], 4)
-                           if totals_d["acos"] is not None and prev_d["acos"] is not None else None),
+                           if comparable and totals_d["acos"] is not None and prev_d["acos"] is not None else None),
         },
         "by_store": stores_out,
         "by_campaign": campaigns[:max(1, int(top))],
         "campaign_count": len(campaigns),
         "configured_campaigns": sum(campaigns_by_store.values()),
-        "trend": [{"date": d, **_derive(b)} for d, b in sorted(by_day.items())],
+        "trend": [{"date": d, **_derive(b)} for d, b in sorted(by_day.items())] if complete else [],
         "anomalies": all_anomalies,
         "errors": errors,
     }

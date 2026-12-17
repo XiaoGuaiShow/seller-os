@@ -203,6 +203,8 @@ def init_db() -> None:
 def _audit(caller: str, tool: str, kind: str, args: Any, ok: bool,
            status: str, detail: str = "", latency_ms: int = 0) -> None:
     try:
+        if isinstance(args, dict) and "next_token" in args:
+            args = {**args, "next_token": "***"}
         raw = json.dumps(args, ensure_ascii=False, default=str) if args is not None else ""
         if len(raw) > 2000:
             raw = raw[:2000] + "…"
@@ -532,7 +534,7 @@ _openapi_limiters: Dict[str, "_RateLimiter"] = {}
 
 
 async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str, kind: str,
-                    acct: "_accts.Account") -> Any:
+                    acct: "_accts.Account", *, cursor_v2: bool = False) -> Any:
     try:
         interval = max(0.05, float(_hs.get("lingxing_openapi_min_interval_ms")) / 1000.0)
     except (TypeError, ValueError):
@@ -544,7 +546,8 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
     who = caller if acct.primary else f"{caller}@{acct.id}"
     t0 = time.monotonic()
     try:
-        result = await _openapi.call(route, params, method=method, acct=acct)
+        options = {"cursor_v2": True} if cursor_v2 else {}
+        result = await _openapi.call(route, params, method=method, acct=acct, **options)
     except _openapi.LingXingOpenAPIError as e:
         _audit(who, route, kind, params, False, "error", str(e),
                int((time.monotonic() - t0) * 1000))
@@ -556,7 +559,7 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
 
 async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
                        method: str = "POST", caller: str = "service",
-                       allow_write: bool = False) -> Any:
+                       allow_write: bool = False, cursor_v2: bool = False) -> Any:
     """Policy-enforced LingXing OpenAPI call (same gating model as the MCP path).
 
     Reads pass when the master switch is on; writes additionally require the
@@ -576,7 +579,7 @@ async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
                    "write blocked (operate switch off / not authorised)")
             raise LingXingError(f"写操作被拦截：{route}（操作开关未开启或未授权）")
     if not _accts.is_multi():
-        return await _call_one(route, params, method, caller, kind, _accts.primary())
+        return await _call_one(route, params, method, caller, kind, _accts.primary(), cursor_v2=cursor_v2)
 
     targets = _accts.plan(params, _accts.active())
     if not targets:
@@ -589,7 +592,7 @@ async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
     errors: List[str] = []
     for acct, p in targets:
         try:
-            res = await _call_one(route, p, method, caller, kind, acct)
+            res = await _call_one(route, p, method, caller, kind, acct, cursor_v2=cursor_v2)
         except LingXingError as e:
             if len(targets) == 1:
                 raise
@@ -610,10 +613,11 @@ async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
 
 
 async def call_openapi_read(route: str, params: Optional[Dict[str, Any]] = None, *,
-                            method: str = "POST", caller: str = "panel") -> Any:
+                            method: str = "POST", caller: str = "panel", cursor_v2: bool = False) -> Any:
     if _openapi.classify_route(route) != "read":
         raise LingXingError(f"{route} 命中写标记，请走受控写通道")
-    return await call_openapi(route, params, method=method, caller=caller, allow_write=False)
+    return await call_openapi(route, params, method=method, caller=caller, allow_write=False,
+                              cursor_v2=cursor_v2)
 
 
 async def openapi_verify(caller: str = "probe") -> Dict[str, Any]:

@@ -33,7 +33,7 @@ _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SORTABLE = {
     "amount", "net_amount", "order_items", "volume", "sessions_total", "page_views_total",
     "spend", "ad_sales_amount", "predict_gross_profit", "gross_profit", "return_count",
-    "acos", "tacos", "cvr", "margin", "refund_rate", "aov", "roas", "amount_delta",
+    "acos", "tacos", "cvr", "margin", "settled_margin", "refund_rate", "aov", "roas", "amount_delta",
 }
 
 DIMS = {"asin", "parent", "store"}
@@ -381,8 +381,8 @@ _EXPORT_COLS = [
     ("amount", "销售额"), ("order_items", "订单"), ("volume", "销量"), ("aov", "客单价"),
     ("sessions_total", "Sessions"), ("page_views_total", "PV"), ("cvr", "转化率"), ("buy_box", "Buybox"),
     ("spend", "广告花费"), ("ad_sales_amount", "广告销售额"), ("acos", "ACOS"), ("tacos", "TACoS"),
-    ("roas", "ROAS"), ("predict_gross_profit", "订单毛利"), ("margin", "毛利率"),
-    ("gross_profit", "结算毛利"), ("return_count", "退款量"), ("refund_rate", "退款率"),
+    ("roas", "ROAS"), ("predict_gross_profit", "订单预估毛利"), ("margin", "预估毛利率"),
+    ("gross_profit", "结算毛利"), ("settled_margin", "结算毛利率"), ("return_count", "退款量"), ("refund_rate", "退款率"),
     ("amount_prev", "上期销售额"), ("amount_change", "销售额环比"),
     ("avg_star", "评分"), ("reviews_count", "评论数"), ("afn_fulfillable_quantity", "FBA可售"),
     ("available_days", "可售天数"),

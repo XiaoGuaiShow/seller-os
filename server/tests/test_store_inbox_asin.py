@@ -77,32 +77,230 @@ def test_profit_row_margin_and_tacos():
     row = store._profit_row({"asin": "B0TEST0001", "totalSalesAmount": "1000", "totalAdsCost": "150",
                              "grossProfit": "200", "grossRate": "20"}, _STORE)
     assert row["margin"] == 0.2          # 百分数 20 → 0.2
-    assert row["tacos"] == 0.15
+    assert row["ads_cost"] == 150 and row["tacos"] is None  # 费用方向未经核对
     row2 = store._profit_row({"asin": "B0TEST0002", "totalSalesAmount": 400, "grossProfit": -40}, _STORE)
     assert row2["margin"] == -0.1        # 没给 grossRate 时按 毛利 ÷ 销售额 推
     assert row2["tacos"] is None
 
 
 def test_profit_never_sums_across_currencies(monkeypatch):
-    stores = {1: {"sid": 1, "name": "UK", "currency": "GBP", "code": "UK"},
-              2: {"sid": 2, "name": "JP", "currency": "JPY", "code": "JP"}}
+    stores = {1: {"sid": 1, "name": "UK", "currency": "GBP", "code": "UK", "marketplace_id": "A1F83G8C2ARO7P"},
+              2: {"sid": 2, "name": "JP", "currency": "JPY", "code": "JP", "marketplace_id": "A1VC38T7YXB528"}}
 
     async def fake_stores(sids, *, force, stale):
         return stores
 
-    async def fake_pages(dataset, base, **kw):
+    async def fake_pages(meta, base, *, seller, **kw):
+        if seller:
+            return [], "", ""
         sid = base["sids"][0]
         amt = 100 if sid == 1 else 10000
-        return [{"asin": f"B0SID{sid:05d}", "totalSalesAmount": amt, "grossProfit": amt / 10}], "2026-11-12"
+        return [{"asin": f"B0SID{sid:05d}", "totalSalesAmount": amt, "grossProfit": amt / 10}], "2026-11-12", ""
 
     monkeypatch.setattr(store, "_stores", fake_stores)
-    monkeypatch.setattr(store, "_pages", fake_pages)
+    monkeypatch.setattr(store, "_profit_report", fake_pages)
     res = asyncio.run(store.profit())
     by = {s["store"]: s for s in res["stores"]}
     assert by["UK"]["sales"] == 100 and by["UK"]["currency"] == "GBP"
     assert by["JP"]["sales"] == 10000 and by["JP"]["currency"] == "JPY"
     # 顶层汇总里没有任何金额字段 —— 只有计数
     assert set(res["summary"]) == {"asins", "losing", "stores"}
+
+
+@pytest.mark.parametrize(("sale", "profit", "rate", "expected", "conflict"), [
+    ("100", "-179.60", "-1.796", -1.796, False),
+    (100, -1.796, "-1.796%", -.01796, False),
+    (100, 105, 1.05, 1.05, False),
+    (0, -12, 0, None, False),
+    (100, 20, "0.30", None, True),
+    (100, 20, "bad", None, True),
+    (100, 0, 0, 0, False),
+    (100, None, 0, None, False),
+])
+def test_profit_ratio_is_checked_against_amounts(sale, profit, rate, expected, conflict):
+    result = store._profit_row(dict(totalSalesAmount=sale, grossProfit=profit, grossRate=rate), _STORE)
+    assert result["margin"] == expected and result["margin_conflict"] is conflict
+    assert result["profit"] == (None if profit is None else float(profit))
+
+
+@pytest.mark.parametrize(("sales", "profit", "rate", "expected"), [
+    ("15.99", "3.66", "0.2291", .2291),
+    ("41.99", "5.18", "0.1235", .1235),
+    ("15.99", "-3.66", "-22.91%", -.2291),
+    ("-15.99", "3.66", "-0.2291", -.2291),
+    ("100", "20.01", "0.2000", .20),  # 恰好相差一分
+    ("99.99", "19.99", "0.2000", .20),
+    ("100", "20.02", "0.2000", None),
+    ("15.99", "3.66", "0.2300", None),
+    ("100", "20", "20", .20),
+    ("100", "-179.60", "-1.796", -1.796),
+    ("0", "-12", "0", None),
+])
+def test_profit_usd_uses_source_rate_within_precision(sales, profit, rate, expected):
+    row = store._profit_row(dict(totalSalesAmount=sales, grossProfit=profit, grossRate=rate),
+                            dict(_STORE, currency="USD"))
+    assert row["margin"] == expected
+    assert row["margin_conflict"] == (expected is None and sales != "0")
+    assert row["profit"] == float(profit)
+
+
+@pytest.mark.parametrize("date_key", ["dataDate", "postedDateLocale"])
+def test_profit_conflicting_usd_rate_cannot_pass_as_percent(date_key):
+    item = {"totalSalesAmount": 100, "grossProfit": .30, "grossRate": .30, date_key: "2026-12-09"}
+    result = store._profit_row(item, dict(_STORE, currency="USD"))
+    assert result["margin_conflict"] and result["margin"] is None
+
+
+def test_profit_extra_tolerance_is_limited_to_usd_report_precision():
+    r = dict(totalSalesAmount="15.99", grossProfit="3.66", grossRate="0.2291")
+    assert store._profit_row(r, _STORE)["margin_conflict"]
+    assert store._profit_row(dict(r, grossProfit="3.661"), dict(_STORE, currency="USD"))["margin_conflict"]
+
+
+@pytest.fixture
+def profit_reports(monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+    from app.core.marketplaces import store_meta
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 17, 3, tzinfo=timezone.utc).astimezone(tz)
+
+    meta = store_meta({"name": "US", "sid": 1, "marketplace_id": "ATVPDKIKX0DER"})
+    monkeypatch.setattr(lx, "_db_path", lambda: tmp_path / "cache.sqlite3")
+    lx.init_db()
+    monkeypatch.setattr(store, "datetime", Clock)
+    monkeypatch.setattr(lxd, "datetime", Clock)
+    monkeypatch.setattr(store, "_recently_failed", lambda: False)
+    monkeypatch.setattr(store, "_PROFIT_PAGE", 1)
+    calls = []
+    batch = {"seller": [], "asin": []}
+
+    async def stores(*args, **kw):
+        return {1: meta}
+
+    async def read(route, params, **kw):
+        key = route.split("/")[-2]
+        assert params["sids"] == [1] and params["endDate"] == "2026-12-15"
+        if key == "seller":
+            assert params["currencyCode"] == "USD"
+        calls.append((key, params["offset"]))
+        results = batch[key]
+        page = results[params["offset"]:params["offset"]+1]
+        if page and isinstance(page[0], Exception):
+            raise page[0]
+        return {"code": 0, "data": {"total": len(results), "records": page}}
+
+    monkeypatch.setattr(store, "_stores", stores)
+    monkeypatch.setattr(lx, "call_openapi_read", read)
+    return calls, batch
+
+
+def _profit_item(asin, sales, profit, fee, **kw):
+    return {"sid": 1, "asin": asin, "currencyCode": "USD", "totalSalesAmount": sales, "grossProfit": profit,
+            "totalAdsCost": fee, **kw}
+
+
+def test_profit_prefers_store_total_and_keeps_cached_asin(profit_reports):
+    calls, batch = profit_reports
+    batch["seller"] = [_profit_item("", 1200, -12, -5)]
+    batch["asin"] = [_profit_item("TEST01", 100, 50, -10), _profit_item("TEST02", 900, 90, 5)]
+    res = asyncio.run(store.profit())
+    card, = res["stores"]
+    assert card["source"] == "store" and card["profit"] == -12 and card["margin"] == -.01
+    assert card["start"] == "2026-12-09" and card["end"] == "2026-12-15"
+    assert [r["ads_cost"] for r in res["rows"]] == [-10, 5]
+    assert all(r["tacos"] is None for r in res["rows"])
+    assert asyncio.run(store.profit()) == res
+    cached, = store.cached_for_asin("test01")["profit"]
+    assert cached["margin"] == .5 and cached["currency"] == "USD" and cached["end"] == card["end"]
+    assert calls == [("seller", 0), ("asin", 0), ("asin", 1)]
+
+
+def test_profit_precise_product_fallback_and_zero_sales(profit_reports):
+    _, batch = profit_reports
+    batch["asin"] = [_profit_item("A", 100, 50, -1), _profit_item("B", 900, 90, .25)]
+    card, = asyncio.run(store.profit())["stores"]
+    assert card["source"] == "products" and card["store_gap"]
+    assert card["margin"] == .14 and card["profit"] == 140 and card["ads_cost"] == -.75
+    batch["asin"] = [_profit_item("A", 0, "-12.004", -1), _profit_item("B", 0, "-0.004", None)]
+    card, = asyncio.run(store.profit(force=True))["stores"]
+    assert card["profit"] == -12.008 and card["margin"] is None and card["ads_cost"] is None
+
+
+@pytest.mark.parametrize("invalid", [
+    _profit_item("A", 20, 10, 1), _profit_item("", 20, 10, 1), _profit_item("B", 20, 10, 1, sid=3),
+    _profit_item("B", 20, 10, 1, currencyCode="CNY"), _profit_item("B", 20, 10, 1, postedDateLocale="2026-12-01"),
+    _profit_item("B", 10, None, 1), lx.LingXingError("error"),
+])
+def test_incomplete_profit_never_publishes_product_sum(profit_reports, invalid):
+    _, batch = profit_reports
+    batch["asin"] = [_profit_item("A", 100, -20, -2), invalid]
+    result = asyncio.run(store.profit())
+    card, = result["stores"]
+    assert card["detail_gap"] and card["source"] == "missing" and card["profit"] is None
+    assert card["losing"] is None and result["summary"]["losing"] is None
+    assert result["rows"][0]["partial"] and result["rows"][0]["profit"] == -20
+    batch["seller"] = [_profit_item("", 100, 40, -2)]
+    card, = asyncio.run(store.profit(force=True))["stores"]
+    assert card["source"] == "store" and card["profit"] == 40 and card["detail_gap"]
+
+
+@pytest.mark.parametrize("fields", [
+    {}, {"dataDate": None}, {"dataDate": ""}, {"dataDate": "2026-12-14"},
+    {"dataDate": "2026-12-16"}, {"dataDate": "2026-12-15", "postedDateLocale": "2026-12-14"},
+])
+def test_profit_missing_or_wrong_asin_day_blocks_only_detail(profit_reports, fields):
+    _, batch = profit_reports
+    batch["seller"] = [_profit_item("", 100, 5, -1, postedDateLocale="2026-12-15")]
+    batch["asin"] = [_profit_item("TEST01", 100, 5, -1, **fields)]
+    result = asyncio.run(store.profit(days=1))
+    card, = result["stores"]
+    assert card["source"] == "store" and card["profit"] == 5 and card["detail_gap"]
+    assert card["losing"] is None and not result["rows"]
+    assert not store.cached_for_asin("TEST01")["profit"]
+
+
+def test_profit_rechecks_asin_day_in_complete_cache_and_detail(profit_reports):
+    calls, batch = profit_reports
+    batch["asin"] = [_profit_item("TEST01", "15.99", "3.66", -1, dataDate="2026-12-15", grossRate=.2291)]
+    current = asyncio.run(store.profit(days=1))
+    assert current["rows"][0]["margin"] == .2291
+    assert store.cached_for_asin("TEST01")["profit"][0]["margin"] == .2291
+    assert asyncio.run(store.profit(days=1)) == current
+    assert len(calls) == 2
+    db = lx.connect()
+    try:
+        db.execute("UPDATE lingxing_cache SET payload_json=replace(payload_json,?,?) WHERE dataset=?",
+                   ("2026-12-15", "2026-12-14", store._ASIN_CACHE))
+        db.commit()
+    finally:
+        db.close()
+    assert not store.cached_for_asin("TEST01")["profit"]
+    batch["asin"] = [lx.LingXingError("error")]
+    result = asyncio.run(store.profit(days=1))
+    assert not result["rows"] and result["stores"][0]["detail_gap"]
+
+
+def test_profit_asin_period_checks_date_when_present(profit_reports):
+    _, batch = profit_reports
+    batch["asin"] = [_profit_item("TEST01", 20, 5, -1, dataDate="2026-12-15")]
+    assert asyncio.run(store.profit(days=7))["rows"]
+    batch["asin"][0]["dataDate"] = "2026-12-08"
+    assert asyncio.run(store.profit(days=3))["stores"][0]["detail_gap"]
+
+
+def test_profit_stale_cache_is_scoped_to_exact_window(profit_reports):
+    _, batch = profit_reports
+    batch["asin"] = [_profit_item("A", 100, 10, -1)]
+    asyncio.run(store.profit())
+    batch["asin"] = [lx.LingXingError("error")]
+    stale = asyncio.run(store.profit(force=True))
+    assert stale["stale"] and stale["rows"][0]["partial"] and stale["stores"][0]["profit"] is None
+    reopened = asyncio.run(store.profit())
+    assert reopened["stale"] and reopened["stores"][0]["profit"] is None
+    assert not asyncio.run(store.profit(force=True, days=1))["rows"]
 
 
 def test_falls_back_to_cache_and_says_why(monkeypatch):

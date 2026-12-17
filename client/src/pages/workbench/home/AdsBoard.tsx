@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchAdsBoard, fetchHourly,
   type AdsBoard as AdsBoardData, type AdjustIntent, type Campaign,
-  type HourlyResult, type Metrics,
+  type HourlyResult,
 } from "../../../api/cockpit";
 import AdjustDrawer from "./AdjustDrawer";
 import { errText } from "../../../lib/errText";
@@ -159,6 +159,39 @@ function CampaignRow({ c, onAdjust, onHourly }: {
 
 type StoreOpt = { sid: number; store: string; marketplace: string };
 
+function ReportGaps({ board }: { board: AdsBoardData }) {
+  const affected = board.coverage?.filter(s => s.gaps.length);
+  if (!affected?.length) return null;
+  const names = (period: "current" | "previous" | "today") =>
+    affected.filter(s => s.gaps.some(g => g.period === period)).map(s => s.store || `店铺 ${s.sid}`).join("、");
+  const current = names("current"), previous = names("previous"), today = names("today");
+  const messages: string[] = [];
+  if (current) {
+    messages.push(`${current} 的本期活动报表未取全，暂停合计和整体排名。`
+      + (board.by_store.length ? "仅显示报表完整的店铺及建议。" : "暂不提供调整建议。"));
+  } else if (previous) {
+    messages.push(`${previous} 的上期活动报表未取全，暂停相关环比。`);
+  }
+  if (today && today !== current) messages.push(`${today} 今日数据不全，暂不显示预算进度和建议。`);
+  return (
+    <Notice tone="warn">
+      {messages.join("")}
+      {affected.map(s => {
+        const history = s.gaps.flatMap(g => g.prior ? [{ date: g.date, ...g.prior }] : []);
+        const days = s.verified ?? [];
+        if (!history.length && !days.length) return null;
+        return (
+          <details key={s.sid}>
+            <summary>{s.store} · 查看可核实的金额</summary>
+            {days.map(d => <div key={d.date}>{d.date}　花费 {fmtMoney(d.spend, s.currency)}　销售额 {fmtMoney(d.sales, s.currency)}</div>)}
+            {history.map(d => <div key={d.date}>{d.date}（上次完整记录，{new Date(d.synced_at).toLocaleString("zh-CN")} 取得）　花费 {fmtMoney(d.spend, s.currency)}　销售额 {fmtMoney(d.sales, s.currency)}</div>)}
+          </details>
+        );
+      })}
+    </Notice>
+  );
+}
+
 export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
   const [board, setBoard] = useState<AdsBoardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -174,6 +207,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
   const [showNotes, setShowNotes] = useState(false);
   const [allIssues, setAllIssues] = useState(false);
   const hourRef = useRef<HTMLDivElement>(null);
+  const request = useRef(0);
 
   /**
    * 选店要让**后端**按这家店重算，而不是前端过滤：
@@ -182,16 +216,19 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
    *  · 活动表是全局 top 25，前端过滤会把这家店排在 25 名以外的活动全丢掉。
    */
   const load = (force = false) => {
+    const id = ++request.current;
+    setBoard(null); setHourly(null); setDrawer(null); setHourlyBusy(false);
     setLoading(true); setError("");
     fetchAdsBoard({ days, force, sids: store === "all" ? "" : String(store) })
       .then(b => {
+        if (id !== request.current) return;
         setBoard(b);
         if (store === "all") {
-          setStores(b.by_store.map(s => ({ sid: s.sid, store: s.store, marketplace: s.marketplace })));
+          setStores((b.coverage ?? b.by_store).map(s => ({ sid: s.sid, store: s.store, marketplace: s.marketplace })));
         }
       })
-      .catch(e => setError(errText(e, "加载失败")))
-      .finally(() => setLoading(false));
+      .catch(e => { if (id === request.current) setError(errText(e, "加载失败")); })
+      .finally(() => { if (id === request.current) setLoading(false); });
   };
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [days, store]);
@@ -201,16 +238,20 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
     () => Object.fromEntries(campaigns.map(c => [c.campaign_id, c.name])), [campaigns]);
 
   const showHourly = async (c: Campaign) => {
+    const id = request.current;
     setHourlyBusy(true);
     try {
-      setHourly(await fetchHourly(c.sid, [c.campaign_id]));
+      const result = await fetchHourly(c.sid, [c.campaign_id]);
+      if (id !== request.current) return;
+      setHourly(result);
       requestAnimationFrame(() => hourRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
     } catch (e: any) {
-      setError(errText(e, "小时数据取不到"));
-    } finally { setHourlyBusy(false); }
+      if (id === request.current) setError(errText(e, "小时数据取不到"));
+    } finally { if (id === request.current) setHourlyBusy(false); }
   };
 
-  const t = board?.totals as Metrics | undefined;
+  const t = board?.totals;
+  const partial = board?.coverage?.some(s => s.gaps.some(g => g.period === "current"));
   const target = store === "all"
     ? (board?.by_store?.length === 1 ? board.by_store[0].target : undefined)
     : board?.by_store?.find(s => s.sid === store)?.target;
@@ -276,13 +317,10 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
       <LingXingGate error={error} />
       {loading && !board && <Card><Skeleton rows={4} height={22} /></Card>}
 
-      {board && (
-        <div className={loading ? "ads-stale" : undefined}>
-          <StatGroup items={kpis} cols={6} />
-        </div>
-      )}
+      {board && <ReportGaps board={board} />}
+      {t && <StatGroup items={kpis} cols={6} />}
 
-      {notes.length > 0 && (
+      {!partial && notes.length > 0 && (
         <Notice tone={mixed ? "warn" : "neutral"}
                 action={notes.length > 1 && (
                   <Button size="sm" kind="ghost" onClick={() => setShowNotes(v => !v)}>
@@ -317,7 +355,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
         </section>
       )}
 
-      {!loading && campaigns.length === 0 && !error && (
+      {!loading && !partial && campaigns.length === 0 && !error && (
         <Card>
           <EmptyState icon="ad-waste" title="这段时间没有广告数据"
             desc="活动都在归档或暂停，或者这段时间没有投放。未开通广告的店铺已自动跳过。" />
@@ -325,7 +363,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
       )}
 
       {campaigns.length > 0 && (
-        <Card title="活动" desc={`按花费排序 · 前 ${campaigns.length} 个 · ACOS 后面是这个活动自己的目标`} flush>
+        <Card title="活动" desc={partial ? "仅含本期报表完整的店铺" : `按花费排序 · 前 ${campaigns.length} 个 · ACOS 后面是这个活动自己的目标`} flush>
           <div className="dsx-table-wrap">
             <table className="dsx-table ads-tbl">
               <thead>
@@ -356,8 +394,8 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
         </div>
       )}
 
-      {(board?.by_store?.length ?? 0) > 1 && (
-        <Card title="分店对比" desc="各店本币，不跨币种汇总；点店名只看这家" flush>
+      {(board?.by_store?.length ?? 0) > (partial ? 0 : 1) && (
+        <Card title={partial ? "报表完整的店铺" : "分店对比"} desc="各店本币，不跨币种汇总；点店名只看这家" flush>
           <div className="dsx-table-wrap">
             <table className="dsx-table ads-tbl">
               <thead>

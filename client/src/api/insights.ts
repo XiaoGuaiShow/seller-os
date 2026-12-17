@@ -72,16 +72,24 @@ export interface ProfitRow {
   ads_cost: number | null;
   profit: number | null;
   margin: number | null;
+  margin_conflict?: boolean;
+  partial?: boolean;
+  start?: string;
+  end?: string;
+  synced_at?: string;
   tacos: number | null;
 }
 
 export interface ProfitResult {
   rows: ProfitRow[];
   stores: (StoreSummaryRow & {
-    asins?: number; sales?: number; ads_cost?: number; profit?: number;
-    margin?: number | null; tacos?: number | null; losing?: number;
+    asins?: number; sales?: number | null; ads_cost?: number | null; profit?: number | null;
+    source?: "store" | "products" | "missing";
+    start?: string; end?: string; detail_synced_at?: string;
+    store_gap?: string; detail_gap?: string; margin_conflict?: boolean;
+    margin?: number | null; tacos?: number | null; losing?: number | null;
   })[];
-  summary: { asins: number; losing: number; stores: number };
+  summary: { asins: number; losing: number | null; stores: number };
   window: string;
   days: number;
   stale: string;
