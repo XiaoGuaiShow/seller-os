@@ -3,7 +3,7 @@ import { useFabAvoid } from "../../../lib/fabPosition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchAdsBoard, fetchHourly,
-  type AdsBoard as AdsBoardData, type AdjustIntent, type Campaign,
+  type AdsBoard as AdsBoardData, type AdsCurrency, type AdjustIntent, type Campaign,
   type HourlyResult,
 } from "../../../api/cockpit";
 import AdjustDrawer from "./AdjustDrawer";
@@ -12,7 +12,7 @@ import { fmtMoney } from "../lingxingCurrency";
 import LingXingGate from "./LingXingGate";
 import TrendChart from "../../../components/TrendChart";
 import {
-  Button, Card, Delta as DsDelta, EmptyState, InsightCard, Meter, Notice, Pill, Segmented, Select, Skeleton, StatGroup, TableScroll,
+  Button, Card, Delta as DsDelta, EmptyState, InfoTip, InsightCard, Meter, Notice, Pill, Segmented, Select, Skeleton, StatGroup, TableScroll,
   type InsightTone, type MetricItem,
 } from "../../../components/ds";
 import Flag from "../../../components/Flag";
@@ -199,6 +199,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [days, setDays] = useState(7);
+  const [currency, setCurrency] = useState<AdsCurrency>();
   const [store, setStore] = useState<number | "all">("all");
   // 店铺下拉的选项单独存：选中某店后后端只回这一家，不能再从 board.by_store 取选项。
   const [stores, setStores] = useState<StoreOpt[]>([]);
@@ -221,9 +222,13 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
     const id = ++request.current;
     setBoard(null); setHourly(null); setDrawer(null); setHourlyBusy(false);
     setLoading(true); setError("");
-    fetchAdsBoard({ days, force, sids: store === "all" ? "" : String(store) })
+    fetchAdsBoard({ days, force, currency, sids: store === "all" ? "" : String(store) })
       .then(b => {
         if (id !== request.current) return;
+        if (b.scope.store_count > 1 && (!b.exchange || !b.currency || (currency && b.currency !== currency))) {
+          setError("未收到指定币种的广告汇总，请确认看板服务已更新。");
+          return;
+        }
         setBoard(b);
         if (store === "all") {
           setStores((b.coverage ?? b.by_store).map(s => ({ sid: s.sid, store: s.store, marketplace: s.marketplace })));
@@ -233,7 +238,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
       .finally(() => { if (id === request.current) setLoading(false); });
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [days, store]);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [days, store, currency]);
 
   const campaigns = board?.by_campaign ?? [];
   const campaignNames = useMemo(
@@ -258,42 +263,22 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
     ? (board?.by_store?.length === 1 ? board.by_store[0].target : undefined)
     : board?.by_store?.find(s => s.sid === store)?.target;
 
-  /**
-   * 全部店铺是不是同一种币。
-   *
-   * **后端的 totals 是各店直接相加的** —— 店铺币种不同时那个数字是把美元和欧元
-   * 加在一起，本身没有意义。所以：只有全场同币时才给它标符号；一旦跨币种，
-   * 顶部合计不标符号并明说不能当钱看，准确的口径去看下面的分店表（各店本币）。
-   * 领星大盘当年写的"各店本币，不跨币种汇总"就是这个意思，合并过来不能丢。
-   */
-  const currencies = useMemo(
-    () => Array.from(new Set((board?.by_store ?? []).map(s => s.currency).filter(Boolean))),
-    [board]);
-  const oneCur = currencies.length === 1 ? currencies[0] : undefined;
-  const mixed = currencies.length > 1;
-  const amountNote = mixed ? {
-    notice: <>跨币种<br />仅看趋势</>,
-    hint: `跨 ${currencies.join(" / ")} 直接相加，只看趋势。准确金额见「分店对比」`,
-  } : {};
-
-  const notes: string[] = [];
-  if (mixed) notes.push(`所选店铺横跨 ${currencies.join(" / ")} ${currencies.length} 种货币，顶部花费 / 销售额 / CPC 是直接相加的，只能看涨跌，不能当金额读。按店的准确数字见「分店对比」。`);
-  if (store === "all" && (board?.by_store?.length ?? 0) > 1) {
-    const withTarget = board!.by_store.filter(s => s.target?.note);
-    withTarget.forEach(s => notes.push(`${s.store}：${s.target.note}`));
-  } else if (target?.note) {
-    notes.push(target.note);
-  }
+  const multiStore = store === "all" && stores.length > 1;
+  const summaryCurrency = currency ?? board?.currency;
+  const missing = board?.exchange?.missing;
+  const unranked = !!missing?.current.length;
   const skipped = board?.scope.skipped ?? [];
-  if (skipped.length) notes.push(`已跳过 ${skipped.map(s => `${s.name}（${s.reason}）`).join("、")}`);
+  const notes = [...new Set((board?.by_store ?? []).map(s => s.target?.note).filter(Boolean))];
+  const showDetails = notes.length > 0 || skipped.length > 0;
+  const money = (value: number | null | undefined) => fmtMoney(value, board?.currency);
 
   const kpis: MetricItem[] = [
-    { key: "spend", color: "var(--viz-ads)", label: "广告花费", icon: "wallet", value: fmtMoney(t?.spend, oneCur), delta: deltaItem(board?.delta.spend_pct, true), ...amountNote },
-    { key: "sales", color: "var(--viz-sales)", label: "广告销售额", icon: "trend-up", value: fmtMoney(t?.sales, oneCur), delta: deltaItem(board?.delta.sales_pct), ...amountNote },
+    { key: "spend", color: "var(--viz-ads)", label: "广告花费", icon: "wallet", value: money(t?.spend), delta: deltaItem(board?.delta.spend_pct, true) },
+    { key: "sales", color: "var(--viz-sales)", label: "广告销售额", icon: "trend-up", value: money(t?.sales), delta: deltaItem(board?.delta.sales_pct) },
     { key: "orders", color: "var(--viz-sales)", label: "订单", icon: "orders", value: num(t?.orders), delta: deltaItem(board?.delta.orders_pct) },
     { key: "acos", color: "var(--viz-ads)", label: "ACOS", icon: "percent", value: pct(t?.acos), hint: target?.note || "",
       delta: deltaItem(board?.delta.acos_delta != null ? board.delta.acos_delta * 100 : null, true, " 个点") },
-    { key: "cpc", color: "var(--viz-ads)", label: "CPC", icon: "coins", value: fmtMoney(t?.cpc, oneCur), ...amountNote },
+    { key: "cpc", color: "var(--viz-ads)", label: "CPC", icon: "coins", value: money(t?.cpc) },
     { key: "clicks", color: "var(--viz-traffic)", label: "点击", icon: "click", value: num(t?.clicks) },
   ];
   const issues = board?.anomalies ?? [];
@@ -312,8 +297,30 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
             <Select<string> icon="store" value={String(store)} onChange={(v) => setStore(v === "all" ? "all" : Number(v))}
               options={[{ value: "all", label: "全部店铺" }, ...groupedStoreOptions(stores, (x) => String(x.sid))]} />
           )}
+          {multiStore && (summaryCurrency === "USD" || summaryCurrency === "CNY") && (
+            <div className="ads-currency">
+              <Select<AdsCurrency> value={summaryCurrency} onChange={setCurrency}
+                options={[{ value: "USD", label: "美元 USD" }, { value: "CNY", label: "人民币 CNY" }]} />
+              <InfoTip>
+                按各店报表所属月份的领星「我的汇率」折算花费和销售额，再计算 ACOS、CPC 和环比。活动和分店明细保留本币。
+                {!!board?.exchange?.months.length && <>
+                  <br />每单位原币折合人民币
+                  {board.exchange.months.map(({ account, month, rates }) => (
+                    <span className="ads-fx-month" key={account + month}>
+                      {month} · {account}<br />
+                      {Object.entries(rates).filter(([code]) => code !== "CNY")
+                        .map(([code, rate]) => code + " " + Number(rate)).join(" · ")}
+                    </span>
+                  ))}
+                </>}
+              </InfoTip>
+            </div>
+          )}
         </div>
         <div className="dsx-toolbar-end">
+          {showDetails && <Button size="sm" kind="ghost" onClick={() => setShowNotes(v => !v)}>
+            {showNotes ? "收起说明" : "投放说明"}{skipped.length ? ` · 已跳过 ${skipped.length} 店` : ""}
+          </Button>}
           {board?.generated_at && !loading && <span className="ads-asof">更新于 {hhmm(board.generated_at)}</span>}
           <Button icon="regenerate" onClick={() => load(true)} disabled={loading}>{loading ? "刷新中…" : "刷新"}</Button>
         </div>
@@ -324,16 +331,18 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
 
       {board && <ReportGaps board={board} />}
       {t && <StatGroup items={kpis} cols={6} />}
-
-      {!partial && notes.length > 0 && (
-        <Notice tone={mixed ? "warn" : "neutral"}
-                action={notes.length > 1 && (
-                  <Button size="sm" kind="ghost" onClick={() => setShowNotes(v => !v)}>
-                    {showNotes ? "收起" : `还有 ${notes.length - 1} 条`}
-                  </Button>
-                )}>
-          {notes[0]}
-          {showNotes && notes.slice(1).map((n, i) => <div key={i} className="ads-note-line">{n}</div>)}
+      {missing && (unranked || !!missing.previous.length) && (
+        <Notice tone="warn">
+          {unranked && <div>本期缺少领星汇率（{missing.current.join("、")}），暂停金额、ACOS、CPC 和跨店排名。分店仍显示本币。</div>}
+          {!!missing.previous.length && <div>上期缺少领星汇率（{missing.previous.join("、")}），暂停金额和 ACOS 环比。</div>}
+        </Notice>
+      )}
+      {showNotes && showDetails && (
+        <Notice tone="neutral">
+          {notes.length === 1 ? notes[0] : board?.by_store.map(s => s.target?.note && (
+            <div className="ads-note-line" key={s.sid}>{s.store} · {s.target.note}</div>
+          ))}
+          {!!skipped.length && <div>已跳过 {skipped.map(s => `${s.name}（${s.reason}）`).join("、")}</div>}
         </Notice>
       )}
 
@@ -368,7 +377,9 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
       )}
 
       {campaigns.length > 0 && (
-        <Card title="活动" desc={partial ? "仅含本期报表完整的店铺" : `按花费排序 · 前 ${campaigns.length} 个 · ACOS 后面是这个活动自己的目标`} flush>
+        <Card title="活动" desc={partial ? "仅含本期报表完整的店铺"
+          : unranked ? `按店铺列出 ${campaigns.length} 个活动 · 金额为各店本币`
+          : `按${multiStore ? " " + board?.currency + " " : ""}花费排序 · 前 ${campaigns.length} 个 · 金额为各店本币`} flush>
           <TableScroll>
             <table className="dsx-table ads-tbl">
               <thead>
@@ -400,7 +411,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
       )}
 
       {(board?.by_store?.length ?? 0) > (partial ? 0 : 1) && (
-        <Card title={partial ? "报表完整的店铺" : "分店对比"} desc="各店本币，不跨币种汇总；点店名只看这家" flush>
+        <Card title={partial ? "报表完整的店铺" : "分店对比"} desc="按店铺本币展示 · 点击店名查看单店数据" flush>
           <TableScroll>
             <table className="dsx-table ads-tbl">
               <thead>

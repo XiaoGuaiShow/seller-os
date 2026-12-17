@@ -144,14 +144,24 @@ export interface AdsTarget {
   note: string;
 }
 
+export type AdsCurrency = "USD" | "CNY";
+type AdsSummary = Omit<Metrics, "spend" | "sales"> & {
+  spend: number | null; sales: number | null;
+};
+
 export interface AdsBoard {
   generated_at: string;
   source: string;
+  currency: string;
+  exchange: {
+    months: { account: string; month: string; rates: Record<string, string> }[];
+    missing: { current: string[]; previous: string[] };
+  };
   scope: {
     sids: number[]; days: number; store_count: number;
     skipped: { sid: number; name: string; reason: string }[];
   };
-  totals: Metrics | null;
+  totals: AdsSummary | null;
   coverage?: {
     sid: number; store: string; marketplace: string; currency: string;
     gaps: {
@@ -160,7 +170,7 @@ export interface AdsBoard {
     }[];
     verified?: (Metrics & { date: string })[];
   }[];
-  prev_totals: Metrics | null;
+  prev_totals: AdsSummary | null;
   delta: {
     spend_pct: number | null; sales_pct: number | null;
     orders_pct: number | null; acos_delta: number | null;
@@ -168,16 +178,17 @@ export interface AdsBoard {
   by_store: (Metrics & { sid: number; store: string; marketplace: string; currency: string; target: AdsTarget })[];
   by_campaign: Campaign[];
   campaign_count: number;
-  trend: (Metrics & { date: string })[];
+  trend: (AdsSummary & { date: string })[];
   anomalies: Anomaly[];
   errors: { source: string; error: string }[];
 }
 
 export async function fetchAdsBoard(opts: {
-  sids?: string; days?: number; top?: number; force?: boolean;
+  sids?: string; days?: number; top?: number; force?: boolean; currency?: AdsCurrency;
 } = {}) {
   const { data } = await api.get<AdsBoard>("/cockpit/ads", {
-    params: { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25, force: opts.force ?? false },
+    params: { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25, force: opts.force ?? false,
+      currency: opts.currency },
     timeout: 300000,
   });
   return data;

@@ -224,3 +224,17 @@ def test_token_files_are_per_account(_isolated):
     assert lo._load_token(b)["access_token"] == "B"
     assert (_isolated / "lingxing_token.json").exists()
     assert (_isolated / f"lingxing_token.{b.id}.json").exists()
+
+
+def test_account_month_rates_cannot_fan_out_or_override_sid(fake_call):
+    second = _add()
+    route = "/erp/sc/routing/finance/currency/currencyMonth"
+    params = {"date": "2026-12"}
+    asyncio.run(lx.call_openapi_read(route, params, read_account=second.id))
+    with pytest.raises(lx.LingXingError):
+        asyncio.run(lx.call_openapi_read(route, params, read_account="deleted"))
+    with pytest.raises(lx.LingXingError):
+        asyncio.run(lx.call_openapi_read(route, dict(params, sid=1), read_account=second.id))
+    with pytest.raises(lx.LingXingError):
+        asyncio.run(lx.call_openapi_read("/basicOpen/settings/exchangeRate/update", params, read_account=second.id))
+    assert fake_call == [(second.id, route, params)]
