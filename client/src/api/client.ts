@@ -1,10 +1,24 @@
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 
 export const api = axios.create({
   baseURL: "/api",
   withCredentials: true,
   timeout: 30000,
 });
+
+// 经过 Cloudflare 的业务错误也有 Server 和 CF-Ray，不能凭这两个头或状态码跳过排查。
+function isCloudflareGatewayError({ status, data, headers }: AxiosResponse): boolean {
+  if (status !== 502 && status !== 504 && !(status >= 520 && status <= 526)) return false;
+  if (headers?.["x-request-id"] || data?.error || data?.error_info) return false;
+
+  // Cloudflare 的结构化 5xx 响应。校验 HTTP 与正文，避免误判业务返回的上游错误。
+  if (data && typeof data === "object") {
+    return data.cloudflare_error === true && data.status === status && data.error_code === status;
+  }
+  if (headers?.["cf-error-origin"] && headers?.["cf-error-type"]) return true;
+  return typeof data === "string" && /^text\/html\b/i.test(String(headers?.["content-type"] ?? "")) &&
+    data.includes('id="cf-error-details"') && data.includes("Cloudflare Ray ID:");
+}
 
 // If a request returns 401, redirect to login.
 api.interceptors.response.use(
@@ -15,11 +29,9 @@ api.interceptors.response.use(
         window.location.href = "/login";
       }
     }
-    // Auto bug-fix hook: a 5xx means a feature/tool operation failed on the
-    // server. Hand it to the repair sink (a no-op unless the feature is on for
-    // an admin). Lazy import to avoid a load-order cycle with autofix.ts.
+    // 只跳过网关错误的 AI 修复提示，仍把原始失败交给页面处理。
     const status = err.response?.status;
-    if (status && status >= 500) {
+    if (status && status >= 500 && !isCloudflareGatewayError(err.response)) {
       import("./autofix").then(({ reportApiError }) => {
         reportApiError({
           endpoint: err.config?.url || "",

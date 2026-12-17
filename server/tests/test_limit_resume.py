@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from app.core.errors import ServiceError
 from app.services.agent_backends import limits
 from app.services.agent_backends.claude import _StreamJson
 from app.services.agent_backends.codex import _Events
@@ -487,13 +488,48 @@ def test_codex_device_login_output_is_parsed():
     assert CodexAccounts().parse_login(out.split("2.")[0]) is None      # 码还没打印出来
 
 
-FAKE_CODEX = '''#!{py}
+def test_codex_device_login_strips_terminal_colors_before_matching():
+    # Codex 0.178.0 即使在 NO_COLOR=1 下也会给链接和设备码加颜色。
+    url = "https://auth.openai.com/codex/device"
+    output = (f"   \x1b[94m{url}\x1b[0m\n\n"
+              "2. Enter this one-time code \x1b[90m(expires in 15 minutes)\x1b[0m\n"
+              "   \x1b[94mAB12-CD34E\x1b[0m\n")
+    parse = CodexAccounts().parse_login
+    assert parse(output.split("CD34E")[0]) is None
+    assert parse(output) == {"url": url, "user_code": "AB12-CD34E"}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="假命令行用 shebang 脚本")
+@pytest.mark.parametrize("has_link", [False, True])
+def test_device_login_failure_does_not_echo_cli_output(home, tmp_path, monkeypatch, has_link):
+    from app.services.cli_accounts import login
+
+    p = tmp_path / "codex"
+    link = "https://auth.openai.com/codex/device" if has_link else ""
+    p.write_text(f"#!{sys.executable}\nprint({link!r})\nprint('AB12-CD34E')\n"
+                 "print('private diagnostic')\nraise SystemExit(1)\n")
+    p.chmod(0o755)
+    monkeypatch.setattr(registry, "binary_of", lambda pid: str(p))
+
+    async def go():
+        with pytest.raises(ServiceError) as exc:
+            started = await service.login_start("codex")
+            await service.login_finish(started["login_id"], "", provider="codex")
+        assert exc.value.status_code == (400 if has_link else 502)
+        assert "AB12-CD34E" not in exc.value.detail
+        assert "private diagnostic" not in exc.value.detail
+        assert login.open_count() == 0
+
+    _run(go())
+
+
+FAKE_CODEX = r'''#!{py}
 import json, os, sys, time
 d = os.environ["CODEX_HOME"]
 print("1. Open this link in your browser and sign in to your account")
-print("   https://auth.openai.com/codex/device")
+print("   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m")
 print("2. Enter this one-time code (expires in 15 minutes)")
-print("   AB12-CD34E", flush=True)
+print("   \x1b[94mAB12-CD34E\x1b[0m", flush=True)
 time.sleep(0.6)
 json.dump({auth}, open(os.path.join(d, "auth.json"), "w"))
 print("Successfully logged in")
@@ -517,6 +553,7 @@ def test_codex_device_login_polls_until_done_and_takes_over_when_logged_out(home
 
     async def go():
         started = await service.login_start("codex")
+        assert started["url"] == "https://auth.openai.com/codex/device"
         assert started["kind"] == "device" and started["user_code"] == "AB12-CD34E" and "设备码" in started["hint"]
         for _ in range(40):
             out = await service.login_finish(started["login_id"], "", provider="codex")

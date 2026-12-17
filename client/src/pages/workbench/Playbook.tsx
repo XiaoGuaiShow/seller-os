@@ -251,7 +251,7 @@ export default function Playbook() {
   };
 
   useEffect(() => {
-    if (phase !== "done" || !report) return;
+    if (!stream.shouldSave) return;
     const ts = Date.now();
     const apiEntry: HistoryEntry = {
       id: ts.toString(),
@@ -262,7 +262,7 @@ export default function Playbook() {
     saveHistoryEntry(apiEntry).catch(() => {});
     setHistory((prev) => [toLocal(apiEntry), ...prev].slice(0, 60));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [stream.shouldSave]);
 
   const handleLoadHistory = (entry: LocalHistoryEntry) => {
     setJobId(null);

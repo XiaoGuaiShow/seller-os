@@ -103,6 +103,8 @@ class CodexAccounts:
         return [binary, "login", "--device-auth"]
 
     def parse_login(self, output: str) -> Optional[Dict[str, str]]:
+        # 即使设置了 NO_COLOR，CLI 仍会在链接末尾和设备码前后打印颜色控制符。
+        output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output)
         url = _DEVICE_URL.search(output)
         if not url:
             return None
