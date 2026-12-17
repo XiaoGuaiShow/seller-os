@@ -307,6 +307,7 @@ POST /api/cockpit/ads/adjust/{tid}/reject | cockpit.adjust_reject | R2 | 驳回�
 GET /api/cockpit/status | cockpit.status | R0 | 驾驶舱状态 | 数据来源和上次刷新时间
 POST /api/cockpit/sync | cockpit.sync | R1 | 刷新驾驶舱 | 手动预热一次数据 | L
 GET /api/store/inventory | store.inventory | R0 | 库存与补货 | 断货/快断货/冗余与 FBA 覆盖缺口 | legacy=store_inventory
+GET /api/store/inventory/supply | store.inventory_supply | R4 | 库存页分仓与采购明细 | 仅供管理员在库存页核对仓库、采购单和领星建议，不向对话提供整批明细
 GET /api/store/profit | store.profit | R0 | ASIN 利润 | 按 ASIN 的毛利 | legacy=store_profit
 GET /api/asin/{asin} | asin.detail | R0 | ASIN 全景 | 一个 ASIN 在各板块的全部数据（监控、审计、报告、Listing 项目）
 GET /api/inbox | inbox.list | R0 | 收件箱 | 待处理事项：审批、任务失败、工单、告警

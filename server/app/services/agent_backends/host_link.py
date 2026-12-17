@@ -13,7 +13,7 @@ import time
 from app.core.config import settings
 
 LIMIT = 1024 * 1024
-FRESH = 150
+FRESH = 390  # 覆盖 300 秒单次执行和下一次心跳。实际发送前宿主仍逐次核对身份。
 
 
 def root() -> Path:
@@ -81,6 +81,8 @@ async def serve():
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(stdin), sys.stdin.buffer)
     busy = asyncio.Lock()
     closed = asyncio.Event()
+    synced = asyncio.Event()
+    synced.set()
 
     async def exchange(payload, reader=None):
         sys.stdout.buffer.write(line(payload))
@@ -96,7 +98,7 @@ async def serve():
             result = json.loads(await reply)
             if result.get("id") != payload.get("id"):
                 raise ValueError("out of order")
-            if "items" in result:
+            if result.get("items"):
                 raw = line({"at": time.time(), "items": result.pop("items")})
                 with tempfile.NamedTemporaryFile(dir=root(), delete=False) as tmp:
                     tmp.write(raw)
@@ -113,6 +115,9 @@ async def serve():
     async def handle(reader, writer):
         try:
             data = json.loads(await asyncio.wait_for(reader.readuntil(), 4))
+            # 只等待正在进行的目录刷新。并发的文本请求仍拒绝排队。
+            if data.get("action") == "text" and not synced.is_set():
+                await asyncio.wait_for(synced.wait(), 11)
             if busy.locked() or closed.is_set():
                 answer = {"error": "busy"}
             elif data.get("action") not in ("sync", "text"):
@@ -140,7 +145,11 @@ async def serve():
                 except TimeoutError:
                     if not busy.locked():
                         async with busy:
-                            await asyncio.wait_for(exchange({"action": "sync"}), 40)
+                            synced.clear()
+                            try:
+                                await asyncio.wait_for(exchange({"action": "sync"}), 40)
+                            finally:
+                                synced.set()
     finally:
         endpoint().unlink(missing_ok=True)
         lock.close()
