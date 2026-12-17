@@ -344,8 +344,8 @@ function InvRow({ g, store, open, toggle, transfers, transferError, loading, sup
           {g.awd.map((a, i) => <p key={i}>{a.name} #{a.wid} · 店铺 #{a.sid}<br/>
             可用 {fmtNum(a.available)}　待发货 {fmtNum(a.reserved)}<br/>
             实际在途 {fmtNum(a.inbound)}　标发在途 {fmtNum(a.marked)}　转 FBA 在途 {fmtNum(a.to_fba)}</p>)}
-          {g.warehouses.filter(w => w.kind !== 1).map((w, i) => <p key={i}>{w.name} #{w.wid} · {w.kind === 6 ? "AWD" : "其他海外仓"}
-            {w.kind === 3 && <> 可用 {fmtNum(w.available)}</>}　锁定 {fmtNum(w.locked)}　调拨在途 {fmtNum(w.transfer)}</p>)}
+          {g.warehouses.filter(w => w.kind !== 1).map((w, i) => <p key={i}>{w.name} #{w.wid} · {w.kind === 6 ? "AWD" : "其他海外仓"}<br/>
+            {w.kind === 3 && <>可用 {fmtNum(w.available)}　</>}锁定 {fmtNum(w.locked)}　调拨在途 {fmtNum(w.transfer)}</p>)}
           {awd && <small>{transferError || transfers?.warnings.join("。") || (transfers ? "备货单更新 " + fmtWhen(transfers.sources.transfers.synced_at) : "正在读取备货单…")}</small>}
           {ows?.map((o, i) => <p key={i}>{o.order} · 备货 {fmtNum(o.sent)}　已收 {fmtNum(o.received)}　预计到货 {o.due || "待核"}</p>)}
           {awd && ows?.length === 0 && <small>未匹配到待收货的 AWD 备货单</small>}
