@@ -165,13 +165,15 @@ async def ingest_url(url: str, *, source: str, project_id: str = "") -> dict | N
         return None
 
 
-def _nearest_size(raw: bytes) -> str:
+def _nearest_size(raw: bytes, *, local: bool = False) -> str:
     """Map the source aspect ratio to a gpt-image-2 supported size, preserving
     orientation so the translated image keeps the original proportions."""
     try:
         from PIL import Image  # Pillow is a project dependency
         with Image.open(BytesIO(raw)) as im:
             w, h = im.size
+        if local:
+            return f"{w}x{h}"  # 本机仅作为构图提示，避免把宽幅图强行改为 3:2
         ratio = w / h if h else 1.0
         if ratio > 1.2:
             return "1536x1024"
@@ -398,7 +400,7 @@ async def translate_image(body: TranslateReq):
     ext = _ext_for(raw)
     mime = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}.get(ext, "image/png")
     data_uri = f"data:{mime};base64,{_b64.b64encode(raw).decode()}"
-    size = _nearest_size(raw)
+    size = _nearest_size(raw, local=_im.is_local(target))
     folder_id = (row["folder_id"] if "folder_id" in row.keys() else "") or ""
 
     # 网页对本机按语言分开发起请求，避免累计超出代理超时。其他调用方也不能并发占用宿主。
