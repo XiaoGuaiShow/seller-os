@@ -231,7 +231,7 @@ async def login_start(pid: str) -> Dict[str, Any]:
         raise ServiceError(400, why)
     binary = registry.binary_of(pid)
     if not binary:
-        raise ServiceError(400, f"本机没装 {adapter.label}")
+        raise ServiceError(400, f"服务端未安装 {adapter.label}")
     return await login.start(adapter, binary)
 
 

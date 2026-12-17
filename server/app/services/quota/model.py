@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 # 失败种类 → (给人看的说法, 下一步)。{label} / {login} 由适配器填。
 ERRORS: Dict[str, tuple[str, str]] = {
-    "not_installed": ("本机没装 {label}", "装好并登录后点「刷新」"),
+    "not_installed": ("未安装 {label}", "装好并登录后点「刷新」"),
     "not_logged_in": ("{label} 没登录", "请管理员在运行 SellerOS 的环境中执行 {login}"),
     "auth_expired": ("{label} 的登录失效了", "请管理员在运行 SellerOS 的环境中执行 {login} 重新登录"),
     "unsupported": ("这个版本的 {label} 读不了额度", "升级 {label} 后再刷新"),

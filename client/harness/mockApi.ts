@@ -2302,7 +2302,7 @@ function GA_VIEW() {
   });
   const items = [
     row("ivyea", "SellerAgent", { version: "1.16.12", model: "deepseek-flash", capabilities: caps(true, true) }),
-    row("local-codex", "Codex · 本机", { account: "当前 · Pro", models: ["example-alpha", "example-beta"],
+    row("local-codex", "Codex", { account: "当前 · Pro", models: ["example-alpha", "example-beta"],
       shared_layer: false, capabilities: { ...caps(false), local_text: true, tools: false } }),
     row("claude", "Claude Code", { version: "2.1.337", account: "Claude 账号" }),
     row("codex", "Codex", { version: "0.142.5", logged_in: false, ready: false,
