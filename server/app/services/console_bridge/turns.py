@@ -101,6 +101,21 @@ def _session_dir(session_id: str) -> str:
 
 async def _attempt(q: asyncio.Queue, frames: TurnFrames, backend: Any, req: ChatRequest) -> None:
     """跑一遍。撞上限抛 AgentError(kind=limit)，由 _produce 决定换号重来还是排队到重置。"""
+    command = req.message.strip().split(maxsplit=1)
+    if command and command[0] == "/生图" and hasattr(backend, "draw"):
+        from app.services.assistant_media import store_session_image
+
+        if len(command) != 2:
+            raise AgentError(backend.id, "请在 /生图 后面填写画面描述")
+        raw = await backend.draw(command[1])
+        try:
+            url, _ = store_session_image(raw)
+        except (ValueError, OSError) as exc:
+            raise AgentError(backend.id, "已收到图片，保存到会话图库失败。请勿重复生成") from exc
+        for chunk in frames.feed({"kind": "done", "text": f"![{frames.agent_label} 生成的图片]({url})"}):
+            await q.put(chunk)
+        frames.native_id = backend.requested
+        return
     if hasattr(backend, "chat"):
         async for ev in backend.chat(req):
             for chunk in frames.feed(ev):
@@ -175,7 +190,8 @@ async def _produce(q: asyncio.Queue, frames: TurnFrames, backend: Any, req: Chat
         for chunk in frames.close_running_steps("error"):
             await q.put(chunk)
         await q.put(frame("error", {"error_label": f"{frames.agent_label} 没答上来", "detail": str(exc),
-                                  "hint": "系统配置 → 智能体 里点「实测」看看它的状态"}))
+                                  "hint": ("请先检查当前来源的连接状态，系统未自动重发"
+                                           if hasattr(backend, "draw") else "系统配置 → 智能体 里点「实测」看看它的状态")}))
     except Exception as exc:  # noqa: BLE001 —— 任何意外都要变成界面上的一句话，而不是一条断掉的流
         failed = True
         logger.exception("外部智能体任务台一轮出错")
@@ -267,7 +283,7 @@ def prepare(payload: dict[str, Any], principal: str, hooks: Optional[Hooks] = No
             raise AgentError(agent_id, "文本智能体仅限管理员使用", kind="unavailable")
         if (payload.get("attachments") or payload.get("skill") or payload.get("goal_mode")
                 or payload.get("approval") not in (None, "", "none")):
-            raise AgentError(agent_id, "仅支持纯文本，请移除附件和技能，关闭目标模式并选择只读。", kind="unavailable")
+            raise AgentError(agent_id, "请用文字描述需求，移除附件和技能，关闭目标模式并选择只读。", kind="unavailable")
         det = backend.detect()
     else:
         det = registry.detect(agent_id)

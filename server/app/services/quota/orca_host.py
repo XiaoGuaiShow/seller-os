@@ -24,12 +24,12 @@ def _env():
             "USER": os.environ["USER"]}
 
 
-def _account(*args):
+def _account(*args, timeout=5):
     # 固定应用、隔离工作目录、最小环境。原始输出只留在宿主内存。
     with subprocess.Popen([CLI, "account", *args, "--json"], cwd=ROOT, env=_env(), start_new_session=True,
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         try:
-            raw, _ = proc.communicate(timeout=5)
+            raw, _ = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             raise

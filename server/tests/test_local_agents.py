@@ -24,7 +24,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(host_link, "root", lambda: tmp_path)
     monkeypatch.setattr(host, "agent_model", lambda k: "")
     monkeypatch.setattr(host.audit, "record", lambda *a, **k: None)
-    monkeypatch.setitem(worker.BASE, "_account", lambda *a: {})
+    monkeypatch.setitem(worker.BASE, "_account", lambda *a, **kw: {})
     monkeypatch.setattr(worker, "query", lambda *a: pytest.fail("real CLI"))
     token = security.current_user.set({"role": "admin"})
     yield
@@ -68,7 +68,7 @@ def test_installed_not_logged_in_never_saved(monkeypatch):
 @pytest.mark.parametrize("name", ["codex", "claude", "antigravity"])
 def test_worker_verifies_identity_and_choice_before_dispatch(monkeypatch, name):
     state = ["one"]
-    monkeypatch.setattr(worker, "discover", lambda k, data:
+    monkeypatch.setattr(worker, "discover", lambda k, data, **kw:
                         (dict(installed=True, login=True, models=["valid"]), tuple(state)))
     calls = []
     monkeypatch.setattr(worker, "execute", lambda *args: calls.append(args) or {"text": "ok"})
@@ -209,7 +209,7 @@ def test_text_session_owner_model_and_restrictions(directory, monkeypatch, tmp_p
     monkeypatch.setattr(turns, "_session_dir", lambda sid: str(tmp_path / sid))
     payload = {"model": "text/local-antigravity:One", "message": "x"}
     for field, value in (("approval", "auto"), ("goal_mode", True), ("attachments", ["file"]), ("skill", "a")):
-        with pytest.raises(AgentError, match="纯文本"):
+        with pytest.raises(AgentError, match="移除附件"):
             turns.prepare({**payload, field: value}, "alice")
     p = turns.prepare(payload, "alice")
 
@@ -369,3 +369,22 @@ def test_desktop_stdin_and_cancel(desktop, monkeypatch):
     finally:
         os.close(reader)
         os.close(writer)
+
+
+def test_preflight_failure_never_starts_or_replays(monkeypatch):
+    import subprocess
+    request = dict(action="text", agent="local-antigravity", prompt="a", model="chosen", timeout=30)
+    worker_instance = worker.Worker()
+    monkeypatch.setattr(worker, "execute", lambda *a: pytest.fail("unexpected dispatch"))
+    calls = []
+
+    def timeout(*args, **kw):
+        calls.append(kw)
+        raise subprocess.TimeoutExpired("fake", 15)
+
+    monkeypatch.setattr(worker, "discover", timeout)
+    assert worker_instance.handle(request, None) == {"error": "catalog_timeout"}
+    assert calls == [{"sending": True}]
+    monkeypatch.setitem(worker.BASE, "_account", timeout)
+    assert worker_instance.handle(request, None) == {"error": "account_check"}
+    assert calls[1:] == [{"timeout": 10}]
