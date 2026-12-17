@@ -117,6 +117,24 @@ async function run() {
     await writeFile(path.join(shots, "quota-panel-mobile.png"),
       Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 
+    // 本机账号显示只读快照，服务端账号仍按原有流程切换。默认看当前，即使其他账号余量更少。
+    const synced = '#quota [aria-label="本机账号"]';
+    for (const state of ["ok", "stale"]) {
+      await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon&synced=${state}` });
+      await waitFor(send, `document.querySelectorAll('${synced} [role=listitem]').length === 3`, "本机账号");
+      assert.deepEqual(await focus(), ["Codex · 当前", state === "ok" ? "47%" : "—%"]);
+      assert.equal(await evaluate(send, `document.querySelectorAll('${synced} button').length`), 0);
+      const text = await evaluate(send, `document.querySelector('#quota').innerText`);
+      assert.doesNotMatch(text, /Orca|Codex 现在没有登录/i);
+      assert.match(text, /Pro Max · 本周剩 26%/);
+      assert.match(text, /API Key · 按量计费/);
+      assert.ok(await evaluate(send, `!!document.querySelector('.acx-sec .acx-card button[title^="切到"]')`));
+      assert.ok(await evaluate(send, `document.documentElement.scrollWidth <= window.innerWidth + 1`));
+      await evaluate(send, `${card("Codex · 系统默认")}.click()`);
+      await waitFor(send, `document.querySelector(".qp-focus-hd b").innerText === "Codex · 系统默认"`, "查看系统默认额度");
+      assert.deepEqual(await focus(), ["Codex · 系统默认", "74%"]);
+      assert.equal(await evaluate(send, `document.querySelector('${synced} .is-active b').innerText`), "Codex · 当前");
+    }
     assert.deepEqual(errors, []);
     console.log("quota-panel: ok");
   } finally {

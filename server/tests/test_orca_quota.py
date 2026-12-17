@@ -46,6 +46,7 @@ def cards(source):
 def test_two_codex_accounts_and_two_model_groups(source):
     a, b, g, c = cards(source)
     assert (a["id"], a["left_pct"], b["id"], b["left_pct"]) == ("orca:codex:current", 55, "orca:codex:system", 27)
+    assert [p["label"] for p in (a, b, g, c)] == ["Codex · 当前", "Codex · 系统默认", "Antigravity", "Claude Code"]
     assert a["fetched_at"] == NOW and a["windows"][0]["resets_at"] == RESET / 1000
     assert [(w["left_pct"], w["resets_at"]) for w in g["windows"]] == [(0, RESET / 1000), (100, RESET / 1000 + 60)]
     assert c["status"] == "no_quota" and c["left_pct"] is None and not c["windows"]
@@ -79,6 +80,7 @@ def test_roles_and_separation(source, monkeypatch):
             ids = [p["id"] for p in res.json()["providers"]]
             if role == "admin":
                 assert len(ids) == 6 and "codex" not in ids and "antigravity" in ids and "orca:codex:current" in ids
+                assert res.json()["providers"][ids.index("antigravity")]["label"] == "Antigravity · 服务端"
             else:
                 assert res.json() == before
         res = client.post("/api/monitor/quota/settings", json={"auto": True})
@@ -112,9 +114,11 @@ def test_expiry_missing_and_bad_file(source, monkeypatch):
     source["result"]["rateLimits"]["codex"]["updatedAt"] = (NOW - orca.READ_TTL - 1) * 1000
     assert cards(source)[0]["error_kind"] == "stale"
     monkeypatch.setattr(time, "time", lambda: NOW + orca.SYNC_TTL + 1)
-    assert all(c["left_pct"] is None for c in orca.with_orca({"providers": []})["providers"])
+    stale = orca.with_orca({"providers": []})["providers"]
+    assert all(c["left_pct"] is None and "Orca" not in str(c) for c in stale)
     orca._path().write_text("private error")
     view = orca.with_orca(local)
+    assert "Orca" not in str(view)
     assert view["providers"][-1] == local["providers"][0] and "private" not in str(view)
     with pytest.raises(ValueError):
         orca.export({"ok": False, "result": {}})

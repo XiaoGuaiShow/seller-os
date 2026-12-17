@@ -1,7 +1,7 @@
 /**
  * AI 用量与账号 → AI 额度：各家 AI 命令行（Claude Code / Codex / Antigravity / Grok）的订阅额度。
  *
- * 参照 VibeBar：左边一块 180° 仪表看「最紧的那一家」，右边每家一张卡列出每个窗口（5 小时 / 本周…）。
+ * 左侧仪表优先看本机当前账号，右边每张卡列出各个窗口（5 小时 / 本周…）。
  * 数据全由后端经各家官方命令行的本地接口读取，这里只读缓存 + 手动刷新 + 两个设置。
  * 下面接着是多账号（AccountsSection）：存几个订阅账号，额度用完一键切换（只给管理员）。
  */
@@ -33,24 +33,25 @@ export default function QuotaPanel() {
   }, [arrived]);
 
   const providers = view?.providers || [];
-  // 默认看最紧的那一家（live 已按剩余从少到多排好）；用户点了哪张卡就看哪家
-  const focus = useMemo(() => providers.find((p) => p.id === pick && p.status === "ok") || live[0] || null,
-    [providers, live, pick]);
-  const fw = focus ? tightest(focus.windows) : null;
+  const synced = useMemo(() => providers.filter((p) => p.id.startsWith("orca:")), [providers]);
+  // 当前账号即使暂时读不到也保留位置，避免把其他账号的数字当作当前读数。
+  const current = synced.find((p) => p.id.endsWith(":current"));
+  const focus = live.find((p) => p.id === pick) ?? current ?? live[0];
+  const fw = focus?.status === "ok" ? tightest(focus.windows) : null;
   const thr = view?.thresholds || [20, 10, 5];
-  const hasOrca = providers.some((p) => p.id.startsWith("orca:"));
-  const neverRead = !!view && !view.refreshed_at && !hasOrca;
+  const hasSynced = synced.length > 0;
+  const neverRead = !!view && !view.refreshed_at && !hasSynced;
 
   return (
     <section className="qp" id="quota">
       <div className="smx-section-hd qp-hd">
         <div>
           <h2>AI 额度</h2>
-          <p>{hasOrca ? "Orca 额度只读，按卡片标注的时间更新。刷新设置、提醒和账号操作仅适用于 SellerOS 命令行。" : "经各家官方命令行读取订阅额度，不花额度"}</p>
+          <p>{hasSynced ? "本机额度自动同步。点击卡片查看详情，刷新设置和提醒仅适用于服务端。" : "经各家官方命令行读取订阅额度，不花额度"}</p>
         </div>
         <div className="qp-actions">
           <span className="qp-meta">
-            {hasOrca && "服务端 "}{view?.refreshed_at ? `${ago(view.refreshed_at)}更新` : "还没读过"}
+            {hasSynced && "服务端 "}{view?.refreshed_at ? `${ago(view.refreshed_at)}更新` : "还没读过"}
             {view?.auto && view.next_at ? ` · 下次约 ${clock(view.next_at).slice(6)}` : ""}
           </span>
           <button type="button" className={"qp-chip" + (view?.auto ? " on" : "")} disabled={!view}
@@ -79,7 +80,7 @@ export default function QuotaPanel() {
               {fw && <span>{fw.label}</span>}
             </div>
             <QuotaGauge used={fw ? fw.used_pct : null} level={levelOf(fw?.left_pct, thr)}
-                        caption={fw ? `已用 · 剩 ${Math.round(fw.left_pct)}%` : "—"} sub={fw ? resetIn(fw.resets_at) : undefined} />
+                        caption={fw ? `已用 · 剩 ${Math.round(fw.left_pct)}%` : focus ? "等待更新" : "—"} sub={fw ? resetIn(fw.resets_at) : undefined} />
             <div className="qp-thr">
               <span>提醒阈值</span>
               {editing ? (
@@ -100,13 +101,13 @@ export default function QuotaPanel() {
           <div className="qp-list">
             {providers.map((p) => (
               <ProviderCard key={p.id} p={p} thresholds={thr} selected={focus?.id === p.id}
-                            onSelect={() => setPick(p.id)} />
+                            onSelect={() => { if (p.status === "ok" || p === current) setPick(p.id); }} />
             ))}
           </div>
         </div>
       )}
 
-      {view && <AccountsSection acc={acc} thresholds={thr} onSwitched={afterSwitch} />}
+      {view && <AccountsSection acc={acc} synced={synced} thresholds={thr} onSwitched={afterSwitch} />}
     </section>
   );
 }

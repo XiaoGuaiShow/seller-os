@@ -10,15 +10,17 @@ import Icon from "../Icon";
 import { useConfirm } from "../ConfirmDialog";
 import AddAccountDialog from "./AddAccountDialog";
 import ProviderMark from "./ProviderMark";
-import { ago, clock, levelOf, resetIn, sessionWindow, usedText, weeklyWindow } from "./format";
+import { ago, clock, levelOf, resetIn, sessionWindow, tightest, usedText, weeklyWindow } from "./format";
+import type { QuotaProvider } from "../../api/quota";
 import type { AccountsState } from "./useAccounts";
 import { removeAccount, renameAccount, type AccountProvider, type AccountsView, type CliAccount } from "../../api/accounts";
 import { errText } from "../../lib/errText";
 
 const switchedNote = (label: string) => `正在跑的 ${label} 会话下一条消息起用新账号，对话、记忆和任务进度都还在。`;
 
-export default function AccountsSection({ acc, thresholds, onSwitched }: {
+export default function AccountsSection({ acc, synced, thresholds, onSwitched }: {
   acc: AccountsState;
+  synced: QuotaProvider[];
   thresholds: number[];
   /** 切换成功后（额度面板那张卡要重读当前账号的数） */
   onSwitched?: () => void;
@@ -39,10 +41,11 @@ export default function AccountsSection({ acc, thresholds, onSwitched }: {
                 onClick={() => void acc.saveSettings({ resume: !view.resume })}>
           撞上限自动续 {view.resume ? "开" : "关"}
         </button>
-        <small>额度用完时，有别的号就换号接着做，没有就等重置后接着做</small>
+        <small>{synced.length ? "自动续跑只使用服务端账号。本机账号请在本机切换。" : "额度用完时，有别的号就换号接着做，没有就等重置后接着做"}</small>
       </div>
       {view.providers.map((p) => (
         <ProviderAccounts key={p.id} p={p} acc={acc} thresholds={thresholds}
+                          synced={synced.filter((q) => q.id.split(":")[1] === p.id)}
                           onAdd={() => setDialog({ provider: p })}
                           onRelogin={(a) => setDialog({ provider: p, relogin: a })}
                           onDone={(msg) => { setDone(msg); onSwitched?.(); }} done={done}
@@ -65,8 +68,32 @@ export default function AccountsSection({ acc, thresholds, onSwitched }: {
   );
 }
 
-function ProviderAccounts({ p, acc, thresholds, onAdd, onRelogin, onDone, done, thrEdit, setThrEdit }: {
-  p: AccountProvider; acc: AccountsState; thresholds: number[];
+// 本机只同步了角色和额度，不能把它的标识传给服务端登录、切号或移除接口。
+function SyncedAccounts({ items }: { items: QuotaProvider[] }) {
+  return (
+    <div className="acx-list" aria-label="本机账号" role="list">
+      {items.map((q) => {
+        const w = q.status === "ok" ? tightest(q.windows) : null;
+        const current = q.id.endsWith(":current");
+        const detail = w ? `${w.label}剩 ${Math.round(w.left_pct)}%` : q.status === "no_quota" ? "按量计费" : "等待更新";
+        return (
+          <div key={q.id} className={"acx-card" + (current ? " is-active" : "")} role="listitem">
+            <div className="acx-card-hd">
+              <span className="acx-name">
+                <b>{q.label}</b>
+                <small>{[q.plan, detail].filter(Boolean).join(" · ")}</small>
+              </span>
+              <span className="acx-hint">本机 · 只读</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ProviderAccounts({ p, acc, synced, thresholds, onAdd, onRelogin, onDone, done, thrEdit, setThrEdit }: {
+  p: AccountProvider; acc: AccountsState; synced: QuotaProvider[]; thresholds: number[];
   onAdd: () => void; onRelogin: (a: CliAccount) => void; onDone: (msg: string) => void; done: string;
   thrEdit: string | null; setThrEdit: (v: string | null) => void;
 }) {
@@ -87,7 +114,7 @@ function ProviderAccounts({ p, acc, thresholds, onAdd, onRelogin, onDone, done, 
           <ProviderMark id={p.id} label={p.label} size={22} />
           <div>
             <b>{p.label} 账号</b>
-            <small>额度用完点一下切到另一个号，对话和记忆不受影响</small>
+            <small>{synced.length ? "本机账号仅供查看，网页可切换已添加的服务端账号。" : "额度用完点一下切到另一个号，对话和记忆不受影响"}</small>
           </div>
         </div>
         {!p.unsupported && (
@@ -126,11 +153,12 @@ function ProviderAccounts({ p, acc, thresholds, onAdd, onRelogin, onDone, done, 
                 终端会话也续 {p.terminal_hook ? "开" : "关"}
               </button>
             )}
-            <button type="button" className="qp-btn primary" onClick={onAdd}><Icon name="plus" size={14} />添加账号</button>
+            <button type="button" className="qp-btn primary" onClick={onAdd}><Icon name="plus" size={14} />{synced.length ? "添加服务端账号" : "添加账号"}</button>
           </div>
         )}
       </div>
 
+      {synced.length > 0 && <SyncedAccounts items={synced} />}
       {p.unsupported ? <p className="acx-empty">{p.unsupported}</p> : (
         <>
           {acc.err && <div className="qp-alert">{acc.err}</div>}
@@ -150,12 +178,16 @@ function ProviderAccounts({ p, acc, thresholds, onAdd, onRelogin, onDone, done, 
             </div>
           )}
 
-          {p.accounts.length === 0 ? (
+          {synced.length > 0 && <p className="acx-hint">
+            {p.accounts.length ? "服务端账号" : p.live ? <>服务端当前登录为 <b>{p.live.label}</b>。</> : "服务端尚未添加账号。"}
+          </p>}
+          {!synced.length && !p.accounts.length && (
             <p className="acx-empty">
               {p.live ? <>现在登录的是 <b>{p.live.label}</b>。</> : <>{p.label} 现在没有登录。</>}
               添加一个账号后{p.live ? "，当前这个也会一起存进来，" : "，"}之后点一下就能在它们之间切换。
             </p>
-          ) : (
+          )}
+          {p.accounts.length > 0 && (
             <div className="acx-list">
               {p.accounts.map((a) => (
                 <AccountCard key={a.id} p={p} a={a} acc={acc} thresholds={thresholds} suggested={a.id === p.suggest}
