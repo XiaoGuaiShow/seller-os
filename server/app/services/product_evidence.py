@@ -9,7 +9,10 @@ import os
 import re
 import shlex
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
+from time import monotonic
 
 from app.services import company_knowledge_source as source
 from app.services import product_sales
@@ -17,6 +20,27 @@ from app.services.product_sales import normalize as _norm
 
 logger = logging.getLogger(__name__)
 _INDEX = "products/index.jsonl"
+_RECHECK_SECONDS = 300
+_MAX_CARDS = 64
+
+
+@dataclass
+class _Snapshot:
+    origin: tuple
+    commit: str
+    checked: float
+    rows: list[dict]
+    cards: dict[str, str] = field(default_factory=dict)
+
+
+_snapshot: _Snapshot | None = None
+_refresh = Lock()
+
+
+class _NeedCheckout(Exception):
+    """缺少卡片或需要读原件，必须先取得同一提交的目录树。"""
+
+
 _INTENT = re.compile(
     r"型号|料号|产品资料|资料卡|规格|产品参数|原件|说明书|包装|额定|尺寸|材质|认证|插座|插头|门铃|保护盒|防水盒"
     r"|listing|文案|卖点|五点|词位|关键词调研|产品审核|\.pdf"
@@ -49,14 +73,25 @@ class _Products(source.GitHubSSH):
 
     def __init__(self, repo: str, directory: Path, tmp: str):
         super().__init__(repo, directory, tmp)
+        files = [directory / "id_ed25519", directory / "known_hosts"]
         if os.getenv("SELLER_OS_PRODUCT_DOCS_SSH_PROXY") == "1":
             # OpenSSH expands % tokens and invokes a shell. Only allow the fixed, admin-mounted helper.
             helper = directory / "github-connect"
             if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", str(helper)) or not os.access(helper, os.X_OK):
                 raise ValueError("invalid product SSH proxy")
             self.env["GIT_SSH_COMMAND"] += " -o " + shlex.quote(f"ProxyCommand={helper}")
+            files.append(helper)
+        # 仅检查文件元数据。来源、密钥、主机指纹或代理发生变化时不得复用旧资料。
+        self.origin = (repo, directory, tuple((s.st_dev, s.st_ino, s.st_ctime_ns) for s in map(Path.stat, files)))
 
-    def read(self, commit: str, path: str, limit: int) -> bytes:
+    def remote_head(self) -> str:
+        line = self._git("ls-remote", "--exit-code", f"git@github.com:{self.repo}.git", "refs/heads/main")
+        sha, _, ref = line.decode().strip().partition("\t")
+        if not source.SHA.fullmatch(sha) or ref != "refs/heads/main":
+            raise ValueError("invalid product revision")
+        return sha
+
+    def _object_id(self, commit: str, path: str) -> str:
         if (not path.startswith("products/") or {"", ".", ".."}.intersection(path.split("/"))
                 or "\\" in path or "\0" in path):
             raise ValueError("invalid document path")
@@ -66,11 +101,46 @@ class _Products(source.GitHubSSH):
         if (mode not in ("100644", "100755") or kind != "blob" or name != path + "\0"
                 or not source.SHA.fullmatch(sha)):
             raise ValueError("missing document")
+        return sha
+
+    def _verified(self, sha: str, limit: int) -> bytes:
         data = self._raw(sha)
         digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
         if not 0 < len(data) <= limit or digest != sha:
             raise ValueError("invalid document")
         return data
+
+    def read(self, commit: str, path: str, limit: int) -> bytes:
+        return self._verified(self._object_id(commit, path), limit)
+
+    def load_cards(self, snapshot: _Snapshot, rows: list[dict]) -> dict[str, str]:
+        cached = snapshot.cards
+        missing = {}
+        for row in rows:
+            model, path = row["model"], row["card"]
+            if path != f"products/{model}/README.md":
+                raise ValueError("wrong card")
+            if path not in cached:
+                if not self.cloned:
+                    raise _NeedCheckout
+                missing[path] = (model, self._object_id(snapshot.commit, path))
+        if not missing:
+            return cached
+        ids = sorted({sha for _, sha in missing.values()})
+        if len(ids) > 1:
+            self._git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags",
+                      "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin",
+                      data=("\n".join(ids) + "\n").encode())
+        # 整批校验成功才发布新字典，正在读取旧字典的线程不受影响。
+        cards = cached.copy()
+        for path, (model, sha) in missing.items():
+            text = self._verified(sha, 48_000).decode("utf-8-sig").strip()
+            identity = re.search(r"^\|\s*型号\s*\|\s*([^|\n]+?)\s*\|", text, re.M)
+            if not identity or _norm(identity[1]) != _norm(model):
+                raise ValueError("model mismatch")
+            cards[path] = text
+        snapshot.cards = dict(list(cards.items())[-_MAX_CARDS:])
+        return cards
 
 
 def _matches(rows: list[dict], question: str) -> list[dict]:
@@ -156,21 +226,8 @@ def _original(repo: _Products, commit: str, row: dict, question: str) -> dict:
     return {"原件": source.source_url(repo.repo, commit, {"path": path}), "实际提取页": text}
 
 
-def _card(repo: _Products, commit: str, row: dict) -> str:
-    model, path = row["model"], row["card"]
-    if path != f"products/{model}/README.md":
-        raise ValueError("wrong card")
-    card = repo.read(commit, path, 48_000).decode("utf-8-sig").strip()
-    identity = re.search(r"^\|\s*型号\s*\|\s*([^|\n]+?)\s*\|", card, re.M)
-    if not identity or _norm(identity[1]) != _norm(model):
-        raise ValueError("model mismatch")
-    return card
-
-
-def _lookup(repo: _Products, question: str) -> dict:
-    commit = repo.head()
-    index = repo.read(commit, _INDEX, 4_000_000).decode("utf-8-sig")
-    rows = [json.loads(line) for line in index.splitlines() if line.strip()]
+def _answer(repo: _Products, snapshot: _Snapshot, question: str) -> dict:
+    commit, rows = snapshot.commit, snapshot.rows
     hits = _matches(rows, question)
     original = _PAGE.search(question) or re.search(r"原件|原文|(?:读|查|看).*(?:规格书|说明书|包装规格单)|\.pdf", question)
 
@@ -178,10 +235,12 @@ def _lookup(repo: _Products, question: str) -> dict:
         result = {"型号": row["model"], "资料卡": source.source_url(repo.repo, commit, {"path": row["card"]}),
                   "资料卡正文": product_sales.card_body(card)}
         if original:
+            if not repo.cloned:
+                raise _NeedCheckout
             result.update(_original(repo, commit, row, question))
         return result
 
-    sales = product_sales.resolve(rows, question, hits, lambda row: _card(repo, commit, row))
+    sales = product_sales.resolve(rows, question, hits, lambda group: repo.load_cards(snapshot, group))
     if sales is not None:
         if "待确认" in sales:
             return sales
@@ -198,15 +257,62 @@ def _lookup(repo: _Products, question: str) -> dict:
     if len(hits) != 1:
         return {"待确认": "请确认唯一的完整型号或已登记的 MSKU、ASIN。尚未读取资料卡或原件。",
                 "候选型号": [r["model"] for r in hits]}
-    return evidence(hits[0], _card(repo, commit, hits[0]))
+    return evidence(hits[0], repo.load_cards(snapshot, hits)[hits[0]["card"]])
+
+
+def _cached_answer(repo: _Products, current: _Snapshot, question: str) -> dict | None:
+    try:
+        return _answer(repo, current, question)
+    except _NeedCheckout:
+        return None
+
+
+def _lookup(repo: _Products, question: str) -> dict:
+    global _snapshot
+    current = _snapshot
+    if current and current.origin == repo.origin and monotonic() - current.checked < _RECHECK_SECONDS:
+        result = _cached_answer(repo, current, question)
+        if result is not None:
+            return result
+
+    # 仅串行化远端读取。排队的查询重新检查刚被其他线程填充的版本。
+    with _refresh:
+        current = _snapshot
+        now = monotonic()
+        if current and current.origin != repo.origin:
+            current = _snapshot = None
+        if current and now - current.checked >= _RECHECK_SECONDS:
+            if repo.remote_head() == current.commit:
+                current.checked = now
+            else:
+                current = _snapshot = None
+        if current:
+            result = _cached_answer(repo, current, question)
+            if result is not None:
+                return result
+        # 新卡或原件可能遇到 main 已更新。始终按本次实际取得的提交重新匹配。
+        commit = repo.head()
+        if not current or current.commit != commit:
+            _snapshot = None
+            index = repo.read(commit, _INDEX, 4_000_000).decode("utf-8-sig")
+            rows = [json.loads(line) for line in index.splitlines() if line.strip()]
+            current = _Snapshot(repo.origin, commit, now, rows)
+        result = _answer(repo, current, question)
+        _snapshot = current
+        return result
 
 
 def attach(payload: dict, question: str) -> str:
     """已有企业依据入口调用。未启用时保持原行为，空闲及普通会话不访问 GitHub。"""
+    global _snapshot
     repo = os.getenv("SELLER_OS_PRODUCT_DOCS_REPO", "").strip()
     directory = os.getenv("SELLER_OS_PRODUCT_DOCS_SSH_DIR", "").strip()
-    if not (repo or directory):
-        return ""
+    if not repo or not directory:
+        if _snapshot is not None:
+            with _refresh:
+                _snapshot = None
+        if not (repo or directory):
+            return ""
     text = _norm(question)
     # 短编号也可能是企业规则。只输入编号时保留原来的知识查询。
     short = _SHORT.fullmatch(text)
