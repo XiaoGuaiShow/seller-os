@@ -296,6 +296,7 @@ POST /api/lingxing/operate/from-run/{run_id} | lingxing.tickets_from_run | R2 | 
 GET /api/lingxing/operate/tickets/{tid}/report | lingxing.ticket_report | R0 | 工单报告 | 操作报告，返回查看地址
 POST /api/lingxing/operate/tickets/{tid}/confirm | lingxing.confirm_ticket | R3 | 确认执行工单 | 真的改广告；dry_run=true 只演练
 POST /api/lingxing/operate/tickets/{tid}/reject | lingxing.reject_ticket | R2 | 驳回工单 | 驳回一张工单
+POST /api/lingxing/operate/tickets/{tid}/verify | lingxing.verify_ticket | R4 | 工单人工核验 | 仅管理员在工单页依据外部记录结案
 POST /api/lingxing/operate/tickets/{tid}/rollback | lingxing.rollback_ticket | R3 | 回滚工单 | 用快照把广告改回去
 GET /api/cockpit/promotions | cockpit.promotions | R0 | 促销倒计时 | 已报活动、优惠券倒计时 | L
 GET /api/cockpit/ads | cockpit.ads | R0 | 广告看板 | 总览/分店/分活动/趋势/异常 | L
@@ -444,6 +445,6 @@ LEGACY_RISK: dict[str, str] = {
     "lingxing_dashboard": "R0", "lingxing_optimizer": "R1", "lingxing_datasets": "R0",
     "lingxing_read": "R0",
     # 它永远先建工单；当场执行只发生在用户自己把领星设成「自主执行」时，那道闸在里面。
-    "lingxing_operate": "R2", "lingxing_operate_tickets": "R0",
+    "lingxing_operate": "R3", "lingxing_operate_tickets": "R0",
     "lingxing_operate_enable": "R4", "lingxing_operate_disable": "R2",
 }

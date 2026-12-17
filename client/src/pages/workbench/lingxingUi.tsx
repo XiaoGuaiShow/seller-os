@@ -56,11 +56,13 @@ export function Chip({ on, label, warn }: { on: boolean; label: string; warn?: b
 }
 
 export const TICKET_STATUS_ZH: Record<string, string> = {
+  verified_applied: "人工核验已生效", verified_not_applied: "人工核验未生效",
   pending_verification: "待核验", not_executed: "未执行", rollback_failed: "回滚失败",
   reviewing: "复核中", awaiting_human: "待确认", executed: "已执行", rolled_back: "已回滚",
   guardrail_blocked: "护栏拦截", review_rejected: "复核否决", rejected: "已驳回", failed: "失败", executing: "执行中",
 };
 const TICKET_STATUS_TONE: Record<string, "warn" | "good" | "info" | "bad" | "neutral"> = {
+  verified_applied: "neutral", verified_not_applied: "neutral",
   pending_verification: "warn", not_executed: "neutral", rollback_failed: "bad",
   reviewing: "warn", awaiting_human: "warn", executing: "info", executed: "good", rolled_back: "info",
   guardrail_blocked: "bad", review_rejected: "bad", rejected: "neutral", failed: "bad",

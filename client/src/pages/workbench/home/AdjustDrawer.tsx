@@ -22,6 +22,8 @@ import { errText } from "../../../lib/errText";
 const STATUS_TEXT: Record<string, string> = {
   reviewing: "复核中…",
   pending_verification: "待核验，请勿重复提交",
+  verified_applied: "人工核验已生效",
+  verified_not_applied: "人工核验未生效",
   rollback_failed: "回滚失败",
   awaiting_human: "等你确认",
   guardrail_blocked: "被护栏拦下",

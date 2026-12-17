@@ -766,11 +766,10 @@ async def _lingxing_operate(args: dict[str, Any]) -> Any:
     **它永远先建工单**，再按当前档位决定要不要当场执行：
 
       逐项确认档 → 建完就停，等人去「工单」页点确认
-      自主执行档 → 立刻确认并执行；护栏、快照、审计、回滚一样不少
+      自主执行档 → 逐笔授权后等本单复核，仍按执行时的档位和开关复检
 
     也就是说这个工具不绕过任何一道闸 —— 它只是让 agent 能走完人走的那条路。
     """
-    from app.core import hub_settings as _hs
     from app.services import lingxing_console
     from app.services.lingxing_console import ManualTicket
     from app.services import lingxing_operate as lxo
@@ -785,15 +784,16 @@ async def _lingxing_operate(args: dict[str, Any]) -> Any:
         if key not in ManualTicket.model_fields:
             raise ValueError(f"没有这个参数：{k}")
         payload[key] = v
+    auto = lxo.automatic_execution_enabled()
     ticket = await lingxing_console.operate_manual(ManualTicket(**payload))
     tid = (ticket or {}).get("id") or (ticket or {}).get("ticket_id")
-    auto = not bool(_hs.get("lingxing_operate_require_human", True))
-    if (ticket or {}).get("status") == "reviewing":
-        return {**ticket, "executed": False, "note": "工单正在复核，尚未执行。请在原工单查看进度，勿重复创建。"}
     if not (auto and tid):
         return {**(ticket or {}), "executed": False,
-                "note": "工单已创建，等待人工确认。当前是「逐项确认」档；"
-                        "要让我直接执行，请到「系统配置 → 领星」把执行档位切到「自主执行」。"}
+                "note": "尚未执行。请在原工单查看复核结果并人工确认，勿重复创建。"}
+    reviewed = await lxo.wait_for_review(str(tid))
+    if not reviewed or reviewed.get("status") != "awaiting_human":
+        return {**(reviewed or lxo.get_ticket(str(tid)) or ticket), "executed": False,
+                "note": "助手未提交操作。请核对原工单状态，勿重复创建。"}
     try:
         done = await lxo.confirm_ticket(str(tid), decided_by="agent")
         return {**(done or {}), "executed": True,
@@ -954,7 +954,7 @@ TOOLS: tuple[OpsTool, ...] = (
             _lingxing_read, long_running=True),
     OpsTool("lingxing_operate", "lingxing", "领星写操作",
             "改广告：活动预算/启停、关键词竞价、定向竞价、广告组默认竞价、加词、否词。"
-            "先建工单再按档位走 —— 「逐项确认」档停下等人点，「自主执行」档直接做完（可回滚）。", _obj(
+            "先建工单再按档位走 —— 「逐项确认」档停下等人点，「自主执行」档逐笔授权、开关有效且复核通过才执行。超时请查看原单，勿重提。", _obj(
                 op_type=_str("campaign_budget / keyword_bid / target_bid / adgroup_bid / "
                              "add_keyword / negate_keyword"),
                 sid=_int("店铺 SID"),
