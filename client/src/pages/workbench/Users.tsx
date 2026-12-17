@@ -12,10 +12,6 @@ import { errText } from "../../lib/errText";
 const STATUS_LABEL: Record<string, string> = {
   pending: "待审批", active: "已启用", suspended: "已停用",
 };
-const STATUS_COLOR: Record<string, string> = {
-  pending: "var(--amber)", active: "var(--acc)", suspended: "var(--red)",
-};
-
 /**
  * 用户与授权。`embedded` = 嵌在系统配置对话框里（那边有自己的分区标题）。
  * 独立的 /users 路由保留给老链接。

@@ -255,5 +255,3 @@ export function restoreSession(detail: IvyeaChatSessionDetail | null | undefined
     stats: stats && typeof stats === "object" ? (stats as ServerStats) : undefined,
   };
 }
-
-export default restoreSession;

@@ -52,7 +52,6 @@ function reviewerId(raw: string): string {
 export default function LingXingConfig({ embedded = false }: { embedded?: boolean } = {}) {
   const [st, setStatus] = useState<any>(null);
   const [s, setS] = useState<Record<string, any>>({});      // non-secret settings
-  const [secrets, setSecrets] = useState<string[]>([]);
   const [host, setHost] = useState(""); const [appid, setAppid] = useState("");
   const [secret, setSecret] = useState(""); const [mcp, setMcp] = useState("");
   const [probe, setProbe] = useState<any>(null);
@@ -72,7 +71,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
   async function load() {
     try {
       const [stat, set, rp] = await Promise.all([lx.getStatus(), getSettings(), lx.getReviewProviders()]);
-      setStatus(stat); setSecrets(set.secret_keys || []);
+      setStatus(stat);
       const cfg = set.settings || {}; setS(cfg);
       setHost(cfg.lingxing_openapi_host || ""); setAppid(cfg.lingxing_openapi_appid || "");
       setAvail(rp.available || []); setPersonas(rp.personas || []);

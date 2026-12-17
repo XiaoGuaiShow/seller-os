@@ -37,13 +37,6 @@ export type SkillDetail = SkillMeta & {
   linked_files: LinkedFile[];
 };
 
-export type SkillStats = {
-  total_skills: number;
-  total_size_bytes: number;
-  categories: Record<string, number>;
-  recently_edited: SkillMeta[];
-};
-
 export type SkillListResponse = {
   skills: SkillMeta[];
   total: number;
@@ -106,14 +99,6 @@ export type GitHubImportResult = {
   snapshot_id: string | null;
 };
 
-export type AuditEvent = {
-  ts: string;
-  event_type: string;
-  actor: string;
-  skill_name: string | null;
-  details: Record<string, unknown>;
-};
-
 export type StudioSettings = {
   snapshot_retention: number;
   trash_ttl_days: number;
@@ -123,11 +108,6 @@ export type StudioSettings = {
 // ---------------------------------------------------------------------------
 // Read
 // ---------------------------------------------------------------------------
-
-export async function getStats(): Promise<SkillStats> {
-  const { data } = await api.get<SkillStats>("/skill/stats");
-  return data;
-}
 
 export async function listSkills(params?: {
   q?: string;
@@ -175,14 +155,6 @@ export async function updateSkill(
   return data;
 }
 
-export async function renameSkill(name: string, newName: string): Promise<SkillMeta> {
-  const { data } = await api.post<SkillMeta>(
-    `/skill/item/${encodePath(name)}/rename`,
-    { new_name: newName },
-  );
-  return data;
-}
-
 export async function deleteSkill(name: string): Promise<TrashEntry> {
   const { data } = await api.delete<TrashEntry>(`/skill/item/${encodePath(name)}`);
   return data;
@@ -198,10 +170,6 @@ export async function writeLinkedFile(
     content,
   });
   return data;
-}
-
-export async function deleteLinkedFile(name: string, path: string): Promise<void> {
-  await api.delete(`/skill/file/${encodePath(name)}`, { params: { path } });
 }
 
 // ---------------------------------------------------------------------------
@@ -274,13 +242,8 @@ export async function purgeTrash(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Audit + settings
+// Settings
 // ---------------------------------------------------------------------------
-
-export async function listAudit(limit = 100): Promise<AuditEvent[]> {
-  const { data } = await api.get<AuditEvent[]>("/skill/audit", { params: { limit } });
-  return data;
-}
 
 export async function getSettings(): Promise<StudioSettings> {
   const { data } = await api.get<StudioSettings>("/skill/settings");

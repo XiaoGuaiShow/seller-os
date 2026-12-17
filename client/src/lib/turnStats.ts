@@ -164,9 +164,6 @@ export function aggregateStats(turns: StatsInput[]): TurnStats {
   return out;
 }
 
-export default aggregateStats;
-
-
 /**
  * 时长的人话写法。统计条和每轮的收尾行共用这一份 —— 同一段时间在两处显示成
  * 不同格式（"185.3秒" vs "3分5秒"）会让人以为它们说的是两件事。

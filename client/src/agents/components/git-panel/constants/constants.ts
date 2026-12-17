@@ -67,14 +67,3 @@ export const CONFIRMATION_ICON_CONTAINER_CLASSES: Record<ConfirmActionType, stri
   revertLocalCommit: 'bg-yellow-100',
   deleteBranch: 'bg-red-100',
 };
-
-export const CONFIRMATION_ICON_CLASSES: Record<ConfirmActionType, string> = {
-  discard: 'text-red-600',
-  delete: 'text-red-600',
-  commit: 'text-yellow-600',
-  pull: 'text-yellow-600',
-  push: 'text-yellow-600',
-  publish: 'text-yellow-600',
-  revertLocalCommit: 'text-yellow-600',
-  deleteBranch: 'text-red-600',
-};

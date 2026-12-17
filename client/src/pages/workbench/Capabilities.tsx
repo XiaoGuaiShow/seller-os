@@ -40,8 +40,7 @@ import {
   type IvyeaSkillInfo,
 } from "../../api/ivyeaAgentAdmin";
 import { agentSyncRun, agentSyncStatus, type AgentSyncStatus } from "../../api/skill";
-import { getSettings, patchSettings } from "../../api/settings";
-import { marketBrowse, marketStatus, type MarketItem } from "../../api/client";
+import { getSettings } from "../../api/settings";
 import { errText } from "../../lib/errText";
 import { APPROVAL_MODES, approvalLabel, type ApprovalWire } from "../../lib/approvalModes";
 import CommunityMarket from "./CommunityMarket";
@@ -651,7 +650,6 @@ const DATA_SOURCES: { key: string; label: string; note: string }[] = [
 ];
 
 function AuthTab() {
-  const navigate = useNavigate();
   const [settings, setSettings] = useState<Record<string, any> | null>(null);
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
