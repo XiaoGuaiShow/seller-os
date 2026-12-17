@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
@@ -39,6 +40,14 @@ _TODAY_TTL_S = _data.campaign_ttl(0)
 #: 小时数据单次最多拉多少个活动（保护限流）。
 MAX_HOURLY_CAMPAIGNS = 12
 DEFAULT_CURRENCY = "USD"
+DEFAULT_AD_TYPE = "all"
+AD_TYPES = ("sp", "sb", "sd")
+CampaignKey = tuple[int, str, str]
+
+
+class BoardWarming(Exception):
+    """本次已缓存完整日报，网页可在下一次请求中继续读取。"""
+
 
 SEVERITY_ORDER = {"crit": 0, "warn": 1, "info": 2}
 
@@ -200,8 +209,9 @@ def _summary(bucket: dict, missing_rates: bool) -> dict:
     return result
 
 
-async def _reports(store: dict, now: datetime, days: int, force: bool, paused: set) -> tuple:
-    """同一站点按当地业务日取数。缺一日只停用它所在的窗口。"""
+async def _reports(store: dict, now: datetime, days: int, force: bool, paused: set,
+                   types: tuple[str, ...] = ("sp",), deadline: Optional[float] = None) -> tuple:
+    """同一站点各类型均完整才纳入当天。今日数据仅用于 SP 预算进度。"""
     today = _data.campaign_today(store, now)
     periods = {"today": {}, "current": {}, "previous": {}}
     gaps: List[dict] = []
@@ -209,30 +219,47 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
     for age in range(2 * days + 1):
         day = (today - timedelta(days=age)).isoformat()
         period = "today" if not age else "current" if age <= days else "previous"
-        if store["erp_account"] in paused:
-            gaps.append({"period": period, "date": day, "reason": "账号限流，已停止本轮读取"})
+        daily = []
+        required = types if age else tuple(t for t in types if t == "sp")
+        if not required:
             continue
-        result = await _data.campaign_day(store, day, ttl=_data.campaign_ttl(age), force=force and age <= 1)
-        if result.get("limited"):
-            paused.add(store["erp_account"])
-        rows = result["rows"]
-        if result["complete"]:
+        for kind in required:
+            gap = {"period": period, "date": day, "ad_type": kind}
+            if store["erp_account"] in paused:
+                gaps.append({**gap, "reason": "账号限流，已停止本轮读取"})
+                break
+            result = await _data.campaign_day(store, day, ttl=_data.campaign_ttl(age),
+                                              force=force and age <= 1, ad_type=kind)
+            if result.get("limited"):
+                paused.add(store["erp_account"])
+            if not result["complete"]:
+                gap["reason"] = result["reason"]
+                if result.get("prior"):
+                    old = result["prior"]
+                    bucket = _bucket()
+                    for row in old["rows"]:
+                        _add(bucket, row)
+                    gap["prior"] = {"synced_at": old["synced_at"], **_derive(bucket)}
+                gaps.append(gap)
+                break
+            rows = result["rows"]
             if rows:
                 pid = str(rows[0]["profile_id"])
                 if profile and profile != pid:
-                    gaps.append({"period": period, "date": day, "reason": "跨日广告账号不一致"})
-                    continue
+                    gaps.append({**gap, "reason": "跨日或跨类型广告账号不一致"})
+                    break
                 profile = pid
-            periods[period][day] = rows
-            continue
-        gap = {"period": period, "date": day, "reason": result["reason"]}
-        if result.get("prior"):
-            old = result["prior"]
-            bucket = _bucket()
-            for row in old["rows"]:
-                _add(bucket, row)
-            gap["prior"] = {"synced_at": old["synced_at"], **_derive(bucket)}
-        gaps.append(gap)
+                daily.extend({**row, "ad_type": kind} for row in rows)
+            # 一次只在整批已核齐后让出请求，缓存命中或读取失败不触发续取。
+            if deadline and not result["cached"] and time.monotonic() >= deadline and not gaps:
+                # 缓存写入是尽力而为。未保存时不能让客户端循环重取相同日报。
+                dataset = f"{kind}_campaign_report.complete"
+                key = _data._params_hash(dataset, result["scope"])
+                if not _data._cache_get(dataset, key, _data.campaign_ttl(age)):
+                    raise _gw.LingXingError("广告日报未能缓存，请稍后重试")
+                raise BoardWarming
+        else:
+            periods[period][day] = daily
     return periods, gaps
 
 
@@ -347,8 +374,12 @@ def _anomalies(camp: Dict[str, Any], cfg: Dict[str, Any],
 
 async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 force: bool = False, top: int = 25,
-                caller: str = "cockpit", currency: str = DEFAULT_CURRENCY) -> Dict[str, Any]:
-    """广告看板的全部数据（不含小时曲线，那个按需单独取）。"""
+                caller: str = "cockpit", currency: str = DEFAULT_CURRENCY,
+                ad_type: str = "sp", deadline: Optional[float] = None) -> Dict[str, Any]:
+    """网页入口显式传入范围。仅依赖 SP 的内部巡检和定时任务保留原范围。"""
+    types = AD_TYPES if ad_type == "all" else (ad_type,)
+    if any(kind not in AD_TYPES for kind in types):
+        raise ValueError("无效的广告类型")
     if not _gw.is_master_enabled():
         raise _gw.LingXingError("领星集成未启用（总开关关闭）")
     days = max(1, min(int(days), 60))
@@ -360,16 +391,16 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         currency = next(iter(stores.values()))["currency"]
     fx = _BoardFX(currency, force)
     totals, prev_totals = _summary_bucket(), _summary_bucket()
-    campaign_spend: dict[str, Decimal] = {}
+    campaign_spend: dict[CampaignKey, Decimal] = {}
     store_spend: dict[int, Decimal] = {}
     by_store: Dict[int, Dict[str, float]] = {}
-    by_campaign: Dict[str, Dict[str, Any]] = {}
-    eligible: Dict[str, dict] = {}
+    by_campaign: Dict[CampaignKey, Dict[str, Any]] = {}
+    eligible: Dict[CampaignKey, dict] = {}
     lag = advice.wait_days(cfg)
-    prev_by_campaign: Dict[str, Dict[str, float]] = {}
+    prev_by_campaign: Dict[CampaignKey, Dict[str, float]] = {}
     by_day: Dict[str, dict] = {}
     missing_fx_days: set[str] = set()
-    today_spend: Dict[str, float] = {}
+    today_spend: Dict[CampaignKey, float] = {}
     targets_by_store: Dict[int, Dict[str, Any]] = {}
     errors: List[Dict[str, Any]] = []
     campaigns_by_store: Dict[int, int] = {}
@@ -379,14 +410,15 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
 
     for sid, store in stores.items():
         problems: List[str] = []
-        periods, gaps = await _reports(store, now, days, force, paused)
+        until = None if any(missing.values()) or paused else deadline
+        periods, gaps = await _reports(store, now, days, force, paused, types, until)
         for gap in gaps:
             missing[gap["period"]].add(sid)
         coverage.append({"sid": sid, "store": store["name"], "marketplace": store["code"],
                          "currency": store["currency"], "gaps": gaps})
         if gaps:
             errors.append({"sid": sid, "store": store["name"], "failed": len(gaps),
-                           "error": gaps[0]["date"] + " " + gaps[0]["reason"]})
+                           "error": f"{gaps[0]['date']} {gaps[0]['ad_type'].upper()} {gaps[0]['reason']}"})
         if sid in missing["current"]:
             # 本店不参与排名或建议。保留可核实的日汇总，不把部分天数相加冒充本期。
             verified = []
@@ -398,30 +430,33 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
             coverage[-1]["verified"] = verified
             continue
 
-        limited = store["erp_account"] in paused
-        try:
-            config = {} if limited else await _data.ad_config(store, "sp_campaigns", "ads_board", force=force)
-        except _gw.LingXingError as exc:
-            config = {}
-            problems.append(f"预算建议暂停，活动列表未核齐。{exc}")
-        campaigns_by_store[sid] = len(config)
+        configs = {}
+        active_types = {r["ad_type"] for rows in periods["current"].values() for r in rows}
+        for kind in types:
+            if kind not in active_types or store["erp_account"] in paused:
+                continue
+            try:
+                configs[kind] = await _data.ad_config(store, f"{kind}_campaigns", "ads_board", force=force)
+            except _gw.LingXingError as exc:
+                problems.append(f"{kind.upper()} 活动列表未核齐。{exc}")
+        campaigns_by_store[sid] = sum(map(len, configs.values()))
         cutoff = (_data.campaign_today(store, now) - timedelta(days=lag)).isoformat()
         basis = advice.targets(cfg)
-        if lag:
-            basis["note"] += (f"。本期均在 {lag} 天归因等待期内，暂停预算建议" if days <= lag
-                              else f"。预算建议另核对 {cutoff} 之前的数据，剔除最近 {lag} 天")
+        if lag and "sp" in types:
+            basis["note"] += (f"。本期均在 {lag} 天归因等待期内，暂停 SP 预算建议" if days <= lag
+                              else f"。SP 预算建议另核对 {cutoff} 之前的数据，剔除最近 {lag} 天")
         targets_by_store[sid] = basis
-        sb = by_store.setdefault(sid, _bucket())
+        store_metrics = by_store.setdefault(sid, _bucket())
         store_spend[sid] = Decimal(0)
         for rows in periods["today"].values():
             for row in rows:
-                today_spend[f"{sid}:{row['campaign_id']}"] = _f(row["cost"])
+                today_spend[sid, "sp", str(row["campaign_id"])] = _f(row["cost"])
         if sid not in missing["previous"]:
             for day, rows in periods["previous"].items():
                 factor = await fx.factor(store, day, "previous", rows, paused)
                 for row in rows:
                     _add_summary(prev_totals, row, factor)
-                    key = f"{sid}:{row['campaign_id']}"
+                    key = (sid, row["ad_type"], str(row["campaign_id"]))
                     _add(prev_by_campaign.setdefault(key, _bucket()), row)
         for day, rows in periods["current"].items():
             db = by_day.setdefault(day, _summary_bucket())
@@ -430,25 +465,26 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 missing_fx_days.add(day)
             for row in rows:
                 cid = str(row.get("campaign_id"))
-                key = f"{sid}:{cid}"
+                kind = row["ad_type"]
+                key = (sid, kind, cid)
                 cost = _add_summary(db, row, factor)
                 store_spend[sid] += cost
                 campaign_spend[key] = campaign_spend.get(key, Decimal(0)) + cost
-                _add(sb, row)
-                conf = config.get(cid, {})
+                _add(store_metrics, row)
+                conf = configs.get(kind, {}).get(cid, {})
                 if str(conf.get("profile_id")) != str(row["profile_id"]):
                     conf = {}
-                if not conf.get("state") or advice.number(conf.get("daily_budget")) <= 0:
-                    if not problems:
+                if kind == "sp":
+                    if not problems and (not conf.get("state") or advice.number(conf.get("daily_budget")) <= 0):
                         problems.append("部分活动账号、状态或预算待核，暂停相关预算建议")
-                if day < cutoff:
-                    _add(eligible.setdefault(key, _bucket()), row)
+                    if day < cutoff:
+                        _add(eligible.setdefault(key, _bucket()), row)
                 entry = by_campaign.setdefault(key, {
                     "sid": sid, "store": store["name"], "marketplace": store["code"],
-                    "currency": store["currency"], "campaign_id": cid,
+                    "currency": store["currency"], "campaign_id": cid, "ad_type": kind,
                     "name": conf.get("name") or cid,
                     "state": conf.get("state", ""), "serving_status": conf.get("serving_status", ""),
-                    "daily_budget": max(0, advice.number(conf.get("daily_budget"))),
+                    "daily_budget": max(0, advice.number(conf.get("daily_budget"))) if kind == "sp" else 0,
                     "targeting_type": conf.get("targeting_type", ""),
                     **_bucket(),
                 })
@@ -466,10 +502,10 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         derived = _derive(raw)
         target_acos = tgt.get("target_acos")
         ratio = raw["spend"] / raw["sales"] if raw["sales"] > 0 else None
-        today_ok = sid not in missing["today"]
+        today_ok = raw["ad_type"] == "sp" and sid not in missing["today"]
         camp = {
             **{k: raw[k] for k in ("sid", "store", "marketplace", "currency",
-                                   "campaign_id", "name", "state", "serving_status",
+                                   "ad_type", "campaign_id", "name", "state", "serving_status",
                                    "daily_budget", "targeting_type")},
             **derived,
             "target_acos": target_acos,
@@ -499,7 +535,7 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     if fx.missing["current"]:
         campaigns.sort(key=lambda c: (c["sid"], -c["spend"]))
     else:
-        campaigns.sort(key=lambda c: campaign_spend[f"{c['sid']}:{c['campaign_id']}"], reverse=True)
+        campaigns.sort(key=lambda c: campaign_spend[c["sid"], c["ad_type"], c["campaign_id"]], reverse=True)
     all_anomalies.sort(key=lambda a: SEVERITY_ORDER.get(a["severity"], 9))
 
     stores_out = [{"sid": sid, "store": stores[sid]["name"], "marketplace": stores[sid]["code"],
@@ -523,7 +559,7 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         "currency": currency,
         "exchange": {"months": list(fx.used.values()),
                      "missing": {k: sorted(v) for k, v in fx.missing.items()}},
-        "scope": {"sids": sorted(stores.keys()), "days": days,
+        "scope": {"sids": sorted(stores.keys()), "days": days, "ad_type": ad_type,
                   "store_count": len(stores), "skipped": skipped},
         "coverage": coverage,
         "totals": totals_d if complete else None,

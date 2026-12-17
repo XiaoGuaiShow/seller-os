@@ -547,6 +547,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/cockpit/ads", (url: string) => {
     const params = new URL(url, location.origin).searchParams;
     const sid = Number(params.get("sids"));
+    const adType = params.get("ad_type") || "all";
     const currency = sid === 1863 ? "GBP" : sid === 1872 ? "JPY" : params.get("currency") || "USD";
     const missing = !sid && new URLSearchParams(location.search).has("fxgap");
     const scale = currency === "CNY" ? 7 : 1;
@@ -559,7 +560,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       cpc: clicks ? +(spend / clicks).toFixed(2) : null,
     });
     const camp = (o: Record<string, unknown>) => ({
-      marketplace: "UK", currency: "GBP", state: "enabled", serving_status: "DELIVERING",
+      ad_type: "sp", marketplace: "UK", currency: "GBP", state: "enabled", serving_status: "DELIVERING",
       targeting_type: "manual", breakeven_acos: 0.4, target_acos: 0.28,
       prev: null, spend_change_pct: null, anomalies: [], ...o,
     });
@@ -567,7 +568,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       generated_at: new Date(now).toISOString(), source: "lingxing", currency,
       exchange: { months: sid ? [] : [{ account: "主账号", month: "2026-08", rates: { GBP: "9", JPY: "0.05", USD: "7" } }],
         missing: { current: missing ? ["main · 2026-08 · JPY"] : [], previous: [] } },
-      scope: { sids: [1863, 1872], days: 7, store_count: 2,
+      scope: { ad_type: adType, sids: [1863, 1872], days: 7, store_count: 2,
                skipped: [{ sid: 1870, name: "欧洲-TR", reason: "该店未开通广告" },
                          { sid: 1871, name: "欧洲-PL", reason: "该店未开通广告" }] },
       totals: m(scale === 7 ? 8138.02 : 1162.57, scale === 7 ? 30755.49 : 4393.64, 173, 2416, 148900),
@@ -603,18 +604,13 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
                  { code: "ads.out_of_budget", severity: "info", label: "预算已耗尽停投",
                    detail: "预算已花完，今天不再出广告。ACOS 未达目标，先别急着加预算。", intent: null },
                ] }),
-        camp({ sid: 1872, store: "日本-JP", campaign_id: "225876403499001", name: "JP-手动-精准",
+        camp({ ad_type: "sb", sid: 1872, store: "日本-JP", campaign_id: "225876403499001", name: "JP-品牌视频",
                marketplace: "JP", currency: "JPY", target_acos: 0.23, breakeven_acos: 0.33,
-               daily_budget: 30, today_spend: 12.4, budget_used_pct: 41.3,
+               daily_budget: 0, today_spend: null, budget_used_pct: null,
                ...m(382.3, 1219.7, 45, 714, 47600), acos_vs_target: 0.084, health: "watch" }),
-        camp({ sid: 1863, store: "欧洲-UK", campaign_id: "125876403477033", name: "新品测试-广泛",
-               daily_budget: 8, today_spend: 3.1, budget_used_pct: 38.8,
-               ...m(202.6, 0, 0, 168, 12600), acos_vs_target: null, health: "bad",
-               anomalies: [{ code: "ads.spend_no_sales", severity: "crit", label: "有花费零销售额",
-                             detail: "168 次点击、花了 202.60，一单没出。",
-                             intent: { op_type: "campaign_budget", sid: 1863, target_id: "125876403477033",
-                                       target_name: "新品测试-广泛", cur_value: 8, new_value: 6.8,
-                                       rationale: "168 次点击零转化，先降预算止血" } }] }),
+        camp({ ad_type: "sd", sid: 1863, store: "欧洲-UK", campaign_id: "125876403477002", name: "新品展示推广",
+               daily_budget: 0, today_spend: null, budget_used_pct: null,
+               ...m(202.6, 0, 0, 168, 12600), acos_vs_target: null, health: "bad" }),
       ],
       campaign_count: 4,
       trend: Array.from({ length: 7 }, (_, i) => ({
@@ -622,9 +618,6 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         ...m(160 + i * 9, 600 + i * 22, 22 + i, 330 + i * 12, 20000 + i * 700),
       })),
       anomalies: [
-        { code: "ads.spend_no_sales", severity: "crit", label: "有花费零销售额",
-          detail: "168 次点击、花了 202.60，一单没出。", intent: null,
-          sid: 1863, store: "欧洲-UK", campaign_id: "125876403477033", name: "新品测试-广泛" },
         { code: "ads.acos_breach", severity: "crit", label: "ACOS 破位",
           detail: "ACOS 71% 已是目标 28% 的 2.5 倍。", intent: null,
           sid: 1863, store: "欧洲-UK", campaign_id: "125876403477010", name: "露营椅自动-宽泛" },
@@ -634,6 +627,18 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       ],
       errors: [],
     };
+    if (adType !== "all") {
+      board.by_campaign = board.by_campaign.filter(c => c.ad_type === adType);
+      board.campaign_count = board.by_campaign.length;
+      if (adType !== "sp") board.anomalies = [];
+      const metrics = adType === "sp" ? m(699.5, 2082.1, 73, 1318, 73900)
+        : adType === "sb" ? m(382.3, 1219.7, 45, 714, 47600) : m(202.6, 0, 0, 168, 12600);
+      const rate = (adType === "sb" ? 0.05 : 9) * scale / 7;
+      board.totals = m(+(metrics.spend * rate).toFixed(2), +(metrics.sales * rate).toFixed(2),
+        metrics.orders, metrics.clicks, metrics.impressions);
+      board.by_store = board.by_store.map(s => ({ ...s,
+        ...(s.sid === (adType === "sb" ? 1872 : 1863) ? metrics : m(0, 0, 0, 0, 0)) }));
+    }
     if (sid) {
       const store = board.by_store.find(s => s.sid === sid)!;
       return { ...board, scope: { ...board.scope, sids: [sid], store_count: 1, skipped: [] },
@@ -2614,6 +2619,7 @@ export function installMockApi(): void {
   const lxErr = new URLSearchParams(location.search).get("lxerr") === "1";
   const anon = new URLSearchParams(location.search).get("as") === "anon";
 
+  let warmingAds = new URLSearchParams(location.search).has("adswarm");
   const slowReply = async (config: { url?: string; baseURL?: string }) => {
     const ms = delayFor((config.baseURL || "") + (config.url || ""));
     if (ms) await new Promise((r) => setTimeout(r, ms));
@@ -2623,6 +2629,10 @@ export function installMockApi(): void {
       throw Object.assign(new Error("Request failed with status code 401"), {
         isAxiosError: true, response: { status: 401, data: { detail: "未登录" } },
       });
+    }
+    if (warmingAds && full === "/cockpit/ads") {
+      warmingAds = false;
+      return { data: {}, status: 202, statusText: "Accepted", headers: {}, config } as never;
     }
     if (lxOff || lxErr) {
       if (lxOff && full.startsWith("/cockpit/status")) {

@@ -90,7 +90,7 @@ def admin_client(app_mod, monkeypatch):
         return {
             "currency": kw["currency"], "exchange": {"months": [], "missing": {"current": [], "previous": []}},
             "generated_at": "2026-08-23T00:00:00+00:00", "source": "lingxing",
-            "scope": {"sids": [1863], "days": 7, "store_count": 1,
+            "scope": {"sids": [1863], "days": 7, "store_count": 1, "ad_type": kw["ad_type"],
                       "skipped": [{"sid": 1870, "name": "欧洲-TR", "reason": "该店未开通广告"}]},
             "totals": {"spend": 10.0, "sales": 40.0, "orders": 2, "clicks": 20,
                        "impressions": 500, "acos": 0.25, "roas": 4.0, "ctr": 0.04,
@@ -138,8 +138,27 @@ def test_ads_contract(admin_client):
     assert body["currency"] == "USD" and body["exchange"]["missing"]["current"] == []
     assert admin_client.get("/api/cockpit/ads?currency=CNY").json()["currency"] == "CNY"
     assert admin_client.get("/api/cockpit/ads?currency=EUR").status_code == 422
+    assert body["scope"]["ad_type"] == "all"
+    for kind in ("sp", "sb", "sd"):
+        assert admin_client.get(f"/api/cockpit/ads?ad_type={kind}").json()["scope"]["ad_type"] == kind
+    assert admin_client.get("/api/cockpit/ads?ad_type=sbv").status_code == 422
     # 未开广告的店必须以"跳过 + 原因"的形式出现，不是静默消失也不是报错
     assert body["scope"]["skipped"][0]["reason"] == "该店未开通广告"
+
+
+def test_ads_cold_read_continues_only_when_requested(admin_client, monkeypatch):
+    from app.services import ads_board_service as ads
+
+    async def cold(sids, **kwargs):
+        if kwargs["deadline"]:
+            raise ads.BoardWarming
+        return {"full": True}
+
+    monkeypatch.setattr(ads, "board", cold)
+    url = "/api/cockpit/ads"
+    assert admin_client.get(url + "?sliced=true").status_code == 202
+    assert admin_client.get(url + "?sliced=true&force=true").json() == {"full": True}
+    assert admin_client.get(url).json() == {"full": True}
 
 
 def test_hourly_requires_campaign_ids(admin_client):

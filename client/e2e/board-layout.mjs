@@ -57,6 +57,24 @@ try {
   await resize(1440);
   await open("/store&tab=ads", ".ads-row");
   await checkAdsStats(6);
+  const chooseType = async (label, amount) => {
+    const target = JSON.stringify(label);
+    await evaluate(send, `[...document.querySelectorAll(".ads-types button")].find(e => e.innerText === ${target}).click()`);
+    await waitFor(send, `document.querySelector(".ads-types [aria-selected=true]")?.innerText === ${target} &&
+      document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === ${JSON.stringify(amount)}`, label);
+    await noOverflow();
+  };
+  assert.equal(await read(() => document.querySelector(".ads-types [aria-selected=true]").innerText), "全部广告");
+  assert.equal(await read(() => document.querySelectorAll(".ads-row").length), 4);
+  assert.equal(await read(() => document.querySelectorAll(".ads-row .ads-actions button").length), 4);
+  await chooseType("SB", "$2.73");
+  assert.equal(await read(() => document.querySelector(".ads-row").innerText.includes("JP-品牌视频")), true);
+  assert.equal(await read(() => !!document.querySelector(".ads-actions, .ads-issues")), false);
+  await chooseType("SD", "$260.49");
+  assert.equal(await read(() => !!document.querySelector(".ads-actions, .ads-issues")), false);
+  await chooseType("SP", "$899.36");
+  assert.equal(await read(() => document.querySelectorAll(".ads-row .ads-actions button").length), 4);
+  await chooseType("全部广告", "$1,162.57");
   const statSize = () => read(() => getComputedStyle(document.querySelector(".dsx-stat .dsx-metric-value")).fontSize);
   assert.equal(await statSize(), "26px", "常春藤宽屏保留原来的字阶");
   const actionsPinned = () => read(() => {
@@ -85,9 +103,15 @@ try {
   await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "¥8,138.02"', "人民币汇总");
   assert.ok(await read(() => document.querySelector(".ads-tbl").innerText.includes("£412.6")), "活动仍按本币");
   await noOverflow();
+  await chooseType("SD", "¥1,823.4");
   await read(() => document.querySelector(".ads-store-link").click());
+  await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "£202.6"', "单店展示推广");
+  assert.equal(await read(() => document.querySelector(".ads-types [aria-selected=true]").innerText), "SD");
+  await chooseType("全部广告", "£902.1");
   await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "£902.1"', "单店本币");
   assert.equal(await read(() => !!document.querySelector(".ads-currency")), false);
+  await open("/store&tab=ads&adswarm=1", ".ads-row");
+  await checkAdsStats(2);
   await open("/store&tab=ads&fxgap=1", ".ads-board .dsx-notice.warn");
   assert.deepEqual(await read(() => [...document.querySelectorAll(".dsx-stat .dsx-metric-value")].map(el => el.innerText)),
     ["—", "—", "173", "—", "—", "2,416"]);

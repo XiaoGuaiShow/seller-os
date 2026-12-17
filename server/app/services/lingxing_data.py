@@ -509,6 +509,14 @@ async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *
 # 完整日报独立缓存。显式单页请求仍使用 fetch_dataset。
 _SP_PAGE = 300
 
+# 仅用于看板整批读取，不向单页浏览或 SP 投放操作注册额外入口。
+_BOARD_ROUTES = {
+    "sb_campaign_report": "/pb/openapi/newad/hsaCampaignReports",
+    "sd_campaign_report": "/pb/openapi/newad/sdCampaignReports",
+    "sb_campaigns": "/pb/openapi/newad/hsaCampaigns",
+    "sd_campaigns": "/pb/openapi/newad/sdCampaigns",
+}
+
 
 def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], dataset: str) -> Optional[str]:
     """在同一店铺、日期内按广告账号和活动核对，重复行不能用来凑足总数。"""
@@ -552,7 +560,7 @@ def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], da
                     raise ValueError("投放编号缺失")
                 identity += (tid,)
         if identity in seen:
-            raise ValueError("日报活动重复" if dataset == "sp_campaign_report" else "广告明细重复")
+            raise ValueError("日报活动重复" if dataset.endswith("_campaign_report") else "广告明细重复")
         seen.add(identity)
         if not daily:
             continue
@@ -573,17 +581,19 @@ def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], da
 
 
 async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
-                       caller: str = "ads_board") -> dict:
-    return await sp_batch(store, "sp_campaign_report", day, ttl=ttl, force=force, caller=caller)
+                       caller: str = "ads_board", ad_type: str = "sp") -> dict:
+    return await sp_batch(store, f"{ad_type}_campaign_report", day, ttl=ttl, force=force, caller=caller)
 
 
 async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
                    force: bool, caller: str) -> dict:
     """整批核对广告数据。各报表、配置与单页浏览缓存分开，缺页不返回部分结果。"""
-    if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords"):
+    if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords",
+                   "sb_campaigns", "sd_campaigns"):
         if day is not None:
             raise ValueError("广告配置不按日报读取")
-    elif dataset not in ("sp_campaign_report", "sp_search_term_report", "sp_keyword_report") or not day:
+    elif dataset not in ("sp_campaign_report", "sp_search_term_report", "sp_keyword_report",
+                         "sb_campaign_report", "sd_campaign_report") or not day:
         raise ValueError("请指定有效的广告日报和日期")
     cache_key, failure_key = dataset + ".complete", dataset + ".failed"
     from app.services import store_accounts
@@ -596,8 +606,12 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
     sid = scope["sid"]
     account_index, _ = store_accounts.split_sid(sid)
     # 否词查重仅供工单核验，沿用 v2 的整批读取，不增加浏览入口。
-    spec = ({"route": "/pb/openapi/newad/spNegativeTargetsOrKeywords", "method": "POST"}
-            if dataset == "sp_negative_keywords" else READ_DATASETS[dataset])
+    if dataset == "sp_negative_keywords":
+        spec = {"route": "/pb/openapi/newad/spNegativeTargetsOrKeywords", "method": "POST"}
+    elif dataset in _BOARD_ROUTES:
+        spec = {"route": _BOARD_ROUTES[dataset], "method": "POST"}
+    else:
+        spec = READ_DATASETS[dataset]
     key = _params_hash(cache_key, scope)
     prior = None
     rows: List[Dict[str, Any]] = []
@@ -676,6 +690,10 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
             cursors.add(cursor)
         if prior and prior["rows"] and profile and str(prior["rows"][0]["profile_id"]) != profile:
             raise ValueError("广告账号与历史批次不符")
+        if dataset in ("sb_campaigns", "sd_campaigns"):
+            # 看板仅展示名称和状态，避免在缓存保留品牌创意和落地页等大字段。
+            fields = ("profile_id", "campaign_id", "name", "state", "serving_status")
+            rows = [{k: row.get(k) for k in fields} for row in rows]
         batch = {"scope": scope, "rows": rows, "pages": pages, "total": total}
         ts = _cache_put(cache_key, key, scope, batch)
         return {**batch, "synced_at": ts, "complete": True, "cached": False}
@@ -695,6 +713,7 @@ async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = Tru
     if not batch["complete"]:
         raise _gw.LingXingError(batch["reason"])
     field = {"sp_keywords": "keyword_id", "sp_campaigns": "campaign_id",
+             "sb_campaigns": "campaign_id", "sd_campaigns": "campaign_id",
              "sp_adgroups": "ad_group_id", "sp_targets": "target_id",
              "sp_negative_keywords": "target_id"}[dataset]
     result = {}
