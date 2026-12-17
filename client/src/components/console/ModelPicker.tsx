@@ -78,7 +78,8 @@ export default function ModelPicker({
   lockedHint?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { providers, loading, error: loadErr, refreshing, refreshed, load } = useModelCatalog(open);
+  const { allProviders: providers, textAgents, active: primary, loading, error: loadErr, refreshing, refreshed, load } = useModelCatalog(open);
+  const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   /** 「设为默认」的二次确认：全局的事不该点一下就生效。 */
@@ -96,7 +97,7 @@ export default function ModelPicker({
 
   useEffect(() => {
     if (open) setTimeout(() => (inputRef.current || listRef.current)?.focus(), 30);
-    else { setQuery(""); setActive(0); setConfirmDefault(""); }
+    else { setSource(""); setQuery(""); setActive(0); setConfirmDefault(""); }
   }, [open]);
 
   const groups = useMemo(() => {
@@ -104,8 +105,9 @@ export default function ModelPicker({
     const ready: { p: IvyeaProvider; rows: Row[] }[] = [];
     const notReady: IvyeaProvider[] = [];
     for (const p of providers) {
+      if (source && source !== p.id) continue;
       const ok = providerKeyReady(String(p.key_status || ""));
-      const plabel = String(p.label || p.id);
+      const plabel = [p.label || p.id, p.text_only && "仅文本", p.account].filter(Boolean).join(" · ");
       if (!ok) {
         if (!q || plabel.toLowerCase().includes(q) || p.id.includes(q)) notReady.push(p);
         continue;
@@ -120,12 +122,12 @@ export default function ModelPicker({
       if (rows.length || (!q && models.length === 0)) ready.push({ p, rows });
     }
     return { ready, notReady };
-  }, [providers, query]);
+  }, [providers, query, source]);
 
   /** 扁平化后的可选行，供上下键走位。 */
   const flat = useMemo(() => groups.ready.flatMap((g) => g.rows), [groups]);
 
-  useEffect(() => { setActive(0); }, [query]);
+  useEffect(() => { setActive(0); }, [query, source]);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -145,10 +147,11 @@ export default function ModelPicker({
 
   const chosen = value ? splitModelId(value) : null;
   const chosenProvider = chosen ? providers.find((p) => p.id === chosen.provider) : undefined;
-  const label = value ? (chosen?.model || value) : (currentLabel || "模型未配置");
+  const textOnly = value.startsWith("text/");
+  const label = value ? ((textOnly ? "仅文本 · " : "") + (chosen?.model || value)) : (currentLabel || "模型未配置");
 
   const doSetDefault = async () => {
-    if (!value || !onSetDefault) return;
+    if (!value || textOnly || !onSetDefault) return;
     if (confirmDefault !== value) { setConfirmDefault(value); return; }
     setSavingDefault(true);
     try {
@@ -182,23 +185,30 @@ export default function ModelPicker({
 
       <Pop anchor={wrapRef} open={open} onClose={close} align="end" width={340} maxHeight={440} label="选模型" title="这条会话用哪个模型"
            className="pop-model" onKeyDown={onKeyDown}>
-        {(flat.length > 7 || query) && (
+        {(flat.length > 7 || query || textAgents.length > 0) && (
           <div className="pop-search">
             <Icon name="search" size={15} />
-            <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜模型" spellCheck={false} aria-label="搜模型" />
+            <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜模型或来源" spellCheck={false} aria-label="搜模型" />
           </div>
         )}
+        {textAgents.length > 0 && <div className="pop-foot" style={{ display: "flex", flexWrap: "wrap", gap: 5, paddingInline: 12 }}>
+          {[{ id: "", label: "全部" }, ...textAgents].map(p =>
+            <button type="button" key={p.id} title={p.id ? "仅显示该文本智能体的模型" : "显示全部来源"} className={"dsx-btn sm" + (source === p.id ? " primary" : "")}
+              aria-pressed={source === p.id} onClick={() => { setSource(p.id); setQuery(""); }}>
+              {p.label}
+            </button>)}
+        </div>}
         <div className="pop-list" role="listbox" tabIndex={-1} ref={listRef}>
           {/* 跟随全局永远排第一：它是"回到默认"的那条路，找不到它的人只能重开页面。 */}
-          {!query && (
+          {!query && !source && (
             <button type="button" role="option" aria-selected={!value} className={"pop-row rich" + (value ? "" : " on")} onClick={() => pick("")}>
-              <span className="pop-tx"><b>跟随主脑</b><small>{currentLabel || "还没配"}</small></span>
+              <span className="pop-tx"><b>跟随主脑</b><small>{primary?.model || (textOnly ? "使用全局默认" : currentLabel || "还没配")}</small></span>
               {!value && <Icon name="step-ok" size={15} className="pop-ok" />}
             </button>
           )}
           {loading && providers.length === 0 && <div className="pop-note">正在取模型清单…</div>}
           {!loading && loadErr && <div className="pop-note bad" role="alert">{loadErr} <button type="button" onClick={() => void load()}>重试</button></div>}
-          {!loading && !loadErr && !query && chosen && (!chosenProvider || chosenProvider.disabled_models?.includes(chosen.model)) &&
+          {!loading && !loadErr && !query && chosen && (!chosenProvider || !chosenProvider.models?.includes(chosen.model)) &&
             <div className="pop-note bad" role="alert">之前选的模型已停用，请重新选择或跟随主脑。</div>}
           {!loading && !loadErr && !query && !groups.ready.length &&
             <div className="pop-note">暂无可选模型，请在系统配置中启用并连接服务。</div>}
@@ -212,7 +222,7 @@ export default function ModelPicker({
                   {refreshing === g.p.id ? "刷新中…" : "刷新"}
                 </button>
               </div>
-              {g.p.catalog_source ? (
+              {g.p.catalog_source || g.p.text_only ? (
                 <div className={"pop-note" + (g.p.catalog_warning ? " bad" : "")} role={g.p.catalog_warning ? "alert" : "status"}>
                   {catalogNote(g.p)}
                 </div>
@@ -238,7 +248,7 @@ export default function ModelPicker({
           <button type="button" className="pop-act" onClick={() => { close(); onOpenSettings(); }}>
             <Icon name="settings" size={14} />{groups.notReady.length ? "连接别家模型" : "模型设置"}
           </button>
-          {value && onSetDefault && (
+          {value && !textOnly && onSetDefault && (
             <button type="button" className={"pop-act" + (confirmDefault === value ? " sure" : "")} onClick={() => void doSetDefault()}
                     disabled={savingDefault || !chosenProvider || !providerKeyReady(String(chosenProvider.key_status || ""))
                       || !chosenProvider.models?.includes(chosen?.model || "")}

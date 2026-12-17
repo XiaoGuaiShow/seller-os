@@ -11,7 +11,6 @@
  * 而决定工作台里 Agent 能连哪些数据源的是 ~/.ivyea/mcp.json。
  * 这一页把两边都标明来源分区列出，不再让人以为只有一套。
  */
-import { LocalCatalog, useLocalAgents } from "../../components/LocalAgents";
 import { catalogNote, useModelCatalog } from "../../hooks/useModelCatalog";
 import Icon from "../../components/Icon";
 import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented, Skeleton } from "../../components/ds";
@@ -583,13 +582,11 @@ function PresetsSection() {
 }
 
 function AgentsTab() {
-  const locals = useLocalAgents(useAuth().role === "admin");
-  const { providers, active, loading, error, load, refreshing } = useModelCatalog(true);
+  const { allProviders: providers, active, loading, error, load, refreshing } = useModelCatalog(true);
 
   return (
     <>
       <PresetsSection />
-      <LocalCatalog rows={locals} />
       {loading ? <div className="skeleton line lg" /> : (
       <Section title="SellerAgent 与模型服务商" sub={`${providers.length} 个已启用服务商 · 在「系统配置 → AI 模型」中管理开关`}>
       {error && <div role="alert">{error} <button className="dsx-btn sm" onClick={() => void load()}>重试</button></div>}
@@ -622,16 +619,16 @@ function AgentsTab() {
                   ? shown.join(" · ") + (more > 0 ? ` … 等 ${models.length} 个` : "")
                   : "未列出模型"}
               </div>
-              {p.catalog_source && <div className="cap-card-desc" role="status">
+              {(p.catalog_source || p.text_only) && <div className="cap-card-desc" role="status">
                 {catalogNote(p)}{" "}
                 {providerKeyReady(String(p.key_status || "")) && <button type="button" className="dsx-btn sm"
                   disabled={!!refreshing} onClick={() => void load(p)}>{refreshing === p.id ? "刷新中…" : "刷新模型"}</button>}
               </div>}
               {more > 0 && <details><summary>查看全部模型</summary>{models.join(" · ")}</details>}
               <div className="cap-card-foot">
-                <code>{p.id}</code>
+                <code>{p.text_only ? "仅文本" : p.id}</code>
                 {p.current_model ? <span className="cap-tag">当前 {p.current_model}</span> :
-                  p.default_model && <span className="cap-tag">内置默认 {p.default_model}</span>}
+                  p.default_model && <span className="cap-tag">默认 {p.default_model}</span>}
               </div>
             </div>
           );

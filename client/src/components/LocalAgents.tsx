@@ -1,44 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { askLocal, getGlobalAgent, type AgentRow } from "../api/globalAgent";
-import { onAgentChanged } from "../lib/agentEvents";
+import { askLocal } from "../api/globalAgent";
+import { useModelCatalog } from "../hooks/useModelCatalog";
 import { errText } from "../lib/errText";
-import { openSettings } from "../lib/settingsNav";
 
-/** 三个页面都用系统配置的本机目录，不把它拼进容器命令行或主脑的列表。 */
 export function useLocalAgents(enabled: boolean) {
-  const [rows, setRows] = useState<AgentRow[]>([]);
-  useEffect(() => {
-    if (!enabled) return;
-    let generation = 0;
-    const load = () => {
-      const id = ++generation;
-      getGlobalAgent().then(d => {
-        if (generation === id) setRows(d.items.filter(x => x.capabilities.local_text));
-      }).catch(() => { if (generation === id) setRows([]); });
-    };
-    load();
-    const off = onAgentChanged(load);
-    return () => { generation++; off(); };
-  }, [enabled]);
-  return enabled ? rows : [];
-}
-
-export function LocalCatalog({ rows }: { rows: AgentRow[] }) {
-  if (!rows.length) return null;
-  return <div className="local-catalog">
-    <div className="lx-heading"><b>文本智能体</b>
-      <button className="dsx-btn sm" onClick={() => openSettings("agents")}>管理模型</button>
-    </div>
-    {rows.map(r => <details key={r.id}>
-      <summary>{r.label}　{r.account} · {r.models?.length || 0} 个模型 · {r.ready ? "仅文本" : r.problem}</summary>
-      <div className="lx-chips">{r.models?.map(m => <code key={m}>{m}</code>)}</div>
-    </details>)}
-  </div>;
+  const { textAgents } = useModelCatalog(enabled);
+  return textAgents.map(p => ({
+    id: p.id.slice("text/".length), label: p.label || "", account: p.account || "",
+    models: p.models || [], ready: true, problem: "", model_override: p.default_model || "",
+  }));
 }
 
 type Turn = { question: string; answer: string; label: string };
 
-export function LocalChat({ rows, initial = "" }: { rows: AgentRow[]; initial?: string }) {
+export function LocalChat({ rows, initial = "" }: { rows: ReturnType<typeof useLocalAgents>; initial?: string }) {
   const [id, choose] = useState(() => (rows.find(r => r.ready) || rows[0])?.id);
   const row = rows.find(r => r.id === id);
   const [prompt, setPrompt] = useState(initial);

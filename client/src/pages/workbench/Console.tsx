@@ -92,6 +92,12 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
   const { model, setModel, modelSwitchable, agentTakesAttachments } = agentModel;
   const input = useComposerState(notify, setModel);
   const { composer, setComposer, patch } = input;
+  // 文本来源只跟当前会话走。新会话拿到 id 后接续本次选择，历史会话读服务端留存的型号。
+  const [override, setOverride] = useState<{ sid: string; value: string }>();
+  const { textAgent, selected } = agentModel;
+  const modelPick = override?.sid === sessionId ? override.value
+    : textAgent ? (selected ? textAgent + ":" + selected : "") : input.modelPick;
+  const textOnly = modelPick.startsWith("text/") || (!!textAgent && !modelPick);
   // 跟进建议（见 console/useFollowUps）
   const follow = useFollowUps(input.prefs.current.followUps !== false);
   usePersistPrefs(input.prefs, composer, input.modelPick, follow.enabled);
@@ -120,6 +126,7 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
   const { setItems: setFollowUps } = follow;
   const resetSession = useCallback(() => {
     resetState();
+    setOverride(undefined);
     setFollowUps([]);
     setComposer((c) => ({ ...c, text: "" }));
   }, [resetState, setFollowUps, setComposer]);
@@ -133,11 +140,28 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
     session, urlSession: entry.urlSession, attachLiveTurn: live.attachLiveTurn, setFollowUps,
     onOpenFailed: entry.leaveSession, setComposerText, bodyRef, scrollTo, notify, confirm,
   });
+  const changeModel = async (value: string) => {
+    const source = value.startsWith("text/") ? value.split(":")[0] : "";
+    if (sessionId && textAgent !== source) {
+      if (!await confirm({ title: "新建任务并切换来源？", message: "原会话会保留。新任务不会把之前的对话发给另一个来源。",
+        confirmText: "新建任务" })) return;
+      entry.leaveSession();
+      resetState();
+      setFollowUps([]);
+    }
+    setOverride(source ? { sid: source === textAgent ? sessionId : "", value } : undefined);
+    if (!source) input.setModelPick(value);
+    else notify("info", "仅发送对话文本，使用当前账号额度。不调用工具或读取工作区。");
+  };
   const { send, pendingTopRef } = useSendTurn({
-    session, live, notify, composer, setComposer, modelPick: input.modelPick, modelSwitchable, agentTakesAttachments,
+    session, live, notify, composer, setComposer, modelPick, modelSwitchable, agentTakesAttachments,
+    textOnly, modelLoaded: agentModel.loaded,
     images: input.images, setImages: input.setImages, docs: attachments.docs, setDocs: attachments.setDocs,
     picked: input.picked, setPicked: input.setPicked, loadFollowUps: follow.load, setFollowUps,
-    cancelledRef, onNewSessionId: entry.onNewSessionId,
+    cancelledRef, onNewSessionId: (id) => {
+      if (textOnly && modelPick) setOverride({ sid: id, value: modelPick });
+      entry.onNewSessionId(id);
+    },
   });
   usePinNewQuestion(pendingTopRef, bodyRef, turns, scrollTo, setFollow);
   // 轮次跑着的时候用户又说的话：插进当前这一轮或排到下一轮（见 console/useFollowUpQueue）
@@ -174,9 +198,9 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
       onImagesChange={input.setImages}
       modelLabel={model}
       // 不能逐轮选模型时（全局是外部智能体 / 老版本）以前选过的那个不算数：发消息时也不带它
-      modelValue={modelSwitchable ? input.modelPick : ""}
+      modelValue={modelSwitchable ? modelPick : ""}
       modelLockedHint={agentModel.modelLock.hint}
-      onModelChange={input.setModelPick}
+      onModelChange={changeModel}
       modelSwitchable={modelSwitchable}
       onModelSettings={() => openSettings(agentModel.modelLock.section)}
       onModelDefault={input.setModelAsDefault}

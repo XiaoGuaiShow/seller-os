@@ -33,11 +33,29 @@ _AI_CALL_LOG: "deque[dict[str, Any]]" = deque(maxlen=50)
 preferred_agent: contextvars.ContextVar[str] = contextvars.ContextVar("preferred_agent", default="")
 
 
+def text_backend(pick: str):
+    """保持旧智能体 id 兼容。明确型号时只绑定本次请求，发送前再次校验目录。"""
+    from app.services.agent_backends import host, registry
+    from app.services.agent_backends.protocol import AgentError
+    if pick.startswith(host.TEXT_PREFIX):
+        return host.text_selection(pick)[0]
+    if pick.startswith("model/"):
+        raw = pick.removeprefix("model/")
+        provider, _, model = raw.partition(":")
+        if provider and model and model.strip() == model and not provider.startswith(host.TEXT_PREFIX):
+            for key in registry.ids():
+                backend = registry.get(key)
+                if backend.capabilities().native_console and hasattr(backend, "for_model"):
+                    return backend.for_model(raw)
+        raise AgentError("model", "请选择有效的服务商和型号", kind="unavailable")
+    return registry.get(pick)
+
+
 def _backend():
     """这次该用哪家：请求里指定了就用它（用不了照实报错，不换别家），否则全局智能体。"""
     from app.services.agent_backends import registry
     pick = preferred_agent.get()
-    return registry.get(pick) if pick else registry.current()
+    return text_backend(pick) if pick else registry.current()
 
 def record_ai_call(provider: str, ok: bool, *, chars: int = 0,
                    failures: list[str] | None = None, kind: str = "text") -> None:
@@ -745,13 +763,9 @@ def brain_error(exc: Any) -> str:
 
 async def generate_text_provider(provider: str, prompt: str) -> str:
     """用**指定**的智能体生成（领星复核要几个不同的模型各看一遍）。没有就报错，不换别的顶替。"""
-    from app.services.agent_backends import registry
-    from app.services.agent_backends.protocol import AgentError, TextRequest
+    from app.services.agent_backends.protocol import TextRequest
     try:
-        backend = registry.get(provider)
-    except AgentError as exc:
-        raise RuntimeError(f"未知 provider: {provider}") from exc
-    try:
+        backend = text_backend(provider)
         parts = [chunk async for chunk in backend.generate(TextRequest(prompt=prompt))]
     except Exception as exc:  # noqa: BLE001
         raise RuntimeError(brain_error(exc)) from exc
