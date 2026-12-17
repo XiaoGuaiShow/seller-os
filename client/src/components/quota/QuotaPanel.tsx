@@ -20,7 +20,11 @@ export default function QuotaPanel() {
   const { view, busy, err, refresh, save: saveRaw, reload, live } = useQuota();
   const acc = useAccounts();
   // 切换账号后：后端在重读当前账号的额度（几秒），先后拉两次缓存
-  const afterSwitch = () => { window.setTimeout(reload, 4000); window.setTimeout(reload, 12000); };
+  const afterSwitch = (host = false) => {
+    if (host) setPick("");
+    window.setTimeout(reload, 4000);
+    window.setTimeout(reload, 12000);
+  };
   const [pick, setPick] = useState<string>("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");

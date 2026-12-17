@@ -135,6 +135,15 @@ async function run() {
       assert.deepEqual(await focus(), ["Codex · 系统默认", "74%"]);
       assert.equal(await evaluate(send, `document.querySelector('${synced} .is-active b').innerText`), "Codex · 当前");
     }
+    // 启用本机手动选择后仅非当前账号有按钮。取消不会改变当前账号。
+    await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon&synced=manual` });
+    await waitFor(send, `document.querySelectorAll('${synced} button').length === 1`, "仅本机备选账号可切换");
+    await evaluate(send, `document.querySelector('${synced} button').click()`);
+    await waitFor(send, `document.querySelector('.confirm-msg')?.innerText.includes('Pro Max')`, "确认目标套餐");
+    assert.match(await evaluate(send, "document.querySelector('.confirm-msg').innerText"), /新启动的 Codex/);
+    await evaluate(send, "document.querySelector('.confirm-foot button').click()");
+    await waitFor(send, "!document.querySelector('.confirm-title')", "取消本机切换");
+    assert.deepEqual(await focus(), ["Codex · 当前", "47%"]);
     assert.deepEqual(errors, []);
     console.log("quota-panel: ok");
   } finally {

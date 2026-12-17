@@ -2,8 +2,8 @@
  * AI 用量与账号 → AI 额度 → 「<某家命令行> 账号」：存了哪些订阅账号、各自还剩多少，一键切换。
  * 不认是哪一家：有哪几家、叫什么都来自后端 services/cli_accounts 的登记表。
  *
- * 切换只换「当前生效的登录」，对话历史、记忆、项目都不动：正在跑的会话下一条消息起就用新账号。
- * 数据全由后端 services/cli_accounts 经官方命令行读；这里只读缓存 + 动作。只给管理员（接口 403 时整块不露面）。
+ * 服务端切换通过 cli_accounts 改变当前登录。本机切换只影响之后新启动的智能体。
+ * 本机账号从管理员额度响应中获取，和服务端的账号操作严格分开。接口 403 时整块隐藏。
  */
 import { useState } from "react";
 import Icon from "../Icon";
@@ -11,7 +11,8 @@ import { useConfirm } from "../ConfirmDialog";
 import AddAccountDialog from "./AddAccountDialog";
 import ProviderMark from "./ProviderMark";
 import { ago, clock, levelOf, resetIn, sessionWindow, tightest, usedText, weeklyWindow } from "./format";
-import type { QuotaProvider } from "../../api/quota";
+import { switchHostAccount, type QuotaProvider } from "../../api/quota";
+import { hostQuotaChanged } from "./useQuota";
 import type { AccountsState } from "./useAccounts";
 import { removeAccount, renameAccount, type AccountProvider, type AccountsView, type CliAccount } from "../../api/accounts";
 import { errText } from "../../lib/errText";
@@ -23,7 +24,7 @@ export default function AccountsSection({ acc, synced, thresholds, onSwitched }:
   synced: QuotaProvider[];
   thresholds: number[];
   /** 切换成功后（额度面板那张卡要重读当前账号的数） */
-  onSwitched?: () => void;
+  onSwitched?: (host?: boolean) => void;
 }) {
   const { view } = acc;
   const [dialog, setDialog] = useState<{ provider: AccountProvider; relogin?: CliAccount } | null>(null);
@@ -41,11 +42,12 @@ export default function AccountsSection({ acc, synced, thresholds, onSwitched }:
                 onClick={() => void acc.saveSettings({ resume: !view.resume })}>
           撞上限自动续 {view.resume ? "开" : "关"}
         </button>
-        <small>{synced.length ? "自动续跑只使用服务端账号。本机账号请在本机切换。" : "额度用完时，有别的号就换号接着做，没有就等重置后接着做"}</small>
+        <small>{synced.length ? "自动续跑只使用服务端账号。本机账号不参与自动切换。" : "额度用完时，有别的号就换号接着做，没有就等重置后接着做"}</small>
       </div>
       {view.providers.map((p) => (
         <ProviderAccounts key={p.id} p={p} acc={acc} thresholds={thresholds}
                           synced={synced.filter((q) => q.id.split(":")[1] === p.id)}
+                          onHostSwitched={() => onSwitched?.(true)}
                           onAdd={() => setDialog({ provider: p })}
                           onRelogin={(a) => setDialog({ provider: p, relogin: a })}
                           onDone={(msg) => { setDone(msg); onSwitched?.(); }} done={done}
@@ -68,31 +70,69 @@ export default function AccountsSection({ acc, synced, thresholds, onSwitched }:
   );
 }
 
-// 本机只同步了角色和额度，不能把它的标识传给服务端登录、切号或移除接口。
-function SyncedAccounts({ items }: { items: QuotaProvider[] }) {
+// 本机只接受有效选择码，不走服务端账号库的登录、切号或移除接口。
+function SyncedAccounts({ items, onSwitched }: { items: QuotaProvider[]; onSwitched: () => void }) {
+  const confirm = useConfirm();
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const enabled = items.some((q) => q.host_switch);
+
+  const choose = async (q: QuotaProvider) => {
+    if (!q.host_switch || pending) return;
+    const label = [q.label, q.plan].filter(Boolean).join(" · ");
+    const ok = await confirm({
+      title: "切换本机 Codex 账号？", confirmText: "确认切换",
+      message: `切换到「${label}」后，这台 Mac 上新启动的 Codex 将使用该账号。正在运行的会话、SellerAgent 和服务端账号保持不变。`,
+    });
+    if (!ok) return;
+    setPending(q.id); setError(""); setSuccess("");
+    try {
+      const next = await switchHostAccount(q.host_switch);
+      hostQuotaChanged(next);
+      onSwitched();
+      setSuccess(`已切换到「${label}」，新启动的 Codex 将使用该账号。`);
+    } catch (e) {
+      setError(errText(e) || "切换结果未确认，请核对本机当前账号。");
+      hostQuotaChanged();
+    } finally { setPending(""); }
+  };
+
   return (
-    <div className="acx-list" aria-label="本机账号" role="list">
-      {items.map((q) => {
-        const w = q.status === "ok" ? tightest(q.windows) : null;
-        const current = q.id.endsWith(":current");
-        const detail = w ? `${w.label}剩 ${Math.round(w.left_pct)}%` : q.status === "no_quota" ? "按量计费" : "等待更新";
-        return (
-          <div key={q.id} className={"acx-card" + (current ? " is-active" : "")} role="listitem">
-            <div className="acx-card-hd">
-              <span className="acx-name">
-                <b>{q.label}</b>
-                <small>{[q.plan, detail].filter(Boolean).join(" · ")}</small>
-              </span>
-              <span className="acx-hint">本机 · 只读</span>
+    <>
+      {error && <div role="alert" className="qp-alert">{error}</div>}
+      {success && <div role="status" className="acx-done">{success}</div>}
+      <div className="acx-list" aria-label="本机账号" role="list">
+        {items.map((q) => {
+          const w = q.status === "ok" ? tightest(q.windows) : null;
+          const current = q.id.endsWith(":current");
+          const detail = w ? `${w.label}剩 ${Math.round(w.left_pct)}%` : q.status === "no_quota" ? "按量计费" : "等待更新";
+          return (
+            <div key={q.id} className={"acx-card" + (current ? " is-active" : "")} role="listitem">
+              <div className="acx-card-hd">
+                <span className="acx-name">
+                  <b>{q.label}</b>
+                  <small>{[q.plan, q.account, detail].filter(Boolean).join(" · ")}</small>
+                </span>
+                {q.host_switch ? (
+                  <button type="button" className="qp-btn" disabled={!!pending} onClick={() => void choose(q)}
+                          aria-label={`切换到本机 ${q.label} ${q.plan || ""}`}>
+                    <Icon name="swap" size={13} />{pending === q.id ? "切换中…" : "切换"}
+                  </button>
+                ) : current && enabled ? <span className="acx-badge">本机当前</span> : (
+                  <span className="acx-hint">本机 · 只读</span>
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
-function ProviderAccounts({ p, acc, synced, thresholds, onAdd, onRelogin, onDone, done, thrEdit, setThrEdit }: {
+function ProviderAccounts({ p, acc, synced, onHostSwitched, thresholds, onAdd, onRelogin, onDone, done, thrEdit, setThrEdit }: {
+  onHostSwitched: () => void;
   p: AccountProvider; acc: AccountsState; synced: QuotaProvider[]; thresholds: number[];
   onAdd: () => void; onRelogin: (a: CliAccount) => void; onDone: (msg: string) => void; done: string;
   thrEdit: string | null; setThrEdit: (v: string | null) => void;
@@ -114,7 +154,8 @@ function ProviderAccounts({ p, acc, synced, thresholds, onAdd, onRelogin, onDone
           <ProviderMark id={p.id} label={p.label} size={22} />
           <div>
             <b>{p.label} 账号</b>
-            <small>{synced.length ? "本机账号仅供查看，网页可切换已添加的服务端账号。" : "额度用完点一下切到另一个号，对话和记忆不受影响"}</small>
+            <small>{synced.some((q) => q.host_switch) ? "本机切换仅对新启动的 Codex 生效，已有会话保持不变。"
+              : synced.length ? "本机账号仅供查看，网页可切换已添加的服务端账号。" : "额度用完点一下切到另一个号，对话和记忆不受影响"}</small>
           </div>
         </div>
         {!p.unsupported && (
@@ -158,7 +199,7 @@ function ProviderAccounts({ p, acc, synced, thresholds, onAdd, onRelogin, onDone
         )}
       </div>
 
-      {synced.length > 0 && <SyncedAccounts items={synced} />}
+      {synced.length > 0 && <SyncedAccounts items={synced} onSwitched={onHostSwitched} />}
       {p.unsupported ? <p className="acx-empty">{p.unsupported}</p> : (
         <>
           {acc.err && <div className="qp-alert">{acc.err}</div>}
