@@ -8,6 +8,7 @@ type ReportKind = keyof ReportRequests;
 
 interface ReportState {
   phase: "idle" | "collecting" | "synthesizing" | "done" | "error";
+  fromHistory: boolean;
   progress: Extract<SseEvent, { type: "progress" }> | null;
   cross: CrossState | null;
   provider: string;
@@ -22,7 +23,7 @@ interface ReportState {
 
 function initialState(kind: ReportKind, source: DataSourceId): ReportState {
   return {
-    phase: "idle", progress: null, cross: null, provider: "", attemptingProvider: "",
+    phase: "idle", fromHistory: false, progress: null, cross: null, provider: "", attemptingProvider: "",
     actualDataSource: source, actualSourceLabel: dataSourceMeta(source, kind).name,
     report: "", warnings: [], elapsedS: null, errorMsg: "",
   };
@@ -86,7 +87,7 @@ export function useReportStream<K extends ReportKind>(kind: K, dataSource: DataS
 
   function restore(entry: Pick<ReportState, "provider" | "elapsedS" | "report">, source: DataSourceId) {
     setState({
-      ...initialState(kind, source), phase: "done",
+      ...initialState(kind, source), phase: "done", fromHistory: true,
       provider: entry.provider, elapsedS: entry.elapsedS, report: entry.report,
     });
   }
@@ -112,7 +113,9 @@ export function useReportStream<K extends ReportKind>(kind: K, dataSource: DataS
     }
   }
 
-  return { ...state, kind, isRunning, liveTimer, reportRef, start, stop, reset, fail, restore };
+  // 回看和生成完成都显示成稿。只有新生成的非空报告需要写入历史。
+  const shouldSave = phase === "done" && !state.fromHistory && !!report;
+  return { ...state, kind, isRunning, shouldSave, liveTimer, reportRef, start, stop, reset, fail, restore };
 }
 
 type StatusProps = ReportState & { kind: ReportKind; isRunning: boolean; liveTimer: number };

@@ -10,13 +10,13 @@ docs/decisions/0062）。
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 import time
 import uuid
 from functools import partial
 from typing import Any, AsyncGenerator, List
 
 from app.services import ai_synthesis_service, report_sources
+from app.services.report_history import ReportHistory
 from app.services.report_sources import normalize_data_source, source_label
 from app.services.report_sources import pipeline_for as pipeline_for  # seller_os_tools 的选源入口
 
@@ -26,93 +26,27 @@ cross_list = partial(report_sources.cross_list, surface="market")
 
 # ── History DB ────────────────────────────────────────────────────────────────
 
-HISTORY_MAX = 60
-_INITED: set = set()   # db paths whose schema has been ensured
-
-
 def history_db_path() -> str:
     from app.core.security import user_data_dir
     return str(user_data_dir() / "market_history.sqlite3")
 
 
-def history_connect() -> sqlite3.Connection:
-    path = history_db_path()
-    conn = sqlite3.connect(path, isolation_level=None, timeout=10.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    if path not in _INITED:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS market_history (
-                id          TEXT PRIMARY KEY,
-                mode        TEXT NOT NULL,
-                query       TEXT NOT NULL,
-                marketplace TEXT NOT NULL,
-                provider    TEXT NOT NULL DEFAULT '',
-                data_source TEXT NOT NULL DEFAULT 'sorftime',
-                elapsed_s   REAL NOT NULL DEFAULT 0,
-                ts          INTEGER NOT NULL,
-                report      TEXT NOT NULL DEFAULT ''
-            )
-        """)
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(market_history)").fetchall()}
-        if "data_source" not in columns:
-            conn.execute("ALTER TABLE market_history ADD COLUMN data_source TEXT NOT NULL DEFAULT 'sorftime'")
-        _INITED.add(path)
-    return conn
-
-
-def init_history_db() -> None:
-    # Initialize the admin (shared) DB at startup; per-user DBs are created
-    # lazily on first access via history_connect().
-    history_connect().close()
-
-
-def list_history() -> List[dict]:
-    with history_connect() as conn:
-        rows = conn.execute(
-            "SELECT id,mode,query,marketplace,provider,data_source,elapsed_s,ts,report "
-            "FROM market_history ORDER BY ts DESC LIMIT ?",
-            (HISTORY_MAX,),
-        ).fetchall()
-    return [dict(r) for r in rows]
-
+_history = ReportHistory("market", lambda: history_db_path())
+history_connect = _history.connect
+init_history_db = _history.init
+list_history = _history.list_history
+delete_history = _history.delete_history
+clear_history = _history.clear_history
 
 
 def save_history(*, mode: str, query: str, marketplace: str, provider: str = "",
                  data_source: str = "sorftime",
                  elapsed_s: float = 0.0, ts: int | None = None, report: str = "",
                  entry_id: str = "") -> str:
-    """Persist one market report row; returns its id.
-    Shared by POST /history (frontend) and the IvyeaAgent panel bridge."""
-    ts = int(ts if ts is not None else time.time())
-    entry_id = entry_id or str(ts) or uuid.uuid4().hex
-    with history_connect() as conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO market_history "
-            "(id,mode,query,marketplace,provider,data_source,elapsed_s,ts,report) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
-            (entry_id, mode, query, marketplace, provider, normalize_data_source(data_source), elapsed_s, ts, report),
-        )
-        conn.execute(   # keep most recent only
-            "DELETE FROM market_history WHERE id NOT IN "
-            "(SELECT id FROM market_history ORDER BY ts DESC LIMIT ?)",
-            (HISTORY_MAX,),
-        )
-    return entry_id
-
-
-
-def delete_history(entry_id: str) -> dict:
-    with history_connect() as conn:
-        conn.execute("DELETE FROM market_history WHERE id=?", (entry_id,))
-    return {"ok": True}
-
-
-def clear_history() -> dict:
-    with history_connect() as conn:
-        conn.execute("DELETE FROM market_history")
-    return {"ok": True}
+    return _history.save(
+        mode=mode, query=query, marketplace=marketplace,
+        provider=provider, data_source=data_source, elapsed_s=elapsed_s, ts=ts, report=report, entry_id=entry_id,
+    )
 
 
 # ── 报告（无 SSE，给 Agent 工具 / 面板桥用）──────────────────────────────────
