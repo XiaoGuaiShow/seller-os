@@ -246,8 +246,9 @@ export default function ModelPicker({
         type="button"
         className={"cc-chip cc-chip-model" + (value ? " mp-overridden" : "") + (open ? " is-open" : "")}
         onClick={() => { if (!disabled) (switchable ? setOpen((o) => !o) : onOpenSettings()); }}
+        aria-label={`当前模型，${label}`}
         title={switchable
-          ? "这条会话用哪个模型"
+          ? `当前模型 · ${label}，点击切换`
           : `当前模型 · 点击去「系统配置」切换（${lockedHint}）`}
         aria-haspopup="listbox"
         aria-expanded={open}

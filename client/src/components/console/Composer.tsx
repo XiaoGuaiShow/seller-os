@@ -549,12 +549,7 @@ export default function Composer({
         onDragOver={(e) => e.preventDefault()}
         onBlur={() => window.setTimeout(() => setMenu(null), 120)}
       />
-      {/*
-        * 底栏分左右两组：左边是"这一轮怎么跑"（工作区 / 审批档位 / 人设），
-        * 右边是"用谁跑、发不发"（模型 / 发送）。此前它们挤在一条 flex 里靠一个
-        * spacer 分开，芯片一多就换行、发送键被顶到第二行 —— 对标图里那条底栏
-        * 永远是一行，因为两组各自成块。
-        */}
+      {/* 左侧是本轮任务的设置，右侧是模型和发送操作。窄屏允许整组换行。 */}
       <div className="cc-bar">
         <div className="cc-bar-left">
           <button
@@ -596,6 +591,7 @@ export default function Composer({
           <button
             type="button"
             className={"cc-chip cc-chip-mode cc-chip-goal" + (value.goal ? " is-on" : "")}
+            aria-label="目标模式"
             aria-pressed={value.goal ? "true" : "false"}
             title={value.goal
               ? "目标模式：开。我会先把你的话拆成可验收的标准，然后自己规划、执行、真实测试、修完再测，逐条通过才收尾。点一下关掉。"
@@ -603,7 +599,7 @@ export default function Composer({
             onClick={toggleGoal}
           >
             <Icon name="goal" size={14} />
-            <span className="cc-chip-label">目标模式</span>
+            <span className="cc-chip-label">目标<span className="cc-goal-suffix">模式</span></span>
           </button>
           {value.preset && (
             /*
@@ -613,7 +609,7 @@ export default function Composer({
              */
             <span className="cc-chip cc-chip-preset" title={value.system || value.preset}>
               <i>◉</i>
-              {value.preset}
+              <span className="cc-chip-preset-label">{value.preset}</span>
               <button
                 type="button"
                 className="cc-chip-x"

@@ -49,7 +49,14 @@ export default function QuotaFab() {
     // 小标在上 / 在下的切换、窗口尺寸变化都会挪按钮：下一帧再量一次，量的是落定后的位置
     const raf = requestAnimationFrame(place);
     window.addEventListener("resize", place);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", place); };
+    // 滚动操作列经过默认位置时，额度卡跟随避让后的按钮。
+    const placement = new MutationObserver(place);
+    placement.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      cancelAnimationFrame(raf);
+      placement.disconnect();
+      window.removeEventListener("resize", place);
+    };
   }, [open, fabPos]);
   useEffect(() => {
     if (!open) return;

@@ -1,10 +1,11 @@
 import { BRAND } from "../lib/brand";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { lazyRetry } from "../lib/lazyRetry";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../api/client";
 import { useAuth } from "../App";
 import { resetBodyScrollLock } from "../lib/scrollLock";
+import { usePanelFocus } from "../lib/panelFocus";
 import { DEFAULT_THEME, THEME_KEY, applyThemeAttrs, getTheme, isThemeId } from "../lib/themes";
 import {
   CONSOLE_NEW_EVENT,
@@ -217,6 +218,13 @@ export default function MainLayout() {
   // null、分组标题也不显示。结果就是移动端抽屉里**从来没有过会话列表**。
   // 侧边栏内部的所有渲染判断都该用这个，而不是裸 collapsed。
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 900);
+  const sidebar = useRef<HTMLElement>(null);
+  const closeMenu = useCallback(() => setMobileMenu(false), []);
+  useLayoutEffect(() => {
+    if (sidebar.current) sidebar.current.inert = isMobile && !mobileMenu;
+    if (!isMobile) setMobileMenu(false);
+  }, [isMobile, mobileMenu]);
+  usePanelFocus(sidebar, isMobile && mobileMenu, closeMenu);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth <= 900);
@@ -444,6 +452,9 @@ export default function MainLayout() {
       {/* SIDEBAR */}
       {isMobile && mobileMenu && <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 998 }} onClick={() => setMobileMenu(false)} />}
       <aside
+        id="workbench-sidebar" ref={sidebar} tabIndex={isMobile ? -1 : undefined}
+        role={isMobile && mobileMenu ? "dialog" : undefined} aria-modal={isMobile && mobileMenu || undefined}
+        aria-label="侧边栏"
         className={"sb" + (collapsed && !mobileMenu ? " collapsed" : "") + (dragging ? " sb-dragging" : "")}
         style={isMobile
           // 手机抽屉：**宽度和隐藏位移必须联动**。原来写死 196px 配 -200px 位移，
@@ -462,11 +473,11 @@ export default function MainLayout() {
           </div>
           <button
             className="sb-toggle"
-            onClick={toggleSidebar}
-            title={collapsed ? "展开侧边栏" : "收起侧边栏"}
-            aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            onClick={isMobile ? closeMenu : toggleSidebar}
+            title={isMobile ? "关闭侧边栏" : collapsed ? "展开侧边栏" : "收起侧边栏"}
+            aria-label={isMobile ? "关闭侧边栏" : collapsed ? "展开侧边栏" : "收起侧边栏"}
           >
-            <Icon name={collapsed ? "panel-open" : "panel-close"} size={15} />
+            <Icon name={isMobile ? "x" : collapsed ? "panel-open" : "panel-close"} size={15} />
           </button>
         </div>
         <nav data-tour="sidebar" className={isConsoleShell ? "sb-nav-console" : undefined}>
@@ -610,7 +621,7 @@ export default function MainLayout() {
             或者移动端需要那个菜单按钮；两者都没有时整条消失（CSS 的 :has）。 */}
         <div className="topbar">
           {isMobile && (
-            <button className="tbtn" onClick={() => setMobileMenu(!mobileMenu)}
+            <button className="tbtn" onClick={() => setMobileMenu(!mobileMenu)} aria-expanded={mobileMenu} aria-controls="workbench-sidebar"
                     style={{ marginRight: 4, display: "inline-flex", alignItems: "center", justifyContent: "center" }} aria-label="打开侧边栏"><Icon name="menu" size={20} /></button>
           )}
           {/* 属于当前这一页的动作挂这里（lib/uiSlots）。没人挂时是个空 div，不占位置。

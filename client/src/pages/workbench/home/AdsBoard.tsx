@@ -1,4 +1,5 @@
 import { groupedStoreOptions } from "../../../lib/storeGroups";
+import { useFabAvoid } from "../../../lib/fabPosition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchAdsBoard, fetchHourly,
@@ -11,7 +12,7 @@ import { fmtMoney } from "../lingxingCurrency";
 import LingXingGate from "./LingXingGate";
 import TrendChart from "../../../components/TrendChart";
 import {
-  Button, Card, Delta as DsDelta, EmptyState, InsightCard, Meter, Notice, Pill, Segmented, Select, Skeleton, StatGroup,
+  Button, Card, Delta as DsDelta, EmptyState, InsightCard, Meter, Notice, Pill, Segmented, Select, Skeleton, StatGroup, TableScroll,
   type InsightTone, type MetricItem,
 } from "../../../components/ds";
 import Flag from "../../../components/Flag";
@@ -113,7 +114,7 @@ function CampaignRow({ c, onAdjust, onHourly }: {
         <td className="ads-pace-cell" title={used != null ? `今日已花 ${fmtMoney(c.today_spend, c.currency)} / 预算 ${fmtMoney(c.daily_budget, c.currency)}` : undefined}>
           {used != null ? <Meter value={used / 100} tone={used >= 90 ? "warn" : "brand"} label={`${used}%`} /> : <span className="muted">—</span>}
         </td>
-        <td className="ads-actions">
+        <td className="ads-actions" data-fab-avoid="column">
           <Button size="sm" kind="ghost" icon="report" onClick={() => onHourly(c)}>小时</Button>
           <Button size="sm" onClick={() => onAdjust({
             op_type: "campaign_budget", sid: c.sid, target_id: c.campaign_id,
@@ -193,6 +194,7 @@ function ReportGaps({ board }: { board: AdsBoardData }) {
 }
 
 export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
+  const avoidActions = useFabAvoid();
   const [board, setBoard] = useState<AdsBoardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -269,7 +271,10 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
     [board]);
   const oneCur = currencies.length === 1 ? currencies[0] : undefined;
   const mixed = currencies.length > 1;
-  const mixedHint = mixed ? `跨 ${currencies.join(" / ")} 直接相加，只看趋势；准确金额见「分店对比」` : undefined;
+  const amountNote = mixed ? {
+    notice: <>跨币种<br />仅看趋势</>,
+    hint: `跨 ${currencies.join(" / ")} 直接相加，只看趋势。准确金额见「分店对比」`,
+  } : {};
 
   const notes: string[] = [];
   if (mixed) notes.push(`所选店铺横跨 ${currencies.join(" / ")} ${currencies.length} 种货币，顶部花费 / 销售额 / CPC 是直接相加的，只能看涨跌，不能当金额读。按店的准确数字见「分店对比」。`);
@@ -283,12 +288,12 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
   if (skipped.length) notes.push(`已跳过 ${skipped.map(s => `${s.name}（${s.reason}）`).join("、")}`);
 
   const kpis: MetricItem[] = [
-    { key: "spend", color: "var(--viz-ads)", label: "广告花费", icon: "wallet", value: fmtMoney(t?.spend, oneCur), delta: deltaItem(board?.delta.spend_pct, true), hint: mixedHint },
-    { key: "sales", color: "var(--viz-sales)", label: "广告销售额", icon: "trend-up", value: fmtMoney(t?.sales, oneCur), delta: deltaItem(board?.delta.sales_pct), hint: mixedHint },
+    { key: "spend", color: "var(--viz-ads)", label: "广告花费", icon: "wallet", value: fmtMoney(t?.spend, oneCur), delta: deltaItem(board?.delta.spend_pct, true), ...amountNote },
+    { key: "sales", color: "var(--viz-sales)", label: "广告销售额", icon: "trend-up", value: fmtMoney(t?.sales, oneCur), delta: deltaItem(board?.delta.sales_pct), ...amountNote },
     { key: "orders", color: "var(--viz-sales)", label: "订单", icon: "orders", value: num(t?.orders), delta: deltaItem(board?.delta.orders_pct) },
     { key: "acos", color: "var(--viz-ads)", label: "ACOS", icon: "percent", value: pct(t?.acos), hint: target?.note || "",
       delta: deltaItem(board?.delta.acos_delta != null ? board.delta.acos_delta * 100 : null, true, " 个点") },
-    { key: "cpc", color: "var(--viz-ads)", label: "CPC", icon: "coins", value: fmtMoney(t?.cpc, oneCur), hint: mixedHint },
+    { key: "cpc", color: "var(--viz-ads)", label: "CPC", icon: "coins", value: fmtMoney(t?.cpc, oneCur), ...amountNote },
     { key: "clicks", color: "var(--viz-traffic)", label: "点击", icon: "click", value: num(t?.clicks) },
   ];
   const issues = board?.anomalies ?? [];
@@ -364,7 +369,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
 
       {campaigns.length > 0 && (
         <Card title="活动" desc={partial ? "仅含本期报表完整的店铺" : `按花费排序 · 前 ${campaigns.length} 个 · ACOS 后面是这个活动自己的目标`} flush>
-          <div className="dsx-table-wrap">
+          <TableScroll>
             <table className="dsx-table ads-tbl">
               <thead>
                 <tr>
@@ -372,7 +377,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
                   <th className="num">ACOS / 目标</th><th className="num">CPC</th><th>今日预算</th><th></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={avoidActions}>
                 {campaigns.map(c => (
                   <CampaignRow key={`${c.sid}:${c.campaign_id}`} c={c}
                                onAdjust={(intent, label, unit) => setDrawer({ intent, label, unit })}
@@ -380,7 +385,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
 
@@ -396,7 +401,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
 
       {(board?.by_store?.length ?? 0) > (partial ? 0 : 1) && (
         <Card title={partial ? "报表完整的店铺" : "分店对比"} desc="各店本币，不跨币种汇总；点店名只看这家" flush>
-          <div className="dsx-table-wrap">
+          <TableScroll>
             <table className="dsx-table ads-tbl">
               <thead>
                 <tr><th>店铺</th><th className="num">花费</th><th className="num">销售额</th><th className="num">订单</th><th className="num">ACOS</th><th className="num">目标</th><th className="num">CPC</th></tr>
@@ -422,7 +427,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
 

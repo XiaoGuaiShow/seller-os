@@ -42,13 +42,35 @@ export function CoverageNotice({ coverage, stores }: { coverage: BiCoverage; sto
   );
 }
 
-export function SyncScope({ status, filter, onStart }: {
+type ScopeProps = {
   status: BiStatus; filter: BiFilter; onStart: (progress: BiStatus["progress"]) => void;
+};
+
+export function SyncScope({ storePicker, ...props }: ScopeProps & { storePicker: React.ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const { status, filter } = props;
+  // 换店时保留多选菜单和键盘焦点，仍按原来的范围键重置预览。请求中锁定选店。
+  return (
+    <div className="bi-sync-body">
+      {!status.progress.running && storePicker && (
+        <fieldset className="bi-sync-stores" disabled={busy} aria-label="选择店铺">
+          <strong>选择店铺</strong>
+          {storePicker}
+          <span>与页头筛选同步</span>
+        </fieldset>
+      )}
+      <ScopePreview key={JSON.stringify([filter, status.currency, status.progress.started_at])}
+                    {...props} busy={busy} setBusy={setBusy} />
+    </div>
+  );
+}
+
+function ScopePreview({ status, filter, onStart, busy, setBusy }: ScopeProps & {
+  busy: boolean; setBusy: (v: boolean) => void;
 }) {
   const [mode, setMode] = useState<SyncMode>("missing");
   const [preview, setPreview] = useState<BiPreview | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const p = status.progress;
   const selected = status.stores.filter((s) => filter.sids.includes(s.sid));
   const verified = selected.length === filter.sids.length && selected.every((s) => s.verified);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
-import { lockBodyScroll } from "../lib/scrollLock";
+import { usePanelFocus } from "../lib/panelFocus";
 import Icon from "./Icon";
 import Pop from "./Pop";
 import { boardPath, toolSections, type BoardEntry, type NavSection } from "../lib/navRegistry";
@@ -46,6 +46,8 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
   const [pinTick, setPinTick] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  usePanelFocus(dialogRef, open && !anchor, onClose);
 
   const sections: NavSection[] = useMemo(() => toolSections(visibility), [visibility]);
   // 本地小表：打开时取一次
@@ -85,9 +87,8 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
       }
       setLocal(hits);
     });
-    const t = window.setTimeout(() => inputRef.current?.focus(), 20);
-    const release = anchor ? () => undefined : lockBodyScroll();
-    return () => { alive = false; window.clearTimeout(t); release(); };
+    inputRef.current?.focus({ preventScroll: true });
+    return () => { alive = false; };
   }, [open, anchor]);
 
   // 会话 / 技能：输入停 250ms 再搜。少于 2 个字不搜 —— 一个字能命中几百条，没意义。
@@ -179,7 +180,8 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+      // 搜索框里的方向键控制高亮项。Tab 到具体按钮后按回车应触发该按钮。
+      if (e.target !== inputRef.current || e.isComposing || e.defaultPrevented) return;
       if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, flat.length - 1)); }
       else if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); }
       else if (e.key === "Enter") {
@@ -226,8 +228,8 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
                       <span className="pop-ic"><Icon name={b.icon} size={17} /></span>
                       <span className="pop-tx"><b>{b.label}</b>{b.desc && <small>{b.desc}</small>}</span>
                     </button>
-                    <button type="button" className={"dir-pin" + (on ? " on" : "")} tabIndex={-1} aria-pressed={on}
-                            aria-label={on ? "取消钉住" : "钉到侧栏"} title={on ? "取消钉住" : "钉到侧栏"}
+                    <button type="button" className={"dir-pin" + (on ? " on" : "")} aria-pressed={on}
+                            aria-label={`${on ? "取消钉住" : "钉到侧栏"} ${b.label}`} title={on ? "取消钉住" : "钉到侧栏"}
                             onClick={() => { toggleBoardPin(b.to); setPinTick((n) => n + 1); }}>
                       <Icon name="pin" size={14} />
                     </button>
@@ -265,7 +267,7 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
   }
   return (
     <div className="dir-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="pop pop-dir is-center" role="dialog" aria-modal="true" aria-label="全部工具">{body}</div>
+      <div ref={dialogRef} tabIndex={-1} className="pop pop-dir is-center" role="dialog" aria-modal="true" aria-label="全部工具">{body}</div>
     </div>
   );
 }

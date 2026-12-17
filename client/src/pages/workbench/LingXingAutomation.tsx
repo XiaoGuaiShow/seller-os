@@ -168,7 +168,7 @@ export default function LingXingAutomation({ onGoTickets }: { onGoTickets?: (fir
 
       <aside className="lxa-side">
         <Card title="定时分析" desc="只分析和给建议，不写入领星"
-          actions={<Switch checked={!!cfg.lingxing_auto_enabled} onChange={(v) => setCfg((c) => ({ ...c, lingxing_auto_enabled: v }))} />}>
+          actions={<Switch label="定时分析" checked={!!cfg.lingxing_auto_enabled} onChange={(v) => setCfg((c) => ({ ...c, lingxing_auto_enabled: v }))} />}>
           <div className="lxa-form">
             <label>每周<Select<string> value={String(cfg.lingxing_auto_weekday ?? 0)} onChange={(v) => setCfg((c) => ({ ...c, lingxing_auto_weekday: Number(v) }))}
               options={WEEKDAYS.map((w, i) => ({ value: String(i), label: w }))} /></label>

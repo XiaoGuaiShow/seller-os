@@ -405,19 +405,11 @@ html[data-theme="quiet-dark"] .cc-hero-composer .cc-composer {
   box-shadow: 0 12px 40px rgb(0 0 0 / .45);
 }
 
-/* 场景入口：无框文字行，居中排一行。
-   曾经是两列网格 —— 5 个入口会剩一个落单挂在左下角，版面就歪了；而条数本身
-   随权限变（sceneChips 按可见性算），任何写死的列数都会在某个账号下塌掉。 */
-html:is([data-skin="quiet"],[data-skin="lucent"]) .cc-scenes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 6px;
-  max-width: 720px;
-}
+/* 入口的列数和换行由任务台按可用宽度统一处理。 */
+html:is([data-skin="quiet"],[data-skin="lucent"]) .cc-scenes { gap: 4px 6px; }
 html:is([data-skin="quiet"],[data-skin="lucent"]) .cc-scene {
   gap: 8px;
-  padding: 8px 14px;
+  padding: 8px 6px;
   border-radius: 999px !important;
   background: transparent !important;
   color: var(--t2) !important;
@@ -426,9 +418,6 @@ html:is([data-skin="quiet"],[data-skin="lucent"]) .cc-scene:hover {
   background: var(--bg2) !important;
   color: var(--t) !important;
   transform: none !important;
-}
-@media (max-width: 640px) {
-  html:is([data-skin="quiet"],[data-skin="lucent"]) .cc-scenes { max-width: 100%; }
 }
 
 

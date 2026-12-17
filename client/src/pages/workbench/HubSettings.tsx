@@ -940,7 +940,7 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
   const at = (id: string) => target === id;
 
   if (loading) return (
-    <div aria-busy="true" aria-live="polite" style={{ display: "grid", gap: 12, maxWidth: 720 }}>
+    <div aria-busy="true" aria-live="polite" style={{ display: "grid", gap: 12 }}>
       {Array.from({ length: 5 }).map((_, i) => (
         <div key={i} className="card" style={{ padding: 14 }}>
           <div className="skeleton line sm" />

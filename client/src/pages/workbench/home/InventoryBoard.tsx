@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchInventory, type InventoryResult, type InventoryRow, type InventoryStatus } from "../../../api/insights";
 import { errText } from "../../../lib/errText";
+import { useFabAvoid } from "../../../lib/fabPosition";
 import { FailedStores, StaleBanner, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
 import Icon from "../../../components/Icon";
-import { Button, Card, EmptyState, FilterTiles, Meter, Notice, Pill, ProductCell, Select, Skeleton } from "../../../components/ds";
+import { Button, Card, EmptyState, FilterTiles, Meter, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
 
 /**
  * 我的店铺 · 库存。
@@ -25,6 +26,7 @@ function readInt(key: string, dflt: number): number {
 }
 
 export default function InventoryBoard() {
+  const avoidActions = useFabAvoid();
   const [data, setData] = useState<InventoryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -137,7 +139,7 @@ export default function InventoryBoard() {
                 ? <EmptyState icon="package" title="没有在售库存" desc="领星里没有 FBA 库存记录，或者这些 SKU 都已经清空。" />
                 : <EmptyState compact icon="step-ok" title={filter === "all" ? "没有符合条件的 SKU" : `没有「${FILTER_TITLE[filter]}」的 SKU`} />
             ) : (
-              <div className="dsx-table-wrap">
+              <TableScroll>
                 <table className="dsx-table inv-tbl">
                   <thead>
                     <tr>
@@ -154,10 +156,10 @@ export default function InventoryBoard() {
                     {rows.slice(0, 500).map((r) => <InvRow key={`${r.sid}:${r.msku}`} r={r} target={data.params.target_days} />)}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             )}
             {((s?.dormant || 0) > 0 || rows.length > 500) && (
-              <div className="dsx-table-foot">
+              <div className="dsx-table-foot" ref={s?.dormant ? avoidActions : undefined} data-fab-avoid="footer">
                 <span>{rows.length > 500 ? "只显示前 500 条，用上面的筛选缩小范围。" : ""}</span>
                 {(s?.dormant || 0) > 0 && (
                   <Button size="sm" kind="ghost" onClick={() => setShowDormant((v) => !v)}>

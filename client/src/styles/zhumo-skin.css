@@ -41,10 +41,10 @@ html[data-family="zhumo"] { -webkit-font-smoothing: antialiased; }
      一路铺到主区左沿、底色不透明、层级 30，会把那 1px 描边连同软阴影整段盖掉 ——
      页头多高，侧栏右上角就缺多长一截框线。页头左边让出 12px（和侧栏四周的灰边同宽），
      不去抬侧栏的层级：主区里有 z-index 25/26/30 的固定浮层，抬了会被侧栏压住。
-     主区左内边距 36px，滚动内容碰不到让出来的这一条。 */
+     主区左内边距 16px，滚动内容碰不到让出来的这一条。 */
   html[data-family="zhumo"] .content .dsx-head:not(#zm) {
-    margin-left: calc(12px - var(--cpx, 36px));
-    padding-left: calc(var(--cpx, 36px) - 12px);
+    margin-left: calc(12px - var(--cpx, 16px));
+    padding-left: calc(var(--cpx, 16px) - 12px);
   }
 }
 @media (max-width: 900px) {
