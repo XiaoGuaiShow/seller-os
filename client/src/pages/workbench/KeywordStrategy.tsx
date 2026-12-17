@@ -243,7 +243,7 @@ export default function KeywordStrategy() {
                 <div className="market-history-item-top">
                   <span className={"market-history-mode " + (p.mode === "asin" ? "asin" : "keyword")}>{p.mode === "asin" ? "ASIN" : "词"}</span>
                   <span className="market-history-item-query" title={p.query}>{p.query}</span>
-                  {!live && <button className="market-history-item-del" onClick={(e) => remove(j.id, e)} title="删除" aria-label="删除"><Icon name="x" size={13} /></button>}
+                  {!live && <button type="button" className="ac-icon market-history-item-del" onClick={(e) => remove(j.id, e)} title="删除" aria-label="删除"><Icon name="x" size={13} /></button>}
                 </div>
                 <div className="market-history-item-meta">
                   <span><img src={FLAG_URL(p.site || "US")} alt="" style={{ width: 16, height: 12, verticalAlign: "middle" }} /> {p.site}</span>

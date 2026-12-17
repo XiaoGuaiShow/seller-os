@@ -121,8 +121,8 @@ export default function SkillBrowse() {
           />
         </span>
         <SheetSelect
-          className="sks-input"
-          style={{ flex: "0 0 auto", minWidth: 140 }}
+          className="dsx-input"
+          style={{ minWidth: 140, maxWidth: "100%" }}
           value={category}
           title="选择分类"
           onChange={(v) => {

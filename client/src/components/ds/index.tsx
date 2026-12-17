@@ -237,6 +237,19 @@ export function Button({ children, kind = "secondary", icon, size, ...rest }: {
   );
 }
 
+/** 表格和卡片的展开按钮。只旋转箭头，保留文字与键盘焦点的位置。 */
+export function RowToggle({ expanded, children, className, ...rest }: {
+  expanded: boolean;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...rest} aria-expanded={expanded}
+            className={`dsx-row-toggle${className ? " " + className : ""}`}>
+      <Icon name="chev-right" size={16} />
+      {children}
+    </button>
+  );
+}
+
 export function Segmented<T extends string>({ value, onChange, options, size }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; count?: number }[]; size?: "sm";
 }) {

@@ -3,7 +3,7 @@ import { fetchPromotions, type PromoBoard, type PromoItem, type PromoKind } from
 import { errText } from "../../../lib/errText";
 import LingXingGate from "./LingXingGate";
 import Icon from "../../../components/Icon";
-import { Button, Card, EmptyState, Meter, Notice, Pill, ProductCell, Segmented, Skeleton, StatGroup, Switch } from "../../../components/ds";
+import { Button, Card, RowToggle, EmptyState, Meter, Notice, Pill, ProductCell, Segmented, Skeleton, StatGroup, Switch } from "../../../components/ds";
 import Flag from "../../../components/Flag";
 
 /**
@@ -104,9 +104,9 @@ function PromoCard({ item, now }: { item: PromoItem; now: number }) {
       )}
 
       {item.asin_count > 0 && (
-        <button className="pr-asin-toggle" onClick={() => setOpen(o => !o)} aria-expanded={open}>
-          <Icon name={open ? "chev-up" : "chev-down"} size={14} />{item.asin_count} 个 ASIN
-        </button>
+        <RowToggle className="pr-asin-toggle" expanded={open} onClick={() => setOpen(o => !o)}>
+          {item.asin_count} 个 ASIN
+        </RowToggle>
       )}
       {open && (
         <ul className="pr-asins">

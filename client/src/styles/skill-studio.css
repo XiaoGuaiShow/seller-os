@@ -274,7 +274,9 @@
 }
 
 /* ---------- Forms ---------- */
-.sks-form-row { display: flex; flex-direction: column; gap: 5px; }
+.sks-form-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
+.sks-form-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sks-form-row .sks-input { flex: none; min-width: 0; width: 100%; box-sizing: border-box; }
 .sks-form-row > label {
   font-size: var(--fs-10); color: var(--t3); text-transform: uppercase;
   letter-spacing: 0.04em;

@@ -230,7 +230,7 @@ html[data-family="ivy"] :is(.app-dialog, .confirm-card, .rf-dialog) .dsx-btn.dan
 
 /* 小号 */
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.sm, .cp-btn.tiny, .ds-btn.sm, .rf-btn.sm):not(#rf):not(#rf2) {
-  height: var(--dsx-action-height, 28px) !important; min-height: 28px !important; padding: 0 10px !important; font-size: 13px !important; border-radius: 6px !important; gap: 5px;
+  height: var(--dsx-action-height, 28px) !important; min-height: 28px !important; padding: 0 10px !important; font-size: 13px !important; border-radius: var(--x-r-ctl) !important; gap: 5px;
 }
 /* 链接按钮 */
 html[data-family="ivy"] .content :is(.ov-link-btn, .ds-link, .rf-link, .dsx-link):not(#rf) {
@@ -244,7 +244,8 @@ html[data-family="ivy"] :is(button, a, [role=button], [role=tab], input, select,
 }
 
 /* ── 5. 输入框 / 下拉 / 复选 / 开关 ─────────────────────────────────────── */
-html[data-family="ivy"] .content :is(.dsx-input, input.input, .input:not(div), .ds-input, .hs-input, .hs-select, .field-input):not(#rf):not(#rf2),
+html[data-family="ivy"] :is(.content, .app-dialog) :is(.dsx-input, .xsel-wrap:where(.inp, .market-query-input, .market-deep-agent-select)):not(#rf):not(#rf2),
+html[data-family="ivy"] .content :is(input.input, .input:not(div), .ds-input, .hs-input, .hs-select, .field-input):not(#rf):not(#rf2),
 html[data-family="ivy"] .content :is(input[type=text], input[type=search], input[type=number], input[type=email], input[type=password], input[type=url], input[type=date], input:not([type]), select):not(.xterm-helper-textarea):not(#rf):not(#rf2) {
   border-radius: 8px !important;
   border: 1px solid var(--rf-line-2) !important;
@@ -259,7 +260,7 @@ html[data-family="ivy"] :is(.content, .app-dialog, .confirm-card, .rf-scope, .hs
 }
 /* 输入框和弹窗共用一圈焦点提示。带操作按钮的输入框由外框承接焦点。 */
 html[data-family="ivy"] :is(.content, .app-dialog, .confirm-card, .rf-scope, .hs-page) :is(input, select, textarea):not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], .cc-input, .tv-search, .xterm-helper-textarea, .hs-control > input):not(#rf):not(#rf2),
-html[data-family="ivy"] :is(.hs-control, .hs-pp, .dsx-picker, .xsel-wrap:is(.hs-input, .inp, .dsx-input, .xsel-compact)):not(#rf):not(#rf2) {
+html[data-family="ivy"] :is(.hs-control, .hs-pp, .dsx-picker, .xsel-wrap:not(.cc-chip)):not(#rf):not(#rf2) {
   &:hover:where(:not(:disabled, [aria-disabled="true"], :focus-within, .open, [aria-expanded="true"])) {
     border-color: var(--rf-line-3) !important;
   }
@@ -602,14 +603,16 @@ html[data-family="ivy"] .hs-page .hsf-title:not(#rf) { font-weight: 500; color: 
 html[data-family="ivy"] .hs-page .hsf-chev:not(#rf) { color: var(--rf-ink-4); }
 
 /* ── 控件高度统一：中号 32；页面首要搜索（市场调研 / 打法推荐那一行）大号 40 ── */
-html[data-family="ivy"] .content :is(.dsx-input, .inp, .lst-input, .sks-input):not(textarea):not(#rf):not(#rf2),
-html[data-family="ivy"] .content :is(.cap-form, .cap-preset-form, .tlx-f) :is(.inp, input, select):not([type=checkbox]):not([type=radio]):not(#rf):not(#rf2),
+html[data-family="ivy"] :is(.content, .permission-body) :is(.dsx-input, .inp, .lst-input, .sks-input, .xsel-wrap:where(.market-query-input, .market-deep-agent-select)):not(textarea):not(#rf):not(#rf2),
 html[data-family="ivy"] .content :is(input[type=text], input[type=search], input[type=number], input[type=email], input[type=password], input[type=url], input[type=date], input:not([type]), select):not(.xterm-helper-textarea, .hs-page .hs-input):not(#rf):not(#rf2) {
-  height: 32px !important; min-height: 32px;
+  height: var(--dsx-field-height, 32px) !important; min-height: 32px;
 }
 html[data-family="ivy"] .content .dsx-picker:not(#rf):not(#rf2) { height: 32px !important; }
 /* 设置弹窗和独立设置页使用相同的单行尺寸，保留表格中的紧凑改名框。 */
-html[data-family="ivy"] .hs-page { --hs-control-height: 36px; }
+html[data-family="ivy"] :is(.hs-page, .lxc, .permission-body) { --hs-control-height: 36px; }
+html[data-family="ivy"] :is(.lxc, .permission-body) { --dsx-field-height: var(--hs-control-height); }
+html[data-family="ivy"] :is(.lxc, .permission-body) .dsx-input { box-sizing: border-box; max-width: 100%; min-width: 0; }
+html[data-family="ivy"] .lxc { --dsx-action-height: var(--hs-control-height); }
 html[data-family="ivy"] .hs-page :is(.hs-key-inline, .cnx-mkt-row) { --dsx-action-height: var(--hs-control-height); }
 html[data-family="ivy"] .hs-page :is(.hs-input:not(textarea, .lxa-name), .hs-pp, .hs-control):not(#rf):not(#rf2) {
   box-sizing: border-box; min-width: 0; height: var(--hs-control-height) !important;
@@ -644,7 +647,7 @@ html[data-family="ivy"] .content .mkx-row > .dsx-btn:not(#rf):not(#rf2) {
 .itx-folder-act { display: inline-grid; opacity: .6; } .itx-folder-act:hover { opacity: 1; }
 .rf-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .smx .gauge-val { white-space: nowrap; min-width: 56px; text-align: right; }
-.smx .gauge-label { white-space: nowrap; }
+.smx .gauge-label:not(.rf-ellipsis) { overflow-wrap: anywhere; }
 
 /* 任务台输入框：静止时只有发丝线 + 一层浅阴影；聚焦时显示靛蓝描边与外环 */
 html[data-family="ivy"] :is(.content, .ivyea-agent-panel) .cc-composer:not(#rf) {
@@ -682,7 +685,7 @@ html[data-family="ivy"] .nfx-code:not(#rf) { font-weight: 400 !important; }
   .content .lxt-switch .lxt-switch-act { justify-self: start; flex-wrap: wrap; }
 }
 .dsx-sort, .kw-dir { display: inline-grid; vertical-align: -2px; margin-left: 3px; }
-:is(.market-history-hd-close, .market-history-item-del) { display: inline-grid; place-items: center; border-radius: 6px !important; }
+.market-history-hd-close { display: inline-grid; place-items: center; border-radius: 6px !important; }
 
 /* 悬浮窗里的输入框：圆角 12（窗口本身 16，内外差一档）；手机 16px 字号防 iOS 聚焦放大 */
 html[data-family="ivy"] .ivyea-agent-panel .cc-composer:not(#rf):not(#rf2) { border-radius: 12px !important; }

@@ -169,7 +169,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
             <div style={{ marginBottom: 14 }}>
               <label style={{ fontSize: "var(--fs-12)", color: "var(--t2)", display: "block", marginBottom: 6 }}>按职位套用预设</label>
               <SheetSelect value={editPos} onChange={applyPreset} title="按职位套用预设"
-                style={{ width: "100%", padding: "7px 10px", borderRadius: 4, border: "1px solid var(--b, #ccc)", background: "transparent", color: "inherit" }}
+                className="dsx-input" style={{ width: "100%" }}
                 options={[
                   { value: "", label: "自定义（不套用职位）" },
                   ...Object.keys(catalog.positions).map((p) => ({ value: p, label: p })),
@@ -179,7 +179,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
             <div style={{ fontSize: "var(--fs-12)", color: "var(--t2)", marginBottom: 8 }}>可访问板块（基础板块默认全员可用，这里只授权更高权限板块）</div>
             <div className="permission-grid">
               {catalog.modules.map((m) => (
-                <label key={m.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer", padding: "6px 8px", border: "1px solid var(--b, #eee)", borderRadius: 4 }}>
+                <label key={m.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer", padding: "6px 8px", border: "1px solid var(--x-line)", borderRadius: "var(--x-r-ctl)" }}>
                   <input type="checkbox" checked={editPerms.includes(m.key)} onChange={() => togglePerm(m.key)} />
                   <span>{m.label}</span>
                   {m.sensitive && <span title="敏感板块" style={{ fontSize: "var(--fs-10)", color: "var(--red, #c0392b)", border: "1px solid currentColor", borderRadius: 3, padding: "0 4px" }}>敏感</span>}

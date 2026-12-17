@@ -817,7 +817,6 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 :root .content .dsx-table:not(#ds-x) { border-collapse: separate !important; }
 :root .content :is(.dsx-btn, .dsx-picker, .dsx-seg button):not(#ds-x) { border-radius: var(--x-r-ctl) !important; }
 :root .content .dsx-seg button:not(#ds-x) { border-radius: 6px !important; }
-:root .content .dsx-btn.sm:not(#ds-x) { border-radius: 8px !important; }
 
 /* 侧栏与内容区：常春藤下两者底色只差一点点，用一条发丝线分开，不再连成一片 */
 :root[data-family="ivy"] .app > .sb { box-shadow: inset -1px 0 0 var(--x-line); }
@@ -872,9 +871,18 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .ads-more { margin-left: auto; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; color: var(--x-brand); }
 .ads-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ads-camp { display: flex; align-items: center; gap: 8px; min-width: 240px; }
-.ads-toggle { width: 24px; height: 24px; border-radius: 6px; border: 0; background: none; cursor: pointer; color: var(--x-ink-3); display: grid; place-items: center; flex-shrink: 0; transition: transform .15s var(--x-ease), background-color .12s; }
-.ads-toggle:hover { background: var(--x-hover); color: var(--x-ink); }
-.ads-toggle.open { transform: rotate(90deg); color: var(--x-ink); }
+.dsx-row-toggle {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 4px;
+  min-width: 28px; min-height: 28px; padding: 0 6px; border: 0; border-radius: var(--x-r-ctl);
+  background: none; color: var(--x-ink-3); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500;
+}
+.dsx-row-toggle:hover { background: var(--x-hover); color: var(--x-ink); }
+.dsx-row-toggle[aria-expanded="true"] { color: var(--x-brand); background: var(--x-brand-soft); }
+.dsx-row-toggle svg { transition: transform .15s var(--x-ease); }
+.dsx-row-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+@media (pointer: coarse) {
+  .dsx-row-toggle { min-width: 32px; min-height: 32px; }
+}
 .ads-camp-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ads-camp-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
 .ads-camp-sub { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--x-ink-3); flex-wrap: wrap; }
@@ -1014,7 +1022,7 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .pr-budget { display: flex; flex-direction: column; gap: 6px; }
 .pr-budget-hd { display: flex; justify-content: space-between; font-size: 13px; color: var(--x-ink-3); }
 .pr-budget .dsx-meter { width: 100%; }
-.pr-asin-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; color: var(--x-brand); }
+.pr-asin-toggle { align-self: flex-start; color: var(--x-brand); }
 .pr-asins { list-style: none; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--x-line); display: flex; flex-direction: column; gap: 10px; }
 .pr-note { font-size: 13px; color: var(--x-ink-3); }
 
@@ -1198,8 +1206,17 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .ac-sub { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--x-ink-3); min-width: 0; white-space: nowrap; }
 .ac-sub > span:not(.dsx-code) { overflow: hidden; text-overflow: ellipsis; }
 .ac-actions { display: flex; gap: 2px; flex-shrink: 0; margin: -4px -6px 0 0; }
-.ac-icon { width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--x-ink-3); display: grid; place-items: center; transition: background-color .12s, color .12s; }
+.ac-icon { width: 30px; height: 30px; flex-shrink: 0; padding: 0; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--x-ink-3); display: grid; place-items: center; transition: background-color .12s, color .12s; }
 .ac-icon:hover:not(:disabled) { background: var(--x-hover); color: var(--x-ink); }
+/* 卡片删除操作在触屏上常显。桌面隐藏时仍保留 Tab 顺序。 */
+.ac-icon:is(.skx-del, .market-history-item-del, .lst-project-del):hover:not(:disabled) {
+  color: var(--x-bad); background: var(--x-bad-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.skx-card, .market-history-item, .lst-project-card):not(:hover, :focus-within)
+    .ac-icon:is(.skx-del, .market-history-item-del, .lst-project-del) { opacity: 0; }
+}
+
 .ac-spin { animation: ac-spin 1s linear infinite; }
 @keyframes ac-spin { to { transform: rotate(360deg); } }
 .ac-idle { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--x-wash); font-size: 13px; color: var(--x-ink-3); }
@@ -1463,18 +1480,17 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .skx-pin { color: var(--x-warn); margin-right: 4px; }
 .skx-badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .skx-badges .dsx-pill { height: 19px; font-size: 11px; padding: 0 7px; }
-.skx-del { opacity: 0; margin: -4px -6px 0 0; }
-.skx-card:hover .skx-del, .skx-del:focus-visible { opacity: 1; }
+.skx-del { margin: -4px -6px 0 0; }
 .skx-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--x-line); font-size: 13px; color: var(--x-ink-3); }
 .skx-go { display: inline-flex; align-items: center; gap: 3px; color: var(--x-brand); font-weight: 500; opacity: 0; transition: opacity .12s; }
 .skx-go svg { transform: rotate(-90deg); }
 .skx-card:hover .skx-go { opacity: 1; }
 /* 表单（MCP / 预设）：卡片化，输入框统一高度 */
 :root .content :is(.cap-form, .cap-preset-form) { background: var(--x-card); border: 1px solid var(--x-line); border-radius: var(--x-r-card); box-shadow: var(--x-shadow); padding: 18px 20px !important; display: flex; flex-direction: column; gap: 12px; }
-:root .content .cap-form-row { display: flex; gap: 10px; flex-wrap: wrap; }
-:root .content .cap-form-row > * { flex: 1 1 200px; }
-:root .content :is(.cap-form, .cap-preset-form) :is(.inp, input, select, textarea):not([type="checkbox"]) { height: 34px; border-radius: var(--x-r-ctl) !important; border: 1px solid var(--x-line-2) !important; background: var(--x-card) !important; padding: 0 10px; }
-:root .content :is(.cap-form, .cap-preset-form) textarea { height: auto; padding: 8px 10px; }
+/* 200px 只约束列宽，换成单列后仍由控件决定高度。 */
+.cap-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+:root .content :is(.cap-form, .cap-preset-form) .inp { min-width: 0; border-radius: var(--x-r-ctl) !important; border: 1px solid var(--x-line-2) !important; background: var(--x-card) !important; padding: 0 10px; }
+:root .content :is(.cap-form, .cap-preset-form) textarea.inp { height: auto; padding: 8px 10px; }
 :root .content :is(.cap-note, .cap-dim) { font-size: 13px; color: var(--x-ink-3); }
 :root .content .cap-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 :root .content .cap-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; background: var(--x-card); border: 1px solid var(--x-line-2); font-size: 13px; }
@@ -1800,7 +1816,14 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .nfx-desc { font-size: 14px; color: var(--x-ink-3); }
 .nfx-act { display: flex; gap: 8px; margin-top: 16px; }
 .nfx .dsx-btn { text-decoration: none; }
-.usx-email, .usx-card td.dsx-num { white-space: nowrap; }
+.usx-card td.dsx-num { white-space: nowrap; }
+@media (min-width: 681px) {
+  .usx-email { white-space: nowrap; }
+}
+@media (max-width: 680px) {
+  .usx-email { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
+.permission-body { overflow-wrap: anywhere; }
 
 /* 按钮：次要按钮一律白底 + 细边 + 轻投影，不再有「贴在背景上的文字」。
    ghost 只在卡片里当文字按钮用；放在页头、工具行这些灰底上时自动变成次要按钮。 */
@@ -1885,6 +1908,8 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .lxc-hd h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0; }
 .lxc-hd p { margin: 2px 0 0; font-size: 13px; color: var(--x-ink-3); }
 .lxc-bd { font-size: 14px; color: var(--x-ink-2); line-height: 1.6; }
+.lxc-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; max-width: 100%; font-size: 13px; color: var(--x-ink-3); }
+.lxc-bd textarea { box-sizing: border-box; border-radius: var(--x-r-ctl); padding: 8px 10px; font: inherit; }
 .lxc-bd :is(label, .lxu-field) { color: var(--x-ink-3); }
 .lxc-help { margin-bottom: 4px; }
 
@@ -1971,7 +1996,6 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 :root .content .sks-trash-row .meta { font-size: 12px; color: var(--x-ink-3); display: flex; gap: 10px; }
 :root .content .sks-trash-row .expire.warn { color: var(--x-warn); }
 :root .content .sks-trash-row .actions { display: flex; gap: 6px; }
-:root .content .sks-input:not(#ds-x) { height: 34px !important; }
 
 /* 列表里的分类分组不是卡片：只是标题 + 行，别被父级 grid 拉成一个个高框 */
 :root .content .sks-list--grouped { display: block !important; align-self: start; }

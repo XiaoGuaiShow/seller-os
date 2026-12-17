@@ -1436,15 +1436,13 @@ body{height:100%;
 /* Item card */
 .market-history-item{padding:10px 12px;border-radius:6px;border:1px solid var(--b);margin-bottom:6px;cursor:pointer;transition:border-color .12s,background .12s}
 .market-history-item:hover{border-color:var(--b2);background:var(--bg2)}
-.market-history-item:hover .market-history-item-del{opacity:.6}
 
 .market-history-item-top{display:flex;align-items:center;gap:7px;margin-bottom:5px;min-width:0}
 .market-history-mode{font-size:var(--fs-9);padding:2px 6px;border-radius:3px;flex-shrink:0;letter-spacing:.04em;font-weight:600;border:1px solid transparent}
 .market-history-mode.keyword{background:color-mix(in srgb, var(--acc) 10%, transparent);color:var(--acc);border-color:color-mix(in srgb, var(--acc) 20%, transparent)}
 .market-history-mode.asin{background:rgba(96,165,250,.1);color:var(--blue);border-color:rgba(96,165,250,.2)}
 .market-history-item-query{flex:1;font-size:var(--fs-12);color:var(--t);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.market-history-item-del{flex-shrink:0;background:none;border:none;cursor:pointer;color:var(--t3);font-size:var(--fs-10);padding:1px 4px;opacity:0;transition:opacity .12s,color .1s;line-height:1}
-.market-history-item-del:hover{opacity:1 !important;color:var(--red)}
+.market-history-item-del{margin:-5px -6px -5px 0}
 
 .market-history-item-meta{display:flex;gap:8px;font-size:var(--fs-10);color:var(--t3);flex-wrap:wrap;align-items:center}
 .market-history-item-time{margin-left:auto;font-size:var(--fs-9);color:var(--t3)}
@@ -2167,7 +2165,6 @@ body{height:100%;
   /* ② 状态条更紧凑 */
   .lx-statusbar{padding:6px 8px !important;gap:6px !important}
 }
-.xsel-wrap:focus-visible{outline:2px solid color-mix(in srgb, var(--acc) 50%, transparent);outline-offset:1px}
 
 /* 下拉层挂在 body，层级要高于设置对话框、确认框和图片灯箱。 */
 .xsel-dropdown{position:absolute;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;max-width:280px;max-height:320px;overflow-y:auto;background:var(--bg1);border:1px solid var(--b);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:10050;padding:4px;animation:mkt-dd-in .15s ease-out}
@@ -3130,15 +3127,12 @@ button.af-line:hover{background:var(--bg2)}
 .cap-active code{margin-left:8px;font-size:var(--fs-10);color:var(--t3)}
 .cap-form{border:1px solid var(--b2);border-radius:var(--r);background:var(--bg1);padding:11px 12px;
   display:flex;flex-direction:column;gap:8px;margin-top:10px;max-width:640px}
-.cap-form-row{display:flex;gap:8px}
-.cap-form-row .inp{flex:1;min-width:0}
 .cap-check{display:flex;align-items:flex-start;gap:8px;font-size:var(--fs-105);color:var(--t2);line-height:1.6}
 .cap-check input{margin-top:2px;accent-color:var(--acc)}
 .cap-form-actions{display:flex;gap:8px}
 .cap-note{font-size:var(--fs-10);color:var(--t3);line-height:1.7}
 @media (max-width:680px){
   .cap-grid{grid-template-columns:1fr}
-  .cap-form-row{flex-direction:column}
 }
 
 /* ── 侧边栏：工作区 + 会话列表（components/console/SessionRail.tsx）──────── */

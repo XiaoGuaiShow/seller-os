@@ -1,8 +1,9 @@
 .inv-chips, .inv-foot, .inv-sources { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px 20px; }
 .inv-chips { border-bottom:1px solid var(--x-line); }
-.inv-chips button, .inv-toggle { border:1px solid var(--x-line); background:var(--x-card); border-radius:8px; color:var(--x-ink-2); padding:5px 10px; font-size:13px; cursor:pointer; }
+.inv-chips button { border:1px solid var(--x-line); background:var(--x-card); border-radius:var(--x-r-ctl); color:var(--x-ink-2); min-height:28px; padding:0 10px; font-size:13px; cursor:pointer; }
 .inv-chips b { font:inherit; font-variant-numeric:tabular-nums; margin-left:4px; }
-.inv-chips button[aria-pressed=true], .inv-chips button:hover, .inv-toggle:hover { border-color:var(--x-brand); color:var(--x-brand); background:var(--x-wash); }
+.inv-chips button:hover { background:var(--x-hover); color:var(--x-ink); }
+.inv-chips button[aria-pressed=true] { border-color:var(--x-brand); color:var(--x-brand); background:var(--x-brand-soft); }
 .inv-find.dsx-input { width:222px; max-width:100%; }
 .inv-sources { display:block; color:var(--x-ink-3); font-size:12px; line-height:1.8; padding-top:0; }
 .inv-sources > span { display:block; }
@@ -18,12 +19,10 @@
 .inv-product .dsx-code { flex-shrink:0; white-space:nowrap; }
 .inv-product .dsx-prod-extra, .inv-product > div > small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:100%; }
 .inv-product > div > small { padding-left:44px; }
-.inv-toggle { padding:0; font-size:20px; height:26px; width:24px; flex:none; line-height:1; }
 .inv-board .is-open > td, .inv-board .inv-expanded > td { background:var(--x-wash); }
 .inv-board .inv-state { width:15%; min-width:132px; max-width:190px; }
 .inv-state small { white-space:normal; margin-top:3px; line-height:1.45; }
 .inv-board .inv-summary.is-open > td:first-child { box-shadow:inset 3px 0 var(--x-brand); }
-.inv-toggle[aria-expanded=true] { background:var(--x-brand); color:var(--x-card); border-color:var(--x-brand); }
 .inv-board.dsx-table > tbody > .inv-expanded > td { background:var(--x-wash); padding:12px 16px 18px; }
 .inv-detail {
   display:grid; gap:10px; color:var(--x-ink-2); font-size:13px; line-height:1.55;

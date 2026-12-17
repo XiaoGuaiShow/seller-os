@@ -310,7 +310,7 @@ function ToolCard({ tool: t, onOpen, onDelete }: {
 }) {
   return (
     <div className="skx-card" role="button" tabIndex={0} onClick={onOpen}
-         onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}>
+         onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onOpen(); }}>
       <div className="skx-hd">
         <i className="capx-ic"><Icon name={isParamTool(t) ? "tool-shell" : "skill"} size={15} /></i>
         <div className="skx-titles">

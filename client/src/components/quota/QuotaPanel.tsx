@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import Icon from "../Icon";
+import { Button } from "../ds";
 import AccountsSection from "./AccountsSection";
 import ProviderCard from "./ProviderCard";
 import ProviderMark from "./ProviderMark";
@@ -65,9 +66,9 @@ export default function QuotaPanel() {
                   onClick={() => view && save({ auto: !view.auto })}>
             自动刷新 {view?.auto ? "开" : "关"}
           </button>
-          <button type="button" className="qp-btn" onClick={refresh} disabled={busy}>
+          <Button onClick={refresh} disabled={busy}>
             <Icon name="regenerate" size={14} className={busy ? "qp-spin" : ""} />{busy ? "正在读…" : "刷新"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -77,7 +78,7 @@ export default function QuotaPanel() {
       {!view ? <div className="qp-skel" /> : neverRead && !busy ? (
         <div className="qp-empty">
           <p>还没读过额度。服务启动后几分钟内会自动读一次，也可以现在就读。</p>
-          <button type="button" className="qp-btn primary" onClick={refresh}>现在读一次</button>
+          <Button kind="primary" onClick={refresh}>现在读一次</Button>
         </div>
       ) : (
         <div className="qp-grid">

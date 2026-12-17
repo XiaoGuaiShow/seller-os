@@ -3,7 +3,7 @@ import { fetchInventory, type InventoryResult, type InventoryRow, type Inventory
 import { useFabAvoid } from "../../../lib/fabPosition";
 import { errText } from "../../../lib/errText";
 import { FailedStores, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
-import { Button, Card, EmptyState, FilterTiles, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
+import { Button, Card, RowToggle, EmptyState, FilterTiles, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
 import { fetchDemand, fetchSupply, fetchTransfers, type Demand, type Supply, type Transfers } from "../../../api/inventorySupply";
 import { FOCUS, focusRows, inventoryRows, type BoardRow, type Focus } from "./inventoryRows";
 import "./inventoryBoard.css";
@@ -335,8 +335,8 @@ function InvRow({ g, store, open, toggle, transfers, transferError, loading, sup
       if (!(e.target as Element).closest("button,a,input")) toggle();
     }}>
       <td><div className="inv-product">
-        <button className="inv-toggle" type="button" aria-label={(open ? "收起 " : "展开 ") + (g.msku || g.sku)}
-          aria-expanded={open} onClick={toggle}>{open ? "⌄" : "›"}</button>
+        <RowToggle className="inv-toggle" expanded={open} onClick={toggle}
+                   aria-label={(open ? "收起 " : "展开 ") + (g.msku || g.sku)} />
         <div>
           <ProductCell image={f?.image} title={title} asin={f?.asin || g.listings[0].asin}
             sub={g.msku === title ? "" : g.msku || g.sku} size={34} />

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import Icon from "../Icon";
+import { Button } from "../ds";
 import { ago, levelOf, resetIn, sessionWindow, tightest, usedText, weeklyWindow } from "./format";
 import ProviderMark from "./ProviderMark";
 import { useAccounts } from "./useAccounts";
@@ -96,7 +97,7 @@ export default function QuotaFab() {
       </button>
       {/* 单独挂到 body：小标的容器带 transform，fixed 子元素会相对它定位，弹出卡就跑偏了 */}
       {open && createPortal(
-        <div ref={pop} className="qpop qp" style={pos} role="dialog" aria-label="AI 额度">
+        <div ref={pop} className="qpop qp rf-scope" style={pos} role="dialog" aria-label="AI 额度">
           <div className="qpop-hd">
             <b>AI 额度</b>
             <span>{q.view?.refreshed_at ? `${ago(q.view.refreshed_at)}更新` : "还没读过"}</span>
@@ -126,7 +127,7 @@ export default function QuotaFab() {
                         {sug && (
                           <div className="qpop-switch">
                             <span>{sug.label} 还剩 {Math.round(sug.usable_left ?? 0)}%</span>
-                            <button type="button" className="qp-btn primary" disabled={!!acc.busy}
+                            <Button size="sm" kind="primary" disabled={!!acc.busy}
                                     onClick={async () => {
                                       if (await acc.switchTo(p.id, sug.id)) {
                                         setSwitched(`已切到 ${sug.label}，正在跑的会话下一条消息起生效`);
@@ -134,7 +135,7 @@ export default function QuotaFab() {
                                       }
                                     }}>
                               {acc.busy === "switch:" + sug.id ? "切换中…" : `切到 ${sug.label}`}
-                            </button>
+                            </Button>
                           </div>
                         )}
                       </>
@@ -158,12 +159,12 @@ export default function QuotaFab() {
             {!providers.length && <li className="qpop-sub">{q.view ? "没检测到 AI 命令行" : "读取中…"}</li>}
           </ul>
           <div className="qpop-ft">
-            <button type="button" className="qp-btn" onClick={() => void q.refresh()} disabled={q.busy}>
+            <Button size="sm" onClick={() => void q.refresh()} disabled={q.busy}>
               <Icon name="regenerate" size={13} className={q.busy ? "qp-spin" : ""} />{q.busy ? "正在读…" : "刷新"}
-            </button>
-            <button type="button" className="qp-btn" onClick={() => { setOpen(false); navigate("/servmon#quota"); }}>
+            </Button>
+            <Button size="sm" onClick={() => { setOpen(false); navigate("/servmon#quota"); }}>
               看详情<Icon name="arrow-right" size={13} />
-            </button>
+            </Button>
           </div>
         </div>,
         document.body,
