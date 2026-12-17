@@ -26,7 +26,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "from_name": ("来自", "text"), "category": ("分类", "text"), "urgency": ("紧急", "text"), "status": ("状态", "text"),
     "state": ("状态", "text"), "cron": ("时间", "text"),
     "fulfillable": ("可售", "int"), "inbound": ("在途", "int"), "days_of_supply": ("可售天数", "int"),
-    "cover_days": ("可售天数", "int"), "daily_sales": ("日均", "num"), "restock": ("建议补货", "int"),
+    "cover_days": ("可售天数", "int"), "daily_sales": ("日均", "num"), "restock": ("FBA 覆盖缺口", "int"),
     "amount": ("销售额", "money"), "sales": ("销售额", "money"), "order_items": ("订单", "int"), "orders": ("订单", "int"),
     "volume": ("销量", "int"), "sessions_total": ("访客", "int"), "cvr": ("转化率", "pct"),
     "spend": ("广告花费", "money"), "ads_cost": ("广告花费", "money"), "acos": ("ACOS", "pct"), "tacos": ("TACoS", "pct"),

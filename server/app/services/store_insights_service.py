@@ -13,8 +13,8 @@
 2. **连不上领星时退回最近一次缓存，并且照实说。** 返回里的 ``stale`` 写明失败原因，
    ``synced_at`` 写明数据是哪天的 —— 旧数据不能冒充新数据。
 
-补货建议是**估算**：日均销量 = 可售 ÷ 亚马逊给的历史可售天数（``historical_days_of_supply``），
-建议量 = 日均 × 目标覆盖天数 − (可售 + 在途)。没有可售天数的 SKU 不给建议，宁缺毋滥。
+FBA 覆盖缺口是**估算**：日均销量 = 可售 ÷ 亚马逊给的历史可售天数（``historical_days_of_supply``），
+从今天起的缺口 = 日均 × 覆盖天数 − 可售。补货报告独立读取领星建议。在途何时可售未知时只提示风险。
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ import math
 import time
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core import marketplaces as _mkt
@@ -95,6 +96,7 @@ async def _pages(dataset: str, base: Dict[str, Any], *, page: int, max_pages: in
     """
     out: List[Dict[str, Any]] = []
     synced = ""
+    seen = set()
     # 刚确认过连不上（1 分钟内）就别再挨个店去撞令牌接口了：11 个店就是 11 次
     # 注定失败的调用，还会占掉领星的限流配额。直接走缓存。
     if not force and _recently_failed():
@@ -119,12 +121,28 @@ async def _pages(dataset: str, base: Dict[str, Any], *, page: int, max_pages: in
             stale.append(f"第 {i + 1} 页起读取失败：{exc}")
             break
         rows = res.get("rows")
-        rows = rows if isinstance(rows, list) else []
-        out.extend(r for r in rows if isinstance(r, dict))
-        if not synced or (res.get("synced_at") or "") < synced:
-            synced = res.get("synced_at") or synced
+        if not isinstance(rows, list) or len(rows) > page or res.get("count", len(rows)) != len(rows):
+            stale.append(f"第 {i + 1} 页库存明细不完整")
+            break
+        stamp = res.get("synced_at") or ""
+        if not _fresh_stock(stamp):
+            stale.append(f"第 {i + 1} 页库存时间待核")
+        if stamp and (not synced or stamp < synced):
+            synced = stamp
+        for r in rows:
+            if not isinstance(r, dict) or str(r.get("sid", base["sid"])) != base["sid"]:
+                stale.append(f"第 {i + 1} 页库存行或店铺不符")
+                return out, synced
+            key = (r.get("msku") or r.get("sku"), r.get("asin"), r.get("fnsku"))
+            if key in seen:
+                stale.append(f"第 {i + 1} 页库存记录重复")
+                return out, synced
+            seen.add(key)
+            out.append(r)
         if len(rows) < page:
             break
+    else:
+        stale.append("已达分页上限，无法确认库存完整")
     return out, synced
 
 
@@ -135,32 +153,49 @@ def _recently_failed(window_s: float = 60.0) -> bool:
 
 # ── 库存 ─────────────────────────────────────────────────────────────────────
 
+def _fresh_stock(stamp: str) -> bool:
+    try:
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()
+        return 0 <= age <= _TTL_S
+    except (TypeError, ValueError):
+        return False
+
+
+def _quantity(value: Any) -> Optional[int]:
+    """件数缺失或无效时保留未知，不能把空值当成库存为零。"""
+    n = _f(value)
+    return int(n) if n is not None and n >= 0 and n.is_integer() and not isinstance(value, bool) else None
+
+
 def _inventory_row(r: Dict[str, Any], store: Dict[str, Any], *,
-                   target_days: int, warn_days: int) -> Dict[str, Any]:
-    fulfillable = _i(r.get("afn_fulfillable_quantity"))
-    inbound = (_i(r.get("afn_inbound_shipped_quantity"))
-               + _i(r.get("afn_inbound_receiving_quantity"))
-               + _i(r.get("afn_inbound_working_quantity")))
-    reserved = _i(r.get("afn_reserved_quantity"))
-    unsellable = _i(r.get("afn_unsellable_quantity"))
+                   target_days: int, warn_days: int, complete: bool = True) -> Dict[str, Any]:
+    fulfillable = _quantity(r.get("afn_fulfillable_quantity"))
+    parts = [_quantity(r.get(f"afn_inbound_{stage}_quantity")) for stage in ("shipped", "receiving", "working")]
+    inbound = None if None in parts else sum(parts)
+    reserved = _quantity(r.get("afn_reserved_quantity"))
+    unsellable = _quantity(r.get("afn_unsellable_quantity"))
     days_supply = _f(r.get("historical_days_of_supply"))
-    # 日均销量只能从「可售 ÷ 可售天数」反推；两者任一为 0 就推不出来。
-    velocity = (fulfillable / days_supply) if (days_supply and days_supply > 0 and fulfillable > 0) else None
-    cover_days = ((fulfillable + inbound) / velocity) if velocity else None
+    # 可售 ÷ 日均恰好是历史可售天数。预留和在途均不能延长当前可售时间。
+    cover_days = days_supply if fulfillable and days_supply and days_supply > 0 else None
+    velocity = Fraction(fulfillable) / Fraction(str(cover_days)) if cover_days else None
     restock = None
-    if velocity:
-        need = velocity * target_days - (fulfillable + inbound)
-        restock = int(math.ceil(need)) if need > 0 else 0
+    # 现有库存明细没有在途转为可售的日期。只在资料齐全且没有在途时估算。
+    if complete and velocity and inbound == 0 and reserved is not None and unsellable is not None:
+        restock = max(0, math.ceil(velocity * target_days - fulfillable))
     excess = _f(r.get("estimated_excess_quantity")) or 0.0
     age_365 = _i(r.get("inv_age_365_plus_days"))
     age_181 = (_i(r.get("inv_age_181_to_270_days")) + _i(r.get("inv_age_271_to_365_days")))
 
-    if fulfillable == 0 and inbound == 0 and reserved == 0:
-        status = "out"          # 断货
+    if fulfillable == 0:
+        status = "out"
+    elif fulfillable is None:
+        status = "unknown"
     elif cover_days is not None and cover_days < warn_days:
         status = "low"          # 快断货
     elif excess > 0 or age_365 > 0:
         status = "excess"       # 冗余 / 长库龄
+    elif restock is None:
+        status = "unknown"
     else:
         status = "ok"
 
@@ -177,8 +212,8 @@ def _inventory_row(r: Dict[str, Any], store: Dict[str, Any], *,
         "reserved": reserved,
         "unsellable": unsellable,
         "days_of_supply": days_supply,
-        "daily_sales": round(velocity, 2) if velocity else None,
-        "cover_days": round(cover_days, 1) if cover_days is not None else None,
+        "daily_sales": float(round(velocity, 2)) if velocity else None,
+        "cover_days": cover_days,
         "restock": restock,
         "excess": int(excess),
         "age_181_365": age_181,
@@ -188,7 +223,7 @@ def _inventory_row(r: Dict[str, Any], store: Dict[str, Any], *,
         "recommended_action": str(r.get("recommended_action") or ""),
         "sell_through": _f(r.get("sell_through")),
         "status": status,
-        # 全零行：没库存、没在途、推不出销量 —— 通常是早就下架的老 SKU。
+        # 只默认隐藏明确全零的库存行，不推断是否下架。
         "dormant": fulfillable == 0 and inbound == 0 and reserved == 0 and unsellable == 0 and not velocity,
     }
 
@@ -202,17 +237,23 @@ async def inventory(sids: Optional[List[int]] = None, *, target_days: int = 60,
     rows: List[Dict[str, Any]] = []
     per_store: List[Dict[str, Any]] = []
     oldest = ""
+    catalog_stale = bool(stale)
     for sid, meta in stores.items():
+        gaps: List[str] = []
+
         def match(p: Dict[str, Any], _sid: int = sid) -> bool:
             return str(p.get("sid")) == str(_sid) and int(p.get("offset") or 0) == 0
         try:
             raw, synced = await _pages("fba_stock", {"sid": str(sid)}, page=_INV_PAGE,
                                        max_pages=_INV_MAX_PAGES, force=force,
-                                       match=match, stale=stale)
+                                       match=match, stale=gaps)
         except (_gw.LingXingError, ValueError) as exc:
             per_store.append({"sid": sid, "store": meta["name"], "error": str(exc)})
             continue
-        store_rows = [_inventory_row(r, meta, target_days=target_days, warn_days=warn_days) for r in raw]
+        if gaps:
+            stale.append(f"{meta['name']}：{'、'.join(dict.fromkeys(gaps))}")
+        store_rows = [_inventory_row(r, meta, target_days=target_days, warn_days=warn_days,
+                                     complete=not (catalog_stale or gaps)) for r in raw]
         rows.extend(store_rows)
         live = [x for x in store_rows if not x["dormant"]]
         storage = [x["storage_next_month"] for x in live if x["storage_next_month"] is not None]
@@ -222,13 +263,13 @@ async def inventory(sids: Optional[List[int]] = None, *, target_days: int = 60,
             "out": sum(1 for x in live if x["status"] == "out"),
             "low": sum(1 for x in live if x["status"] == "low"),
             "excess": sum(1 for x in live if x["status"] == "excess"),
-            "storage_next_month": round(sum(storage), 2) if storage else None,
+            "storage_next_month": round(sum(storage), 2) if storage and not gaps else None,
             "synced_at": synced,
         })
         if synced and (not oldest or synced < oldest):
             oldest = synced
 
-    order = {"out": 0, "low": 1, "excess": 2, "ok": 3}
+    order = {"out": 0, "low": 1, "unknown": 2, "excess": 3, "ok": 4}
     rows.sort(key=lambda x: (x["dormant"], order.get(x["status"], 9),
                              x["cover_days"] if x["cover_days"] is not None else 1e9))
     live = [x for x in rows if not x["dormant"]]
@@ -532,7 +573,8 @@ def cached_for_asin(asin: str) -> Dict[str, Any]:
                 store = {"sid": r.get("sid"), "name": str(r.get("storeName") or r.get("wname") or ""),
                          "currency": ""}
                 if dataset == "fba_stock":
-                    out[key].append(_inventory_row(r, store, target_days=60, warn_days=21))
+                    out[key].append(_inventory_row(r, store, target_days=60, warn_days=21,
+                                                   complete=_fresh_stock(synced_at)))
                 else:
                     store["currency"] = r["currencyCode"]
                     out[key].append({**_profit_row(r, store), "synced_at": synced_at,

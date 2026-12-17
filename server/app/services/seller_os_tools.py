@@ -537,12 +537,12 @@ async def _lingxing_dashboard(args: dict[str, Any]) -> Any:
 
 
 async def _store_inventory(args: dict[str, Any]) -> Any:
-    """我的店铺·库存：断货 / 快断货 / 冗余 + 补货估算。只读。"""
+    """我的店铺·库存：断货 / 快断货 / 冗余 + FBA 覆盖缺口。只读。"""
     from app.services import store_insights_service as store
     sids = [int(x) for x in str(args.get("sids") or "").replace("，", ",").split(",") if x.strip().isdigit()] or None
     res = await store.inventory(sids, target_days=int(args.get("target_days") or 60),
                                 warn_days=int(args.get("warn_days") or 21))
-    # 给模型的只留在售的，老 SKU 全零行对它没有信息量还占上下文
+    # 这里只看 FBA。全零行不能推断商品下架，也不代表没有采购待交付。
     res["rows"] = [r for r in res["rows"] if not r.get("dormant")][:300]
     return _limit(res)
 
@@ -934,7 +934,7 @@ TOOLS: tuple[OpsTool, ...] = (
                  freight=_str("头程（站点币/件）"), target_margin=_str("目标毛利率 %，默认 30"),
                  patents=_str("传 1 查专利（额外 60 点）"), job_id=_str("续查上一次没跑完的任务")),
             _launch_check, long_running=True),
-    OpsTool("store_inventory", "lingxing", "店铺库存与补货", "读取所有店铺的 FBA 库存：断货 / 快断货 / 冗余 SKU 和补货量估算（日均 = 可售 ÷ 可售天数）。连不上领星时返回最近一次缓存并在 stale 里写明原因。", _obj(sids=_str("逗号分隔 SID，空=全部"), target_days=_int("补到能撑多少天", default=60), warn_days=_int("低于多少天算快断货", default=21)), _store_inventory, long_running=True),
+    OpsTool("store_inventory", "lingxing", "店铺库存与补货", "读取所有店铺的 FBA 库存：断货 / 快断货 / 冗余 SKU 和FBA 覆盖缺口估算（日均 = 可售 ÷ 可售天数）。restock 只表示覆盖缺口，采购与发货以领星补货报告为准。连不上领星时返回最近一次缓存并在 stale 里写明原因。", _obj(sids=_str("逗号分隔 SID，空=全部"), target_days=_int("补到能撑多少天", default=60), warn_days=_int("低于多少天算快断货", default=21)), _store_inventory, long_running=True),
     OpsTool("store_profit", "lingxing", "店铺 ASIN 利润", "读取近 1~7 天按 ASIN 的毛利、毛利率、TACoS（领星利润报表口径），金额按各店币种、不跨币种相加。", _obj(sids=_str("逗号分隔 SID，空=全部"), days=_int("1~7", default=7)), _store_profit, long_running=True),
     OpsTool("lingxing_dashboard", "lingxing", "领星广告大盘", "读取领星广告数据大盘。", _obj(sids=_str("逗号分隔 SID，空=全部"), days=_int(default=7)), _lingxing_dashboard, long_running=True),
     OpsTool("lingxing_optimizer", "lingxing", "领星规则优化候选", "运行领星店铺广告规则引擎，生成候选操作。最多等 4 分钟；没跑完会返回 run_id，带上它再调用即可取结果。", _obj(sid=_int("店铺 SID"), days=_int(default=0), run_id=_str("续查上一次未跑完的运行 ID；填了就不再启动新运行")), _lingxing_optimizer, long_running=True),

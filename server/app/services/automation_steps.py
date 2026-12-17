@@ -55,7 +55,7 @@ STEPS: List[Dict[str, Any]] = [
      "desc": "快断货、已断货、压库龄的 SKU。", "requires": ["lingxing"],
      "template": _t("每日库存预警", "30 8 * * *", "每天 08:30")},
     {"id": "restock", "lane": "inventory", "kind": "schedule", "name": "补货建议",
-     "desc": "每个 SKU 该补多少、最晚哪天发，按头程和安全库存算。", "requires": ["lingxing"],
+     "desc": "按领星当前设置查看采购、发货建议和断货风险，共享库存只列一次。", "requires": ["lingxing"],
      "template": _t("补货建议", "0 9 * * 3", "每周三 09:00")},
     {"id": "mail_sync", "lane": "service", "kind": "flag", "name": "买家来信分类", "flag": "mail_enabled",
      "desc": "收亚马逊买家消息，按退换货 / 物流 / 产品问题 / 差评风险分类。", "requires": ["mail"],

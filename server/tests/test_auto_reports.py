@@ -254,26 +254,181 @@ def test_stock_alert(lx, monkeypatch):
     _inv(monkeypatch, [_row(), _row(msku="OK", status="ok", cover_days=90), _row(msku="OLD", status="excess", age_365_plus=30, storage_next_month=12.5),
                        _row(msku="GONE", dormant=True)])
     rep = run(ar.run("stock_alert", ar.Ctx(params={"warn_days": 21})))
-    assert rep["headline"] == "1 个快断货，1 个压货" and rep["items"][0]["title"] == "S 还能卖 4 天" and rep["items"][0]["level"] == "high"
+    assert rep["headline"] == "1 个快断货，1 个压货" and rep["items"][0]["title"] == "S 可售预计撑 4 天" and rep["items"][0]["level"] == "high"
     _inv(monkeypatch, [_row(dormant=True)])
     assert run(ar.run("stock_alert", ar.Ctx()))["verdict"] == "nodata"
     _inv(monkeypatch, [], [{"sid": 1, "store": "UK", "error": "连不上"}])
     assert run(ar.run("stock_alert", ar.Ctx()))["verdict"] == "error"
     _inv(monkeypatch, [_row(status="ok", cover_days=90)], stale="令牌失效")
     ok = run(ar.run("stock_alert", ar.Ctx()))
-    assert ok["verdict"] == "ok" and any("缓存" in n for n in ok["notes"])      # 用旧数据要照实说
+    assert ok["verdict"] == "nodata" and any("缓存" in n for n in ok["notes"])      # 用旧数据要照实说
 
 
-@pytest.mark.parametrize("fulfillable,inbound,qty,late", [(40, 0, 860, True), (450, 0, 450, False), (900, 0, None, False)])
-def test_restock_math(lx, monkeypatch, fulfillable, inbound, qty, late):
-    """日均 10，覆盖 60 + 头程 30 = 900 件；最晚发货 = 还能卖 − 头程 − 安全。"""
-    _inv(monkeypatch, [_row(fulfillable=fulfillable, inbound=inbound), _row(msku="NOVEL", daily_sales=None)])
-    rep = run(ar.run("restock", ar.Ctx(params={"target_days": 60, "lead_days": 30, "safety_days": 7})))
-    if qty is None:
-        assert rep["verdict"] == "ok" and rep["items"] == []
-    else:
-        assert f"补 {qty} 件" in rep["items"][0]["title"] and ("今天就该发" in rep["items"][0]["title"]) is late
-    assert any("推不出日均" in n for n in rep["notes"])
+def _stock_source(monkeypatch, available, days, *, inbound=0, reserved=0):
+    from datetime import datetime, timezone
+    from app.services import store_insights_service as si
+
+    async def fetch(dataset, params, **kwargs):
+        if dataset == "sellers":
+            return {"rows": [{"sid": 1, "name": "Demo-US", "marketplace_id": "ATVPDKIKX0DER"}]}
+        assert dataset == "fba_stock"
+        return {"rows": [{"msku": "TEST", "afn_fulfillable_quantity": available,
+                          "afn_inbound_shipped_quantity": inbound, "afn_inbound_receiving_quantity": 0,
+                          "afn_inbound_working_quantity": 0, "afn_reserved_quantity": reserved,
+                          "afn_unsellable_quantity": 0, "historical_days_of_supply": days}],
+                "synced_at": datetime.now(timezone.utc).isoformat()}
+
+    monkeypatch.setattr(si._data, "fetch_dataset", fetch)
+    monkeypatch.setattr(si, "_recently_failed", lambda: False)
+    return si
+
+
+@pytest.mark.parametrize("available,days,lead,expected", [(100, 20, 30, 350), (80, 30, 30, 160), (80, 30, 45, 200)])
+def test_fba_coverage_reference_at_same_horizon(lx, monkeypatch, available, days, lead, expected):
+    si = _stock_source(monkeypatch, available, days)
+    row = run(si.inventory(target_days=60 + lead))["rows"][0]
+    assert row["restock"] == expected
+
+
+@pytest.mark.parametrize("available,days,inbound,reserved,reason", [
+    (0, 0, 15, 0, "到货时间"), (0, 0, 0, 3, "预留"), (20, 5, 100, 0, "到货时间"),
+    (40, 0, 0, 0, "推不出日均"), (None, 0, 0, 0, "可售数量"),
+])
+def test_uncertain_stock_never_promises_quantity_or_date(lx, monkeypatch, available, days, inbound, reserved, reason):
+    _stock_source(monkeypatch, available, days, inbound=inbound, reserved=reserved)
+    alert = run(ar.run("stock_alert", ar.Ctx()))
+    assert alert["verdict"] == "act" and reason in alert["items"][0]["why"]
+    assert "健康" not in alert["headline"] and "没有在途" not in str(alert)
+
+
+def _advice(sku="A", sid="1", node=3):
+    return {
+        "basic_info": {"hash_id": f"{node}-{sid}-{sku}", "sid": sid, "data_type": 2, "node_type": node,
+                       "asin": "TEST", "msku_fnsku_list": [{"msku": sku, "fnsku": "F"}],
+                       "sync_time": "2026-12-15 10:15:44"},
+        "amazon_quantity_info": {"afn_fulfillable_quantity": 10, "amazon_quantity_valid": 15,
+                                 "amazon_quantity_shipping": 20},
+        "scm_quantity_info": {"sc_quantity_local_valid": 9, "sc_quantity_oversea_valid": 120,
+                              "sc_quantity_oversea_shipping": 8, "sc_quantity_purchase_shipping": 23},
+        "sales_info": {"sales_total_30": 90},
+        "suggest_info": {"out_stock_flag": 0, "out_stock_date": "", "estimated_sale_avg_quantity": 3.1,
+                         "quantity_sug_purchase": 45, "sug_date_purchase": "2026-12-17",
+                         "quantity_sug_local_to_fba": 5, "quantity_sug_local_to_oversea": 4,
+                         "sug_date_send_local": "2026-12-19", "sug_date_send_oversea": "2026-12-20",
+                         "quantity_sug_oversea_to_fba": 7, "suggest_sm_list": [{"quantity_sug_purchase": 45}]},
+        "item_list": [], "ext_info": {"restock_status": 0},
+    }
+
+
+def _shared():
+    row = _advice(node=1)
+    row["item_list"] = [_advice(sid=str(i), node=2) for i in (2, 1, 3)]
+    row["basic_info"]["msku_fnsku_list"] *= 3
+    return row
+
+
+def _advice_run(monkeypatch, rows, *, fault="", multi=False):
+    from app.services import lingxing_data, lingxing_service as gw, store_accounts
+    calls = []
+
+    async def fetch(name, params, **kw):
+        assert name == "sellers" and kw["force"]
+        return {"rows": [{"sid": n, "name": f"店{n}"} for n in range(1, 4)]}
+
+    async def read(route, params, **kw):
+        assert route == "/erp/sc/routing/restocking/analysis/getSummaryList" and kw["caller"] == "restock"
+        offset = params["offset"]
+        assert params == {"sid_list": ["1", "2", "3"], "data_type": 2, "offset": len(calls) * 50, "length": 50}
+        calls.append(offset)
+        if fault == "denied" or (offset and fault == "interrupt"):
+            raise gw.LingXingError("denied")
+        page = rows[offset:offset + 50]
+        if fault == "short":
+            page = page[:-1]
+        return {"code": 1 if fault == "code" else 0, "total": len(rows) + int(bool(offset and fault == "total")),
+                "data": page}
+
+    monkeypatch.setattr(store_accounts, "is_multi", lambda: multi)
+    monkeypatch.setattr(lingxing_data, "fetch_dataset", fetch)
+    monkeypatch.setattr(gw, "call_openapi_read", read)
+    return run(ar.run("restock", ar.Ctx(params={"lead_days": 119, "target_days": 15}))), calls
+
+
+def test_restock_uses_parent_and_erp_directions_once(lx, monkeypatch):
+    row = _shared()
+    row["item_list"][1]["suggest_info"]["quantity_sug_purchase"] = 777
+    rep, calls = _advice_run(monkeypatch, [row])
+    assert rep["verdict"] == "act" and calls == [0] and len(rep["items"]) == 1
+    assert "777" not in str(rep) and "最晚" not in str(rep) and "头程" not in str(rep)
+    assert rep["tables"][0]["rows"][0][:6] == [
+        "A", "店1 #1、店2 #2、店3 #3", "45 件 · 2026-12-17", "5 件 · 2026-12-19",
+        "4 件 · 2026-12-19", "7 件 · 2026-12-20"]
+    assert rep["tables"][1]["rows"][0][2:] == ["10", "15", "20", "9", "120", "8", "23", "90", "3.1", "2026-12-15 10:15:44"]
+    assert rep["items"][0]["actions"] == []
+    facts = {f["label"]: f["value"] for f in rep["items"][0]["facts"]}
+    assert facts["海外仓可用"] == "120" and facts["本地仓可用"] == "9" and facts["采购待交付"] == "23"
+
+
+def test_restock_no_fba_sales_pending_purchase_without_double_counting(lx, monkeypatch):
+    row = _advice()
+    for k in row["amazon_quantity_info"]:
+        row["amazon_quantity_info"][k] = 0
+    row["sales_info"]["sales_total_30"] = 0
+    row["suggest_info"]["estimated_sale_avg_quantity"] = 0
+    row["scm_quantity_info"].update(sc_quantity_purchase_shipping=60, sc_quantity_local_valid=40)
+    rep, _ = _advice_run(monkeypatch, [row])
+    assert rep["verdict"] == "act" and "销量依据待核" in str(rep)
+    assert "采购待交付 60 件" in str(rep) and "45 件" not in str(rep)
+    assert rep["tables"][1]["rows"][0][2:9] == ["0", "0", "0", "40", "120", "8", "60"]
+
+
+def test_restock_zero_does_not_clear_stockout_risk(lx, monkeypatch):
+    row = _advice()
+    for _, key, _ in stores._DIRECTIONS:
+        row["suggest_info"][key] = 0
+    row["scm_quantity_info"]["sc_quantity_purchase_shipping"] = 0
+    rep, _ = _advice_run(monkeypatch, [row])
+    assert rep["verdict"] == "ok" and "0 件 · 2026-12-17" in str(rep)
+    row["suggest_info"].update(out_stock_flag=1, out_stock_date="2027-01-22")
+    rep, _ = _advice_run(monkeypatch, [row])
+    assert rep["verdict"] == "act" and "预计断货 2027-01-22" in str(rep)
+    assert "采购 45 件" not in str(rep)
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("basic_info", "sync_time", ""), ("suggest_info", "sug_date_purchase", "2026-02-31"),
+    ("scm_quantity_info", "sc_quantity_purchase_shipping", None), ("suggest_info", "quantity_sug_purchase", -1),
+    ("ext_info", "restock_status", 1), ("suggest_info", "estimated_sale_avg_quantity", "nan"),
+])
+def test_restock_unclear_line_never_falls_back_to_fba(lx, monkeypatch, section, key, value):
+    row = _advice()
+    row[section][key] = value
+    rep, _ = _advice_run(monkeypatch, [row, _advice("B")])
+    assert rep["tables"][0]["rows"][0][2:6] == ["待核"] * 4
+    assert rep["tables"][0]["rows"][1][2] == "45 件 · 2026-12-17" and "1 条待核" in rep["headline"]
+
+
+@pytest.mark.parametrize("fault", ["denied", "short", "code", "total", "interrupt", "duplicate", "multi"])
+def test_restock_bad_page_suppresses_every_recommendation(lx, monkeypatch, fault):
+    rows = [_advice(str(i)) for i in range(51)]
+    if fault == "duplicate":
+        rows[-1] = rows[0]
+    rep, calls = _advice_run(monkeypatch, rows, fault=fault, multi=fault == "multi")
+    assert rep["verdict"] == "error" and not rep["tables"] and not rep["items"]
+    assert calls == ([] if fault == "multi" else [0, 50] if fault in ("total", "interrupt", "duplicate") else [0])
+
+
+def test_restock_scope_and_pagination(lx, monkeypatch):
+    assert _advice_run(monkeypatch, [])[0]["verdict"] == "nodata"
+    for size in (50, 51):
+        rep, calls = _advice_run(monkeypatch, [_advice(str(i)) for i in range(size)])
+        assert calls == ([0] if size == 50 else [0, 50]) and len(rep["tables"][0]["rows"]) == size
+    for rows in ([_shared(), _advice(sid="2")], [_advice(sid="9")], [_advice(node=2)]):
+        assert _advice_run(monkeypatch, rows)[0]["verdict"] == "error"
+    for field in ("msku", "fnsku"):
+        row = _shared()
+        row["item_list"][0]["basic_info"]["msku_fnsku_list"][0][field] = "unrelated"
+        assert _advice_run(monkeypatch, [row])[0]["verdict"] == "error"
 
 
 # ── 新旧、不再提醒、动作 ─────────────────────────────────────────────────────
@@ -437,10 +592,13 @@ def test_notify_only_for_new_things_on_schedule(monkeypatch):
 
 
 def test_configure_time_params_and_trial_run_before_enabling(monkeypatch):
-    v = auto.configure("restock", at="07:30", weekday=1, params={"lead_days": 45}, principal="admin@x")
-    assert v["when"] == "每周一 07:30" and {p["key"]: p["value"] for p in v["params"]}["lead_days"] == 45
+    v = auto.configure("stock_alert", at="07:30", weekday=1, params={"warn_days": 45}, principal="admin@x")
+    assert v["when"] == "每周一 07:30" and {p["key"]: p["value"] for p in v["params"]}["warn_days"] == 45
     assert v["state"] == "stopped"                       # 改时间不会顺手把它启用
-    with pytest.raises(auto.StepError, match="1 到 120"):
+    with pytest.raises(auto.StepError, match="3 到 120"):
+        auto.configure("stock_alert", params={"warn_days": 999})
+    assert auto.configure("restock", at="07:30", weekday=1)["params"] == []
+    with pytest.raises(auto.StepError, match="没有这个参数"):
         auto.configure("restock", params={"lead_days": 999})
     with pytest.raises(auto.StepError):
         auto.configure("restock", at="25:00")
@@ -519,13 +677,6 @@ def test_scan_pick_keeps_its_marketplace(sorftime, monkeypatch):
     assert [i["title"] for i in kw] == ["cam no sub"]                           # 没写站点、两站都有的不认
     assert kw[0]["actions"][0]["args"]["marketplace"] == "UK"
     assert "marketplace=UK" in json.dumps(kw[0]["actions"][-1])                 # 「看这个词」也去英国站
-
-
-def test_restock_safety_zero_is_respected(lx, monkeypatch):
-    """安全库存页面上允许填 0：不能被 `or 7` 改回 7 天。"""
-    _inv(monkeypatch, [_row(fulfillable=450, inbound=0)])
-    rep = run(ar.run("restock", ar.Ctx(params={"target_days": 60, "lead_days": 30, "safety_days": 0})))
-    assert any("再留 0 天安全库存" in n for n in rep["notes"])
 
 
 def test_zero_review_sellers_count_as_fresh_and_missing_reviews_are_neutral():

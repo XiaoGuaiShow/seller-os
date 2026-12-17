@@ -269,7 +269,7 @@ export default function AsinDetail() {
                           {r.cover_days != null && (
                             <span className={r.cover_days <= 7 ? "adx-neg" : r.cover_days <= 21 ? "adx-warn" : ""}>可撑 <b className="dsx-num">{fmtNum(r.cover_days)}</b> 天</span>
                           )}
-                          {r.restock ? <> · 建议补 <b className="dsx-num adx-brand">{fmtNum(r.restock)}</b></> : null}
+                          {r.restock ? <> · FBA 60 天估算缺口 <b className="dsx-num adx-brand">{fmtNum(r.restock)}</b></> : null}
                         </span>
                       </li>
                     ))}
