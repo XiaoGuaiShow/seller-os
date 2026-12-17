@@ -417,7 +417,8 @@ async def _ensure_token_locked(client: httpx.AsyncClient, acct: "_accts.Account"
 
 # --- request ----------------------------------------------------------------
 async def call(route: str, params: Optional[Dict[str, Any]] = None, *,
-               method: str = "POST", acct: "Optional[_accts.Account]" = None) -> Dict[str, Any]:
+               method: str = "POST", acct: "Optional[_accts.Account]" = None,
+               cursor_v2: bool = False) -> Dict[str, Any]:
     """Signed OpenAPI call against ONE account. Transport only — gating/audit/sid
     routing are handled by the gateway (:func:`lingxing_service.call_openapi`).
 
@@ -440,6 +441,8 @@ async def call(route: str, params: Optional[Dict[str, Any]] = None, *,
             body = _php_json(full)
         url = f"{a.host}/{route.strip('/')}"
         headers = {"Content-Type": "application/json"}
+        if cursor_v2:
+            headers["X-API-VERSION"] = "2"
         try:
             if method == "GET":
                 r = await client.get(url, params=query, headers=headers)

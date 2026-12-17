@@ -278,7 +278,7 @@ function OverviewHero({ ov }: { ov: BiOverview }) {
   const vals = ov.series.map((x) => (x.complete && Number.isFinite(x.amount as number) ? (x.amount as number) : 0));
   const max = Math.max(0, ...vals);
   const empty = !(max > 0);
-  const subs: [string, MetricDef][] = [["订单", M.order_items], ["订单毛利", M.predict_gross_profit], ["毛利率", M.margin]];
+  const subs: [string, MetricDef][] = [["订单", M.order_items], ["订单预估毛利", M.predict_gross_profit], ["预估毛利率", M.margin]];
   return (
     <section className="bi-hero" aria-label="本期汇总">
       <div className="bi-hero-main">
@@ -371,9 +371,9 @@ const FOCUS: Record<"sales" | "ads" | "profit", {
       { label: "毛利", defs: [M.predict_gross_profit, M.margin, M.gross_profit, M.settled_margin] },
       { label: "影响毛利的", defs: [M.amount, M.spend, M.return_count] },
     ],
-    cols: [M.amount, M.predict_gross_profit, M.margin, M.tacos, M.refund_rate],
-    sort: "predict_gross_profit", desc: false, table: "商品毛利", tableDesc: "按订单毛利从低到高，亏钱的在最前",
-    note: "订单毛利按下单时估算，当天就有数；结算毛利要等亚马逊结算，最近一两周会偏低。",
+    cols: [M.amount, M.predict_gross_profit, M.margin, M.gross_profit, M.settled_margin, M.spend, M.tacos, M.refund_rate],
+    sort: "predict_gross_profit", desc: false, table: "商品毛利", tableDesc: "按订单预估毛利从低到高",
+    note: "数据来自领星产品表现。预估毛利按下单时计算，结算毛利随结算进度更新，近期数据可能不完整。",
   },
 };
 
@@ -389,6 +389,7 @@ function FocusTab({ filter, tick, focus, stores }: { filter: BiFilter; tick: num
   if (!ov.data) return null;
   const cur = ov.data.currency;
   const notice = <CoverageNotice coverage={ov.data.coverage} stores={stores} />;
+  const incomplete = focus === "profit" && ov.data.coverage && ov.data.coverage.complete < ov.data.coverage.total;
   if (ov.data.coverage?.available === 0) return notice;
   return (
     <>
@@ -396,9 +397,10 @@ function FocusTab({ filter, tick, focus, stores }: { filter: BiFilter; tick: num
       <BiMetricBoard groups={cfg.kpis} cur={ov.data.totals} prev={ov.data.prev?.totals} series={ov.data.series}
                      prevSeries={ov.data.prev?.series} currency={cur}
                      footnote={<>{cfg.note && <span>{cfg.note} </span>}<Incomplete ov={ov.data} /></>} />
-      <Card title={cfg.table} desc={cfg.tableDesc} flush
+      <Card title={cfg.table} desc={incomplete ? "本期数据不完整，暂停商品毛利排名" : cfg.tableDesc} flush
             actions={<Link className="dsx-btn ghost sm" to="/bi?tab=detail">全部明细<Icon name="arrow-right" size={14} /></Link>}>
-        {tb.err ? <div className="bi-pad"><Notice tone="bad">{tb.err}</Notice></div>
+        {incomplete ? <EmptyState compact icon="bi" title="可在全部明细中查看已同步记录" />
+          : tb.err ? <div className="bi-pad"><Notice tone="bad">{tb.err}</Notice></div>
           : tb.loading && !tb.data ? <div className="bi-pad"><Skeleton rows={5} /></div>
           : tb.data && (tb.data.rows.length === 0
             ? <EmptyState compact icon="bi" title="这段时间没有数据" desc="换一个时间范围，或者确认这几天已经同步完。" />
@@ -413,7 +415,7 @@ function FocusTab({ filter, tick, focus, stores }: { filter: BiFilter; tick: num
 
 const DETAIL_COLS: MetricDef[] = [
   M.amount, M.order_items, M.volume, M.aov, M.sessions_total, M.cvr, M.buy_box,
-  M.spend, M.acos, M.tacos, M.predict_gross_profit, M.margin, M.refund_rate,
+  M.spend, M.acos, M.tacos, M.predict_gross_profit, M.margin, M.gross_profit, M.settled_margin, M.refund_rate,
 ];
 
 function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; stores: BiStore[] }) {

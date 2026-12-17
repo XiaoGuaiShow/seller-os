@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchProfit, type ProfitResult } from "../../../api/insights";
 import { errText } from "../../../lib/errText";
-import { FailedStores, StaleBanner, fmtMoney, fmtPct } from "../../../components/insights/ui";
+import { FailedStores, fmtWhen, fmtMoney, fmtPct } from "../../../components/insights/ui";
 import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton } from "../../../components/ds";
 import Flag from "../../../components/Flag";
 
@@ -16,10 +16,9 @@ import Flag from "../../../components/Flag";
 type Days = "1" | "3" | "7";
 type Filter = "all" | "losing";
 
-/** 广告花费占销售额（TACoS）高过毛利率：广告在吃利润。标橙提醒。 */
-const eats = (tacos: number | null | undefined, margin: number | null | undefined) =>
-  tacos != null && margin != null && tacos > margin;
-const EATS_TIP = "广告花费占比高于毛利率：广告在吃利润";
+function period(start?: string, end?: string) {
+  return start && end ? (start === end ? start : start + " 至 " + end) : "";
+}
 
 export default function ProfitBoard() {
   const [days, setDays] = useState<Days>(() => (localStorage.getItem("seller-os.profit.days") as Days) || "7");
@@ -33,10 +32,15 @@ export default function ProfitBoard() {
   const load = useCallback(async (force = false) => {
     const my = ++seq.current;
     setLoading(true);
+    setData(null);
+    setFilter("all");
     setErr("");
     try {
       const d = await fetchProfit({ days: Number(days), force });
-      if (my === seq.current) setData(d);
+      if (my === seq.current) {
+        setData(d);
+        setStore((prev) => d.stores.some((s) => !s.error && String(s.sid) === prev) ? prev : "");
+      }
     } catch (e) {
       if (my === seq.current) setErr(errText(e, "读取利润失败"));
     } finally {
@@ -46,11 +50,12 @@ export default function ProfitBoard() {
 
   useEffect(() => { localStorage.setItem("seller-os.profit.days", days); void load(false); }, [days, load]);
 
+  const incomplete = data?.summary.losing === null;
   const rows = useMemo(() => (data?.rows || []).filter((r) =>
-    (filter === "all" || (r.profit ?? 0) < 0) && (!store || String(r.sid) === store)), [data, filter, store]);
+    (incomplete || filter === "all" || (r.profit ?? 0) < 0) && (!store || String(r.sid) === store)), [data, filter, store, incomplete]);
   const stores = (data?.stores || []).filter((x) => !x.error);
   const failed = (data?.stores || []).filter((x) => x.error);
-  const oldest = stores.map((x) => x.synced_at || "").filter(Boolean).sort()[0];
+  const conflict = rows.some((r) => r.margin_conflict) || stores.some((s) => s.margin_conflict);
 
   const selStore = stores.find((x) => String(x.sid) === store);
   return (
@@ -67,32 +72,35 @@ export default function ProfitBoard() {
         </div>
       </div>
 
-      <StaleBanner reason={data?.stale || ""} syncedAt={oldest} fixLink="/store?panel=config" />
+      {data?.stale && <Notice tone="warn">{data.stale}</Notice>}
+      {conflict && <Notice tone="warn">部分毛利率与报表金额不符，已标为待核。</Notice>}
       {err && <Notice tone="bad">{err}</Notice>}
 
       {loading && !data ? <Card><Skeleton rows={4} height={20} /></Card> : data && (
         <>
-          {/* 只给有利润记录的店铺出卡片：一排全是 0.00 的卡片只是噪音。金额按各店自己的币种，不跨币种相加。 */}
-          {stores.some((x) => (x.asins || 0) > 0) && (
+          {stores.length > 0 && (
             <div className="pf-stores">
-              {stores.filter((x) => (x.asins || 0) > 0).map((x) => {
+              {stores.map((x) => {
                 const on = store === String(x.sid);
+                const source = x.source === "products" ? "商品汇总" : x.source === "missing" ? "暂无合计" : "店铺报表";
                 return (
                   <button key={x.sid} className={"dsx-card pf-store" + (on ? " on" : "")}
-                          onClick={() => setStore((cur) => (cur === String(x.sid) ? "" : String(x.sid)))}
+                          onClick={() => setStore(on ? "" : String(x.sid))}
                           aria-pressed={on} title={on ? "再点一次看全部店铺" : "只看这家店"}>
                     <span className="pf-store-hd">
                       <Flag code={[x.country as string | undefined, x.marketplace as string | undefined, x.store]} />
                       <span className="pf-store-name">{x.store}</span>
                       {(x.losing || 0) > 0 && <Pill tone="bad">{x.losing} 个亏钱</Pill>}
                     </span>
-                    <span className="pf-store-cap">毛利</span>
-                    <span className={"pf-store-v dsx-num" + ((x.profit ?? 0) < 0 ? " neg" : "")}>{fmtMoney(x.profit as number, x.currency)}</span>
+                    <span className="pf-store-cap">{source} · 毛利（{x.currency}）</span>
+                    <span className={"pf-store-v dsx-num" + ((x.profit ?? 0) < 0 ? " neg" : "")}>{fmtMoney(x.profit, x.currency)}</span>
                     <span className="pf-store-sub">
-                      <span>销售 <b className="dsx-num">{fmtMoney(x.sales as number, x.currency)}</b></span>
-                      <span>毛利率 <b className="dsx-num">{fmtPct(x.margin)}</b></span>
-                      <span>TACoS <b className={"dsx-num" + (eats(x.tacos, x.margin) ? " pf-warn" : "")} title={eats(x.tacos, x.margin) ? EATS_TIP : undefined}>{fmtPct(x.tacos)}</b></span>
+                      <span>销售 <b className="dsx-num">{fmtMoney(x.sales, x.currency)}</b></span>
+                      <span>毛利率 <b className="dsx-num">{x.margin_conflict ? "待核" : fmtPct(x.margin, x.currency === "USD" ? 2 : 1)}</b></span>
                     </span>
+                    <span className="pf-store-cap">{period(x.start, x.end)}</span>
+                    {x.store_gap && <span className="pf-store-cap">店铺报表 · {x.store_gap}</span>}
+                    {x.detail_gap && <span className="pf-store-cap">商品明细 · {x.detail_gap}{x.detail_synced_at ? " · " + fmtWhen(x.detail_synced_at) : ""}</span>}
                   </button>
                 );
               })}
@@ -100,19 +108,21 @@ export default function ProfitBoard() {
           )}
 
           <Card flush title={selStore ? `${selStore.store} 的 ASIN` : "ASIN 毛利"}
-                desc="毛利按领星利润报表的口径（它那边按配好的成本、佣金、FBA 费算），这里不重算"
+                desc="来自领星 ASIN 利润报表。广告费保留原符号，未从毛利中再次扣除。"
                 actions={
                   <>
                     {store && <Button size="sm" kind="ghost" onClick={() => setStore("")}>看全部店铺</Button>}
-                    <Segmented<Filter> size="sm" value={filter} onChange={setFilter} options={[
+                    {!incomplete && <Segmented<Filter> size="sm" value={filter} onChange={setFilter} options={[
                       { value: "all", label: "全部", count: data.summary.asins },
-                      { value: "losing", label: "在亏钱的", count: data.summary.losing },
-                    ]} />
+                      { value: "losing", label: "在亏钱的", count: data.summary.losing ?? undefined },
+                    ]} />}
                   </>
                 }>
+            {incomplete && <Notice tone="warn">商品明细不完整，仅展示已核实的记录，暂停整体排名和亏损计数。</Notice>}
             {rows.length === 0 ? (
+              incomplete ? <EmptyState compact icon="wallet" title="所选范围暂无可核实的商品记录" /> :
               data.summary.asins === 0
-                ? <EmptyState icon="wallet" title="这段时间领星没有返回利润数据" desc="利润报表要在领星里配好商品成本才有数。" />
+                ? <EmptyState icon="wallet" title="这个期间没有商品利润记录" />
                 : <EmptyState compact icon="step-ok" title={filter === "losing" ? "没有亏钱的 ASIN" : "没有符合条件的 ASIN"} />
             ) : (
               <div className="dsx-table-wrap">
@@ -120,21 +130,19 @@ export default function ProfitBoard() {
                   <thead>
                     <tr>
                       <th>ASIN</th><th>店铺</th>
-                      <th className="num">销售额</th><th className="num">广告花费</th>
-                      <th className="num">毛利</th><th className="num">毛利率</th>
-                      <th className="num" title="广告花费 ÷ 总销售额">TACoS</th>
+                      <th className="num">销售额</th><th className="num">广告费原值</th>
+                      <th className="num">报表毛利</th><th className="num">毛利率</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.slice(0, 500).map((r) => (
                       <tr key={`${r.sid}:${r.asin}`}>
                         <td><ProductCell title={r.asin} to={`/asin/${encodeURIComponent(r.asin)}`} size={32} /></td>
-                        <td className="muted">{r.store}</td>
+                        <td className="muted">{r.store} · {r.currency}{r.partial && "（部分）"}</td>
                         <td className="num">{fmtMoney(r.sales, r.currency)}</td>
                         <td className="num">{fmtMoney(r.ads_cost, r.currency)}</td>
                         <td className={"num" + ((r.profit ?? 0) < 0 ? " neg" : "")}><b>{fmtMoney(r.profit, r.currency)}</b></td>
-                        <td className={"num" + ((r.margin ?? 0) < 0 ? " neg" : "")}>{fmtPct(r.margin)}</td>
-                        <td className={"num" + (eats(r.tacos, r.margin) ? " pf-warn" : "")} title={eats(r.tacos, r.margin) ? EATS_TIP : undefined}>{fmtPct(r.tacos)}</td>
+                        <td className={"num" + ((r.margin ?? 0) < 0 ? " neg" : "")}>{r.margin_conflict ? "待核" : fmtPct(r.margin, r.currency === "USD" ? 2 : 1)}</td>
                       </tr>
                     ))}
                   </tbody>

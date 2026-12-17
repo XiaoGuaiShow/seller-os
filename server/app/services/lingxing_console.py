@@ -271,6 +271,8 @@ async def dashboard(sids: str = "", days: int = 7) -> Dict[str, Any]:
 
 async def read(dataset: str, body: ReadRequest) -> Dict[str, Any]:
     try:
+        if dataset == "sp_campaign_report" and not {"length", "offset"}.intersection(body.params):
+            return await lxd.campaign_export(body.params, force=body.force)
         return await lxd.fetch_dataset(dataset, body.params, force=body.force, caller="panel")
     except ValueError as e:
         raise ServiceError(status_code=422, detail=str(e)) from e

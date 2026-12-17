@@ -1,0 +1,348 @@
+"""商品推广活动日报，真实读取入口 + 隔离缓存，远程请求全部替换。"""
+import asyncio
+import json
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+
+from app.core import marketplaces
+from app.core.errors import ServiceError
+from app.services import ads_board_service as ads
+from app.services import lingxing_automation as advisory
+from app.services import lingxing_console as console
+from app.services import lingxing_data as data
+from app.services import lingxing_dashboard as dashboard
+from app.services import lingxing_optimizer as optimizer
+from app.services import lingxing_report as report
+from app.services import lingxing_service as gw
+
+DAY = "2026-12-15"
+US = dict(sid=10, country="美国", marketplace_id="ATVPDKIKX0DER", has_ads_setting=1, name="US")
+STORE = marketplaces.store_meta(US)
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache(monkeypatch, tmp_path):
+    monkeypatch.setattr(gw, "_db_path", lambda: tmp_path / "lingxing.sqlite3")
+    gw.init_db()
+
+
+def row(cid=1, **values):
+    return {**dict(profile_id=9, campaign_id=cid, report_date=DAY, cost=1.05, sales=5.25,
+                   clicks=1, impressions=40, orders=1), **values}
+
+
+def page(rows, total=None, **kwargs):
+    return dict(code=0, total=len(rows) if total is None else total, data=rows, **kwargs)
+
+
+@pytest.fixture
+def feed(monkeypatch):
+    requests, replies = [], []
+
+    async def read(route, params, **options):
+        assert route.endswith("/spCampaignReports") and options["method"] == "POST"
+        requests.append(dict(params))
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(gw, "call_openapi_read", read)
+    return requests, replies
+
+
+def run_day(store=STORE, force=False):
+    return asyncio.run(data.campaign_day(store, DAY, ttl=600, force=force))
+
+
+def test_full_day_separate_from_single_page_even_with_same_params(feed):
+    requests, replies = feed
+    first = [row(i) for i in range(1, 301)]
+    replies.extend([page(first, 301), page(first, 301, next_token="c1"),
+                    page([row(301)], 301, next_token="end")])
+    params = dict(sid=10, report_date=DAY, length=300)
+    one = asyncio.run(data.fetch_dataset("sp_campaign_report", params))
+    assert one["count"] == 300
+    report = run_day()
+    assert report["complete"] and len(report["rows"]) == report["total"] == 301
+    assert report["pages"] == 2
+    assert run_day()["cached"] and asyncio.run(data.fetch_dataset("sp_campaign_report", params))["count"] == 300
+    assert requests == [dict(params, offset=0), dict(params, offset=0), dict(params, next_token="c1")]
+    assert all(x["length"] == 300 and x["sid"] == 10 and x["report_date"] == DAY for x in requests)
+
+
+@pytest.mark.parametrize("bad", [
+    page([], 2), page([row()], 2), page([row(cost=40)], 2), page([row(2)], 3),
+    page([row(2, profile_id=10)], 2), page([row(2, sid=20)], 2),
+    page([row(2, currency="CAD")], 2), page([row(2, report_date="2026-12-14")], 2),
+    page([row(2), row(3)], 2),
+    gw.LingXingError("429"), TimeoutError("timeout"),
+])
+def test_failed_continuation_preserves_last_verified_day(feed, bad):
+    requests, replies = feed
+    replies.extend([page([row(cost=8)]), page([row()], 2, next_token="c1"), bad])
+    original = run_day()
+    failed = run_day(force=True)
+    assert not failed["complete"] and failed["rows"] == [] and failed["reason"]
+    assert failed["prior"]["rows"] == original["rows"] == [row(cost=8)]
+    assert failed["prior"]["synced_at"] == original["synced_at"]
+    reopened = run_day()
+    assert not reopened["complete"] and reopened["prior"] == failed["prior"]
+    assert [x.get("offset") for x in requests] == [0, 0, None]
+    assert requests[-1]["next_token"] == "c1"
+    replies.append(page([row(cost=9)]))
+    assert run_day(force=True)["rows"][0]["cost"] == 9
+    assert run_day()["rows"][0]["cost"] == 9
+
+
+@pytest.mark.parametrize("cursor", [None, "", "   ", 123, [], "c1"])
+def test_unusable_cursor_stops_before_another_request(feed, cursor):
+    requests, replies = feed
+    replies.extend([page([row()], 3, next_token="c1"), page([row(2)], 3, next_token=cursor)])
+    report = run_day()
+    assert not report["complete"] and report["received"] == 2 and "游标" in report["reason"]
+    assert report["rows"] == [] and len(requests) == 2
+
+
+def test_v2_wire_contract_and_legacy_single_page(monkeypatch):
+    # 真实网关和签名流程，拦截 HTTP，不读取真实凭据。
+    from app.services import lingxing_openapi as api, store_accounts
+
+    account = store_accounts.Account("main", 0, "test", "lingxing", "https://example.invalid",
+                                     "0123456789abcdef", "fake")
+    monkeypatch.setattr(store_accounts, "primary", lambda: account)
+    monkeypatch.setattr(store_accounts, "active", lambda: [account])
+    monkeypatch.setattr(gw, "is_master_enabled", lambda: True)
+    sent = []
+
+    async def token(*args):
+        return "test"
+
+    async def send(self, request, **kw):
+        data_in = json.loads(request.content)
+        sent.append((request.headers.get("X-API-VERSION"), data_in.get("offset"), data_in.get("next_token")))
+        i = len(sent)
+        return httpx.Response(200, json=page([row(i)], 3, next_token=f"cursor-{i}"), request=request)
+
+    monkeypatch.setattr(api, "_ensure_token", token)
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    assert run_day()["complete"]
+    asyncio.run(data.fetch_dataset("sp_campaign_report", dict(sid=10, report_date=DAY, length=300)))
+    assert sent == [("2", 0, None), ("2", None, "cursor-1"), ("2", None, "cursor-2"), (None, 0, None)]
+    with gw.connect() as db:
+        assert all("cursor-" not in r[0] for r in db.execute("select args_json from lingxing_audit"))
+
+
+@pytest.mark.parametrize("bad", [
+    None, {"code": 0, "total": 0}, {"code": 1, "data": [], "total": 0},
+    {"code": 0, "data": []}, page([], -1), page([], False), page([], success=False),
+    page([row(profile_id=None)]), page([row(cid=0)]), page([row(cost=None)]),
+    page([row(cost="NaN")]), page([row(orders=0.5)]), page([row(sales=True)]),
+])
+def test_unknown_not_zero(feed, bad):
+    _, replies = feed
+    replies.extend([bad, page([])])
+    failed = run_day()
+    assert not failed["complete"] and not failed["prior"]
+    ok = run_day()
+    assert ok["complete"] and ok["rows"] == [] and ok["total"] == 0
+
+
+def test_scope_guard_and_distinct_cache(feed):
+    requests, replies = feed
+    replies.extend([page([row()]), page([])])
+    assert not run_day(dict(STORE, erp_account="other"))["complete"]
+    assert run_day()["complete"]
+    assert not run_day(dict(STORE, seller_id="another"))["rows"]
+    assert len(requests) == 2
+
+
+@pytest.fixture
+def board(monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 17, 3, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(ads, "datetime", Clock)
+    monkeypatch.setattr(gw, "is_master_enabled", lambda: True)
+    monkeypatch.setattr(ads, "_cfg", lambda: {"lingxing_target_acos_override": .30})
+    calls, overrides = [], {}
+
+    async def fetch(ds, params, **kw):
+        if ds == "sellers":
+            return {"rows": [US, dict(US, sid=20, name="US2")]}
+        assert ds == "sp_campaigns"
+        return {"rows": [{"campaign_id": 1, "name": "A", "daily_budget": 10, "state": "enabled"}]}
+
+    async def read(route, params, **kw):
+        sid, day = params["sid"], params["report_date"]
+        calls.append((sid, day))
+        return overrides.get((sid, day), page([row(report_date=day, cost=1 if day == DAY else 2)]))
+
+    monkeypatch.setattr(data, "fetch_dataset", fetch)
+    monkeypatch.setattr(gw, "call_openapi_read", read)
+    return calls, overrides
+
+
+def test_local_date_correct_and_yesterday_short_page_not_mistaken_for_end(board):
+    calls, overrides = board
+    overrides[10, DAY] = page([row()], 2, next_token="c1")
+    b = asyncio.run(ads.board(days=1))
+    assert set(d for _, d in calls) == {"2026-12-14", DAY, "2026-12-16"}
+    assert calls.count((10, DAY)) == 2
+    assert b["totals"] is b["prev_totals"] is None and not b["trend"]
+    assert not any(b["delta"].values())
+    assert [s["sid"] for s in b["by_store"]] == [20]
+    assert b["by_store"][0]["spend"] == 1
+    assert {s["sid"] for s in b["coverage"]} == {10, 20}
+    assert {c["sid"] for c in b["by_campaign"]} == {20}
+    assert all(a["sid"] != 10 for a in b["anomalies"])
+    with pytest.raises(gw.LingXingError, match="未取全"):
+        asyncio.run(ads.board(days=1, caller="automation"))
+
+
+def test_previous_gap_suppresses_delta_but_not_valid_current_totals(board):
+    _, overrides = board
+    overrides[10, "2026-12-14"] = page([], 1)
+    b = asyncio.run(ads.board(days=1))
+    assert b["totals"]["spend"] == 2 and b["totals"]["sales"] == 10.5
+    assert b["totals"]["acos"] == 0.1905 and len(b["trend"]) == 1
+    assert b["prev_totals"] is None and all(x is None for x in b["delta"].values())
+    assert {c["sid"]: c["spend_change_pct"] for c in b["by_campaign"]} == {10: None, 20: -50}
+
+
+def test_today_gap_does_not_fabricate_budget_usage(board):
+    _, overrides = board
+    overrides[10, "2026-12-16"] = page([], 1)
+    b = asyncio.run(ads.board([10], days=1))
+    c = b["by_campaign"][0]
+    assert c["today_spend"] is c["budget_used_pct"] is None
+    assert not b["anomalies"] and b["delta"]["spend_pct"] == -50
+
+
+def test_failed_refresh_exposes_historical_date_only_as_reference(board):
+    _, overrides = board
+    assert asyncio.run(ads.board([10], days=1))["totals"]["spend"] == 1
+    overrides[10, DAY] = page([], 1)
+    b = asyncio.run(ads.board([10], days=1, force=True))
+    assert b["totals"] is None and not b["by_campaign"]
+    gap = b["coverage"][0]["gaps"][0]
+    assert gap["date"] == DAY and gap["prior"]["synced_at"] and gap["prior"]["spend"] == 1
+
+
+def test_rate_limit_stops_the_account_for_this_board_request(board, monkeypatch):
+    calls = []
+
+    async def limited(route, params, **kw):
+        calls.append(params["sid"])
+        raise gw.LingXingError("HTTP 429")
+
+    monkeypatch.setattr(gw, "call_openapi_read", limited)
+    b = asyncio.run(ads.board(days=7))
+    assert calls == [10]
+    assert b["totals"] is None and not b["anomalies"]
+    assert all(len(x["gaps"]) == 15 for x in b["coverage"])
+
+
+@pytest.fixture
+def consumers(monkeypatch, feed):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            # 美国站仍在 16 日。优化器另排除最近两天。
+            return datetime(2026, 12, 17, 3, tzinfo=timezone.utc).astimezone(tz)
+
+    original = data.fetch_dataset
+
+    async def fetch(ds, params=None, **kw):
+        if ds == "sellers":
+            return {"rows": [US, dict(US, sid=20, has_ads_setting=0)]}
+        if ds == "sp_campaign_report":
+            return await original(ds, params, **kw)
+        assert ds in ("sp_campaigns", "sp_keyword_report", "sp_search_term_report")
+        return {"rows": []}
+
+    for service in (data, dashboard, optimizer, report, advisory):
+        monkeypatch.setattr(service, "datetime", Clock)
+    monkeypatch.setattr(data, "fetch_dataset", fetch)
+    monkeypatch.setattr(gw, "is_master_enabled", lambda: True)
+    monkeypatch.setattr(optimizer, "_cfg", lambda: {"lingxing_opt_window_days": 1})
+    monkeypatch.setattr(report._op, "get_ticket", lambda _: {
+        "intent": {"op_type": "campaign_budget", "sid": 10, "target_id": "301", "new_value": 5}})
+    return feed
+
+
+def test_panel_export_and_ai_share_complete_rows_but_explicit_pages_stay_single(consumers):
+    calls, replies = consumers
+    ds = "sp_campaign_report"
+    spec = next(d for d in console.datasets()["datasets"] if d["key"] == ds)
+    assert [p["name"] for p in spec["params"]] == ["sid", "report_date"]
+    params = {"sid": "10", "report_date": DAY}
+    first = [row(i, cost=0) for i in range(1, 301)]
+    replies.extend([page(first, 301), page(first, 301, next_token="next"),
+                    page([row(301, cost=.99)], 301), page([])])
+    partial = asyncio.run(console.read(ds, console.ReadRequest(params=dict(params, length=300))))
+    assert partial["count"] == 300
+    result = asyncio.run(console.read(ds, console.ReadRequest(params=params)))
+    assert result["count"] == 301 and result["rows"][-1]["cost"] == .99
+    assert result["params"] == {"sid": 10, "report_date": DAY}
+    default = asyncio.run(console.read(ds, console.ReadRequest(params={"sid": 10})))
+    assert default["cached"] and default["params"] == result["params"]
+    ai = asyncio.run(dashboard.dashboard(days=1))
+    assert ai["scope"]["sids"] == [10] and ai["totals"]["spend"] == .99
+    assert ai["by_campaign"][0]["campaign_id"] == "301"
+    assert ai["trend"][0]["date"] == DAY
+    auto = asyncio.run(advisory._collect([10], 1, 1))
+    assert auto[0]["campaign_id"] == "301" and auto[0]["spend"] == .99
+    assert asyncio.run(report._campaign_metrics(10, "301", 1))[1]["spend"] == .99
+    assert [p["report_date"] for p in calls] == [DAY, DAY, DAY, "2026-12-14"]
+    replies.append(page([], 1))
+    with pytest.raises(ServiceError, match="日报不完整"):
+        asyncio.run(console.read(ds, console.ReadRequest(params=params, force=True)))
+    with pytest.raises(ServiceError, match="上次刷新失败"):
+        asyncio.run(console.read(ds, console.ReadRequest(params=params)))
+    assert len(calls) == 5
+
+
+@pytest.mark.parametrize("sid", [20, 333])
+def test_unknown_or_disabled_store_is_not_a_zero_total(consumers, sid):
+    calls, _ = consumers
+    with pytest.raises(gw.LingXingError):
+        asyncio.run(dashboard.dashboard([10, sid], 1))
+    with pytest.raises(ServiceError):
+        asyncio.run(console.read("sp_campaign_report", console.ReadRequest(params={"sid": sid, "report_date": DAY})))
+    assert not calls
+
+
+@pytest.mark.parametrize("consumer", ["dashboard", "advisory", "report", "optimizer"])
+@pytest.mark.parametrize("cross_profile", [False, True])
+def test_incomplete_or_mixed_profiles_stop_the_entire_window(consumers, monkeypatch, consumer, cross_profile):
+    calls, replies = consumers
+    monkeypatch.setattr(optimizer, "_cfg", lambda: {"lingxing_opt_window_days": 2})
+    first, second = {
+        "optimizer": ("2026-12-13", "2026-12-12"),
+        "report": ("2026-12-02", "2026-12-03"),
+    }.get(consumer, (DAY, "2026-12-14"))
+    replies.extend([page([row(report_date=first)]),
+                    page([row(report_date=second, profile_id=22)]) if cross_profile else page([], 1)])
+    reason = "跨日广告账号不一致" if cross_profile else "日报不完整"
+    if consumer == "report":
+        html = asyncio.run(report.build_report_html("example"))
+        assert reason in html and second in html and "暂停本次数据分析" in html
+        assert '<div class="kpis">' not in html and "<svg" not in html
+    else:
+        with pytest.raises(gw.LingXingError, match=reason):
+            if consumer == "optimizer":
+                async def empty(sid):
+                    return {}
+                for name in ("_store_margin", "_campaign_margins", "_recent_touched"):
+                    monkeypatch.setattr(optimizer, name, empty)
+                asyncio.run(optimizer.run_store(10))
+            elif consumer == "advisory":
+                asyncio.run(advisory._collect([10], 2, 40))
+            else:
+                asyncio.run(dashboard.dashboard([10], 1))
+    assert [p["report_date"] for p in calls] == [first, second]

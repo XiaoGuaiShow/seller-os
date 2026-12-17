@@ -44,12 +44,30 @@ def _cfg() -> Dict[str, Any]:
     return _hs.load()
 
 
-def _window_dates() -> List[str]:
-    c = _cfg()
-    excl = int(c.get("lingxing_opt_exclude_recent_days") or 2)
+async def _report_window(sid: int, c: dict) -> tuple:
+    store = await _data.campaign_store(sid, caller="lingxing_optimizer")
+    today = _data.campaign_today(store, datetime.now(timezone.utc))
+    first = int(c.get("lingxing_opt_exclude_recent_days") or 2) + 1
     win = int(c.get("lingxing_opt_window_days") or 30)
-    return [(datetime.now(timezone.utc) - timedelta(days=d)).strftime("%Y-%m-%d")
-            for d in range(excl + 1, excl + 1 + win)]
+    return store, today, range(first, first + win)
+
+
+async def _report_rows(dataset: str, window: tuple):
+    store, today, ages = window
+    if dataset == "sp_campaign_report":
+        # 缺日或缺页必须终止本轮，避免对不完整的窗口计算预算利用率。
+        async for _, rows in _data.campaign_window(store, today, ages, caller="lingxing_optimizer"):
+            yield rows
+        return
+    for age in ages:
+        day = (today - timedelta(days=age)).isoformat()
+        try:
+            rep = await _data.fetch_dataset(dataset, {"sid": store["sid"], "report_date": day, "length": 300},
+                                            ttl=_REPORT_TTL_S)
+        except _gw.LingXingError:
+            yield []
+            continue
+        yield rep.get("rows") or []
 
 
 def _bucket() -> Dict[str, float]:
@@ -72,17 +90,15 @@ def _metrics(b: Dict[str, float]) -> Dict[str, Any]:
 
 async def _agg(sid: int, dataset: str, key_fn: Callable[[Dict[str, Any]], Any],
                capture: Tuple[str, ...],
-               on_day: Optional[Callable[[], None]] = None) -> Dict[Any, Dict[str, Any]]:
+               on_day: Optional[Callable[[], None]] = None, *, window: Optional[tuple] = None) -> Dict[Any, Dict[str, Any]]:
     """Sum a per-day report over the window, bucketed by key_fn; capture static fields."""
     out: Dict[Any, Dict[str, Any]] = {}
-    for day in _window_dates():
+    if window is None:
+        window = await _report_window(sid, _cfg())
+    async for rows in _report_rows(dataset, window):
         if on_day:
             on_day()
-        try:
-            rep = await _data.fetch_dataset(dataset, {"sid": sid, "report_date": day, "length": 300}, ttl=_REPORT_TTL_S)
-        except _gw.LingXingError:
-            continue
-        for r in (rep.get("rows") or []):
+        for r in rows:
             k = key_fn(r)
             if k is None:
                 continue
@@ -229,6 +245,8 @@ async def run_store(sid: int,
     floor = _f(c.get("lingxing_bid_floor")) or 0.02
     win = int(c.get("lingxing_opt_window_days") or 30)
 
+    window = await _report_window(sid, c)
+
     # progress: 3 report datasets × win days + 4 fixed lookups
     total_steps = 3 * win + 4
     state = {"done": 0}
@@ -284,7 +302,7 @@ async def run_store(sid: int,
     st = await _agg(sid, "sp_search_term_report",
                     lambda r: (str(r.get("campaign_id")), str(r.get("query") or "")) if r.get("query") else None,
                     capture=("query", "campaign_id", "ad_group_id", "match_type"),
-                    on_day=lambda: tick("聚合搜索词报表"))
+                    window=window, on_day=lambda: tick("聚合搜索词报表"))
     for (cid, q), b in st.items():
         m = _metrics(b["_b"])
         if m["clicks"] >= neg_clicks and m["orders"] == 0 and sig_ok(q):
@@ -312,7 +330,7 @@ async def run_store(sid: int,
     # ---- 降bid / 加bid：keyword report + live bids ----
     kr = await _agg(sid, "sp_keyword_report", lambda r: str(r.get("keyword_id")) if r.get("keyword_id") else None,
                     capture=("keyword_id", "keyword_text", "match_type", "campaign_id"),
-                    on_day=lambda: tick("聚合关键词报表"))
+                    window=window, on_day=lambda: tick("聚合关键词报表"))
     bids = await _bid_map(sid) if kr else {}
     tick("读取当前竞价")
     for kid, b in kr.items():
@@ -348,7 +366,7 @@ async def run_store(sid: int,
     # ---- 加预算：campaign report + budgets ----
     cr = await _agg(sid, "sp_campaign_report", lambda r: str(r.get("campaign_id")) if r.get("campaign_id") else None,
                     capture=("campaign_id",),
-                    on_day=lambda: tick("聚合活动报表"))
+                    window=window, on_day=lambda: tick("聚合活动报表"))
     budgets = await _campaign_budgets(sid) if cr else {}
     tick("读取活动预算")
     for cid, b in cr.items():

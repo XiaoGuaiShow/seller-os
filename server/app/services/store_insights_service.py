@@ -1,12 +1,8 @@
 """我的店铺 · 利润与库存。
 
-数据全部来自领星 OpenAPI 里**已经接好、已经实签核实过**的两个数据集：
+利润按店铺当地业务日分别读取店铺与 ASIN 报表，不从商品利润反推店铺原值。
+商品明细完整时才允许单独标识商品汇总，来源毛利不再次扣减费用。
 
-* ``asin_profit`` —— ``/bd/profit/statistics/open/asin/list``。领星限制单次跨度
-  ≤ 7 天。字段只用 seller-os 与 ivyea-agent 两边都按同一契约解析过的四个：
-  ``totalSalesAmount`` / ``totalAdsCost`` / ``grossProfit`` / ``grossRate``。
-  毛利是领星按它那边配置的成本、佣金、FBA 费算好的，这里不自己重算 —— 同一个数
-  在两个系统里两套算法，迟早对不上。
 * ``fba_stock`` —— ``/erp/sc/routing/fba/fbaStock/fbaList``。字段从 2026-09 的真实
   缓存里逐个核对过（50+ 个），这里只用其中意义明确的那些。
 
@@ -26,6 +22,8 @@ import json as _json
 import logging
 import math
 import time
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core import marketplaces as _mkt
@@ -253,81 +251,239 @@ async def inventory(sids: Optional[List[int]] = None, *, target_days: int = 60,
 
 # ── 利润 ─────────────────────────────────────────────────────────────────────
 
+# 两份报表独立核对、独立缓存。不能用数据浏览的某一页替代整个期间。
+_SELLER_PROFIT_ROUTE = "/bd/profit/statistics/open/seller/list"
+_ASIN_CACHE = "asin_profit.complete"
+
+
+def _decimal(value: Any) -> Optional[Decimal]:
+    try:
+        number = Decimal(str(value))
+        return number if number.is_finite() and _f(number) is not None else None
+    except (InvalidOperation, ValueError, OverflowError):
+        return None
+
+
 def _profit_row(r: Dict[str, Any], store: Dict[str, Any]) -> Dict[str, Any]:
-    sales = _f(r.get("totalSalesAmount"))
-    ads = _f(r.get("totalAdsCost"))
-    profit = _f(r.get("grossProfit"))
-    rate = _f(r.get("grossRate"))
-    # grossRate 领星给的是百分数还是小数没有文档写清；按值域判断：> 1.5 视为百分数。
-    if rate is not None and abs(rate) > 1.5:
-        rate = rate / 100
-    if rate is None and profit is not None and sales:
-        rate = profit / sales
+    """金额保留来源精度。毛利率以同口径毛利和销售额交叉校验，不按绝对值猜单位。"""
+    sales = _decimal(r.get("totalSalesAmount"))
+    ads = _decimal(r.get("totalAdsCost"))
+    profit = _decimal(r.get("grossProfit"))
+    raw = r.get("grossRate")
+    rate = None
+    conflict = False
+    if sales and profit is not None:
+        ratio = profit / sales
+        if raw is None or raw == "":
+            rate = ratio
+        else:
+            # 新旧报表样本分别有比率和百分数。仅接受能由金额独立核实的值。
+            text = str(raw).strip()
+            given = _decimal(text.removesuffix("%"))
+            if given is not None:
+                value = given / 100 if text.endswith("%") else given
+                half_rate = Decimal("0.00005")
+                # 美元报表的毛利到分、比率到四位。按两个末位的半单位核对，
+                # 与这两种精度相容时保留来源比率，不用已舍入金额反推显示值。
+                if (store["currency"] == "USD" and sales.normalize().as_tuple().exponent >= -2
+                        and profit.normalize().as_tuple().exponent >= -2
+                        and value.normalize().as_tuple().exponent >= -4):
+                    if abs(sales * value - profit) <= Decimal("0.005") + abs(sales) * half_rate:
+                        rate = value
+                elif abs(value - ratio) <= half_rate:
+                    rate = ratio
+                # 已核实的美元报表给的是小数比率，冲突不能换个单位再试。
+                # 仅对其他来源保留旧版无百分号百分数的兼容校验。
+                usd_report = store["currency"] == "USD" and ("dataDate" in r or "postedDateLocale" in r)
+                if (rate is None and not usd_report and not text.endswith("%")
+                        and abs(given / 100 - ratio) <= half_rate):
+                    rate = ratio
+            conflict = rate is None
     return {
-        "sid": store["sid"],
-        "store": store["name"],
-        "currency": store["currency"],
-        "asin": str(r.get("asin") or ""),
-        "sales": round(sales, 2) if sales is not None else None,
-        "ads_cost": round(ads, 2) if ads is not None else None,
-        "profit": round(profit, 2) if profit is not None else None,
-        "margin": round(rate, 4) if rate is not None else None,
-        # TACoS：广告花费占总销售额。比 ACOS 更能说明广告在吃掉多少利润。
-        "tacos": round(ads / sales, 4) if (ads is not None and sales) else None,
+        "sid": store["sid"], "store": store["name"], "currency": store["currency"],
+        "asin": str(r.get("asin") or "").strip().upper(),
+        "sales": _f(sales), "ads_cost": _f(ads), "profit": _f(profit),
+        "margin": _f(rate), "margin_conflict": conflict,
+        # 费用按原符号展示。支出与冲销方向尚待单独核对，不推算广告费占比。
+        "tacos": None,
     }
+
+
+def _profit_page(body: Any, offset: int) -> tuple:
+    if (not isinstance(body, dict) or str(body.get("code")) != "0"
+            or body.get("success") is False or body.get("_account_errors")):
+        raise ValueError("利润报表返回异常")
+    data = body.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("records"), list):
+        raise ValueError("利润报表缺少明细")
+    total = str(data.get("total"))
+    if not total.isascii() or not total.isdecimal() or str(data.get("offset", offset)) != str(offset):
+        raise ValueError("利润报表总数或分页位置异常")
+    return data["records"], int(total)
+
+
+def _check_profit_scope(row: dict, store: dict, base: dict, *, seller: bool) -> None:
+    if not isinstance(row, dict) or str(row.get("sid")) != str(store["sid"]):
+        raise ValueError("店铺不符")
+    if row.get("currencyCode") != store["currency"]:
+        raise ValueError("币种缺失或不符")
+    _check_profit_dates(row, base, seller=seller)
+
+
+def _check_profit_dates(row: dict, base: dict, *, seller: bool) -> None:
+    for key in ("startDate", "endDate"):
+        if key in row and row[key] != base[key]:
+            raise ValueError("报表期间不符")
+    start, end = base["startDate"], base["endDate"]
+    # 单日 ASIN 记录必须能核实业务日。多日汇总的 dataDate 可以是期间末日。
+    if not seller and start == end and row.get("dataDate") != start:
+        raise ValueError("商品报表日期缺失或不符")
+    for key in ("postedDateLocale", "dataDate"):
+        if key in row:
+            try:
+                day = date.fromisoformat(str(row[key])).isoformat()
+            except ValueError:
+                raise ValueError("报表日期无效") from None
+            if not start <= day <= end:
+                raise ValueError("报表日期不符")
+
+
+async def _profit_report(store: dict, base: dict, *, seller: bool, force: bool) -> tuple:
+    """同一店铺、期间、币种只缓存完整批次。部分商品行可查阅，不参与合计或排名。"""
+    from app.services import store_accounts
+
+    account = store_accounts.by_index(store_accounts.split_sid(store["sid"])[0])
+    if not account or not account.enabled or account.id != store.get("erp_account", "main"):
+        return [], "", "领星账号不符"
+    dataset = "seller_profit.complete" if seller else _ASIN_CACHE
+    route = _SELLER_PROFIT_ROUTE if seller else _data.READ_DATASETS["asin_profit"]["route"]
+    scope = {**base, "account": account.id, "seller": store.get("seller_id"),
+             "site": store.get("marketplace_id"), "currency": store["currency"]}
+    key = _data._params_hash(dataset, scope)
+    old = _data._cache_get(dataset, key, 7 * 86400)
+    if old:
+        # 旧版本写入的完整批次没有校验 dataDate，命中和失败回退前都要复查。
+        try:
+            for row in old["payload"]["data"]:
+                _check_profit_scope(row, store, base, seller=seller)
+        except (ValueError, KeyError, TypeError):
+            old = None
+    if not force and old:
+        stamp = datetime.fromisoformat(old["synced_at"])
+        if 0 <= (datetime.now(timezone.utc) - stamp).total_seconds() <= _TTL_S:
+            failed = _data._cache_get(dataset + ".failed", key, _TTL_S)
+            reason = ("上次刷新失败，仅供查阅旧记录"
+                      if failed and failed["payload"] == old["synced_at"] else "")
+            return old["payload"]["data"], old["synced_at"], reason
+    rows: List[dict] = []
+    seen = set()
+    total = None
+    try:
+        if not force and _recently_failed():
+            raise _gw.LingXingError("领星连接失败")
+        for _ in range(_PROFIT_MAX_PAGES):
+            params = {**base, "length": _PROFIT_PAGE, "offset": len(rows)}
+            if seller:
+                params["currencyCode"] = store["currency"]
+            body = await _gw.call_openapi_read(route, params, method="POST", caller="store_insights")
+            page, count = _profit_page(body, len(rows))
+            if total is not None and count != total:
+                raise ValueError("报表总数变化")
+            total = count
+            if seller and total > 1:
+                raise ValueError("多条店铺记录，期间口径待核")
+            if len(page) > _PROFIT_PAGE or len(rows) + len(page) > total:
+                raise ValueError("报表行数与总数不符")
+            for row in page:
+                _check_profit_scope(row, store, base, seller=seller)
+                if not seller:
+                    asin = str(row.get("asin") or "").strip().upper()
+                    if not asin or asin in seen:
+                        raise ValueError("ASIN 缺失或重复")
+                    seen.add(asin)
+                rows.append(row)
+            if len(rows) == total:
+                synced = _data._cache_put(dataset, key, scope, {"data": rows})
+                return rows, synced, ""
+            if not page:
+                raise ValueError("报表提前返回空页")
+        raise ValueError("超过报表翻页上限")
+    except (_gw.LingXingError, TimeoutError, ValueError) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) else "读取失败"
+        if old:
+            # 强制刷新失败后，普通刷新也不能把同一份旧缓存当成本次完整结果。
+            _data._cache_put(dataset + ".failed", key, scope, old["synced_at"])
+            if not rows:
+                return old["payload"]["data"], old["synced_at"], f"{reason}，仅供查阅旧记录"
+        return rows, "", reason
+
+
+def _product_totals(raw: List[dict], store: dict) -> dict:
+    # 每项指标分别校验；缺一项不影响其他可核实金额，绝不先逐行舍入。
+    totals = {}
+    for key in ("totalSalesAmount", "grossProfit", "totalAdsCost"):
+        values = [_decimal(r.get(key)) for r in raw]
+        if values and None not in values:
+            totals[key] = sum(values, Decimal(0))
+    return _profit_row(totals, store)
 
 
 async def profit(sids: Optional[List[int]] = None, *, days: int = 7,
                  force: bool = False) -> Dict[str, Any]:
-    days = max(1, min(int(days or 7), 7))     # 领星限制单次跨度 ≤ 7 天
+    days = max(1, min(int(days or 7), 7))
     stale: List[str] = []
     stores = await _stores(sids, force=force, stale=stale)
-    rows: List[Dict[str, Any]] = []
-    per_store: List[Dict[str, Any]] = []
-    window = ""
-    for sid, meta in stores.items():
-        base = {"sids": [sid], "startDate": f"-{days}d", "endDate": "-1d"}
-
-        def match(p: Dict[str, Any], _sid: int = sid) -> bool:
-            got = p.get("sids")
-            return isinstance(got, list) and [str(x) for x in got] == [str(_sid)] \
-                and int(p.get("offset") or 0) == 0
-        try:
-            raw, synced = await _pages("asin_profit", base, page=_PROFIT_PAGE,
-                                       max_pages=_PROFIT_MAX_PAGES, force=force,
-                                       match=match, stale=stale)
-        except (_gw.LingXingError, ValueError) as exc:
-            per_store.append({"sid": sid, "store": meta["name"], "error": str(exc)})
+    if sids and set(sids).difference(stores):
+        raise _gw.LingXingError("所选店铺不在当前目录中")
+    rows: List[dict] = []
+    per_store: List[dict] = []
+    now = datetime.now(timezone.utc)
+    for sid, store in stores.items():
+        meta = {"sid": sid, "store": store["name"], "currency": store["currency"],
+                "marketplace": store.get("code")}
+        if not store["currency"] or not store.get("marketplace_id") or not store.get("code"):
+            per_store.append({**meta, "error": "无法核对站点或币种"})
             continue
-        store_rows = [_profit_row(r, meta) for r in raw]
-        store_rows = [x for x in store_rows if x["asin"]]
-        rows.extend(store_rows)
-        sales = sum(x["sales"] or 0 for x in store_rows)
-        ads = sum(x["ads_cost"] or 0 for x in store_rows)
-        prof = sum(x["profit"] or 0 for x in store_rows)
+        today = now.astimezone(_mkt.tzinfo(store["marketplace_id"], country=store.get("country", ""))).date()
+        start = (today - timedelta(days=days)).isoformat()
+        end = (today - timedelta(days=1)).isoformat()
+        base = {"sids": [sid], "startDate": start, "endDate": end}
+        seller, ts, seller_gap = await _profit_report(store, base, seller=True, force=force)
+        raw, detail_ts, detail_gap = await _profit_report(store, base, seller=False, force=force)
+        details = [_profit_row(r, store) for r in raw]
+        if not detail_gap and any(x["sales"] is None or x["profit"] is None for x in details):
+            detail_gap = "部分商品缺少销售额或毛利"
+        if detail_gap:
+            for row in details:
+                row["partial"] = True
+        rows.extend(details)
+        source = "store"
+        values = _profit_row(seller[0] if seller else {}, store)
+        if seller_gap or values["profit"] is None:
+            seller_gap = seller_gap or "店铺毛利缺失"
+            if raw and not detail_gap:
+                source, values = "products", _product_totals(raw, store)
+            else:
+                source, values = "missing", _profit_row({}, store)
+        values.pop("asin")
+        if detail_gap and detail_ts and "旧记录" in detail_gap:
+            stale.append(f"{store['name']} 商品报表{detail_gap}")
         per_store.append({
-            "sid": sid, "store": meta["name"], "currency": meta["currency"],
-            "asins": len(store_rows),
-            "sales": round(sales, 2), "ads_cost": round(ads, 2), "profit": round(prof, 2),
-            "margin": round(prof / sales, 4) if sales else None,
-            "tacos": round(ads / sales, 4) if sales else None,
-            "losing": sum(1 for x in store_rows if (x["profit"] or 0) < 0),
-            "synced_at": synced,
+            **meta, **values, "source": source, "start": start, "end": end,
+            "store_gap": seller_gap, "detail_gap": detail_gap,
+            "asins": len(details), "synced_at": ts if source == "store" else detail_ts,
+            "detail_synced_at": detail_ts,
+            "losing": None if detail_gap else sum(x["profit"] < 0 for x in details),
         })
-    if stores:
-        window = f"近 {days} 天（不含今天）"
-    rows.sort(key=lambda x: (x["profit"] if x["profit"] is not None else 0))
+    complete = all(not s.get("detail_gap") and not s.get("error") for s in per_store)
+    if complete:
+        rows.sort(key=lambda x: (x["currency"], x["profit"]))
     return {
-        "rows": rows,
-        "stores": per_store,
-        "summary": {
-            "asins": len(rows),
-            "losing": sum(1 for x in rows if (x["profit"] or 0) < 0),
-            "stores": len([s for s in per_store if "error" not in s]),
-        },
-        "window": window,
-        "days": days,
-        "stale": "；".join(dict.fromkeys(stale)) if stale else "",
+        "rows": rows, "stores": per_store,
+        "summary": {"asins": len(rows), "losing": sum(s["losing"] for s in per_store) if complete else None,
+                    "stores": sum("error" not in s for s in per_store)},
+        "window": "按店铺当地日期，不含今天" if stores else "",
+        "days": days, "stale": "；".join(dict.fromkeys(stale)),
     }
 
 
@@ -342,9 +498,9 @@ def cached_for_asin(asin: str) -> Dict[str, Any]:
             conn = _gw.connect()
             try:
                 cur = conn.execute(
-                    "SELECT payload_json, synced_at FROM lingxing_cache WHERE dataset=? "
+                    "SELECT payload_json, synced_at, params_json FROM lingxing_cache WHERE dataset IN (?,?) "
                     "AND payload_json LIKE ? ORDER BY synced_at DESC LIMIT 20",
-                    (dataset, f"%{asin}%"))
+                    (dataset, _ASIN_CACHE if key == "profit" else dataset, f"%{asin}%"))
                 hits = cur.fetchall()
             finally:
                 conn.close()
@@ -352,24 +508,35 @@ def cached_for_asin(asin: str) -> Dict[str, Any]:
             logger.debug("cached_for_asin(%s) 读缓存失败", dataset, exc_info=True)
             continue
         seen = set()
-        for payload_json, synced_at in hits:
+        for payload_json, synced_at, params_json in hits:
             try:
                 rows = _data._extract_rows(_json.loads(payload_json))
+                params = _json.loads(params_json or "{}") if key == "profit" else {}
             except Exception:
                 continue
             for r in rows if isinstance(rows, list) else []:
                 if not isinstance(r, dict) or str(r.get("asin") or "").upper() != asin:
                     continue
-                ident = (r.get("msku") or r.get("sid") or r.get("storeName"), dataset)
+                ident = ((r.get("sid"), r.get("currencyCode")) if key == "profit"
+                         else (r.get("msku") or r.get("sid") or r.get("storeName"), dataset))
+                if key == "profit" and (not r.get("sid") or not r.get("currencyCode")):
+                    continue
                 if ident in seen:
                     continue
+                if key == "profit" and params.get("startDate") and params.get("endDate"):
+                    try:
+                        _check_profit_dates(r, params, seller=False)
+                    except ValueError:
+                        continue
                 seen.add(ident)
                 store = {"sid": r.get("sid"), "name": str(r.get("storeName") or r.get("wname") or ""),
                          "currency": ""}
                 if dataset == "fba_stock":
                     out[key].append(_inventory_row(r, store, target_days=60, warn_days=21))
                 else:
-                    out[key].append(_profit_row(r, store))
+                    store["currency"] = r["currencyCode"]
+                    out[key].append({**_profit_row(r, store), "synced_at": synced_at,
+                                     "start": params.get("startDate"), "end": params.get("endDate")})
                 if not out[f"{key}_synced_at"]:
                     out[f"{key}_synced_at"] = synced_at
     return out

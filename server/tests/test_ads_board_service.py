@@ -62,12 +62,15 @@ def board_env(monkeypatch):
         if dataset == "sp_campaigns":
             rows = state["campaigns"] if not params.get("offset") else []
             return {"rows": rows, "count": len(rows)}
-        if dataset == "sp_campaign_report":
-            rows = state["reports"].get(params.get("report_date"), [])
-            return {"rows": rows, "count": len(rows)}
         if dataset == "sp_campaign_hour":
             return {"rows": state.get("hour_rows", []), "count": 0}
         return {"rows": [], "count": 0}
+
+    async def _read(route, params, **kwargs):
+        assert route.endswith("/spCampaignReports")
+        day = params["report_date"]
+        rows = [dict(r, report_date=day, profile_id=13) for r in state["reports"].get(day, [])]
+        return {"code": 0, "total": len(rows), "data": rows[params["offset"]:][:params["length"]]}
 
     async def _store_margin(sid):
         return state["margin"]
@@ -77,6 +80,9 @@ def board_env(monkeypatch):
 
     from app.services import lingxing_optimizer as opt
     monkeypatch.setattr(ab._gw, "is_master_enabled", lambda: True)
+    monkeypatch.setattr(ab._gw, "call_openapi_read", _read)
+    monkeypatch.setattr(ab._data, "_cache_get", lambda *args: None)
+    monkeypatch.setattr(ab._data, "_cache_put", lambda *args: "2026-12-16T00:00:00+00:00")
     monkeypatch.setattr(ab._data, "fetch_dataset", _fetch)
     monkeypatch.setattr(opt, "_store_margin", _store_margin)
     monkeypatch.setattr(opt, "_campaign_margins", _campaign_margins)

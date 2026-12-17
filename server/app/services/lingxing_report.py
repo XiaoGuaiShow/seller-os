@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 
 import html as _html
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.services import lingxing_data as _data
@@ -82,15 +82,11 @@ async def _resolve_campaign_id(intent: Dict[str, Any]) -> Optional[str]:
 async def _campaign_metrics(sid: int, campaign_id: str, days: int = 14) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     trend: List[Dict[str, Any]] = []
     tot = {"spend": 0.0, "sales": 0.0, "orders": 0.0, "clicks": 0.0, "impressions": 0.0}
-    for d in range(days, 0, -1):
-        day = (datetime.now(timezone.utc) - timedelta(days=d)).strftime("%Y-%m-%d")
-        try:
-            rep = await _data.fetch_dataset(
-                "sp_campaign_report", {"sid": sid, "report_date": day, "length": 300}, ttl=7 * 86400)
-        except Exception:
-            continue
+    store = await _data.campaign_store(sid, caller="lingxing_report")
+    today = _data.campaign_today(store, datetime.now(timezone.utc))
+    async for day, rows in _data.campaign_window(store, today, range(days, 0, -1), caller="lingxing_report"):
         sp = sa = od = ck = im = 0.0
-        for r in (rep.get("rows") or []):
+        for r in rows:
             if str(r.get("campaign_id")) != str(campaign_id):
                 continue
             sp += _f(r.get("cost")); sa += _f(r.get("sales")); od += _f(r.get("orders"))
@@ -198,11 +194,15 @@ async def build_report_html(tid: str) -> str:
     ccy = await _store_ccy(int(sid)) if sid else ""
     cid = await _resolve_campaign_id(intent)
     trend, tot = ([], {})
+    gap = ""
     if cid and sid:
         try:
             trend, tot = await _campaign_metrics(int(sid), cid, 14)
+        except _gw.LingXingError as exc:
+            gap = str(exc)
         except Exception:
-            trend, tot = [], {}
+            logger.warning("活动日报验证失败", exc_info=True)
+            gap = "无法核验活动日报"
 
     opt = intent.get("opt") or {}
     opt_html = ""
@@ -225,6 +225,9 @@ async def build_report_html(tid: str) -> str:
     opt = "".join(f"<li>{_e(p)}</li>" for p in _optimization_points(tot, intent))
 
     kpi = ""
+    if gap:
+        kpi = f'<div class="muted">{_e(gap)}，暂不显示汇总和趋势。</div>'
+        opt = "<li>活动日报未核齐，暂停本次数据分析。</li>"
     if tot:
         kpi = (f'<div class="kpis">'
                f'<div class="k"><span>花费</span><b>{_m(tot.get("spend"), ccy)}</b></div>'

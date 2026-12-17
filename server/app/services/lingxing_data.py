@@ -14,9 +14,11 @@ from __future__ import annotations
 import hashlib
 import logging
 import json
-from datetime import datetime, timedelta, timezone
+import math
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from app.core import marketplaces as _mkt
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.lingxing_data")
@@ -299,15 +301,19 @@ def catalog() -> List[Dict[str, Any]]:
     """Registry view for the UI (key/label/group/params/columns/hint)."""
     out = []
     for key, d in READ_DATASETS.items():
+        params = d.get("params", [])
+        # 浏览页按当前结果导出 CSV。活动日报一次返回整日，不提供单页参数。
+        if key == "sp_campaign_report":
+            params = [p for p in params if p["name"] not in ("length", "offset")]
         out.append({
             "key": key, "label": d["label"], "group": d.get("group", ""),
-            "params": d.get("params", []), "columns": d.get("columns", []),
+            "params": params, "columns": d.get("columns", []),
             "hint": d.get("hint", ""), "method": d["method"],
         })
     return out
 
 
-def _resolve_date(token: Any) -> Any:
+def _resolve_date(token: Any, today: Optional[date] = None) -> Any:
     """Resolve relative date tokens like '-1d'/'-7d'/'0d' to YYYY-MM-DD."""
     if not isinstance(token, str) or not token:
         return token
@@ -316,7 +322,10 @@ def _resolve_date(token: Any) -> Any:
         days = int(t[:-1].lstrip("+"))
         if t.startswith("-"):
             days = -abs(days)
-        return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d")
+        try:
+            return ((today or datetime.now(timezone.utc).date()) + timedelta(days=days)).isoformat()
+        except OverflowError as exc:
+            raise ValueError("报表日期超出范围") from exc
     return token
 
 
@@ -495,3 +504,220 @@ async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *
     return {"dataset": dataset, "rows": rows,
             "count": len(rows) if isinstance(rows, list) else None,
             "synced_at": synced_at, "cached": False, "params": resolved}
+
+
+# 完整日报独立缓存。显式单页请求仍使用 fetch_dataset。
+_SP_DAY = "sp_campaign_report.complete"
+_SP_FAILURE = "sp_campaign_report.failed"
+_SP_PAGE = 300
+
+
+def _check_campaign_rows(rows: Any, scope: dict, seen: set, profile: Optional[str]) -> Optional[str]:
+    """在同一店铺、日期内按广告账号和活动核对，重复行不能用来凑足总数。"""
+    if not isinstance(rows, list):
+        raise ValueError("日报明细格式异常")
+    for row in rows:
+        if not isinstance(row, dict) or row.get("report_date") != scope["report_date"]:
+            raise ValueError("日报业务日不符")
+        for field in ("sid", "marketplace_id", "currency"):
+            if field in row and str(row[field]) != str(scope[field]):
+                raise ValueError("日报范围不符")
+        pid, cid = str(row.get("profile_id")), str(row.get("campaign_id"))
+        if not all(x.isascii() and x.isdecimal() and not x.startswith("0") for x in (pid, cid)):
+            raise ValueError("缺少有效的广告账号或活动编号")
+        if profile and profile != pid:
+            raise ValueError("广告账号发生变化")
+        profile = pid
+        if (pid, cid) in seen:
+            raise ValueError("日报活动重复")
+        seen.add((pid, cid))
+        for name in ("cost", "sales", "clicks", "orders", "impressions"):
+            value = row.get(name)
+            if type(value) not in (float, int, str):
+                raise ValueError("缺少日报指标")
+            try:
+                number = float(value)
+            except (ValueError, OverflowError):
+                raise ValueError("日报指标异常") from None
+            if not math.isfinite(number) or (name not in ("cost", "sales") and
+                                              (number < 0 or not number.is_integer())):
+                raise ValueError("日报指标异常")
+    return profile
+
+
+async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
+                       caller: str = "ads_board") -> dict:
+    """仅将同一次读取、核齐总数的日报放入整日缓存。失败时旧数据仅供查阅。"""
+    from app.services import store_accounts
+
+    scope = {k: store[k] for k in ("sid", "erp_account", "seller_id", "marketplace_id", "currency")}
+    scope["report_date"] = day
+    sid = scope["sid"]
+    account_index, _ = store_accounts.split_sid(sid)
+    spec = READ_DATASETS["sp_campaign_report"]
+    key = _params_hash(_SP_DAY, scope)
+    prior = None
+    rows: List[Dict[str, Any]] = []
+    seen: set = set()
+    total = None
+    pages = 0
+    profile = None
+    cursor = None
+    cursors: set = set()
+
+    def check_scope() -> None:
+        account = store_accounts.by_index(account_index)
+        if (not account or not account.enabled or account.id != scope["erp_account"]
+                or not scope["currency"] or not scope["marketplace_id"]):
+            raise ValueError("无法确认日报所属的账号或站点")
+
+    try:
+        check_scope()
+        old = _cache_get(_SP_DAY, key, 365 * 86400)
+        if old:
+            try:
+                saved = old["payload"]
+                if (type(saved["total"]) is int and saved["total"] == len(saved["rows"])
+                        and saved["scope"] == scope):
+                    _check_campaign_rows(saved["rows"], scope, set(), None)
+                    ts = datetime.fromisoformat(old["synced_at"])
+                    age = (datetime.now(timezone.utc) - ts).total_seconds()
+                    if age >= 0:
+                        prior = {**saved, "synced_at": old["synced_at"]}
+                        if not force and age <= ttl:
+                            # 同一份缓存一旦刷新失败，只作历史参考。新批次不会命中旧标记。
+                            failed = _cache_get(_SP_FAILURE, key, ttl)
+                            if failed and failed["payload"] == old["synced_at"]:
+                                return {"complete": False, "rows": [], "pages": 0, "total": None,
+                                        "received": 0, "reason": "上次刷新失败", "prior": prior}
+                            return {**prior, "complete": True, "cached": True}
+            except (KeyError, ValueError, TypeError, OverflowError):
+                pass  # 损坏的缓存不能作完整性证明
+        while True:
+            if pages >= 100:
+                raise ValueError("日报超过单日请求上限")
+            params = {"sid": sid, "report_date": day, "length": _SP_PAGE}
+            if cursor is None:
+                params["offset"] = 0
+            else:
+                params["next_token"] = cursor
+            pages += 1
+            body = await _gw.call_openapi_read(spec["route"], params, method=spec["method"],
+                                               caller=caller, cursor_v2=True)
+            check_scope()
+            if (not isinstance(body, dict) or str(body.get("code")) not in ("0", "200")
+                    or body.get("success") is False or body.get("_account_errors") or body.get("error_details")):
+                raise ValueError("活动日报返回异常")
+            count = body.get("total")
+            if type(count) is not int or count < 0 or (total is not None and count != total):
+                raise ValueError("日报总数缺失或变化")
+            total = count
+            page = body.get("data")
+            profile = _check_campaign_rows(page, scope, seen, profile)
+            if len(page) > _SP_PAGE or len(rows) + len(page) > total:
+                raise ValueError("日报超过声明行数")
+            if not page and len(rows) < total:
+                raise ValueError("未取完就返回空页")
+            rows.extend(page)
+            # 领星 v2 末页仍会返回游标。核齐唯一活动数即停，不能多请求一页。
+            if len(rows) == total:
+                break
+            cursor = body.get("next_token")
+            if not isinstance(cursor, str) or not cursor.strip():
+                raise ValueError("日报未取完且缺少有效游标")
+            if cursor in cursors:
+                raise ValueError("日报续页游标重复")
+            cursors.add(cursor)
+        if prior and prior["rows"] and profile and str(prior["rows"][0]["profile_id"]) != profile:
+            raise ValueError("广告账号与历史批次不符")
+        batch = {"scope": scope, "rows": rows, "pages": pages, "total": total}
+        ts = _cache_put(_SP_DAY, key, scope, batch)
+        return {**batch, "synced_at": ts, "complete": True, "cached": False}
+    except (_gw.LingXingError, TimeoutError, ValueError) as exc:
+        if prior:
+            _cache_put(_SP_FAILURE, key, scope, prior["synced_at"])
+        limited = isinstance(exc, _gw.LingXingError) and any(
+            x in str(exc).lower() for x in ("429", "限流", "频率", "too many requests", "rate limit"))
+        reason = "日报请求失败" if isinstance(exc, (_gw.LingXingError, TimeoutError)) else str(exc)
+        return {"complete": False, "rows": [], "pages": pages, "total": total,
+                "received": len(rows), "reason": "日报请求受限" if limited else reason,
+                "limited": limited, "prior": prior}
+
+
+async def campaign_stores(sids: Optional[List[int]], *, caller: str) -> tuple:
+    """返回 (可投广告的店铺, 被跳过的店铺及原因)。"""
+    sellers = await fetch_dataset("sellers", {}, caller=caller)
+    usable: Dict[int, Dict[str, Any]] = {}
+    skipped: List[Dict[str, Any]] = []
+    for row in (sellers.get("rows") or []):
+        meta = _mkt.store_meta(row)
+        sid = meta["sid"]
+        if not isinstance(sid, int):
+            continue
+        if sids and sid not in sids:
+            continue
+        if sid in usable or any(s["sid"] == sid for s in skipped):
+            raise _gw.LingXingError(f"店铺 {sid} 在目录中重复，无法确认广告归属")
+        if not meta["has_ads"]:
+            # 实测：这类店查广告报表回 code=102，不是我们的 bug，是没开广告。
+            skipped.append({"sid": sid, "name": meta["name"], "reason": "该店未开通广告"})
+            continue
+        usable[sid] = meta
+    if sids and set(sids).difference(usable, (x["sid"] for x in skipped)):
+        raise _gw.LingXingError("所选店铺不在当前目录中，请重新选择")
+    return usable, skipped
+
+
+def campaign_ttl(age_days: int) -> int:
+    """今天、近三日和较早的日报按不同频率刷新。"""
+    if age_days <= 0:
+        return 300
+    return 6 * 3600 if age_days <= 3 else 7 * 86400
+
+
+async def campaign_store(sid: int, *, caller: str) -> dict:
+    stores, _ = await campaign_stores([sid], caller=caller)
+    if sid not in stores:
+        raise _gw.LingXingError(f"店铺 {sid} 未开通广告")
+    return stores[sid]
+
+
+def campaign_today(store: dict, now: datetime) -> date:
+    return now.astimezone(_mkt.tzinfo(store["marketplace_id"], country=store["country"])).date()
+
+
+async def _require_day(store: dict, day: str, age: int, caller: str, force: bool = False) -> dict:
+    result = await campaign_day(store, day, ttl=campaign_ttl(age), force=force, caller=caller)
+    if not result["complete"]:
+        raise _gw.LingXingError(f"店铺 {store['sid']} {day} 活动日报不完整，{result['reason']}")
+    return result
+
+
+async def campaign_window(store: dict, today: date, ages: range, *, caller: str):
+    """逐日返回核齐的日报。不能表达部分结果的入口遇缺口即停止，禁止跨账号合计。"""
+    profile = None
+    for age in ages:
+        day = (today - timedelta(days=age)).isoformat()
+        rows = (await _require_day(store, day, age, caller))["rows"]
+        if rows:
+            pid = str(rows[0]["profile_id"])
+            if profile and profile != pid:
+                raise _gw.LingXingError(f"店铺 {store['sid']} {day} 跨日广告账号不一致")
+            profile = pid
+        yield day, rows
+
+
+async def campaign_export(params: dict, *, force: bool) -> dict:
+    """浏览和 CSV 共用同一份结果，保留 read 接口原有的响应字段。"""
+    spec = READ_DATASETS["sp_campaign_report"]
+    values = _coerce(spec["params"], params)
+    sid = values["sid"]
+    store = await campaign_store(sid, caller="panel")
+    today = campaign_today(store, datetime.now(timezone.utc))
+    selected = date.fromisoformat(str(_resolve_date(params.get("report_date", "-1d"), today)))
+    day = selected.isoformat()
+    age = (today - selected).days
+    result = await _require_day(store, day, age, "panel", force)
+    return {"dataset": "sp_campaign_report", "rows": result["rows"], "count": result["total"],
+            "synced_at": result["synced_at"], "cached": result["cached"],
+            "params": {"sid": sid, "report_date": day}}

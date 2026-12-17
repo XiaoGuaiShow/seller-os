@@ -259,7 +259,7 @@ export default function AsinDetail() {
                 {inv.length === 0 && prof.length === 0 ? (
                   <EmptyState compact icon="package" title="领星里没有它的库存或利润记录" desc="打开这一页不会去拉领星，只看已缓存的数据。" />
                 ) : (
-                  // 两行式：一行放不下「毛利 US$612.40」+「毛利率 · TACoS」，以前两列挤在一起，字叠到一块
+                  // 金额与辅助信息分行，报表期间放在可换行的右侧。
                   <ul className="adx-list adx-two">
                     {inv.map((r) => (
                       <li key={`i:${r.msku}`}>
@@ -275,12 +275,12 @@ export default function AsinDetail() {
                     ))}
                     {prof.map((r, i) => (
                       <li key={`p:${i}`}>
-                        <span className="adx-when">{r.store || "利润"}</span>
-                        <span>毛利 <b className={"dsx-num" + ((r.profit ?? 0) < 0 ? " adx-neg" : "")}>{fmtMoney(r.profit, r.currency)}</b></span>
+                        <span className="adx-when" style={{ gridRow: "span 2", whiteSpace: "normal", overflowWrap: "anywhere" }}>{r.store || "利润"}</span>
+                        <span style={{ whiteSpace: "normal" }}>报表毛利 <b className={"dsx-num" + ((r.profit ?? 0) < 0 ? " adx-neg" : "")}>{fmtMoney(r.profit, r.currency)}</b></span>
                         <span className="adx-v">
-                          毛利率 <b className={"dsx-num" + ((r.margin ?? 0) < 0 ? " adx-neg" : "")}>{fmtPct(r.margin)}</b>
-                          {" · "}TACoS <b className={"dsx-num" + (r.tacos != null && r.margin != null && r.tacos > r.margin ? " adx-warn" : "")}
-                            title={r.tacos != null && r.margin != null && r.tacos > r.margin ? "广告花费占比高于毛利率：广告在吃利润" : undefined}>{fmtPct(r.tacos)}</b>
+                          毛利率 <b className={"dsx-num" + ((r.margin ?? 0) < 0 ? " adx-neg" : "")}>{r.margin_conflict ? "待核" : fmtPct(r.margin, r.currency === "USD" ? 2 : 1)}</b>
+                          {r.synced_at && <small> · {fmtWhen(r.synced_at)} 缓存</small>}
+                          <br /><small>{r.start && r.end ? (r.start === r.end ? r.start : r.start + " 至 " + r.end) : "报表期间待核"}</small>
                         </span>
                       </li>
                     ))}

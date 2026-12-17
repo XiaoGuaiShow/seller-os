@@ -29,6 +29,8 @@ export default function LingXingBrowse({ datasets, active, setActive, storeSid }
 
   /* when dataset changes, seed the form from its param defaults + current store */
   useEffect(() => {
+    ++reqSeq.current;
+    setLoading(false);
     if (!ds) return;
     const f: Record<string, any> = {};
     for (const p of ds.params) {
@@ -40,6 +42,15 @@ export default function LingXingBrowse({ datasets, active, setActive, storeSid }
     const ready = ds.params.filter((p) => p.required).every((p) => f[p.name] !== "" && f[p.name] != null);
     if (ready) void run(false, f);
   }, [active, ds, storeSid]);
+
+  // 整日导出必须与表单所选店铺和业务日一致。切换参数后旧请求也不能恢复导出。
+  function changeParam(name: string, value: string) {
+    if (ds?.key === "sp_campaign_report") {
+      ++reqSeq.current;
+      setRows([]); setMeta(null); setErr(""); setLoading(false);
+    }
+    setForm((f) => ({ ...f, [name]: value }));
+  }
 
   async function run(force = false, override?: Record<string, any>) {
     if (!ds) return;
@@ -118,7 +129,7 @@ export default function LingXingBrowse({ datasets, active, setActive, storeSid }
                 <span>{p.label || p.name}{p.required ? " *" : ""}</span>
                 <input type={p.type === "date" ? "date" : "text"} value={form[p.name] ?? ""}
                   placeholder={p.type === "date" ? "" : p.type}
-                  onChange={(e) => setForm((f) => ({ ...f, [p.name]: e.target.value }))}
+                  onChange={(e) => changeParam(p.name, e.target.value)}
                   style={{ ...inputStyle, width: p.type === "int" ? 100 : p.type === "date" ? 150 : 170 }} />
               </label>
             ))}
@@ -138,7 +149,7 @@ export default function LingXingBrowse({ datasets, active, setActive, storeSid }
               <span className={"dsx-pill" + (meta.cached ? "" : " good")}>{meta.cached ? "缓存" : "实时"}</span>
               <span>数据时间 {fmtTs(meta.synced_at)}{canPage && pageLen > 0 ? ` · 第 ${Math.floor(pageOff / pageLen) + 1} 页` : ""}</span>
               <label className="lxd-check"><input type="checkbox" checked={allCols} onChange={(e) => setAllCols(e.target.checked)} />显示全部列</label>
-              <button className="dsx-btn ghost sm" onClick={exportCsv}>导出 CSV</button>
+              <button className="dsx-btn ghost sm" disabled={loading || !rows.length} onClick={exportCsv}>导出 CSV</button>
             </div>
           )}
         </section>
