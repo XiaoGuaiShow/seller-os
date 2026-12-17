@@ -106,7 +106,7 @@ SellerOS/
 ├── server/                FastAPI 后端（Python）
 │   ├── app/
 │   │   ├── core/          配置、设置、安全、集成
-│   │   ├── routers/       每个功能一个路由（lingxing / brain / market / listing / agent_hub …）
+│   │   ├── routers/       各功能的路由（lingxing / brain / market / listing / ivyea_agent …）
 │   │   ├── services/      各功能的业务逻辑
 │   │   └── agents/        智能体（providers / projects 等）
 │   ├── .env.example
