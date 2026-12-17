@@ -6,10 +6,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.core.security import require_admin, require_user
+from app.core.security import require_admin, require_user, require_user_info
 from app.services import token_report
 from app.services.cli_accounts import service as accounts
-from app.services.quota import service as quota
+from app.services.quota import orca, service as quota
 
 router = APIRouter()
 
@@ -26,20 +26,22 @@ class QuotaSettings(BaseModel):
 
 
 @router.get("/quota")
-def quota_view(_user: str = Depends(require_user)) -> dict:
+def quota_view(user: dict = Depends(require_user_info)) -> dict:
     """各家 AI 命令行的订阅额度（读缓存，不起进程）。"""
-    return quota.view()
+    view = quota.view()
+    return orca.with_orca(view) if user["role"] == "admin" else view
 
 
 @router.post("/quota/refresh")
-async def quota_refresh(_user: str = Depends(require_user)) -> dict:
+async def quota_refresh(user: dict = Depends(require_user_info)) -> dict:
     """马上读一遍（10 秒冷却）。"""
-    return await quota.refresh(manual=True)
+    view = await quota.refresh(manual=True)
+    return orca.with_orca(view) if user["role"] == "admin" else view
 
 
 @router.post("/quota/settings")
 def quota_settings(body: QuotaSettings, _admin: str = Depends(require_admin)) -> dict:
-    return quota.save_settings(auto=body.auto, alert_pct=body.alert_pct)
+    return orca.with_orca(quota.save_settings(auto=body.auto, alert_pct=body.alert_pct))
 
 
 
