@@ -45,6 +45,10 @@ function summarize(g: Group, supply?: Supply) {
   const factoryRows = unique(factory, "工厂");
   const awd = total(awdRows, a => a.available);
   const inbound = total(awdRows, a => a.inbound);
+  // 仓库明细可能列出 AWD 专用列表没有的商品。仅展示单仓原值，不替代专用列表或参与合计。
+  const physical = g.warehouses.filter(w => w.kind === 6);
+  const warehouseAvailable = !g.awd.length && physical.length === 1 ? physical[0].available : null;
+  if (!g.awd.length && physical.length) g.problems.push("仅有 AWD 仓库明细，专用列表未匹配");
   const local = total(factoryRows, w => w.available);
   const locked = total(factoryRows, w => w.locked);
   if (r?.local && !factory.length) g.problems.push("本地仓可用量未确认归属工厂");
@@ -66,7 +70,7 @@ function summarize(g: Group, supply?: Supply) {
   const search = [g.msku, g.scope, g.sku, ...g.listings.flatMap(l => [l.asin, l.fnsku]),
     ...g.fba.flatMap(f => [f.name, f.asin, f.sku, f.store]), ...g.orders.map(o => o.order),
     ...g.warehouses.map(w => w.name), ...g.awd.map(a => a.name)].join(" ").toLowerCase();
-  return { ...g, ordered, open, awdQty: awd, awdInbound: inbound, factoryQty: local, locked,
+  return { ...g, ordered, open, awdQty: awd, awdInbound: inbound, warehouseAvailable, factoryQty: local, locked,
     allowed, buy: directions[0]?.quantity, ships, pending, dormant: !!dormant, search };
 }
 export type BoardRow = ReturnType<typeof summarize>;

@@ -304,6 +304,7 @@ function InvRow({ g, store, open, toggle, transfers, transferError, loading, sup
         {varying ? "分站查看" : fmtNum(f?.fulfillable)}</b><small>在途 {varying ? "—" : fmtNum(f?.inbound)}</small></td>
       <td className="num" data-label="AWD 可用"><b>{sourceQty(g.awdQty)}</b>
         <small>在途 {sourceQty(g.awdInbound)}</small>
+        {g.warehouseAvailable != null && <small className="inv-action">仓库可用 {fmtNum(g.warehouseAvailable)} · 待核</small>}
         {!awd && r?.overseas != null && <small>海外合计 {fmtNum(r.overseas)}</small>}</td>
       <td className="num" data-label="工厂可用"><b>{sourceQty(g.factoryQty)}</b>
         <small>锁定 {sourceQty(g.locked)}</small>
@@ -345,7 +346,7 @@ function InvRow({ g, store, open, toggle, transfers, transferError, loading, sup
             可用 {fmtNum(a.available)}　待发货 {fmtNum(a.reserved)}<br/>
             实际在途 {fmtNum(a.inbound)}　标发在途 {fmtNum(a.marked)}　转 FBA 在途 {fmtNum(a.to_fba)}</p>)}
           {g.warehouses.filter(w => w.kind !== 1).map((w, i) => <p key={i}>{w.name} #{w.wid} · {w.kind === 6 ? "AWD" : "其他海外仓"}<br/>
-            {w.kind === 3 && <>可用 {fmtNum(w.available)}　</>}锁定 {fmtNum(w.locked)}　调拨在途 {fmtNum(w.transfer)}</p>)}
+            仓库可用 {fmtNum(w.available)}　锁定 {fmtNum(w.locked)}　调拨在途 {fmtNum(w.transfer)}</p>)}
           {awd && <small>{transferError || transfers?.warnings.join("。") || (transfers ? "备货单更新 " + fmtWhen(transfers.sources.transfers.synced_at) : "正在读取备货单…")}</small>}
           {ows?.map((o, i) => <p key={i}>{o.order} · 备货 {fmtNum(o.sent)}　已收 {fmtNum(o.received)}　预计到货 {o.due || "待核"}</p>)}
           {awd && ows?.length === 0 && <small>未匹配到待收货的 AWD 备货单</small>}
