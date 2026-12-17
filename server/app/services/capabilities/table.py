@@ -82,6 +82,7 @@ POST /api/ad-audit/{job_id}/cancel | ad_audit.cancel | R2 | 停止广告审计 |
 GET /api/monitor/token-usage | monitor.token_usage | R0 | Token 用量 | 各来源 Token 用量与费用 | legacy=monitor_token_usage
 GET /api/monitor/quota | monitor.quota | R0 | AI 额度 | 各家 AI 命令行（Claude Code / Codex / Antigravity / Grok）的订阅额度：每个窗口剩多少、多久后重置；读不到时给原因和下一步（读缓存，不起进程）
 POST /api/monitor/quota/refresh | monitor.quota_refresh | R1 | 刷新 AI 额度 | 马上起各家命令行重读一遍额度（不花额度；10 秒冷却，最慢约 1 分钟）
+POST /api/monitor/quota/host-switch | monitor.quota_host_switch | X | 选择本机 Codex | 本机启动配置，不是工作台工具，仅管理员可在额度页手动操作
 POST /api/monitor/quota/settings | monitor.quota_settings | R2 | 改额度监控设置 | 开关后台自动刷新、改低额度提醒阈值（百分数列表）
 GET /api/monitor/accounts | monitor.accounts | R0 | AI 命令行账号 | 各家 AI 命令行存了哪些订阅账号、当前用的是哪个、每个账号的额度（读缓存，不起进程）
 POST /api/monitor/accounts/refresh | monitor.accounts_refresh | R1 | 刷新各账号额度 | 起官方命令行把每个账号的额度重读一遍（不花额度）
@@ -296,6 +297,7 @@ POST /api/lingxing/operate/from-run/{run_id} | lingxing.tickets_from_run | R2 | 
 GET /api/lingxing/operate/tickets/{tid}/report | lingxing.ticket_report | R0 | 工单报告 | 操作报告，返回查看地址
 POST /api/lingxing/operate/tickets/{tid}/confirm | lingxing.confirm_ticket | R3 | 确认执行工单 | 真的改广告；dry_run=true 只演练
 POST /api/lingxing/operate/tickets/{tid}/reject | lingxing.reject_ticket | R2 | 驳回工单 | 驳回一张工单
+POST /api/lingxing/operate/tickets/{tid}/verify | lingxing.verify_ticket | R4 | 工单人工核验 | 仅管理员在工单页依据外部记录结案
 POST /api/lingxing/operate/tickets/{tid}/rollback | lingxing.rollback_ticket | R3 | 回滚工单 | 用快照把广告改回去
 GET /api/cockpit/promotions | cockpit.promotions | R0 | 促销倒计时 | 已报活动、优惠券倒计时 | L
 GET /api/cockpit/ads | cockpit.ads | R0 | 广告看板 | 总览/分店/分活动/趋势/异常 | L
@@ -444,6 +446,6 @@ LEGACY_RISK: dict[str, str] = {
     "lingxing_dashboard": "R0", "lingxing_optimizer": "R1", "lingxing_datasets": "R0",
     "lingxing_read": "R0",
     # 它永远先建工单；当场执行只发生在用户自己把领星设成「自主执行」时，那道闸在里面。
-    "lingxing_operate": "R2", "lingxing_operate_tickets": "R0",
+    "lingxing_operate": "R3", "lingxing_operate_tickets": "R0",
     "lingxing_operate_enable": "R4", "lingxing_operate_disable": "R2",
 }

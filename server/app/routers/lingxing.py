@@ -248,6 +248,11 @@ async def operate_reject(tid: str) -> Dict[str, Any]:
     return await _svc.operate_reject(tid=tid)
 
 
+@router.post("/operate/tickets/{tid}/verify")
+async def operate_verify(tid: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    return await _svc.operate_verify(tid, body)
+
+
 @router.post("/operate/tickets/{tid}/rollback")
 async def operate_rollback(tid: str) -> Dict[str, Any]:
     return await _svc.operate_rollback(tid=tid)

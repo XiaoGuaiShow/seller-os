@@ -439,16 +439,155 @@ def test_status_only_and_no_change(shop):
     assert shop.writes[-1][1]["keywords"][0] == {"keywordId": 51, "isBaseValue": 0, "state": "enabled"}
 
 
-def test_assistant_waits_for_review_and_does_not_resubmit(shop):
+async def assistant():
     from app.services import seller_os_tools
+    return await seller_os_tools._lingxing_operate(dict(op_type="keyword_bid", sid=101, target_id="51", value=.9))
+
+
+def test_assistant_waits_for_review_and_does_not_resubmit(shop):
     shop.cfg.update(lingxing_operate_require_human=False)
+    reply = run(assistant())
+    assert reply["status"] == "executed" and reply["executed"] and reply["decided_by"] == "agent"
+    assert len(reply["reviews"]["reviews"]) == 3
+    blocked(reply["id"])
+    assert len(shop.writes) == 1
 
-    async def agent():
-        reply = await seller_os_tools._lingxing_operate(dict(op_type="keyword_bid", sid=101, target_id="51", value=.9))
-        tasks = [t for t in asyncio.all_tasks() if t.get_name() == "lingxing-ticket-" + reply["id"]]
-        await asyncio.gather(*tasks)
-        return reply
 
-    reply = run(agent())
-    assert reply["status"] == "reviewing" and not reply["executed"] and "尚未执行" in reply["note"]
+@pytest.mark.parametrize("case", ["manual", "off", "expired", "revoked", "denied", "timeout", "cancel"])
+def test_assistant_never_submits_later(shop, monkeypatch, case):
+    shop.cfg.update(lingxing_operate_require_human=case == "manual", active=case != "off", lingxing_fast_lane_enabled=False)
+    review = op.review_intent
+    started, resume = asyncio.Event(), asyncio.Event()
+
+    async def delayed(intent):
+        started.set()
+        await resume.wait()
+        if case == "expired":
+            shop.cfg["active"] = False
+        if case == "revoked":
+            shop.cfg["lingxing_operate_require_human"] = True
+        if case == "denied":
+            return dict(approved=False)
+        return await review(intent)
+
+    monkeypatch.setattr(op, "review_intent", delayed)
+    if case == "timeout":
+        monkeypatch.setattr(op, "_REVIEW_WAIT_SECONDS", .01)
+
+    async def scenario():
+        task = asyncio.create_task(assistant())
+        await asyncio.wait_for(started.wait(), 2)
+        assert not shop.writes
+        running = list(op._reviews_in_progress.values())
+        if case == "cancel":
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        if case in ("manual", "off", "timeout"):
+            assert not (await asyncio.wait_for(task, 1))["executed"]
+            shop.cfg.update(active=True, lingxing_operate_require_human=False)
+        resume.set()
+        await asyncio.gather(*running)
+        if case != "cancel":
+            assert not (await task)["executed"]
+
+    run(scenario())
+    assert not shop.writes and not op._reviews_in_progress
+
+
+def test_preview_with_switch_off_is_read_only(shop):
+    tid = ready()
+    original = op.get_ticket(tid)
+    shop.cfg["active"] = False
+    preview = run(op.confirm_ticket(tid, dry_run=True))
+    assert preview["result"]["dry_run"] and preview["result"]["body"]["keywords"][0]["bid"] == .9
+    batch = run(op.batch_tickets_action("confirm", [tid], dry_run=True))
+    assert batch["results"][0]["status"] == "preview"
+    blocked(tid, "开关")
+    token = current_user.set(None)
+    try:
+        with pytest.raises(op._gw.LingXingError):
+            run(op.confirm_ticket(tid, dry_run=True))
+    finally:
+        current_user.reset(token)
+    shop.src["spKeywords"][0]["bid"] = .5
+    with pytest.raises(op._gw.LingXingError):
+        run(op.confirm_ticket(tid, dry_run=True))
+    assert op.get_ticket(tid) == original and not shop.writes and not shop.cfg["active"]
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+@pytest.mark.parametrize("outcome", ["applied", "not_applied"])
+def test_manual_verification_preserves_receipt_without_resend(shop, rollback, outcome):
+    tid = ready()
+    if rollback:
+        run(op.confirm_ticket(tid))
+        shop.src["spKeywords"][0]["bid"] = .9
+    shop.replies = [TimeoutError()]
+    with pytest.raises(op._gw.LingXingError):
+        run((op.rollback_ticket if rollback else op.confirm_ticket)(tid))
+    before = op.get_ticket(tid)
+    proof = dict(updated_at=before["updated_at"], outcome=outcome, evidence="操作日志 #721 <test>", actor="fake")
+    final = run(op.verify_ticket(tid, proof))
+    assert final == op.get_ticket(tid) and final["status"] == "verified_" + outcome
+    assert final["snapshot"] == before["snapshot"] and final["decided_by"] == before["decided_by"]
+    assert not final["can_rollback"] and not final["error"]
+    result = dict(final["result"])
+    verification = result.pop("verification")
+    assert result == before["result"] and verification["original_error"] == before["error"]
+    assert verification["actor"] == "human:test-user" and verification["verified_at"]
+    assert bool(op._recently_touched_sync(101, 7)) == (rollback or outcome == "applied")
+    assert not op._recently_touched_sync(101, 0)
+    shop.src["spCampaignReports"] = []
+    html = run(report.build_report_html(tid))
+    assert final["status_label"] in html and "#721 &lt;test&gt;" in html and "<test>" not in html
+    with pytest.raises(op._gw.LingXingError):
+        run(op.verify_ticket(tid, proof))
+    blocked(tid)
+    assert len(shop.writes) == 1 + rollback and not shop.cfg["active"]
+
+
+def test_verification_requires_pending_admin_fresh_record_and_evidence(shop):
+    tid = ready()
+    proof = dict(updated_at=op.get_ticket(tid)["updated_at"], outcome="applied", evidence="日志编号 721")
+    with pytest.raises(op._gw.LingXingError):
+        run(op.verify_ticket(tid, proof))
+    shop.replies = [TimeoutError()]
+    blocked(tid)
+    t = op.get_ticket(tid)
+    valid = dict(proof, updated_at=t["updated_at"])
+    for bad in [proof, dict(valid, evidence="  "), dict(valid, outcome="unknown"), dict(valid, evidence="a"*501)]:
+        with pytest.raises(op._gw.LingXingError):
+            run(op.verify_ticket(tid, bad))
+    token = current_user.set({"role": "user", "id": 2})
+    try:
+        with pytest.raises(op._gw.LingXingError):
+            run(op.verify_ticket(tid, valid))
+    finally:
+        current_user.reset(token)
+    assert t == op.get_ticket(tid) and len(shop.writes) == 1
+
+
+def test_verification_cannot_race_submission(shop, monkeypatch):
+    tid = ready()
+
+    async def write(*args, **kwargs):
+        proof = dict(updated_at=op.get_ticket(tid)["updated_at"], outcome="not_applied", evidence="日志编号 721")
+        with pytest.raises(op._gw.LingXingError, match="正在处理"):
+            await op.verify_ticket(tid, proof)
+        return receipt(51)
+
+    monkeypatch.setattr(op._gw, "call_openapi", write)
+    assert run(op.confirm_ticket(tid))["status"] == "executed"
+
+
+def test_legacy_pending_not_hidden_by_recent_tickets(shop):
+    tid = ready()
+    t = op.get_ticket(tid)
+    t.update(status="executing")
+    op._save(t, "awaiting_human")
+    ready(target_id="52")
+    assert tid in {r["id"] for r in op.list_tickets(limit=1)}
+    proof = dict(updated_at=t["updated_at"], outcome="applied", evidence="日志编号 721")
+    assert run(op.verify_ticket(tid, proof))["status"] == "verified_applied"
     assert not shop.writes

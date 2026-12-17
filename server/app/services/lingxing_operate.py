@@ -156,7 +156,8 @@ def _reviews_pass(rows) -> bool:
 def _present(t: dict) -> dict:
     t["fast_lane"] = (t.get("guardrail") or {}).get("fast_lane")
     if t.get("status") == "executing":
-        t.update(status="pending_verification", error="旧工单执行结果不明，请核对原回执，禁止重复提交")
+        t.update(status="pending_verification", legacy_execution=True)
+        t["error"] = t.get("error") or "旧工单执行结果不明，请核对原回执，禁止重复提交"
     fast = t.get("fast_lane") or {}
     reviews = t.get("reviews") or {}
     rows = reviews.get("reviews")
@@ -174,6 +175,7 @@ def _present(t: dict) -> dict:
         "rollback_failed": "回滚失败", "failed": "失败", "guardrail_blocked": "护栏拦截",
         "reviewing": "复核中", "review_rejected": "复核否决", "rejected": "已驳回",
         "awaiting_human": "待确认",
+        "verified_applied": "人工核验已生效", "verified_not_applied": "人工核验未生效",
     }.get(t["status"], t["status"])
     op = OP_TYPES.get((t.get("intent") or {}).get("op_type"), {})
     t["can_rollback"] = bool(t["status"] == "executed" and op.get("reversible")
@@ -187,11 +189,14 @@ def _j(v: Any) -> str:
 
 
 def list_tickets(limit: int = 50) -> List[Dict[str, Any]]:
+    """最近的 limit 张加上所有未核验请求，避免旧工单锁住对象后无处处理。"""
     conn = _gw.connect()
     try:
         cur = conn.execute(
-            "SELECT id,created_at,source,status,intent_json,guardrail_json,reviews_json,decided_by,error "
-            "FROM lingxing_op_ticket ORDER BY created_at DESC LIMIT ?", (int(limit),))
+            "SELECT id,created_at,updated_at,source,status,intent_json,guardrail_json,reviews_json,decided_by,error "
+            "FROM lingxing_op_ticket WHERE status IN ('pending_verification','executing') "
+            "OR id IN (SELECT id FROM lingxing_op_ticket ORDER BY created_at DESC LIMIT ?) "
+            "ORDER BY created_at DESC", (int(limit),))
         cols = [c[0] for c in cur.description]
         out = []
         for r in cur.fetchall():
@@ -262,7 +267,8 @@ def _history(conn, sid: Any, days: int, *, exclude: str = "") -> dict:
     out = {}
     for status, raw, result, updated in conn.execute(
         "SELECT status,intent_json,result_json,updated_at FROM lingxing_op_ticket "
-        "WHERE id<>? AND status IN ('executed','rolled_back','rollback_failed','executing','pending_verification')",
+        "WHERE id<>? AND status IN ('executed','rolled_back','rollback_failed','executing','pending_verification',"
+        "'verified_applied','verified_not_applied')",
         (exclude,),
     ):
         intent = _record(raw)
@@ -271,6 +277,13 @@ def _history(conn, sid: Any, days: int, *, exclude: str = "") -> dict:
         if str(intent["sid"]) != str(sid):
             continue
         receipt = _record(result) or {}
+        if status == "verified_not_applied":
+            if receipt.get("action") == "execute":
+                continue
+            # 回滚未生效时仍以原执行为准。旧单动作缺失，保守从核验开始冷却。
+            status = "rollback_failed"
+        if status == "verified_applied":
+            status, receipt = "executed", {}  # 从人工核验时间起冷却，不构造成功回执。
         if status == "rollback_failed":
             receipt = receipt.get("prev") or {}  # 回滚被拒绝，原操作仍然有效。
         stamp = receipt.get("completed_at") or updated
@@ -665,6 +678,24 @@ async def _process_ticket(tid: str) -> None:
         _save(t)
 
 
+_reviews_in_progress: Dict[str, asyncio.Task] = {}
+_REVIEW_WAIT_SECONDS = 90
+
+
+def automatic_execution_enabled() -> bool:
+    return _hs.get("lingxing_operate_require_human", True) is False and _gw.is_operate_active()
+
+
+async def wait_for_review(tid: str) -> Optional[dict]:
+    """只等本次建单启动的复核。超时后复核可继续，不能后台补执行。"""
+    task = _reviews_in_progress.get(tid)
+    if task:
+        done, _ = await asyncio.wait([task], timeout=_REVIEW_WAIT_SECONDS)
+        if not done or task.cancelled() or task.exception():
+            return None
+    return get_ticket(tid)
+
+
 async def create_ticket(intent: Dict[str, Any], source: str = "manual") -> Dict[str, Any]:
     """Create a ticket and kick its review pipeline in the background.
     Returns immediately with status ``reviewing``; guardrails + triple review
@@ -677,7 +708,10 @@ async def create_ticket(intent: Dict[str, Any], source: str = "manual") -> Dict[
         "fast_lane": None,
     }
     _save(t, expected=None)
-    asyncio.create_task(_process_ticket(t["id"]), name=f"lingxing-ticket-{t['id']}")
+    tid = t["id"]
+    task = asyncio.create_task(_process_ticket(tid), name=f"lingxing-ticket-{tid}")
+    _reviews_in_progress[tid] = task
+    task.add_done_callback(lambda _: _reviews_in_progress.pop(tid, None))
     return t
 
 
@@ -999,7 +1033,10 @@ async def confirm_ticket(tid: str, decided_by: str = "human", dry_run: bool = Fa
         t = get_ticket(tid)
         if not t or t["status"] != "awaiting_human":
             raise _gw.LingXingError("工单不存在或已处理，请刷新查看原结果")
-        _gate(decided_by)
+        if dry_run and decided_by in ("human", "human-batch"):
+            _actor(decided_by)
+        else:
+            _gate(decided_by)
         intent = t["intent"] or {}
         try:
             if intent.get("op_type") not in OP_TYPES or not intent.get("sid"):
@@ -1020,6 +1057,33 @@ async def confirm_ticket(tid: str, decided_by: str = "human", dry_run: bool = Fa
         if dry_run:
             return {**t, "result": {"dry_run": True, "route": route, "body": body}}
         return await _submit(t, decided_by, route, body, live)
+
+
+async def verify_ticket(tid: str, body: dict) -> dict:
+    """只登记管理员的外部核验。没有重发、回滚或将人工结论当作网关回执的路径。"""
+    actor = _actor("human")
+    outcome = body.get("outcome")
+    evidence = body.get("evidence")
+    if (outcome not in ("applied", "not_applied") or not isinstance(evidence, str)
+            or not 1 <= len(evidence.strip()) <= 500):
+        raise _gw.LingXingError("请明确核验结果，并填写外部核验依据（最多 500 字）")
+    if _op_lock.locked():
+        raise _gw.LingXingError("仍有工单正在处理，请稍后刷新再核验")
+    async with _op_lock:
+        t = get_ticket(tid)
+        if not t or t["status"] != "pending_verification":
+            raise _gw.LingXingError("工单不在待核验状态，请刷新查看原结果")
+        if not t.get("updated_at") or t["updated_at"] != body.get("updated_at"):
+            raise _gw.LingXingError("工单回执已更新，请刷新并重新核对")
+        result = t.get("result") or {}
+        if "verification" in result:
+            raise _gw.LingXingError("已有核验记录，不能覆盖")
+        result["verification"] = {"actor": actor, "verified_at": _now(), "outcome": outcome,
+                                  "evidence": evidence.strip(), "original_error": t.get("error")}
+        previous = "executing" if t.pop("legacy_execution", False) else "pending_verification"
+        t.update(result=result, error="", status="verified_" + outcome)
+        _save(t, previous)
+        return _present(t)
 
 
 async def reject_ticket(tid: str, decided_by: str = "human") -> dict:

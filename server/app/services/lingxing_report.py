@@ -197,6 +197,14 @@ async def build_report_html(tid: str) -> str:
     sid = intent.get("sid")
     ccy = (intent.get("before") or {}).get("currency") or (await _store_ccy(int(sid)) if sid else "")
     result = t.get("result") or {}
+    verified = result.get("verification") or {}
+    verification_html = ""
+    if verified:
+        action = {"execute": "执行", "rollback": "回滚"}.get(result.get("action"), "旧请求")
+        verification_html = (
+            f'<h2>人工核验 · {action}</h2>核验人 {_e(verified.get("actor"))} · {_e(verified.get("verified_at"))}'
+            f'<br>核验依据：{_e(verified.get("evidence"))}<br>原始提示：{_e(verified.get("original_error"))}'
+        )
     response = result.get("response")
     request_id = response.get("request_id") if isinstance(response, dict) else None
     original = (result.get("prev") or {}).get("response")
@@ -285,4 +293,5 @@ ul{{margin:6px 0;padding-left:20px}} li{{margin:3px 0}}
 <div class="muted" style="margin-top:24px">处理人 {_e(t.get("decided_by") or "尚无记录")} · 回执编号 {_e(request_id or "未取得")}
 {(" · 原执行回执编号 " + _e(original_id)) if original_id else ""}
 <br>{_e(t.get("error"))}</div>
+{verification_html}
 </body></html>"""

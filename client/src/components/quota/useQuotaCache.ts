@@ -1,17 +1,10 @@
-import { isAxiosError } from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isCloudflareGatewayError } from "../../api/client";
+import { isRequestInterrupted, requestStatus } from "../../api/client";
 import { errText } from "../../lib/errText";
 
 const POLL_MS = 60_000;
 const RETRY_MS = 6_000;
 export type ReadError = "network" | { message: string } | null;
-
-function isInterrupted(error: unknown) {
-  if (!isAxiosError(error)) return false;
-  if (error.response) return isCloudflareGatewayError(error.response);
-  return error.code === "ERR_NETWORK" || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
-}
 
 /** 只轮询账号和额度的缓存 GET。手动刷新、切号等操作由调用方单独处理。 */
 export function useQuotaCache<T>(read: () => Promise<T>, enabled: boolean, adminOnly = false) {
@@ -36,7 +29,7 @@ export function useQuotaCache<T>(read: () => Promise<T>, enabled: boolean, admin
       setHidden(false);
     } catch (e) {
       if (id !== request.current) return;
-      const status = isAxiosError(e) ? e.response?.status : undefined;
+      const status = requestStatus(e);
       if (status === 401 || status === 403 || (adminOnly && status === 404)) {
         setData(null);
         if (adminOnly) {
@@ -45,7 +38,7 @@ export function useQuotaCache<T>(read: () => Promise<T>, enabled: boolean, admin
           return;
         }
       }
-      setReadError(isInterrupted(e) ? "network" : { message: errText(e) });
+      setReadError(isRequestInterrupted(e) ? "network" : { message: errText(e) });
     }
   }, [read, adminOnly, setView]);
 

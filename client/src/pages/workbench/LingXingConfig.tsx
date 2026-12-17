@@ -177,7 +177,7 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
             style={{ ...inputStyle, width: 200 }}
             options={[
               { value: "confirm", label: "逐项确认（推荐）", sub: "Agent 只建工单，人点了才执行" },
-              { value: "auto", label: "自主执行", sub: "Agent 直接改，仍走护栏并可回滚" },
+              { value: "auto", label: "自主执行", sub: "助手逐笔获批，开关有效且复核通过才执行" },
             ]}
           />
           <span style={{ fontSize: "var(--fs-10)", color: s.lingxing_operate_require_human === false ? "var(--amber)" : "var(--t3)" }}>

@@ -670,3 +670,22 @@ def test_generic_call_endpoint_never_performs_external_actions(monkeypatch):
     finally:
         loop.close()
     assert ran == []
+
+
+def test_ad_write_requires_one_grant_and_verification_stays_manual(app, spy):
+    ctx = _ctx("auto")
+    args = {"op_type": "keyword_bid", "sid": 101, "target_id": "51", "value": .9}
+    prep = ops.prepare_call("lingxing_operate", args, ctx)
+    assert prep["decision"] == "ask" and not prep["allow_session"]
+    assert call("lingxing_operate", args, ctx=ctx)["error"] == "approval_required"
+    assert call("lingxing_operate", args, ctx=_ctx("user"))["error"] == "not_allowed"
+    assert not spy
+    for mode in ("user", "none", "remote", "auto", "scheduled"):
+        assert call("lingxing.verify_ticket", {}, ctx=_ctx(mode))["error"] == "not_allowed"
+
+
+@pytest.mark.parametrize("mode", ["user", "none", "remote", "auto", "scheduled"])
+def test_quota_host_selection_is_manual_only(app, mode):
+    assert table.NOTES["POST", "/api/monitor/quota/host-switch"].risk == "X"
+    assert registry.get("monitor.quota_host_switch") is None
+    assert call("monitor.quota_host_switch", {}, ctx=_ctx(mode))["error"] == "tool_not_found"
