@@ -23,10 +23,11 @@ export interface ReportHistoryProps {
   onClose: () => void;
   /** 给了才显示「清空」 */
   onClear?: () => void;
+  feedback?: ReactNode;
   children: ReactNode;
 }
 
-export default function ReportHistory({ inline, open, onClose, onClear, children }: ReportHistoryProps) {
+export default function ReportHistory({ inline, open, onClose, onClear, feedback, children }: ReportHistoryProps) {
   const [all, setAll] = useState(false);
   const items = Children.toArray(children);
   if (inline) {
@@ -58,6 +59,7 @@ export default function ReportHistory({ inline, open, onClose, onClear, children
           <button className="market-history-hd-close" onClick={onClose} aria-label="关闭"><Icon name="x" size={15} /></button>
         </div>
         <div className="market-history-list">
+          {feedback}
           {items.length ? items : <div className="market-history-empty">暂无历史记录</div>}
         </div>
       </div>

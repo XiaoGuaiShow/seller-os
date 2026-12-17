@@ -1,28 +1,16 @@
-import ReportHistory, { toggleHistory } from "../../components/ReportHistory";
 import MarketplacePicker from "../../components/MarketplacePicker";
 import { Button, MetaItem, Notice, PageHeader, Segmented } from "../../components/ds";
 import Icon from "../../components/Icon";
-import { useEffect, useState } from "react";
-import {
-  fetchHistory,
-  saveHistoryEntry,
-  deleteHistoryEntry,
-  clearHistory as apiClearHistory,
-  type HistoryEntry,
-} from "../../api/market";
+import { useState } from "react";
+import type { DataSourceId } from "../../lib/dataSource";
 import { MARKETPLACES } from "../../lib/marketplaces";
-import { getDataSource, setDataSource, dataSourceMeta, useDataSources, type DataSourceId } from "../../lib/dataSource";
 import DataSourcePicker from "../../components/DataSourcePicker";
 import { AgentPicker, useInsightOptions } from "../../components/insight/AnalysisPickers";
-import { useAllSources } from "../../components/CrossCheck";
-import { allSourcesChoice } from "../../lib/sourceScope";
 import type { ReportMode } from "../../api/reportStream";
-import { isLiveJob, reportHistoryItems, ReportResult } from "./ReportPanels";
+import { ReportResult } from "./ReportPanels";
+import { useReportHistory, useReportSource } from "./useReportPage";
 import { ReportStatus, useReportStream } from "./ReportStream";
 import DeepAnalysisPanel from "../../components/DeepAnalysisPanel";
-import {
-  insightDelete, insightError, insightJobs, insightKinds, insightStart, type InsightJob, type InsightJobMeta,
-} from "../../api/insight";
 import JobView from "./insight/JobView";
 
 // ── Deep-analysis panel ───────────────────────────────────────────────────────
@@ -62,181 +50,50 @@ export default function Market() {
   const [mode, setMode] = useState<ReportMode>(linked.get("mode") === "asin" ? "asin" : "keyword");
   const [query, setQuery] = useState(linked.get("q") || "");
   const [marketplace, setMarketplace] = useState("US");
-  const [pickedSource, setDataSourceState] = useState<DataSourceId>(getDataSource);
-  const [agent, setAgent] = useState("");          // "" = 跟随全局智能体
+  const [agent, setAgent] = useState("");
   const agentOpts = useInsightOptions();
-  // 数据源下拉第一项「全部已接的」（ADR-0072）：第一家能用的出报告，其余已接的一起核对核心数字；选某一家 = 只用它
-  const all = useAllSources("market", mode);
-  const sourceList = useDataSources();
-  const firstReady = sourceList.map((s) => dataSourceMeta(s.id, "market")).find((m) => m.ready)?.id;
-  const allChoice = allSourcesChoice(dataSourceMeta(firstReady ?? pickedSource, "market").name, all.usable.length);
-  const allOn = all.on && allChoice.ready && !!firstReady;
-  const dataSource: DataSourceId = allOn && firstReady ? firstReady : pickedSource;
-  const changeDataSource = (id: DataSourceId) => { setDataSource(id); setDataSourceState(id); all.setOn(false); };
-  const dsReady = dataSourceMeta(dataSource, "market").ready;
-  const stream = useReportStream("market", dataSource);
-  const { phase, provider, actualDataSource, report, elapsedS, liveTimer, isRunning } = stream;
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  // Sorftime 走统一报告任务（程序算数、AI 只解读，后台跑、落盘）：当前打开的任务 + 它的历史
-  const [insightOn, setInsightOn] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [jobRunning, setJobRunning] = useState(false);
-  const [jobHist, setJobHist] = useState<InsightJobMeta[]>([]);
-  const viaInsight = insightOn && dataSource === "sorftime";
+  const source = useReportSource("market", mode);
+  const stream = useReportStream("market", source.id);
+  const { phase, report, liveTimer, isRunning } = stream;
+  const history = useReportHistory(stream, { mode, query, marketplace }, {
+    resume: !linked.get("q"),
+    selectJob(j) {
+      const p = j.params as { keyword?: string; asin?: string; site?: string };
+      setMode(j.kind === "market_asin" ? "asin" : "keyword");
+      setQuery(p.asin || p.keyword || "");
+      if (p.site) setMarketplace(p.site);
+    },
+    selectEntry(entry) {
+      setMode(entry.mode);
+      setQuery(entry.query);
+      setMarketplace(entry.marketplace);
+      const loadedSource = (entry.data_source || "sorftime") as DataSourceId;
+      source.restore(loadedSource);
+      stream.restore({ ...entry, elapsedS: entry.elapsed_s }, loadedSource);
+    },
+  });
+  const { jobId, jobRunning, onJobUpdate } = history;
+  const viaInsight = history.configured && source.id === "sorftime";
 
   const handleSubmit = async () => {
-    if (!query.trim() || isRunning) return;
-    if (!dsReady) return;  // selected data source not wired yet — button is disabled
-    // 「全部已接的」= 其余已接的几家一起核对核心数字；选了某一家 = 只用它（ADR-0072）
-    const crossSources = allOn ? all.crossFor(dataSource) : [];
+    if (!query.trim() || isRunning || !source.meta.ready || history.busy) return;
     if (viaInsight) {
-      stream.reset();
-      try {
-        const meta = await insightStart(mode === "asin" ? "market_asin" : "market_keyword",
-          { query: query.trim(), site: marketplace, cross_sources: crossSources, agent });
-        setJobHist((prev) => [meta, ...prev.filter((x) => x.id !== meta.id)]);
-        setJobRunning(true);
-        setJobId(meta.id);
-      } catch (e) {
-        setJobId(null);
-        stream.fail(insightError(e, "没能开始生成"));
-      }
-      return;
+      if (jobRunning) return;
+      return history.startJob(mode === "asin" ? "market_asin" : "market_keyword",
+        { query: query.trim(), site: marketplace, cross_sources: source.crossSources, agent });
     }
-    setJobId(null);
+    history.closeJob();
     await stream.start({
       mode, query: query.trim(), marketplace,
-      data_source: dataSource, cross_sources: crossSources, agent,
+      data_source: source.id, cross_sources: source.crossSources, agent,
     });
   };
-
-  // ── History ───────────────────────────────────────────────────────────────
-  // Load on mount; migrate any leftover localStorage entries on first run
-  useEffect(() => {
-    const LEGACY_KEY = "ops-market-history";
-    fetchHistory().then(async (serverEntries) => {
-      // One-time migration: upload localStorage entries not already on the server
-      try {
-        const raw = localStorage.getItem(LEGACY_KEY);
-        if (raw) {
-          const local: any[] = JSON.parse(raw);
-          const serverIds = new Set(serverEntries.map((e) => e.id));
-          const toMigrate = local.filter((e) => e.id && !serverIds.has(e.id));
-          for (const e of toMigrate) {
-            await saveHistoryEntry({
-              id: e.id,
-              mode: e.mode,
-              query: e.query,
-              marketplace: e.marketplace,
-              provider: e.provider ?? "",
-              data_source: e.data_source ?? "sorftime",
-              elapsed_s: e.elapsedS ?? e.elapsed_s ?? 0,
-              ts: e.ts,
-              report: e.report ?? "",
-            }).catch(() => {});
-          }
-          localStorage.removeItem(LEGACY_KEY);
-          if (toMigrate.length > 0) {
-            // Reload merged list from server
-            return fetchHistory();
-          }
-        }
-      } catch {}
-      return serverEntries;
-    }).then((entries) => {
-      if (Array.isArray(entries) && entries.every(Boolean)) setHistory(entries);
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    insightKinds().then((k) => setInsightOn(!!k.configured)).catch(() => {});
-    insightJobs({ group: "market" }).then((list) => {
-      setJobHist(list);
-      // 上次离开时还在跑的那份：回来直接接着看进度（自动化带 ?q= 进来的不抢）
-      const live = list.find(isLiveJob);
-      if (live && !linked.get("q")) openJob(live);
-    }).catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const openJob = (j: InsightJobMeta) => {
-    const p = j.params as { keyword?: string; asin?: string; site?: string };
-    setMode(j.kind === "market_asin" ? "asin" : "keyword");
-    setQuery(p.asin || p.keyword || "");
-    if (p.site) setMarketplace(p.site);
-    stream.reset();
-    setJobRunning(isLiveJob(j));
-    setJobId(j.id);
-    setHistoryOpen(false);
-  };
-
-  const onJobUpdate = (j: InsightJob) => {
-    setJobRunning(isLiveJob(j));
-    setJobHist((prev) => prev.map((x) => (x.id === j.id
-      ? { ...x, status: j.status, verdict: j.verdict, spent: j.spent, finished_at: j.finished_at, steps: j.steps } : x)));
-  };
-
-  useEffect(() => {
-    if (!stream.shouldSave) return;
-    const ts = Date.now();
-    const apiEntry: HistoryEntry = {
-      id: ts.toString(),
-      mode, query, marketplace,
-      provider, data_source: actualDataSource, elapsed_s: elapsedS ?? 0,
-      ts, report,
-    };
-    saveHistoryEntry(apiEntry).catch(() => {});
-    setHistory((prev) => [apiEntry, ...prev].slice(0, 60));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stream.shouldSave]);
-
-  const handleLoadHistory = (entry: HistoryEntry) => {
-    setJobId(null);
-    setMode(entry.mode);
-    setQuery(entry.query);
-    setMarketplace(entry.marketplace);
-    const loadedSource = (entry.data_source || "sorftime") as DataSourceId;
-    setDataSource(loadedSource);
-    setDataSourceState(loadedSource);
-    stream.restore({ ...entry, elapsedS: entry.elapsed_s }, loadedSource);
-    setHistoryOpen(false);
-  };
-
-  const handleDeleteHistory = (id: string) => {
-    deleteHistoryEntry(id).catch(() => {});
-    setHistory((prev) => prev.filter((h) => h.id !== id));
-  };
-
-  const handleClearHistory = () => {
-    apiClearHistory().catch(() => {});
-    setHistory([]);
-    // 新报告逐份删（还在跑的留着，删了后台也停不下来）
-    const done = jobHist.filter((j) => !isLiveJob(j));
-    done.forEach((j) => { insightDelete(j.id).catch(() => {}); });
-    setJobHist((prev) => prev.filter(isLiveJob));
-    if (jobId && done.some((j) => j.id === jobId)) setJobId(null);
-  };
-
-  const handleDeleteJob = (id: string) => {
-    insightDelete(id).catch(() => {});
-    setJobHist((prev) => prev.filter((j) => j.id !== id));
-    if (jobId === id) setJobId(null);
-  };
-
-  const items = reportHistoryItems({
-    kind: stream.kind, jobId, jobs: jobHist, entries: history,
-    openJob, openEntry: handleLoadHistory, deleteJob: handleDeleteJob, deleteEntry: handleDeleteHistory,
-  });
-
-  // 没打开报告、没在生成：历史直接摆在表单下面（ReportHistory）
-  const idle = !jobId && !report && !isRunning;
 
   return (
     <div className="market-page mkx dsx-enter">
       <PageHeader title="市场调研"
         meta={isRunning ? <MetaItem tone="warn">生成中 · <span className="dsx-num">{liveTimer}s</span></MetaItem> : <MetaItem>一个关键词或 ASIN，出一份多维度的市场调研报告</MetaItem>}
-        actions={<Button kind="ghost" icon="history" onClick={() => toggleHistory(idle, setHistoryOpen)}>历史{items.length > 0 && <span className="dsx-num"> {items.length}</span>}</Button>} />
+        actions={history.toggle} />
 
       <section className="dsx-card mkx-hero">
         <div className="mkx-top">
@@ -244,8 +101,7 @@ export default function Market() {
             { value: "keyword", label: "关键词" }, { value: "asin", label: "ASIN" },
           ]} />
           <div className="mkx-src">
-            <DataSourcePicker value={pickedSource} onChange={changeDataSource} disabled={isRunning} surface="market"
-                              all={{ on: allOn, choice: allChoice, onPick: () => all.setOn(true) }} />
+            <DataSourcePicker {...source.picker} disabled={isRunning} />
             <AgentPicker opts={agentOpts} value={agent} onChange={setAgent} />
             <MarketplacePicker value={marketplace} onChange={setMarketplace} options={MARKETPLACES} />
           </div>
@@ -267,8 +123,8 @@ export default function Market() {
             <Button kind="danger" onClick={stream.stop}>停止</Button>
           ) : (
             <>
-              <Button kind="primary" onClick={handleSubmit} disabled={!query.trim() || !dsReady || (viaInsight && jobRunning)}
-                      title={!dsReady ? `数据源「${dataSourceMeta(dataSource, "market").name}」当前不可用`
+              <Button kind="primary" onClick={handleSubmit} disabled={!query.trim() || !source.meta.ready || history.busy || (viaInsight && jobRunning)}
+                      title={!source.meta.ready ? `数据源「${source.meta.name}」当前不可用`
                         : viaInsight && jobRunning ? "上一份还在生成，等它跑完（或在下面停止）再开新的" : undefined}>生成报告</Button>
             </>
           )}
@@ -281,11 +137,12 @@ export default function Market() {
             ))}
           </div>
         )}
-        {!dsReady && (
-          <Notice tone="warn">数据源「{dataSourceMeta(dataSource, "market").name}」当前不可用于市场调研：{dataSourceMeta(dataSource, "market").note || "请切换数据源"}。</Notice>
+        {!source.meta.ready && (
+          <Notice tone="warn">数据源「{source.meta.name}」当前不可用于市场调研：{source.meta.note || "请切换数据源"}。</Notice>
         )}
       </section>
 
+      {history.feedback}
       <ReportStatus stream={stream} />
 
       {jobId && (
@@ -300,11 +157,7 @@ export default function Market() {
         <DeepAnalysisPanel types={ANALYSIS_TYPES} query={query} marketplace={marketplace} report={report} />
       )}
 
-      {/* 历史：页面空着时摆在表单下面，看报告时收进右侧抽屉 */}
-      <ReportHistory inline={idle} open={historyOpen} onClose={() => setHistoryOpen(false)}
-                     onClear={items.length ? handleClearHistory : undefined}>
-        {items}
-      </ReportHistory>
+      {history.panel}
     </div>
   );
 }
