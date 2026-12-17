@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 from pypdf import PdfWriter
@@ -34,7 +36,14 @@ def _pdf():
 
 
 @pytest.fixture
-def docs(monkeypatch, tmp_path):
+def origin(monkeypatch):
+    git = SimpleNamespace(now=0, head=SHA, calls=[], batches=[], offline=False)
+    monkeypatch.setattr(pe, "monotonic", lambda: git.now)
+    return git
+
+
+@pytest.fixture
+def docs(monkeypatch, tmp_path, origin):
     monkeypatch.setenv("SELLER_OS_PRODUCT_DOCS_REPO", "testing/catalog")
     monkeypatch.setenv("SELLER_OS_PRODUCT_DOCS_SSH_DIR", str(tmp_path))
     for name in ("id_ed25519", "known_hosts"):
@@ -46,14 +55,25 @@ def docs(monkeypatch, tmp_path):
     paths, blobs = [], {}
 
     def fake_git(self, *args, **kw):
-        assert self.repo == "testing/catalog"
+        origin.calls.append(args[0])
+        if origin.offline:
+            raise OSError("unreachable")
         if args[0] == "clone":
-            assert "git@github.com:testing/catalog.git" in args and "--filter=blob:none" in args
+            assert f"git@github.com:{self.repo}.git" in args and "--filter=blob:none" in args
+            return b""
+        if args[0] == "ls-remote":
+            assert args[-2:] == (f"git@github.com:{self.repo}.git", "refs/heads/main")
+            return f"{origin.head}\trefs/heads/main\n".encode()
+        if "fetch" in args:
+            assert "--stdin" in args
+            ids = kw["data"].decode().splitlines()
+            assert all(sha in blobs for sha in ids)
+            origin.batches.append(ids)
             return b""
         if args[0] == "rev-parse":
-            return SHA.encode()
+            return origin.head.encode()
         if args[0] == "ls-tree":
-            assert args[1:4] == ("-z", SHA, "--")
+            assert args[1:4] == ("-z", origin.head, "--")
             path = args[4].removeprefix(":(literal)")
             paths.append(path)
             files.setdefault(pe._INDEX, "\n".join(map(json.dumps, [row, other])).encode())
@@ -287,13 +307,15 @@ def test_part_original_and_ambiguous_pdf(sales):
     assert PDF not in paths
 
 
-def test_sales_pdf_filename_must_identify_one_component(sales):
+def test_sales_pdf_filename_must_identify_one_component(sales, origin):
     files, paths, _ = sales
     query = "请读取 TEST-20-BL1 的《样本 1.pdf》第 2 页"
     assert "待确认" in _ask(query) and PDF not in paths
     first, second = map(json.loads, files[pe._INDEX].splitlines())
     first["originals"] = []
     files[pe._INDEX] = "\n".join(map(json.dumps, [first, second])).encode()
+    origin.head = "a" * 40
+    origin.now += 301
     part, = _ask(query)["部件资料"]
     assert part["型号"] == "EX-456" and part["实际提取页"] == [{"页码": 2, "文字": "SECOND"}]
 
@@ -346,3 +368,133 @@ def test_model_only_does_not_include_unrelated_store_data(sales):
     data = _ask("查型号 EX-123 的规格")
     assert data["型号"] == "EX-123" and "示例规格" in str(data)
     assert "甲店" not in str(data) and "BL10" not in str(data)
+
+
+def test_batch_only_missing_cards_and_recheck_sales(sales, origin):
+    _, paths, other = sales
+    first = _ask("美国站 TEST-20-BL1 是多少安？")
+    assert [r["站点"] for r in first["销售关联"]] == ["US"]
+    assert [len(b) for b in origin.batches] == [2]
+    assert paths == [pe._INDEX, CARD, other]
+    origin.calls.clear()
+    origin.offline = True
+    second = _ask("加拿大 B0TEST0001 母头是什么型号？")
+    assert [r["站点"] for r in second["销售关联"]] == ["CA"]
+    assert [c["型号"] for c in second["部件资料"]] == ["EX-456"]
+    assert "甲店" not in str(second)
+    assert _ask("TEST-20-BL10 的资料")["销售关联"][0]["ASIN"] == "B0TEST0010"
+    assert "待确认" in _ask("TEST-20-BL1 B0TEST0010 的资料")
+    assert not origin.calls
+
+
+def test_fixed_expiry_and_no_stale_on_network_error(docs, origin):
+    _, _, paths = docs
+    first = _ask("型号 EX-123")
+    origin.calls.clear()
+    origin.now = 299
+    assert _ask("型号 EX-123") == first and not origin.calls
+    origin.now = 300
+    assert _ask("型号 EX-123") == first and origin.calls == ["ls-remote"]
+    origin.offline = True
+    origin.now = 600
+    assert "待确认" in _ask("型号 EX-123")
+    assert "待确认" in _ask("型号 EX-123")
+    assert paths == [pe._INDEX, CARD]
+    origin.offline = False
+    assert _ask("型号 EX-123") == first
+
+
+def test_revision_invalidates_both_cards_and_index(sales, origin):
+    files, paths, other = sales
+    assert _ask("TEST-20-BL1")["部件资料"]
+    origin.head = "b" * 40
+    for f in (pe._INDEX, CARD, other):
+        files[f] = files[f].replace(b"TEST-20-BL1", b"TEST-20-X1")
+    origin.now = 301
+    assert "待确认" in _ask("TEST-20-BL1")
+    parts = _ask("TEST-20-X1")["部件资料"]
+    assert paths.count(pe._INDEX) == 2 and paths.count(CARD) == paths.count(other) == 2
+    assert all(origin.head in p["资料卡"] for p in parts)
+
+
+def test_source_change_disable_and_rotation_clear_cached_evidence(docs, origin, monkeypatch, tmp_path):
+    q = "型号 EX-123"
+    assert _ask(q)["型号"] == "EX-123"
+    monkeypatch.setenv("SELLER_OS_PRODUCT_DOCS_REPO", "other/catalog")
+    assert "other/catalog" in _ask(q)["资料卡"]
+    (tmp_path / "known_hosts").write_text("new test host")
+    assert _ask(q)["型号"] == "EX-123"
+    assert origin.calls.count("clone") == 3
+    with monkeypatch.context() as m:
+        m.delenv("SELLER_OS_PRODUCT_DOCS_REPO")
+        m.delenv("SELLER_OS_PRODUCT_DOCS_SSH_DIR")
+        assert pe.attach({}, q) == ""
+    origin.offline = True
+    assert "待确认" in _ask(q)
+
+
+def test_previously_unseen_card_rechecks_commit_and_never_mixes(sales, origin):
+    files, paths, other = sales
+    assert _ask("型号 EX-123")["型号"] == "EX-123"
+    origin.head = "c" * 40
+    files[CARD] = files[CARD].replace("示例规格".encode(), b"NEW")
+    parts = _ask("TEST-20-BL1")["部件资料"]
+    assert "NEW" in parts[0]["资料卡正文"] and all(origin.head in c["资料卡"] for c in parts)
+    assert paths == [pe._INDEX, CARD, pe._INDEX, CARD, other]
+
+
+def test_pdf_not_cached_and_rechecks_version(docs, origin):
+    q = "读取 EX-123 的规格书第 1 页"
+    assert SHA in _ask(q)["原件"]
+    origin.head = "e" * 40
+    result = _ask(q)
+    assert origin.head in result["原件"] and origin.head in result["资料卡"]
+    assert _ask(q) == result
+    assert docs[2].count(PDF) == 3 and docs[2].count(pe._INDEX) == 2
+
+
+def test_concurrent_requests_share_download_not_selection(sales, origin):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        questions = [f"{s} TEST-20-BL1 的参数" for s in ("US", "CA", "US", "CA")]
+        replies = list(pool.map(_ask, questions))
+    assert [r["销售关联"][0]["站点"] for r in replies] == ["US", "CA", "US", "CA"]
+    assert origin.calls.count("clone") == 1 and len(origin.batches) == 1
+
+
+def test_batch_failure_never_commits_partial_cards(sales, origin, monkeypatch):
+    _, paths, other = sales
+    assert "待确认" in _ask("MSKU NOT-REGISTERED")
+    raw = pe._Products._raw
+
+    def corrupt_second(repo, sha):
+        data = raw(repo, sha)
+        return b"broken" if b"| EX-456 |" in data else data
+
+    with monkeypatch.context() as m:
+        m.setattr(pe._Products, "_raw", corrupt_second)
+        assert "待确认" in _ask("TEST-20-BL1")
+    assert len(_ask("TEST-20-BL1")["部件资料"]) == 2
+    assert paths == [pe._INDEX, CARD, other, CARD, other]
+    assert len(origin.batches) == 2
+
+
+def test_bounded_cards_and_no_refetch_for_already_known_part(sales, origin, monkeypatch):
+    _, paths, other = sales
+    monkeypatch.setattr(pe, "_MAX_CARDS", 1)
+    assert _ask("型号 EX-123")["型号"] == "EX-123"
+    assert len(_ask("TEST-20-BL1")["部件资料"]) == 2
+    assert _ask("型号 EX-456")["型号"] == "EX-456"
+    assert paths == [pe._INDEX, CARD, other]
+    assert _ask("型号 EX-123")["型号"] == "EX-123" and paths.count(CARD) == 2
+    assert not origin.batches
+
+
+def test_changed_version_with_broken_index_does_not_revive_old_cards(docs, origin):
+    _, files, _ = docs
+    assert _ask("型号 EX-123")["型号"] == "EX-123"
+    origin.head = "a" * 40
+    origin.now += 300
+    files[pe._INDEX] = b"broken"
+    assert "待确认" in _ask("型号 EX-123")
+    origin.offline = True
+    assert "待确认" in _ask("型号 EX-123")
