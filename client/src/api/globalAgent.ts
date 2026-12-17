@@ -115,9 +115,20 @@ export async function getConsoleAgent(sessionId = ""): Promise<ConsoleAgent> {
   return (await api.get("/ivyea-agent/console/agent", { params: sessionId ? { session_id: sessionId } : {} })).data;
 }
 
+// 让长请求复用站内 SSE 心跳。只消费这次 POST 的最终事件，绝不重连或补发。
+async function waitForAnswer<T extends object>(path: string, body: object, timeout: number, signal?: AbortSignal): Promise<T> {
+  const { data } = await api.post<string | T>(path, body, { params: { stream: true }, timeout, signal });
+  if (typeof data !== "string") return data; // 兼容仅返回 JSON 的旧版和测试台
+  const line = data.split("\n").find(x => x.startsWith("data: "));
+  if (!line) throw new Error("连接已断开，结果未确认，未自动重发。");
+  const event = JSON.parse(line.slice(6)) as { result?: T; detail?: string };
+  if (!event.result) throw new Error(event.detail || "未收到完整回答，未自动重发。");
+  return event.result;
+}
+
 export async function probeAgent(agent: AgentId, vision: boolean): Promise<ProbeResult> {
   // 外部智能体一次冷启动 + 回答可能要半分钟以上
-  return (await api.post(`/global-agent/${agent}/probe`, { vision }, { timeout: 400_000 })).data;
+  return waitForAnswer<ProbeResult>(`/global-agent/${agent}/probe`, { vision }, 400_000);
 }
 
 /** 执行器 / provider 名 → 显示名（报告历史里存的是 id）。
@@ -142,6 +153,6 @@ export function agentLabel(id: string | undefined | null): string {
 }
 
 export async function askLocal(agent: string, model: string, prompt: string, signal: AbortSignal) {
-  return (await api.post<{ text: string }>(`/global-agent/${encodeURIComponent(agent)}/text`,
-    { model, prompt }, { signal, timeout: 200_000 })).data.text;
+  return (await waitForAnswer<{ text: string }>(`/global-agent/${encodeURIComponent(agent)}/text`,
+    { model, prompt }, 210_000, signal)).text;
 }

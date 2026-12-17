@@ -73,3 +73,61 @@ def test_model_override_round_trip(admin_client):
     assert row["model_override"] == "opus"
     c.post("/api/global-agent/claude/model", json={"model": ""})
     assert store["agent_models"] == ""
+
+
+def test_slow_probe_heartbeats_without_duplicate_call(admin_client, monkeypatch):
+    import asyncio
+    from app.routers import global_agent as route
+
+    calls = []
+
+    async def answer(agent_id, vision=False):
+        calls.append(agent_id)
+        await asyncio.sleep(0.04)
+        return {"text": {"ok": True, "reply": "模拟回复"}}
+
+    monkeypatch.setattr(route, "_HEARTBEAT_SECONDS", 0.005)
+    monkeypatch.setattr(route.svc, "probe", answer)
+    client, _ = admin_client
+    result = client.post("/api/global-agent/test/probe?stream=true", json={})
+    assert result.headers["content-type"].startswith("text/event-stream")
+    assert result.text.count(":hb") >= 2 and result.text.count("data: ") == 1
+    assert "模拟回复" in result.text and calls == ["test"]
+
+
+def test_local_text_stream_errors_and_json_compatibility(admin_client, monkeypatch):
+    from app.core.errors import ServiceError
+    from app.routers import global_agent as route
+
+    async def fail(agent_id, prompt, model):
+        raise ServiceError(409, "模型已失效")
+
+    monkeypatch.setattr(route.svc, "local_text", fail)
+    client, _ = admin_client
+    path = "/api/global-agent/test/text"
+    assert client.post(path, json={"prompt": "test"}).status_code == 409
+    res = client.post(path + "?stream=true", json={"prompt": "test"})
+    assert "模型已失效" in res.text and res.text.count("data: ") == 1
+
+
+def test_abandoning_stream_stops_slow_operation(monkeypatch):
+    import asyncio
+    from app.routers import global_agent as route
+
+    async def check():
+        cancelled = asyncio.Event()
+
+        async def run():
+            try:
+                await asyncio.sleep(60)
+            finally:
+                cancelled.set()
+
+        monkeypatch.setattr(route, "_HEARTBEAT_SECONDS", 0.005)
+        events = route._waiting(run).body_iterator
+        assert await anext(events) == route.SSE_HEARTBEAT
+        assert await anext(events) == route.SSE_HEARTBEAT
+        await events.aclose()
+        assert cancelled.is_set()
+
+    asyncio.run(check())

@@ -11,14 +11,42 @@ POST /api/global-agent/{id}/probe         {vision} 真让它答一句 / 看一�
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Dict
+from typing import Any, Awaitable, Callable, Dict
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.core.errors import ServiceError
 from app.services import global_agent as svc
+from ._sse import SSE_HEARTBEAT, sse, streaming_response
 
 router = APIRouter()
+
+
+_HEARTBEAT_SECONDS = 15
+
+
+def _waiting(call: Callable[[], Awaitable[dict]]):
+    """同一个 POST 持续发送心跳。只启动一次，断开时取消，不保存正文。"""
+    async def events():
+        yield SSE_HEARTBEAT
+        task = asyncio.create_task(call())
+        try:
+            while not task.done():
+                done, _ = await asyncio.wait({task}, timeout=_HEARTBEAT_SECONDS)
+                if not done:
+                    yield SSE_HEARTBEAT
+            yield sse({"result": task.result()})
+        except ServiceError as exc:
+            yield sse({"detail": exc.detail})
+        except Exception:
+            yield sse({"detail": "未能获取回答，结果未确认，未自动重发。"})
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    return streaming_response(events())
 
 
 class SelectBody(BaseModel):
@@ -35,7 +63,9 @@ class LocalTextBody(BaseModel):
 
 
 @router.post("/global-agent/{agent_id}/text")
-async def text(agent_id: str, body: LocalTextBody):
+async def text(agent_id: str, body: LocalTextBody, stream: bool = False):
+    if stream:
+        return _waiting(lambda: svc.local_text(agent_id, body.prompt, body.model))
     return await svc.local_text(agent_id, body.prompt, body.model)
 
 
@@ -74,5 +104,7 @@ async def set_model(agent_id: str, body: ModelBody) -> Dict[str, Any]:
 
 
 @router.post("/global-agent/{agent_id}/probe")
-async def probe(agent_id: str, body: ProbeBody) -> Dict[str, Any]:
+async def probe(agent_id: str, body: ProbeBody, stream: bool = False):
+    if stream:
+        return _waiting(lambda: svc.probe(agent_id, vision=body.vision))
     return await svc.probe(agent_id, vision=body.vision)
