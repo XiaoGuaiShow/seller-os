@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -269,6 +270,37 @@ def _attach_images(argv, refs, folder):
     argv.extend(["--disable", "view_image", "--enable", "image_generation", "--json", "-"])
 
 
+def _image_failure(response, stderr):
+    """只识别终止事件及命令行错误。原文可能含私有信息，绝不回传。"""
+    errors = []
+    for line in response.splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "turn.failed":
+            errors.append(str(event.get("error", "")))
+        elif event.get("type") == "error" and not str(event.get("message", "")).startswith("Reconnecting"):
+            errors.append(str(event.get("message", "")))
+    for message in [*reversed(errors), stderr.decode("utf-8", "replace")]:
+        text = message.lower()
+        for code, markers in (
+            ("login", ("not logged in", "unauthorized", "refresh_token", "token_expired", "invalid_auth")),
+            ("limit", ("usage_limit_reached", "usage limit", "rate_limit", "rate limit", "too many requests")),
+            ("model", ("model_not_found", "unsupported_model", "model is not supported")),
+            ("large", ("payload too large", "request too large", "message too large")),
+            ("tool", ("unknown feature", "unexpected argument", "tool_not_found", "image generation is disabled")),
+            ("rejected", ("content_policy_violation", "safety_violations", "invalid_request_error", "bad request")),
+            ("network", ("stream disconnected", "error sending request", "connection reset", "connection refused",
+                         "network is unreachable", "timed out", "dns error")),
+        ):
+            if any(marker in text for marker in markers):
+                return {"error": code}
+    return {"error": "cli"}
+
+
 def _generated_png(response, home, started):
     """只信 CLI 的会话事件。绝不解析模型正文中的路径，也不搜索其他会话。"""
     try:
@@ -310,7 +342,9 @@ def execute(name, identity, model, prompt, seconds, control, refs=None):
             return {"error": "large"}
         except (OSError, ValueError, AttributeError, KeyError, TypeError, IndexError):
             return {"error": "chat"}
-    with tempfile.TemporaryDirectory(prefix="seller-text-") as folder, tempfile.TemporaryFile() as out:
+    # 只在生图时捕获命令行诊断。文件匿名，关闭即删除。
+    errors = tempfile.TemporaryFile() if refs is not None else nullcontext(subprocess.DEVNULL)
+    with errors as err, tempfile.TemporaryDirectory(prefix="seller-text-") as folder, tempfile.TemporaryFile() as out:
         argv, env, raw = command(name, identity, model, prompt, folder)
         if refs is not None:
             argv.pop()  # 把 stdin 标记放在图片参数后
@@ -319,7 +353,7 @@ def execute(name, identity, model, prompt, seconds, control, refs=None):
             return {"error": "cancelled"}
         started = time.time_ns()
         with subprocess.Popen(argv, cwd=folder, env=env, start_new_session=True, stdin=subprocess.PIPE,
-                              stdout=out, stderr=subprocess.DEVNULL) as proc:
+                              stdout=out, stderr=err) as proc:
             end = time.monotonic() + seconds
             try:
                 while True:
@@ -332,7 +366,7 @@ def execute(name, identity, model, prompt, seconds, control, refs=None):
                             return {"error": "cancelled"}
                         if time.monotonic() > end:
                             return {"error": "timeout"}
-                        if out.tell() > LIMIT:
+                        if out.tell() > LIMIT or (refs is not None and err.tell() > LIMIT):
                             return {"error": "large"}
             finally:
                 if proc.poll() is None:
@@ -342,10 +376,17 @@ def execute(name, identity, model, prompt, seconds, control, refs=None):
                         pass
             out.seek(0)
             response = out.read(LIMIT)
-            if proc.returncode or not response.strip() or len(response) >= LIMIT:
-                return {"error": "failed"}
+            if len(response) >= LIMIT:
+                return {"error": "large"}
             if refs is not None:
-                return _generated_png(response, env["CODEX_HOME"], started)
+                if not proc.returncode and response.strip():
+                    result = _generated_png(response, env["CODEX_HOME"], started)
+                    if result.get("error") != "failed":
+                        return result
+                err.seek(max(0, err.tell() - 16384))
+                return _image_failure(response, err.read(16384))
+            if proc.returncode or not response.strip():
+                return {"error": "failed"}
             if len(response) >= LIMIT // 2:
                 return {"error": "large"}
             return {"text": response.decode("utf-8").strip()}
@@ -388,9 +429,12 @@ class Worker:
         if image:
             if not row.get("image") or not isinstance(req.get("refs"), list):
                 return {"error": "changed"}
-            prompt = ("必须使用内置 image_generation 工具按以下设计要求生成一张 PNG，有参考图时以附图为准。"
-                      "只调用一次。禁止使用其他工具、脚本或 API，不读取或写入其他文件。完成后只回复结果状态。\n"
-                      + req["prompt"])
+            count = len(req["refs"])
+            reference = (f"以随消息附上的最后 {count} 张图片为参考（num_last_images_to_include={count}）。"
+                         if count else "")
+            prompt = ("只使用 Codex 内置生图工具（image_gen.imagegen，image_generation 功能）生成一张 PNG。"
+                      + reference + "只调用一次，无论成败都不要重试。不要调用其他工具、脚本或外部 API，"
+                      "不要读写文件。由内置工具自动保存 PNG。完成后只回复结果状态。\n" + req["prompt"])
         else:
             prompt = "仅根据下列文字回答，不使用工具或访问文件。\n" + req["system"] + "\n" + req["prompt"]
         if len(prompt.encode()) > 450000 or "\x00" in prompt:
