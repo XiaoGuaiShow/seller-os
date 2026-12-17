@@ -322,11 +322,18 @@ try {
   await open("/bi&multi=1", ".bi-page .dsx-metric");
   await read(() => document.querySelector(".dsx-multi .dsx-picker").click());
   await waitFor(send, '!!document.querySelector(".dsx-menu .in-group input")', "多账号店铺列表");
+  // 店名与分组名是否同前缀，都应显示原名和编号，分组仍能整组选取。
+  assert.deepEqual(await read(() => [...document.querySelectorAll(".dsx-menu .in-group")]
+    .map(el => el.textContent).sort()), [
+    "Demo-CA · #102", "Demo-US · #101", "Northpeak-US · #100000201", "欧洲-DE · #104", "欧洲-UK · #103",
+  ]);
+  assert.ok(await read(() => [...document.querySelectorAll(".dsx-menu-group-pick")]
+    .some(el => el.textContent.includes("主账号 · 欧洲") && el.textContent.includes("2 个站点"))));
   await read(() => {
-    const item = [...document.querySelectorAll(".dsx-menu .in-group")].find(el => el.textContent.includes("#101"));
+    const item = [...document.querySelectorAll(".dsx-menu .in-group")].find(el => el.textContent.includes("#103"));
     item.querySelector("input").click();
   });
-  await waitFor(send, 'document.querySelector(".dsx-multi .dsx-picker-label").textContent.includes("#101")', "店铺编号");
+  await waitFor(send, 'document.querySelector(".dsx-multi .dsx-picker-label").textContent === "主账号 · 欧洲-UK · #103"', "选中店名不重复");
   await read(() => document.querySelector(".dsx-multi .dsx-picker").click());
   assert.ok(await read(() => {
     const label = document.querySelector(".dsx-multi .dsx-picker-label");
