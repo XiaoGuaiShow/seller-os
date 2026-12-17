@@ -197,6 +197,11 @@ def test_fba_identity_and_inbound():
             "fnsku": "A",
             "sku": "S",
             "afn_fulfillable_quantity": 0,
+            "fulfillment_channel_name": "fba",
+            "reserved_customerorders": "5",
+            "reserved_fc_transfers": 13,
+            "reserved_fc_processing": 1,
+            "afn_researching_quantity": None,
             "afn_inbound_shipped_quantity": 120,
             "afn_inbound_receiving_quantity": 0,
             "afn_inbound_working_quantity": 0,
@@ -206,6 +211,13 @@ def test_fba_identity_and_inbound():
         warn_days=21,
     )
     assert r["status"] == "out" and r["restock"] is None
+    assert [r[k] for k in ("channel", "customer_orders", "transferring", "processing", "researching")] == [
+        "FBA",
+        5,
+        13,
+        1,
+        None,
+    ]
     assert (r["fnsku"], r["sku"], r["inbound_parts"]["shipped"], r["inbound"]) == ("A", "S", 120, 120)
 
 
@@ -261,3 +273,64 @@ def test_shared_inventory_endpoint_waits_for_previous_response(sources, monkeypa
     assert sorted(kinds) == ["1", "3", "6"]
     assert not result["warnings"]
     assert result["sources"]["locks"]["rows"][0]["locked"] == 2
+
+
+def test_demand_by_seller_msku_and_cache(sources, monkeypatch):
+    from datetime import date
+
+    listing = {
+        "sid": 10,
+        "is_delete": 0,
+        "asin": "AS",
+        "fnsku": "FX",
+        "seller_sku": "A",
+        "fulfillment_channel_type": "FBA",
+        "afn_fulfillable_quantity": 0,
+        "status": 0,
+        "thirty_volume": "4",
+    }
+    history = {
+        "sids": [10],
+        "asins": [{"sid": 10, "asin": "AS"}],
+        "price_list": [{"sid": 10, "seller_sku": "A", "volume": "7"}],
+        "volume": 7,
+    }
+    calls = []
+
+    async def read(route, params, **kw):
+        assert openapi.classify_route(route) == "read" and kw["caller"] == "inventory_supply"
+        assert params["sid"] == "10" and params["offset"] == 0
+        calls.append(route)
+        if route == inv._LISTING:
+            assert params["is_delete"] == 0
+            rows = [listing, dict(listing, seller_sku="B", fulfillment_channel_type="FBM")]
+            return {"code": 0, "total": len(rows), "data": rows}
+        assert route == inv._PERFORMANCE and params["summary_field"] == "msku"
+        assert (date.fromisoformat(params["end_date"]) - date.fromisoformat(params["start_date"])).days == 89
+        return {"code": 0, "data": {"total": 1, "list": [history]}}
+
+    async def skip_delay(seconds):
+        pass
+
+    scope = run(inv.snapshot())["scope"]
+    monkeypatch.setattr(inv.gw, "call_openapi_read", read)
+    monkeypatch.setattr(inv.asyncio, "sleep", skip_delay)
+    batch = run(inv.snapshot("demand"))
+    assert batch["scope"] == scope and not batch["warnings"]
+    (link,) = batch["sources"]["listings"]["rows"]
+    assert (link["status"], link["sales30"], link["condition"], link["available"]) == (0, 4, None, 0)
+    assert batch["sources"]["history"]["rows"] == [{"sid": 10, "msku": "A", "asin": "AS", "sales90": 7}]
+    assert run(inv.snapshot("demand")) == batch and len(calls) == 2
+
+    # 跨店混入、合并销量都不能冒充该 MSKU 的新结果。
+    history["sids"] = [11]
+    listing["sid"] = 11
+    stale = run(inv.snapshot("demand", force=True))
+    assert len(stale["warnings"]) == 2 and all(s["stale"] for s in stale["sources"].values())
+    assert stale["sources"]["history"]["rows"] == batch["sources"]["history"]["rows"]
+    history["sids"] = [10]
+    history["price_list"].append({"sid": 10, "seller_sku": "B", "volume": "0"})
+    listing.update(sid=10, thirty_volume=None)
+    mixed = run(inv.snapshot("demand", force=True))["sources"]
+    assert mixed["history"]["stale"] and not mixed["listings"]["stale"]
+    assert mixed["listings"]["rows"][0]["sales30"] is None

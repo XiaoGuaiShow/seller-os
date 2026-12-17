@@ -10,6 +10,11 @@ export type InventoryStatus = "out" | "low" | "excess" | "ok" | "unknown";
 export interface InventoryRow {
   sku?: string;
   fnsku?: string;
+  channel?: string;
+  customer_orders?: number | null;
+  transferring?: number | null;
+  processing?: number | null;
+  researching?: number | null;
   inbound_parts?: { shipped: number | null; receiving: number | null; working: number | null };
   sid: number;
   store: string;

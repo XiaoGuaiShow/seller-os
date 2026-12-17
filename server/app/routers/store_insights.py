@@ -33,7 +33,7 @@ async def inventory(sids: str = "", target_days: int = 60, warn_days: int = 21,
 
 
 @router.get("/inventory/supply")
-async def supply(part: Literal["stock", "transfers"] = "stock", force: bool = False) -> Dict[str, Any]:
+async def supply(part: Literal["stock", "transfers", "demand"] = "stock", force: bool = False) -> Dict[str, Any]:
     """库存页专用的只读分仓、采购与补货依据。与 FBA 读取互不阻塞。"""
     from app.services import inventory_supply
     from app.services.auto_reports import EngineError
