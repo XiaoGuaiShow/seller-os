@@ -39,8 +39,7 @@
     "codeEditor": "Editor codice",
     "wordWrap": "A capo automatico",
     "showMinimap": "Mostra minimappa",
-    "lineNumbers": "Numeri di riga",
-    "fontSize": "Dimensione carattere"
+    "lineNumbers": "Numeri di riga"
   },
   "actions": {
     "saveChanges": "Salva modifiche",
@@ -134,10 +133,6 @@
       "lineNumbers": {
         "label": "Mostra numeri di riga",
         "description": "Visualizza i numeri di riga nell'editor"
-      },
-      "fontSize": {
-        "label": "Dimensione carattere",
-        "description": "Dimensione del carattere dell'editor in pixel"
       }
     }
   },

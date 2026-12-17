@@ -39,8 +39,7 @@
     "codeEditor": "コードエディタ",
     "wordWrap": "折り返し",
     "showMinimap": "ミニマップを表示",
-    "lineNumbers": "行番号",
-    "fontSize": "フォントサイズ"
+    "lineNumbers": "行番号"
   },
   "actions": {
     "saveChanges": "変更を保存",
@@ -134,10 +133,6 @@
       "lineNumbers": {
         "label": "行番号を表示",
         "description": "エディタに行番号を表示します"
-      },
-      "fontSize": {
-        "label": "フォントサイズ",
-        "description": "エディタのフォントサイズ（ピクセル）"
       }
     }
   },

@@ -66,17 +66,13 @@
   --rf-sh-pop: 0 2px 6px rgb(var(--rf-tint-rgb) / .06), 0 16px 36px -10px rgb(var(--rf-tint-rgb) / .18);
   --rf-sh-modal: 0 2px 8px rgb(var(--rf-tint-rgb) / .06), 0 24px 64px -16px rgb(var(--rf-tint-rgb) / .28);
 
-  /* 字体（v4.1d）：拉丁和数字用 Inter，汉字用**系统自带**的屏显字体（苹方 / 雅黑 / 安卓的思源）。
-     原来汉字用自带的「Noto Sans SC Web」可变字体：没有 hinting（只有 gasp，无 fpgm/cvt），
-     Windows 上 12–14px 笔画落在半像素上发虚；系统字体为各自屏幕调过，清楚得多，还省掉 2MB 下载。
-     Windows 上拉丁也换系统的 Segoe UI（见下面 html[data-os="win"]）。 */
-  --rf-font: "Inter Web", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  /* 优先使用本机 Segoe UI，缺少时拉丁字符回退到 Inter。 */
+  --rf-font: "Segoe UI", "Inter Web", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
   --rf-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
 
   /* ── 接到既有变量上：老组件、琉璃、ds、ds-craft 全部吃到同一套值 ── */
   --font: var(--rf-font);
   --sans: var(--rf-font);
-  --ui-weight: 400;
   --x-card: var(--rf-card);
 
   --x-canvas: var(--rf-canvas);
@@ -107,15 +103,13 @@
   --x-shadow-pop: var(--rf-sh-pop);
   --x-r-card: 10px;
   --x-r-ctl: 8px;
-  --x-num: "Inter Num", var(--rf-font);
+  --x-num: "Segoe UI", "Inter Num", var(--rf-font);
   --mono: var(--rf-mono);
   --ds-warn: var(--rf-warn);
   --ds-bad: var(--rf-bad);
   --ds-good: var(--rf-good);
 }
 
-/* 用户在「外观」里自己选了字体（inline --font）时，上面的 --font 被 inline 压住，
-   照用他选的；--rf-font 只是默认值。 */
 html[data-family="ivy"] body,
 html[data-family="ivy"] #root {
   font-family: var(--font);
@@ -777,14 +771,3 @@ html[data-family="ivy"] .login-wrap .login-box .login-brand img:not(#rf) { width
 }
 @keyframes la-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { html[data-family="ivy"] .la-card { animation: none; } }
-
-/* ── v4.1d Windows：拉丁和数字也用系统的 Segoe UI（有 hinting、按 ClearType 调过）──
-   Inter 在 Windows 上同样没有 hinting，13px 的数字和英文会发虚。Segoe UI 的数字默认就是等宽的，
-   表格对齐不受影响。data-os 由 main.tsx 启动时按 UA 写到 <html> 上。
-   用户在「外观」里自己选了字体时（inline --font）照用他选的：这里只改 --rf-font 这个默认值。 */
-html[data-os="win"][data-family="ivy"] {
-  --rf-font: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --x-num: "Segoe UI", "Microsoft YaHei UI", sans-serif;
-}
-html[data-os="win"][data-family="ivy"] body,
-html[data-os="win"][data-family="ivy"] #root { font-feature-settings: normal; }

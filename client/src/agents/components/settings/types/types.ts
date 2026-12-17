@@ -47,7 +47,6 @@ export type CodeEditorSettingsState = {
   wordWrap: boolean;
   showMinimap: boolean;
   lineNumbers: boolean;
-  fontSize: string;
 };
 
 export type SettingsStoragePayload = {

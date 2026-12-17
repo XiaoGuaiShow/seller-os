@@ -304,7 +304,7 @@ html[data-family="ivy"] .cc-hero-brand { gap: 16px; }
 html[data-family="ivy"] .cc-hero-title { font-size: 32px; letter-spacing: -.015em; }
 /* 上面这条没有限定宽度，特异性又比 workbench.css 的手机档(24px)高，手机上照样是
    32px；标题左边还有 logo，400px 宽放不下这 9 个字，最后一个字被挤到第二行。
-   这里把手机档还回来。keep-all：再窄或调大了界面字号时，也只在逗号处断开。 */
+   这里把手机档还回来。keep-all：窄屏下只在逗号处断开。 */
 @media (max-width: 900px) {
   html[data-family="ivy"] .cc-hero-title { font-size: 24px; word-break: keep-all; }
 }

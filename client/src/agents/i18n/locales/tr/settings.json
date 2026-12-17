@@ -39,8 +39,7 @@
     "codeEditor": "Kod Editörü",
     "wordWrap": "Kelime Kaydırma",
     "showMinimap": "Minimap'i Göster",
-    "lineNumbers": "Satır Numaraları",
-    "fontSize": "Yazı Tipi Boyutu"
+    "lineNumbers": "Satır Numaraları"
   },
   "actions": {
     "saveChanges": "Değişiklikleri Kaydet",
@@ -134,10 +133,6 @@
       "lineNumbers": {
         "label": "Satır Numaralarını Göster",
         "description": "Editörde satır numaralarını göster"
-      },
-      "fontSize": {
-        "label": "Yazı Tipi Boyutu",
-        "description": "Editör yazı tipi boyutu (piksel)"
       }
     }
   },

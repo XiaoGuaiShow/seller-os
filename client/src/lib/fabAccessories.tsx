@@ -9,7 +9,6 @@
  *
  * 悬浮球在任务台 / 外部智能体这两页不显示（它们本身就是对话页），小标照样在、站到球的位置上 —— 看额度不该挑页面。
  * 小标和球一样能拖，挪的是同一份位置（lib/fabPosition）。
- * 和悬浮球一样挂到 body：放在 #root 里会被外观设置的 zoom 缩放，fixed 定位跟着错位。
  */
 import { Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type CSSProperties } from "react";
 import { createPortal } from "react-dom";

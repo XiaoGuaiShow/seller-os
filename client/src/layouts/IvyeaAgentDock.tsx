@@ -187,9 +187,7 @@ export default function IvyeaAgentDock() {
     }
   };
 
-  // 挂到 document.body（脱离 #root 的 zoom）：FAB/面板是 position:fixed 悬浮层，放在
-  // zoom 里会导致 fixed 相对被缩放的 #root 定位、且拖拽坐标错乱（拉不到真边缘）。
-  // 挂 body 后回到纯视口坐标系；主题/字体变量在 documentElement 上，照样继承。
+  // 悬浮球和面板挂到 body，拖拽与固定定位共用视口坐标。
   return createPortal(
     <>
       <button

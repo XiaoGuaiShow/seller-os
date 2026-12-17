@@ -242,7 +242,7 @@ try {
   await checkSteps(2);
   await open("/listing&lst=full", ".lst-project-card");
   await read(() => document.querySelector(".lst-project-card").click());
-  await waitFor(send, "!!document.querySelector('.lsx-step')", "等宽字体的 Listing 步骤");
+  await waitFor(send, "!!document.querySelector('.lsx-step')", "窄屏 Listing 步骤");
   await checkSteps(2);
   await resize(390);
   await checkSteps(2);
@@ -281,20 +281,20 @@ try {
   await resize(901);
   await open("/inbox&filter=quota", ".ib-page .dsx-seg .on");
   await checkHeader();
-  await read(() => {
-    localStorage.setItem("seller-os.sidebar.width", "420");
-    localStorage.setItem("seller-os.ui.zoom", "1.3");
-  });
+  await read(() => localStorage.setItem("seller-os.sidebar.width", "420"));
   await open("/bi&tab=detail&bi=many", ".bi-tbl tbody tr:nth-child(30)");
   await checkHeader();
+  await resize(320);
+  await checkHeader();
+  const scrollBefore = await read(() => document.querySelector(".dsx-tabs").scrollLeft);
+  assert.ok(scrollBefore > 0, "窄屏已横滑到选中标签");
   await read(() => document.querySelector(".dsx-range").click());
   await waitFor(send, '!!document.querySelector(".dsx-range-pop")', "日期面板打开");
   await read(() => document.querySelector(".dsx-range").click());
   await delay(200);
-  assert.ok(await read(() => document.querySelector(".dsx-tabs").scrollLeft > 0 &&
-    document.querySelector(".dsx-tab.on").innerText.includes("明细")), "收起筛选后不能把标签条重置到最左端");
+  assert.equal(await read(() => document.querySelector(".dsx-tabs").scrollLeft), scrollBefore, "收起筛选后保留标签条位置");
+  assert.ok(await read(() => document.querySelector(".dsx-tab.on").innerText.includes("明细")));
   await checkHeader();
-  await resize(320);
   await open("/bi&multi=1", ".bi-page .dsx-metric");
   await read(() => document.querySelector(".dsx-multi .dsx-picker").click());
   await waitFor(send, '!!document.querySelector(".dsx-menu .in-group input")', "多账号店铺列表");
@@ -308,7 +308,7 @@ try {
     const label = document.querySelector(".dsx-multi .dsx-picker-label");
     return label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1 &&
       label.getBoundingClientRect().bottom <= label.parentElement.getBoundingClientRect().bottom;
-  }), "特大字号下，示例账号、站点和编号不能丢失");
+  }), "窄屏下示例账号、站点和编号不能丢失");
 
   await resize(901);
   await open("/dashboard&tab=market", ".cw-search");
@@ -318,7 +318,7 @@ try {
     const title = head.querySelector(".dsx-card-titles").getBoundingClientRect();
     return title.width > box.width / 2 && head.scrollWidth <= head.clientWidth + 1 &&
       [...head.querySelectorAll("input,button")].every(e => e.getBoundingClientRect().right <= box.right + 1);
-  }), "侧栏加宽并放大字号后，类目快照的标题、输入框与分析按钮都在卡片内");
+  }), "侧栏加宽后，类目快照的标题、输入框与分析按钮都在卡片内");
   await noOverflow();
   await open("/tools", ".tlx-grid");
   await noOverflow();

@@ -7,7 +7,6 @@ type CodeEditorSurfaceProps = {
   onChange: (value: string) => void;
   markdownPreview: boolean;
   isMarkdownFile: boolean;
-  fontSize: number;
   showLineNumbers: boolean;
   extensions: Extension[];
 };
@@ -17,7 +16,6 @@ export default function CodeEditorSurface({
   onChange,
   markdownPreview,
   isMarkdownFile,
-  fontSize,
   showLineNumbers,
   extensions,
 }: CodeEditorSurfaceProps) {
@@ -37,10 +35,7 @@ export default function CodeEditorSurface({
       onChange={onChange}
       extensions={extensions}
       height="100%"
-      style={{
-        fontSize: `${fontSize}px`,
-        height: '100%',
-      }}
+      style={{ fontSize: '12px', height: '100%' }}
       basicSetup={{
         lineNumbers: showLineNumbers,
         foldGutter: true,

@@ -18,10 +18,6 @@ import {
   getNotifyConfig, testNotify, getBudget,
   type NotifyConfig, type BudgetStatus,
 } from "../../api/notify";
-import {
-  FONT_OPTIONS, ZOOM_OPTIONS, WEIGHT_OPTIONS,
-  getFontId, getZoom, getWeight, applyFont, applyZoom, applyWeight,
-} from "../../lib/appearance";
 import { useAuth } from "../../App";
 import { errText } from "../../lib/errText";
 import {
@@ -416,7 +412,6 @@ const EMPTY: HubSettings = {
   ai_budget_monthly_usd: 0,
 };
 
-// ── 外观 / 显示：字体族 + 全局字号（即时生效 + localStorage，无后端）───────────────
 /** 通知渠道与 AI 预算。管理员专属；非管理员拿到 403 就整块不渲染。 */
 
 function NotifySection({
@@ -708,132 +703,6 @@ function McpSection() {
   );
 }
 
-function AppearanceSection() {
-  // 用 router 的 hash 而不是 window.location.hash + hashchange：应用内 navigate 走的是
-  // history.pushState，**pushState 不派发 hashchange**，只听那个事件在站内点根本不响。
-  const { hash } = useLocation();
-  const [fontId, setFontId] = useState(getFontId());
-  const [zoom, setZoom] = useState(getZoom());
-  const [weight, setWeight] = useState(getWeight());
-
-  // 账户菜单里的「字体与字号」深链到这里（/hub-settings#appearance）。
-  //
-  // 这里踩过两次，两次的表现都是"点了没反应，停在设置首页"：
-  //
-  // 1. **滚一次是不够的。** 这一页的内容是异步来的（设置值、健康检查、MCP 列表…），
-  //    挂载那一帧页面还很短，滚过去之后上面的内容陆续到达、把目标一路往下推，
-  //    最终停在的位置和目标毫无关系。所以要**滚到位置稳定为止**。
-  // 2. **已经在这一页时不会重新挂载。** 用户在设置页里点账户菜单的「字体与字号」，
-  //    路由只是加了个 hash，组件不重挂，useEffect 不再跑 —— 所以依赖里要有 hash。
-  //    **别用 window 的 hashchange**：应用内 navigate 走 pushState，不派发那个事件。
-  useEffect(() => {
-    let raf = 0;
-    let timer = 0;
-    const scrollToSelf = () => {
-      window.clearTimeout(timer);
-      cancelAnimationFrame(raf);
-      let lastTop = Number.NaN;
-      let stableFor = 0;
-      const deadline = Date.now() + 3000;   // 兜底：再长也不能一直滚下去
-      const step = () => {
-        const el = document.getElementById("appearance");
-        if (!el) return;
-        const top = el.getBoundingClientRect().top;
-        el.scrollIntoView({ block: "start", behavior: "smooth" });
-        // 连续两次量到的位置一致（±2px）才算稳了 —— 说明上面的内容不再增高。
-        stableFor = Math.abs(top - lastTop) < 2 ? stableFor + 1 : 0;
-        lastTop = top;
-        if (stableFor >= 2 || Date.now() > deadline) {
-          el.classList.add("hs-section-hit");         // 到了要能看出来
-          window.setTimeout(() => el.classList.remove("hs-section-hit"), 1600);
-          return;
-        }
-        timer = window.setTimeout(() => { raf = requestAnimationFrame(step); }, 160);
-      };
-      raf = requestAnimationFrame(step);
-    };
-
-    if (hash === "#appearance") scrollToSelf();
-    return () => {
-      window.clearTimeout(timer);
-      cancelAnimationFrame(raf);
-    };
-    // hash 进依赖：从别的页面跳进来、以及已经在这一页时再点一次，都要滚。
-  }, [hash]);
-
-  const onFont = (id: string) => { setFontId(id); applyFont(id); };
-  const onZoom = (v: number) => { setZoom(v); applyZoom(v); };
-  const onWeight = (v: number) => { setWeight(v); applyWeight(v); };
-  return (
-    <div className="hs-section">
-      <div className="hs-section-hd">
-        <div>
-          <div className="hs-section-title">外观 / 显示</div>
-          <div className="hs-section-desc">
-            调整全局字体和字号，让界面更清晰。改动即时生效，仅影响当前设备（不上传、不影响他人）。
-          </div>
-        </div>
-      </div>
-      <div className="hs-fields">
-        <div className="hs-agent-grid">
-          <div className="hs-agent-card">
-            <div className="hs-agent-card-title">字体</div>
-            <div className="hs-agent-card-desc">
-              选择「Inter + 系统中文 · 推荐」后，
-              数字和英文换成 Inter，汉字仍用系统里最好的那支（苹方 / 雅黑），只多下 48KB。
-              想让每台机器长得一模一样，选「思源黑体 · 内置字库」（自带字库，首次约 2MB）。
-            </div>
-            <div style={{ marginTop: 8 }}>
-              <SheetSelect className="hs-input" value={fontId} onChange={onFont} title="选择字体"
-                options={FONT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
-            </div>
-          </div>
-
-          <div className="hs-agent-card">
-            <div className="hs-agent-card-title">字号</div>
-            <div className="hs-agent-card-desc">整体缩放界面（含图标与间距），等同浏览器的放大/缩小。</div>
-            <div className="hs-test-row" style={{ marginTop: 8, gap: 6, flexWrap: "wrap" }}>
-              {ZOOM_OPTIONS.map((o) => {
-                const active = Math.abs(zoom - o.value) < 1e-6;
-                return (
-                  <button key={o.id} type="button" className="hs-test-btn" onClick={() => onZoom(o.value)}
-                    style={active ? { borderColor: "var(--acc)", color: "var(--acc)" } : undefined}>
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="hs-agent-card">
-            <div className="hs-agent-card-title">字重（加粗）</div>
-            <div className="hs-agent-card-desc">觉得字太细可调粗。只加粗正文，标题不受影响；手机、桌面都生效。</div>
-            <div className="hs-test-row" style={{ marginTop: 8, gap: 6, flexWrap: "wrap" }}>
-              {WEIGHT_OPTIONS.map((o) => {
-                const active = weight === o.value;
-                return (
-                  <button key={o.id} type="button" className="hs-test-btn" onClick={() => onWeight(o.value)}
-                    style={active ? { borderColor: "var(--acc)", color: "var(--acc)" } : undefined}>
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="hs-agent-card" style={{ gridColumn: "1 / -1" }}>
-            <div className="hs-agent-card-title">预览</div>
-            <div style={{ marginTop: 6, fontSize: "var(--fs-14)", lineHeight: 1.8, color: "var(--t)" }}>
-              SellerOS 广告优化 · Listing 诊断 · 知识库检索 — The quick brown fox 0123456789
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
 /** 说明文字的显隐开关。
  *
  *  **默认必须是"显示"。** 这些说明装的不是废话，是操作指引 ——「登录 sorftime.com
@@ -863,9 +732,7 @@ function useHelpVisible(): [boolean, (v: boolean) => void] {
  * 存储键、默认值一个没改：这是纯界面的重排，老用户已有的配置原样显示在新位置。
  *
  * @param focusSection 深链要落到的分区 id（对话框传进来）。折叠项的 id 就是它，
- *   命中的那一项以展开态渲染 —— 目标在折叠里没渲染出来，滚动就无从谈起
- *   （「字体与字号」点了没反应，当年就是这个原因）。`conn:<id>` 直接展开那张连接卡。
- *   直接打开 /hub-settings#appearance 这种带 hash 的地址也一样。
+ *   命中后先展开再滚动。路由 hash 同样可用，`conn:<id>` 直接展开对应的连接卡。
  */
 export default function HubSettings({ focusSection = "" }: { focusSection?: string } = {}) {
   const [helpOn, setHelpOn] = useHelpVisible();
@@ -1097,10 +964,6 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
             <McpSection />
           </Fold>
         )}
-
-        <Fold id="appearance" title="外观" defaultOpen={at("appearance")} summary="字体 · 字号 · 字重">
-          <AppearanceSection />
-        </Fold>
 
         {isAdmin && (
           <Fold id="users" title="用户与权限" defaultOpen={at("users")} summary="审批注册 · 停用 · 板块授权">

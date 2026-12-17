@@ -4,7 +4,7 @@ import {
   Database, FileDiff, FileText, FolderOpen, Globe, HelpCircle, Image as ImageIcon,
   Languages, LayoutGrid, LayoutTemplate, ListChecks, LogOut,
   MessageCircleQuestion, PanelLeftClose, PanelLeftOpen, Plus,
-  Settings, Sparkles, Target, Terminal, TrendingDown, Type, Users,
+  Settings, Sparkles, Target, Terminal, TrendingDown, Users,
   Timer, History, Flag, Search, X, Pin,
   ArrowUp, Cpu, Download, Eye, Paperclip, Square, ShieldCheck, Zap,
   Ban, Brain, Check, ChevronDown, ChevronUp, FilePen, GitBranch, Link2, Plug,
@@ -82,7 +82,6 @@ const ICONS: Record<string, IconComponent> = {
   close: X,
   pin: Pin,
   // ── 账户菜单 ──
-  font: Type,
   manual: BookOpen,
   help: HelpCircle,
   logout: LogOut,

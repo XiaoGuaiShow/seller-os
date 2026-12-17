@@ -18,11 +18,6 @@ const readWordWrap = () => {
   return localStorage.getItem(CODE_EDITOR_STORAGE_KEYS.wordWrap) === 'true';
 };
 
-const readFontSize = () => {
-  const stored = localStorage.getItem(CODE_EDITOR_STORAGE_KEYS.fontSize);
-  return Number(stored ?? CODE_EDITOR_DEFAULTS.fontSize);
-};
-
 export const useCodeEditorSettings = () => {
   const [wordWrap, setWordWrap] = useState(readWordWrap);
   const [minimapEnabled, setMinimapEnabled] = useState(() => (
@@ -31,7 +26,6 @@ export const useCodeEditorSettings = () => {
   const [showLineNumbers, setShowLineNumbers] = useState(() => (
     readBoolean(CODE_EDITOR_STORAGE_KEYS.lineNumbers, CODE_EDITOR_DEFAULTS.showLineNumbers)
   ));
-  const [fontSize, setFontSize] = useState(readFontSize);
 
   useEffect(() => {
     localStorage.setItem(CODE_EDITOR_STORAGE_KEYS.wordWrap, String(wordWrap));
@@ -42,7 +36,6 @@ export const useCodeEditorSettings = () => {
       setWordWrap(readWordWrap());
       setMinimapEnabled(readBoolean(CODE_EDITOR_STORAGE_KEYS.showMinimap, CODE_EDITOR_DEFAULTS.minimapEnabled));
       setShowLineNumbers(readBoolean(CODE_EDITOR_STORAGE_KEYS.lineNumbers, CODE_EDITOR_DEFAULTS.showLineNumbers));
-      setFontSize(readFontSize());
     };
 
     window.addEventListener('storage', refreshFromStorage);
@@ -61,7 +54,5 @@ export const useCodeEditorSettings = () => {
     setMinimapEnabled,
     showLineNumbers,
     setShowLineNumbers,
-    fontSize,
-    setFontSize,
   };
 };

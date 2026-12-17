@@ -83,7 +83,7 @@ try {
   assert.equal(await color(".bi-hero", "backgroundImage"), "none");
   assert.equal(await color(".dsx-delta.good", "color"), "rgb(8, 113, 78)");
 
-  // 旧版配色与经典布局不再生效。侧栏、分组和字号是独立的设备偏好。
+  // 旧版配色与经典布局不再生效。侧栏、分组仍按设备保存。
   for (const [prefix, old, version] of [
     ["ivyea-ops", "zhumo-light", "6"], ["seller-os", "dark", "6"], ["seller-os", "ivy-white", "7"],
   ]) {
@@ -91,7 +91,7 @@ try {
       localStorage.clear();
       for (const [key, value] of Object.entries({
         theme: "${old}", "theme.v": "${version}", shell: "classic", "sidebar.collapsed": "1",
-        "sidebar.tools-open": "0", "sidebar.width": "285", "ui.zoom": "1.15"
+        "sidebar.tools-open": "0", "sidebar.width": "285"
       })) localStorage.setItem("${prefix}." + key, value);
     })()`);
     await open();
@@ -100,7 +100,7 @@ try {
     assert.equal(await read("!!document.querySelector('.theme-migrated-note')"), false);
     assert.equal(await read("localStorage.getItem('" + prefix + ".theme')"), old);
     assert.equal(await read("localStorage.getItem('" + prefix + ".shell')"), "classic");
-    assert.equal(await read("getComputedStyle(document.querySelector('#root')).zoom"), "1.15");
+    assert.equal(await read("document.getElementById('root').getBoundingClientRect().height"), 940);
     await click(".sb-toggle");
     await waitFor(send, "document.querySelector('.sb').style.width === '285px'", "恢复拖动宽度");
     await click(".ni-group");
@@ -117,10 +117,11 @@ try {
   await click(".sb-acct");
   await waitFor(send, "!!document.querySelector('.sb-menu')", "账户菜单");
   const labels = await read(`Array.from(document.querySelectorAll(".sb-menu-label"), e => e.textContent)`);
-  assert.ok(labels.includes("字体与字号") && labels.includes("退出登录"));
-  assert.ok(!labels.includes("主题") && !labels.includes("布局"));
-  await read(`[...document.querySelectorAll(".sb-menu-label")].find(e => e.textContent === "字体与字号").click()`);
-  await waitFor(send, "!!document.querySelector('.hs-in-dialog .hs-page')", "外观设置");
+  assert.deepEqual(labels, ["系统配置", "使用手册", "本页引导", "退出登录"]);
+  await click(".sb-menu-item");
+  await waitFor(send, "!!document.querySelector('.hs-in-dialog #password')", "系统配置");
+  assert.deepEqual(await read(`Array.from(document.querySelectorAll(".hs-in-dialog #more > .hsf-list > .hsf[id]"), e => e.id)`),
+    ["vision", "image", "search", "notify", "ai-optional", "mcp", "users", "password"]);
   assert.doesNotMatch(await read("document.querySelector('.hs-in-dialog').innerText"), /Logo 颜色|编辑器主题/);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await open();

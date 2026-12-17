@@ -54,11 +54,6 @@ export default function AccountMenu(props: AccountMenuProps) {
     <div className="sb-acct-wrap" ref={wrapRef}>
       {open && (
         <div className="sb-menu" role="menu">
-          <button className="sb-menu-item" onClick={run(() => openSettings("appearance"))}>
-            <i className="sb-menu-ic"><Icon name="font" size={15} /></i>
-            <span className="sb-menu-label">字体与字号</span>
-          </button>
-          <div className="sb-menu-sep" />
           {isAdmin && (
             <button className="sb-menu-item" onClick={run(() => openSettings())}>
               <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
