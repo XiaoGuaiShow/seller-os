@@ -226,7 +226,7 @@ SNAPSHOT_METRICS: List[str] = [
 # SNAPSHOT_METRICS only.
 SNAPSHOT_FIELDS: List[str] = SNAPSHOT_METRICS + [
     "title", "brand", "image", "bsr_category", "sub_rank", "sub_category",
-    "variations", "coupon", "deal", "sales_basis",
+    "variations", "coupon", "deal", "sales_scope", "sales_basis",
 ]
 
 

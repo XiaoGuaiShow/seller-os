@@ -133,6 +133,11 @@ def cached_result(query: str, marketplace: str = "US", mode: str = "category",
         return {"cached": None, "ts": None}
     # 老缓存的 TOP 榜没存图（2026-12 之前类目榜不取图）：读出来时从本地记过的主图补一遍
     if isinstance(cached, dict) and isinstance(cached.get("top"), list):
+        if source == "sellersprite":
+            cached["sales_basis"] = "预估月销"
+            for item in cached["top"]:
+                if isinstance(item, dict):
+                    item.update(sellersprite_service.sales_fields(item.get("sales_scope")))
         try:
             with store.connect() as conn:
                 store.fill_images(conn, cached["top"], marketplace)

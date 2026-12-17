@@ -15,7 +15,7 @@ REQUIRED_TOOLS = frozenset({
     "category_search", "category_top_list", "category_report_detail",
 })
 _PRODUCT_FIELDS = ["asin", "title", "brand", "price", "bsr", "rating", "reviewCount",
-                   "monthlySales", "variations", "coupon"]
+                   "monthlySales", "monthlySalesScope", "variations", "coupon"]
 
 
 ProgressFn = Callable[[str, int, int], Awaitable[None]]
@@ -207,6 +207,16 @@ def _price_bands(products: list[dict[str, Any]], buckets: int = 5) -> list[dict[
     return out
 
 
+# monthlySalesScope 是每个商品各自的标识。不能从 ASIN、变体数或旧版的固定文案推断。
+# parentSales 只用于从 asin_sales_trend 明确读取该指标的历史点。
+_SALES_LABELS = {"representative_variant": "代表变体", "parentSales": "父体"}
+
+
+def sales_fields(scope: Any) -> dict[str, str | None]:
+    raw = scope.strip() if isinstance(scope, str) else ""
+    return {"sales_scope": raw or None, "sales_basis": _SALES_LABELS.get(raw, "口径未确认")}
+
+
 def _normalize_market_product(row: dict[str, Any], rank: int) -> dict[str, Any]:
     return {
         "rank": rank,
@@ -217,6 +227,7 @@ def _normalize_market_product(row: dict[str, Any], rank: int) -> dict[str, Any]:
         "price": _num(row.get("price", row.get("avgPrice"))),
         "bsr": _num(row.get("bsr")),
         "est_sales": _num(row.get("monthlySales", row.get("sales"))),
+        **sales_fields(row.get("monthlySalesScope")),
         "rating": _num(row.get("rating")),
         "review_count": _num(row.get("reviewCount", row.get("reviews"))),
     }
@@ -249,7 +260,7 @@ async def home_asin_pulse(asin: str, marketplace: str) -> dict[str, Any]:
             **{key: row.get(key) for key in ("title", "brand", "coupon")},
             **{key: _num(row.get(key)) for key in ("price", "bsr", "rating", "variations")},
             "review_count": _num(row.get("reviewCount")), "est_sales": _num(row.get("monthlySales")),
-            "sales_basis": "父体月销量估算", "raw_report": payload}
+            **sales_fields(row.get("monthlySalesScope")), "raw_report": payload}
 
 
 async def _keyword(keyword, marketplace):
@@ -341,7 +352,7 @@ async def home_category(
     prices = [p["price"] for p in products if p["price"] is not None]
     sales = [p["est_sales"] for p in products if p["est_sales"] is not None]
     return {**result, "error": None if products else "无商品数据", "bands": _price_bands(products),
-            "top": products, "data_month": raw.get("dataMonth"), "sales_basis": "父体月销",
+            "top": products, "data_month": raw.get("dataMonth"), "sales_basis": "预估月销",
             "summary": {"count": len(products),
                         "avg_price": round(sum(prices) / len(prices), 2) if prices else None,
                         "total_sales": purchases if mode == "keyword" else (sum(sales) if sales else None)}}

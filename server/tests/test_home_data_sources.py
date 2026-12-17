@@ -293,3 +293,99 @@ def test_manual_record_under_another_source_keeps_recording_daily(tmp_path, monk
     asyncio.run(watch_market.run_due_recordings())                        # 后台每日循环
     assert ("B07XNTHHBP", "sellersprite") in recorded and ("yoga mat", "sellersprite") in recorded
     assert len(home.list_watch("sorftime", _user="t")) == 1 and len(home.list_market_watch("sorftime", _user="t")) == 1
+
+
+def test_seller_sales_scope_round_trip_and_changes(tmp_path, monkeypatch):
+    """A trend observation is not a baseline for the representative variant."""
+    _use_temp_home_db(tmp_path, monkeypatch)
+    asin = "B012345678"
+    home.add_watch(home.WatchIn(asin=asin, marketplace="US", kind="competitor",
+                                data_source="sellersprite"), _user="test")
+
+    async def trend(*args):
+        return [("2025-01-01", 800)], None
+
+    monkeypatch.setattr(sellersprite_service, "home_keyword_trend_series", trend)
+    monkeypatch.setattr(sellersprite_service, "home_product_trend_series", trend)
+    asyncio.run(watch_market.backfill_history("mats", "US", "sellersprite"))
+    old = watch_asins.watch_snapshots("sellersprite")[0]["metrics"]
+    assert (old["sales_basis"], old["sales_scope"]) == ("父体", "parentSales")
+
+    async def query(tool, market, **params):
+        assert tool == "asin_list" and market == "US" and params["asins"] == [asin]
+        assert "monthlySalesScope" in params["includeFields"]
+        return {"items": [{"asin": asin, "monthlySales": 913,
+                           "monthlySalesScope": "representative_variant"}]}
+
+    monkeypatch.setattr(sellersprite_service, "_query", query)
+    live = asyncio.run(watch_asins.pulse(asin, "US", "sellersprite"))
+    assert live["current"]["est_sales"] == 913 and "est_sales" not in live["delta"]
+    snap = watch_asins.watch_snapshots("sellersprite")[0]["metrics"]
+    assert (snap["sales_basis"], snap["sales_scope"]) == ("代表变体", "representative_variant")
+    assert not watch_asins.alerts("sellersprite")
+    history = watch_asins.asin_history(asin, "US")
+    assert [p["sales_basis"] for p in history["history"]] == ["父体", "代表变体"]
+    assert not history["changes"]
+    assert watch_asins.compute_delta({**snap, "est_sales": 0}, snap)["est_sales"] == -913
+    assert watch_asins.compute_delta({**snap, "price": 10}, {**old, "price": 9}) == {"price": 1}
+
+
+def test_seller_legacy_sales_labels_are_not_evidence(tmp_path, monkeypatch):
+    import json
+
+    from app.services.watchlist import category
+
+    _use_temp_home_db(tmp_path, monkeypatch)
+    asin = "B000000001"
+    home.add_watch(home.WatchIn(asin=asin, marketplace="US", kind="competitor",
+                                data_source="sellersprite"), _user="test")
+    metrics = {"est_sales": 0, "sales_basis": "父体月销量估算"}
+    result = {"sales_basis": "父体月销", "top": [{"asin": asin, "est_sales": 0}]}
+    with store.connect() as conn:
+        conn.execute("INSERT INTO home_snapshot (asin,marketplace,data_source,ts,metrics) VALUES (?,?,?,?,?)",
+                     (asin, "US", "sellersprite", 12345, json.dumps(metrics)))
+        conn.execute("INSERT INTO home_category_result (query_key,marketplace,data_source,ts,data) VALUES (?,?,?,?,?)",
+                     (store.source_key("sellersprite", "keyword:mats"), "US", "sellersprite", 12345, json.dumps(result)))
+    card = watch_asins.watch_snapshots("sellersprite")[0]["metrics"]
+    assert card["sales_scope"] is None and card["sales_basis"] == "口径未确认" and card["est_sales"] == 0
+    assert watch_asins.asin_history(asin)["latest"]["metrics"] == card
+    cached = category.cached_result("mats", "US", "keyword", "sellersprite")["cached"]
+    assert cached["sales_basis"] == "预估月销" and cached["top"][0]["sales_basis"] == "口径未确认"
+    with store.connect() as conn:
+        assert store.latest_metrics(conn, asin, "US", "sellersprite") == metrics
+
+
+def test_seller_product_list_preserves_each_sales_scope(monkeypatch):
+    rows = [{"asin": "B000000001", "monthlySales": 0, "monthlySalesScope": "representative_variant"},
+            {"asin": "B000000002", "monthlySales": 1, "monthlySalesScope": "future_scope"},
+            {"asin": "B000000003", "monthlySales": 2}]
+
+    async def query(tool, market, **params):
+        if tool == "keyword_batch_info":
+            return {"items": [{"keyword": "mats", "purchaseVolume": 42}]}
+        assert tool == "asin_list" and "monthlySalesScope" in params["includeFields"]
+        return {"items": rows}
+
+    monkeypatch.setattr(sellersprite_service, "_query", query)
+    result = asyncio.run(sellersprite_service.home_category("mats", "US", "keyword"))
+    assert result["summary"]["total_sales"] == 42
+    assert result["sales_basis"] == "预估月销"
+    assert [(r["est_sales"], r["sales_scope"], r["sales_basis"]) for r in result["top"]] == [
+        (0, "representative_variant", "代表变体"), (1, "future_scope", "口径未确认"), (2, None, "口径未确认")]
+
+
+def test_sales_trends_separate_parent_and_variant_before_averaging(tmp_path, monkeypatch):
+    import json
+
+    _use_temp_home_db(tmp_path, monkeypatch)
+    ts = store.ts_for_day("2026-01-01")
+    with store.connect() as conn:
+        for i, (asin, scope, count) in enumerate([
+            ("A", "parentSales", 1000), ("A", "representative_variant", 40),
+            ("A", "representative_variant", 60), ("B", "representative_variant", 0),
+            ("C", None, 9),
+        ]):
+            conn.execute("INSERT INTO home_snapshot (asin,marketplace,data_source,ts,metrics) VALUES (?,?,?,?,?)",
+                         (asin, "US", "sellersprite", ts + i, json.dumps({"est_sales": count, "sales_scope": scope})))
+        series = watch_market.asin_daily_series(conn, ["A", "B", "C"], "US", "sellersprite")
+    assert {p["sales_basis"]: p["value"] for p in series} == {"父体": 1000, "代表变体": 30, "口径未确认": 9}
