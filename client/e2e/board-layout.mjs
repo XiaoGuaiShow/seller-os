@@ -112,6 +112,42 @@ try {
   assert.equal(await read(() => !!document.querySelector(".ads-currency")), false);
   await open("/store&tab=ads&adswarm=1", ".ads-row");
   await checkAdsStats(2);
+  await open("/store&tab=ads&adsync=ok&adswarm=1", ".ads-asof");
+  const adsState = () => read(() => [
+    document.querySelector(".ads-asof")?.textContent.split(" · ")[0],
+    document.querySelector(".dsx-stat .dsx-metric-value")?.innerText,
+    document.querySelector(".ads-toolbar .dsx-toolbar-end button:last-child")?.disabled,
+    document.querySelector(".ads-actions button:last-child")?.disabled,
+  ]);
+  assert.deepEqual(await adsState(), ["本地同步", "$1,000", false, false]);
+  await noOverflow();
+  const refreshAds = () => read(() => document.querySelector(".ads-toolbar .dsx-toolbar-end button:last-child").click());
+  await refreshAds();
+  assert.deepEqual(await adsState(), ["缓存", "$1,000", true, true]);
+  const synced = () => waitFor(send, 'document.querySelector(".ads-asof")?.textContent.startsWith("领星取数")', "领星已核对");
+  await synced();
+  assert.deepEqual(await adsState(), ["领星取数", "$1,162.57", false, false]);
+  await open("/store&tab=ads&adsync=ok", ".ads-asof");
+  await refreshAds();
+  await chooseType("SB", "$2.73");
+  await delay(1500);
+  assert.equal((await adsState())[1], "$2.73", "切换广告类型后旧核对结果不得覆盖新范围");
+  await open("/store&tab=ads&adsync=fail", ".ads-asof");
+  await refreshAds();
+  await waitFor(send, 'document.querySelector(".ads-board")?.innerText.includes("仍显示上次缓存")', "核对失败保留缓存");
+  assert.deepEqual(await adsState(), ["缓存", "$1,000", false, true]);
+  await noOverflow();
+  await open("/store&tab=ads&adsync=stale", ".ads-asof");
+  assert.deepEqual(await adsState(), ["缓存", "$1,000", false, true]);
+  await read(() => {
+    history.replaceState(null, "", location.href.replace("adsync=stale", "adsync=ready"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "$1,162.57"', "预热完成后重读本地");
+  assert.deepEqual(await adsState(), ["本地同步", "$1,162.57", false, false]);
+  await open("/store&tab=ads&adsync=empty", ".ads-board .dsx-notice");
+  assert.ok(await read(() => document.querySelector(".ads-board").innerText.includes("还没有完整缓存")));
+  assert.equal(await read(() => document.querySelectorAll(".ads-board .dsx-stat").length), 0);
   await open("/store&tab=ads&fxgap=1", ".ads-board .dsx-notice.warn");
   assert.deepEqual(await read(() => [...document.querySelectorAll(".dsx-stat .dsx-metric-value")].map(el => el.innerText)),
     ["—", "—", "173", "—", "—", "2,416"]);

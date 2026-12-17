@@ -475,9 +475,13 @@ def latest_cached(dataset: str, match: Optional[Any] = None) -> Optional[Dict[st
     return None
 
 
+class CacheMiss(Exception):
+    """只读预览缺少完整缓存，交给正式查询取数。"""
+
+
 async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *,
                         force: bool = False, ttl: Optional[int] = None,
-                        caller: str = "panel") -> Dict[str, Any]:
+                        caller: str = "panel", cache_only: bool = False) -> Dict[str, Any]:
     """Resolve params → serve fresh cache or call the gateway → cache → return.
 
     Returns ``{dataset, rows, count, synced_at, cached, params}``.
@@ -497,6 +501,8 @@ async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *
                     "count": len(rows) if isinstance(rows, list) else None,
                     "synced_at": hit["synced_at"], "cached": True, "params": resolved}
 
+    if cache_only:
+        raise CacheMiss
     payload = await _gw.call_openapi_read(spec["route"], resolved,
                                           method=spec["method"], caller=caller)
     synced_at = _cache_put(dataset, ph, resolved, payload)
@@ -581,12 +587,14 @@ def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], da
 
 
 async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
-                       caller: str = "ads_board", ad_type: str = "sp") -> dict:
-    return await sp_batch(store, f"{ad_type}_campaign_report", day, ttl=ttl, force=force, caller=caller)
+                       caller: str = "ads_board", ad_type: str = "sp",
+                       cache_only: bool = False, since: Optional[datetime] = None) -> dict:
+    return await sp_batch(store, f"{ad_type}_campaign_report", day, ttl=ttl, force=force, caller=caller,
+                          cache_only=cache_only, since=since)
 
 
 async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
-                   force: bool, caller: str) -> dict:
+                   force: bool, caller: str, cache_only: bool = False, since: Optional[datetime] = None) -> dict:
     """整批核对广告数据。各报表、配置与单页浏览缓存分开，缺页不返回部分结果。"""
     if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords",
                    "sb_campaigns", "sd_campaigns"):
@@ -641,15 +649,23 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
                     age = (datetime.now(timezone.utc) - ts).total_seconds()
                     if age >= 0:
                         prior = {**saved, "synced_at": old["synced_at"]}
-                        if not force and age <= ttl:
+                        # 分段核对只接受本轮取回的整批，长窗口中途跨过普通 TTL 也不重拉。
+                        fresh = ts >= since if since is not None else age <= ttl
+                        if not force and (cache_only or fresh):
                             # 同一份缓存一旦刷新失败，只作历史参考。新批次不会命中旧标记。
-                            failed = _cache_get(failure_key, key, ttl)
-                            if failed and failed["payload"] == old["synced_at"]:
+                            failed = _cache_get(failure_key, key, 365 * 86400 if cache_only or since else ttl)
+                            failed_last = failed and failed["payload"] == old["synced_at"]
+                            if cache_only:
+                                return {**prior, "complete": True, "cached": True, "stale": bool(failed_last or not fresh)}
+                            if failed_last and caller != "cockpit_sync":
                                 return {"complete": False, "rows": [], "pages": 0, "total": None,
                                         "received": 0, "reason": "上次刷新失败", "prior": prior}
-                            return {**prior, "complete": True, "cached": True}
+                            if not failed_last:
+                                return {**prior, "complete": True, "cached": True}
             except (KeyError, ValueError, TypeError, OverflowError):
                 pass  # 损坏的缓存不能作完整性证明
+        if cache_only:
+            raise CacheMiss
         while True:
             if pages >= 100:
                 raise ValueError("日报超过单日请求上限")
@@ -696,6 +712,10 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
             rows = [{k: row.get(k) for k in fields} for row in rows]
         batch = {"scope": scope, "rows": rows, "pages": pages, "total": total}
         ts = _cache_put(cache_key, key, scope, batch)
+        if caller == "cockpit_sync":
+            saved = _cache_get(cache_key, key, ttl)
+            if not saved or not ts or saved["synced_at"] < ts:
+                raise ValueError("广告数据未能写入缓存")
         return {**batch, "synced_at": ts, "complete": True, "cached": False}
     except (_gw.LingXingError, TimeoutError, ValueError) as exc:
         if prior:
@@ -708,8 +728,11 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
                 "limited": limited, "prior": prior}
 
 
-async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = True) -> dict:
-    batch = await sp_batch(store, dataset, None, ttl=300, force=force, caller=caller)
+async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = True,
+                    cache_only: bool = False, since: Optional[datetime] = None) -> dict:
+    ttl = 1800 if cache_only or caller == "cockpit_sync" else 300
+    batch = await sp_batch(store, dataset, None, ttl=ttl, force=force, caller=caller,
+                           cache_only=cache_only, since=since)
     if not batch["complete"]:
         raise _gw.LingXingError(batch["reason"])
     field = {"sp_keywords": "keyword_id", "sp_campaigns": "campaign_id",
@@ -721,13 +744,18 @@ async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = Tru
         key = str(row[field])
         if key in result:
             raise _gw.LingXingError("当前广告对象归属冲突")
-        result[key] = row
+        # 过期活动配置仍可提供名称，不能用旧预算发起调整。
+        result[key] = {**row, "daily_budget": None} if batch.get("stale") else row
     return result
 
 
-async def campaign_stores(sids: Optional[List[int]], *, caller: str, force: bool = False) -> tuple:
+async def campaign_stores(sids: Optional[List[int]], *, caller: str, force: bool = False,
+                          cache_only: bool = False) -> tuple:
     """返回 (可投广告的店铺, 被跳过的店铺及原因)。"""
-    sellers = await fetch_dataset("sellers", {}, caller=caller, force=force)
+    if cache_only:
+        sellers = await fetch_dataset("sellers", {}, caller=caller, cache_only=True, ttl=86400)
+    else:
+        sellers = await fetch_dataset("sellers", {}, caller=caller, force=force)
     usable: Dict[int, Dict[str, Any]] = {}
     skipped: List[Dict[str, Any]] = []
     for row in (sellers.get("rows") or []):

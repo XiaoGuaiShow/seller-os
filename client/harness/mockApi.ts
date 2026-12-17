@@ -555,6 +555,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   })()],
   ["/cockpit/ads", (url: string) => {
     const params = new URL(url, location.origin).searchParams;
+    const preview = params.get("preview") === "true";
+    const sync = new URLSearchParams(location.search).get("adsync");
+    if (preview && sync === "empty") return {};
     const sid = Number(params.get("sids"));
     const adType = params.get("ad_type") || "all";
     const currency = sid === 1863 ? "GBP" : sid === 1872 ? "JPY" : params.get("currency") || "USD";
@@ -575,9 +578,12 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     });
     const board = {
       generated_at: new Date(now).toISOString(), source: "lingxing", currency,
+      data_from: new Date(now - (preview ? 7200000 : 60000)).toISOString(),
+      data_to: new Date(now - (preview ? 3600000 : 0)).toISOString(),
+      cache_stale: preview && sync === "stale",
       exchange: { months: sid ? [] : [{ account: "主账号", month: "2026-08", rates: { GBP: "9", JPY: "0.05", USD: "7" } }],
         missing: { current: missing ? ["main · 2026-08 · JPY"] : [], previous: [] } },
-      scope: { ad_type: adType, sids: [1863, 1872], days: 7, store_count: 2,
+      scope: { ad_type: adType, sids: [1863, 1872], days: Number(params.get("days") || 7), store_count: 2,
                skipped: [{ sid: 1870, name: "欧洲-TR", reason: "该店未开通广告" },
                          { sid: 1871, name: "欧洲-PL", reason: "该店未开通广告" }] },
       totals: m(scale === 7 ? 8138.02 : 1162.57, scale === 7 ? 30755.49 : 4393.64, 173, 2416, 148900),
@@ -648,6 +654,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       board.by_store = board.by_store.map(s => ({ ...s,
         ...(s.sid === (adType === "sb" ? 1872 : 1863) ? metrics : m(0, 0, 0, 0, 0)) }));
     }
+    if (preview && sync && sync !== "ready" && adType === "all") board.totals.spend = 1000;
     if (sid) {
       const store = board.by_store.find(s => s.sid === sid)!;
       return { ...board, scope: { ...board.scope, sids: [sid], store_count: 1, skipped: [] },
@@ -2667,9 +2674,22 @@ export function installMockApi(): void {
         isAxiosError: true, response: { status: 401, data: { detail: "未登录" } },
       });
     }
-    if (warmingAds && full === "/cockpit/ads") {
-      warmingAds = false;
-      return { data: {}, status: 202, statusText: "Accepted", headers: {}, config } as never;
+    if (full === "/cockpit/status" && new URLSearchParams(location.search).get("adsync") === "ready") {
+      const r: any = reply(config);
+      r.data = { ...r.data, sync: { ...r.data.sync, ads_ready_at: new Date(now).toISOString(), ads_ready_days: 7 } };
+      return r;
+    }
+    if (full === "/cockpit/ads" && (config as any).params?.force) {
+      const sync = new URLSearchParams(location.search).get("adsync");
+      if (sync) await new Promise(r => setTimeout(r, 1350));
+      if (sync === "fail") throw new Error("模拟日报缺页");
+      if (warmingAds) {
+        warmingAds = false;
+        return { data: { since: new Date(now).toISOString() }, status: 202, statusText: "Accepted", headers: {}, config } as never;
+      }
+      if (new URLSearchParams(location.search).has("adswarm") && !(config as any).params.since) {
+        throw new Error("续取缺少本轮起点");
+      }
     }
     if (lxOff || lxErr) {
       if (lxOff && full.startsWith("/cockpit/status")) {
