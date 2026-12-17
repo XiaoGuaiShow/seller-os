@@ -735,3 +735,90 @@ def test_cancel_forwards_and_checks_ownership(ctx, monkeypatch):
         router.chat_cancel(router.ChatCancelBody(session_id="s1"),
                            info={"user": "u1", "is_admin": False})
     assert exc.value.status_code == 403
+
+
+@pytest.fixture
+def catalog_login(ctx, monkeypatch, tmp_path):
+    svc, router = ctx
+    state = {"login": "one", "key": "authenticated+refresh", "calls": 0, "source": "live"}
+    cache = tmp_path / "private" / "models.json"
+
+    def remote(method, path, **kwargs):
+        assert method == "GET"
+        if path == "/health":
+            return {"model": {"provider": "openai-codex", "model": "running"}}
+        if path == "/v1/model/providers":
+            return {"ok": True, "providers": [
+                {"id": "openai-codex", "key_status": state["key"], "models": ["old"], "default_model": "old"},
+                {"id": "other", "key_status": "configured", "models": ["original"]},
+            ]}
+        assert path == "/v1/model/providers/openai-codex/models?refresh=1"
+        state["calls"] += 1
+        if state.get("error"):
+            raise state["error"]("private diagnostic")
+        name = state["login"]
+        if state.get("switch"):
+            state["login"] = "different"
+        return {"ok": True, "catalog": {"ok": True, "source": state["source"], "models": [name, name, "next"]}}
+
+    monkeypatch.setattr(svc, "_catalog_path", lambda: cache)
+    monkeypatch.setattr(svc, "_catalog_scope", lambda: state["login"])
+    monkeypatch.setattr(svc, "request_json", remote)
+
+    def read(force=False):
+        result = router.model_providers("openai-codex" if force else "")
+        row, other = result["providers"]
+        assert row["current_model"] == result["active"]["model"] == "running"
+        assert not row["default_model"] and "old" not in row["models"] and "running" not in row["models"]
+        assert row["model_count"] == len(row["models"])
+        assert other["models"] == ["original"] and "catalog_source" not in other
+        assert "private diagnostic" not in str(result)
+        return row
+
+    return state, read, cache, svc
+
+
+def test_subscription_directory_lifetime_and_refresh(catalog_login):
+    import json
+    state, read, cache, svc = catalog_login
+    assert read()["catalog_source"] == "live"
+    assert cache.stat().st_mode & 0o777 == 0o600
+    assert read()["models"] == ["one", "next"] and read()["catalog_source"] == "cache"
+    assert state["calls"] == 1
+    assert read(True)["catalog_source"] == "live"
+    data = json.loads(cache.read_bytes())
+    data["at"] -= svc._CATALOG_TTL + 1
+    cache.write_text(json.dumps(data))
+    assert read()["catalog_source"] == "live" and state["calls"] == 3
+    cache.write_text("broken")
+    assert read()["catalog_source"] == "live" and state["calls"] == 4
+
+
+def test_subscription_failure_never_falls_back_to_builtins_or_other_login(catalog_login):
+    state, read, cache, svc = catalog_login
+    state["source"] = "builtin"
+    assert read()["models"] == [] and not cache.exists()
+    state["source"] = "live"
+    assert read()["models"] == ["one", "next"]
+    state["error"] = svc.IvyeaAgentError
+    stale = read(True)
+    assert stale["catalog_source"] == "stale" and stale["catalog_warning"] and stale["models"] == ["one", "next"]
+    state["login"] = "two"
+    assert read()["models"] == []
+    state["error"] = None
+    assert read()["models"] == ["two", "next"]
+    state["key"] = "missing:oauth"
+    assert read()["models"] == []
+    state["key"] = "authenticated"
+    state["error"] = svc._CatalogLoginError
+    assert read(True)["models"] == [] and not cache.exists()
+    assert read()["catalog_source"] == "unavailable"
+
+
+def test_subscription_discards_inflight_login_change_and_uncertain_cache(catalog_login):
+    state, read, cache, _ = catalog_login
+    state["switch"] = True
+    row = read()
+    assert not row["models"] and row["catalog_warning"] and not cache.exists()
+    state.update(switch=False, login="", source="builtin")
+    assert not read()["models"] and not cache.exists()
