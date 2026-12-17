@@ -1,7 +1,7 @@
 import Icon from "../../components/Icon";
 import { Button } from "../../components/ds";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConfirm } from "../../components/ConfirmDialog";
+import { useDialogs } from "../../components/ConfirmDialog";
 import SheetSelect from "../../components/SheetSelect";
 import DeepAnalysisPanel from "../../components/DeepAnalysisPanel";
 import FindingCards from "../../components/FindingCards";
@@ -50,7 +50,7 @@ type PollState =
   | { kind: "failed";   jobId: string; data: AdAuditFull; error: string };
 
 export default function AdAuditPanel() {
-  const confirm = useConfirm();
+  const { confirm, notify } = useDialogs();
   const [state, setState] = useState<PollState>({ kind: "idle" });
   const [history, setHistory] = useState<AdAuditJobMeta[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -126,7 +126,7 @@ export default function AdAuditPanel() {
       const preview = await adAuditUpload(file, marketplace, existingId);
       setState({ kind: "uploaded", preview });
     } catch (e: any) {
-      alert(errText(e, "上传失败"));
+      notify(errText(e, "上传失败"));
     } finally {
       setUploading(false);
     }
@@ -141,7 +141,7 @@ export default function AdAuditPanel() {
       );
       setState({ kind: "uploaded", preview });
     } catch (e: any) {
-      alert(errText(e, "删除失败"));
+      notify(errText(e, "删除失败"));
     }
   };
 
@@ -158,7 +158,7 @@ export default function AdAuditPanel() {
       );
       setState({ kind: "uploaded", preview });
     } catch (e: any) {
-      alert(errText(e, "更新失败"));
+      notify(errText(e, "更新失败"));
     }
   };
 
@@ -173,11 +173,11 @@ export default function AdAuditPanel() {
     const multiSource = sources.length > 1;
     // Multi-source requires ASIN (backend enforces, but warn early).
     if (multiSource && !trimmedAsin) {
-      alert("上传多份报告时必须填写目标 ASIN（用于关联同一产品的多个活动）");
+      notify("上传多份报告时必须填写目标 ASIN（用于关联同一产品的多个活动）");
       return;
     }
     if (trimmedAsin && !/^[A-Z0-9]{10}$/.test(trimmedAsin)) {
-      alert("ASIN 必须留空或 10 位字母数字");
+      notify("ASIN 必须留空或 10 位字母数字");
       return;
     }
     // Collect daily_budgets from source entries (only those with values).
@@ -201,7 +201,7 @@ export default function AdAuditPanel() {
       });
       startPolling(state.preview.job_id);
     } catch (e: any) {
-      alert(errText(e, "启动失败"));
+      notify(errText(e, "启动失败"));
       setState({ kind: "idle" });
     }
   };
@@ -229,7 +229,7 @@ export default function AdAuditPanel() {
         setState({ kind: "failed", jobId, data, error: data.error || data.status });
       }
     } catch {
-      alert("加载任务失败");
+      notify("加载任务失败");
     }
   };
 
@@ -355,7 +355,7 @@ export default function AdAuditPanel() {
             <div style={{ display: "flex", alignItems: "center", fontSize: "var(--fs-10)", color: "var(--t3)" }}>
               {state.data?.started_at && <>启动时间：{new Date(state.data.started_at).toLocaleTimeString("zh-CN")}</>}
               <Button kind="ghost" size="sm" style={{ marginLeft: "auto" }} onClick={async () => {
-                try { await adAuditCancel(state.jobId); } catch (e: any) { alert(errText(e, "停止失败")); }
+                try { await adAuditCancel(state.jobId); } catch (e: any) { notify(errText(e, "停止失败")); }
               }}>停止</Button>
             </div>
           )}
@@ -372,9 +372,9 @@ export default function AdAuditPanel() {
             try {
               const r = await adAuditClearFailed();
               await loadHistory();
-              alert(`已清除 ${r.removed} 条失败记录`);
+              notify(`已清除 ${r.removed} 条失败记录`);
             } catch (e: any) {
-              alert(errText(e, "清除失败"));
+              notify(errText(e, "清除失败"));
             }
           }}
         />
@@ -774,7 +774,7 @@ function HistoryList({
   onOpen: (id: string) => void;
   onClearFailed: () => void;
 }) {
-  const confirm = useConfirm();
+  const { confirm, notify } = useDialogs();
   return (
     <div
       style={{
@@ -836,7 +836,7 @@ function HistoryList({
                     <button className="tbtn" onClick={() => onOpen(h.job_id)}>查看</button>
                     <button className="tbtn" style={{ marginLeft: 4, color: "var(--red)" }} onClick={async () => {
                       if (!await confirm({ title: "删除记录", message: "确定删除此条记录？", confirmText: "删除", danger: true })) return;
-                      try { await adAuditDelete(h.job_id); onClearFailed(); } catch { alert("删除失败"); }
+                      try { await adAuditDelete(h.job_id); onClearFailed(); } catch { notify("删除失败"); }
                     }}>✕</button>
                   </td>
                 </tr>

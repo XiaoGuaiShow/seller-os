@@ -119,6 +119,7 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
       if (!open) return;
 
       const handleKeyDown = (e: KeyboardEvent) => {
+        if (document.querySelector('dialog.confirm-shell[open]')) return;
         if (e.key === 'Escape') {
           e.stopPropagation();
           onEscapeKeyDown?.();
@@ -174,7 +175,7 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
       <div className="fixed inset-0 z-50">
         {/* Overlay */}
         <div
-          className="fixed inset-0 animate-dialog-overlay-show bg-black/50 backdrop-blur-sm"
+          className="agent-scrim fixed inset-0 animate-dialog-overlay-show"
           onClick={() => {
             onPointerDownOutside?.();
             onOpenChange(false);
@@ -191,7 +192,7 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
           role="dialog"
           aria-modal="true"
           className={cn(
-            'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
+            'agent-dialog fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
             'rounded-xl border bg-popover text-popover-foreground shadow-lg',
             'animate-dialog-content-show',
             className

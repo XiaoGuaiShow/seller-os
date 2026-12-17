@@ -223,7 +223,7 @@ html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-sc
 /* 幽灵按钮里的破坏性动作（用户管理「删除」）保持红字：上面的幽灵按钮规则统一了颜色，这里再提一档 */
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3) { color: var(--rf-bad) !important; }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3):hover:not(:disabled) { background: var(--rf-bad-bg) !important; color: var(--rf-bad) !important; }
-html[data-family="ivy"] :is(.app-dialog, .confirm-card, .rf-dialog) :is(.dsx-btn.danger, .confirm-ok-danger):not(#rf):not(#rf2):not(#rf3) {
+html[data-family="ivy"] :is(.app-dialog, .confirm-card, .rf-dialog) .dsx-btn.danger:not(#rf):not(#rf2):not(#rf3) {
   background: var(--rf-bad) !important; color: #fff !important; border-color: transparent !important;
 }
 
@@ -428,7 +428,6 @@ html[data-family="ivy"] :is(.dsx-menu-sep, .sb-menu-sep):not(#rf) { background: 
 @keyframes rf-pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { html[data-family="ivy"] :is(.dsx-pop, .dsx-menu, .sb-menu) { animation: none; } }
 
-html[data-family="ivy"] :is(.app-dialog, .confirm-card):not(#rf) { border-radius: 16px !important; box-shadow: var(--rf-sh-modal) !important; }
 
 /* ── 10. 侧栏 ───────────────────────────────────────────────────────────── */
 html[data-family="ivy"] .app > .sb .sb-logo-text:not(#rf) { font-size: 17px !important; font-weight: 600 !important; letter-spacing: -.01em; color: var(--rf-ink-1) !important; }
@@ -603,12 +602,6 @@ html[data-family="ivy"] .content .mkx-row > .dsx-btn:not(#rf):not(#rf2) {
 }
 .rf-warn-line { display: flex; align-items: flex-start; gap: 6px; }
 .rf-warn-line svg { flex-shrink: 0; margin-top: 3px; color: var(--x-warn, var(--amber)); }
-.confirm-icon-ring { display: grid; place-items: center; }
-html[data-family="ivy"] .confirm-icon-ring.normal:not(#rf) { background: var(--lc-brand-soft) !important; color: var(--lc-brand) !important; }
-html[data-family="ivy"] .confirm-icon-ring.danger:not(#rf) { background: var(--rf-bad-bg) !important; color: var(--rf-bad) !important; }
-html[data-family="ivy"] .confirm-card:not(#rf) { border-radius: 16px !important; box-shadow: var(--rf-sh-modal) !important; border: 1px solid rgb(var(--rf-tint-rgb) / .06) !important; }
-html[data-family="ivy"] .confirm-title:not(#rf) { font-size: 17px !important; font-weight: 600 !important; color: var(--rf-ink-1) !important; }
-html[data-family="ivy"] .confirm-msg:not(#rf) { font-size: 14px !important; color: var(--rf-ink-2) !important; line-height: 1.65 !important; }
 /* 图片翻译：文件夹芯片（选中时使用浅蓝底） */
 .itx-folder { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
   font-size: 13px; font-weight: 500; color: var(--x-ink-2, var(--t2)); background: var(--x-card, var(--bg1)); border: 1px solid var(--x-line-2, var(--b)); transition: border-color .12s, background-color .12s; }

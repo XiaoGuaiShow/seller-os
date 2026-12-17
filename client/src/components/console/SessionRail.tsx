@@ -1,3 +1,4 @@
+import { useConfirm } from "../ConfirmDialog";
 import Icon from "../Icon";
 /**
  * 侧边栏的「工作区 + 会话」区 —— 对标 MyLevis 左下角那块。
@@ -87,6 +88,7 @@ export default function SessionRail({
    */
   compact?: boolean;
 }) {
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const [rows, setRows] = useState<ConsoleSessionRow[]>([]);
   const [spaces, setSpaces] = useState<ConsoleWorkspace[]>([{ name: DEFAULT_WS, path: "", builtin: true }]);
@@ -242,7 +244,7 @@ export default function SessionRail({
   };
 
   const remove = async (row: ConsoleSessionRow) => {
-    if (!window.confirm(`删除会话「${row.title}」？对话内容会一并删除，且无法恢复。`)) return;
+    if (!await confirm({ title: "删除会话", message: `删除会话「${row.title}」？对话内容会一并删除，且无法恢复。`, confirmText: "删除", danger: true })) return;
     setRows((prev) => prev.filter((r) => r.id !== row.id));
     try {
       await consoleSessionDelete(row.id);
@@ -266,7 +268,7 @@ export default function SessionRail({
   };
 
   const dropWorkspace = async (name: string) => {
-    if (!window.confirm(`删除工作区「${name}」？里面的会话会回到默认工作区，不会被删除。`)) return;
+    if (!await confirm({ title: "删除工作区", message: `删除工作区「${name}」？里面的会话会回到默认工作区，不会被删除。`, confirmText: "删除", danger: true })) return;
     try {
       await consoleWorkspaceDelete(name);
       await load();

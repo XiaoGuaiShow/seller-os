@@ -26,9 +26,9 @@ export default function ProviderLoginModal({ isOpen, onClose, provider = 'claude
   if (!isOpen || !step) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-background/70 backdrop-blur-sm md:p-4">
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center agent-scrim md:p-4">
       <div role="dialog" aria-modal="true" aria-label={`登录 ${PROVIDER_NAMES[provider]}`}
-        className="flex h-full w-full flex-col overflow-hidden border border-border bg-background shadow-2xl md:h-3/4 md:max-w-4xl md:rounded-xl">
+        className="agent-workspace flex h-full w-full flex-col overflow-hidden border border-border bg-background shadow-2xl md:h-3/4 md:max-w-4xl md:rounded-xl">
         <div className="flex items-start gap-3 border-b border-border px-5 py-3.5">
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-semibold text-foreground">{provider === 'hermes' ? '给 Hermes 选模型' : `登录 ${PROVIDER_NAMES[provider]}`}</h3>

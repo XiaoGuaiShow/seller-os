@@ -8,7 +8,7 @@ import Icon from "../../../components/Icon";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { slotModelCatalog, testSetting, type HubSettings, type TestResult } from "../../../api/settings";
-import { lockBodyScroll } from "../../../lib/scrollLock";
+import AppDialog from "../../../components/AppDialog";
 import { errText } from "../../../lib/errText";
 
 export type SaveStatus = "idle" | "saving" | "ok" | "error";
@@ -349,20 +349,7 @@ export function ProviderPicker({
   onChange: (id: string, defaultModel: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [hovered, setHovered] = useState<string | null>(null);
   const selected = PROVIDERS.find(p => p.id === value);
-
-  // Lock body scroll while the modal is open.
-  useEffect(() => {
-    if (!open) return;
-    const releaseScroll = lockBodyScroll();
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("keydown", onEsc);
-    return () => {
-      releaseScroll();
-      document.removeEventListener("keydown", onEsc);
-    };
-  }, [open]);
 
   return (
     <>
@@ -376,76 +363,21 @@ export function ProviderPicker({
         </svg>
       </button>
 
-      {/* centered modal — overlay + dialog */}
-      {open && (
-        <div
-          onClick={() => setOpen(false)}
-          style={{
-            position: "fixed", inset: 0, zIndex: 9999,
-            background: "rgba(0,0,0,.5)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            padding: 16,
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              width: "min(420px, 100%)", maxHeight: "70vh", display: "flex", flexDirection: "column",
-              background: "var(--bg1, var(--bg2))",
-              border: "1px solid var(--b)", borderRadius: 12,
-              boxShadow: "0 16px 48px rgba(0,0,0,.5)",
-              overflow: "hidden",
-            }}
-          >
-            <div style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "14px 16px", borderBottom: "1px solid var(--b)",
-            }}>
-              <span style={{ fontSize: "var(--fs-13)", fontWeight: 600, color: "var(--t)" }}>选择服务商</span>
-              <span onClick={() => setOpen(false)} style={{ cursor: "pointer", color: "var(--t3)", display: "inline-grid" }} aria-label="关闭"><Icon name="x" size={16} /></span>
-            </div>
-            <div style={{ overflowY: "auto", WebkitOverflowScrolling: "touch", padding: 6 }}>
-              {allowed && !PROVIDERS.some(p => allowed(p.id)) &&
-                <div className="hs-hint">请先在「服务商与模型开关」中启用需要的接口。</div>}
-              {PROVIDERS.filter(p => !allowed || allowed(p.id)).map(p => {
-                const isSel = value === p.id;
-                const isHover = hovered === p.id;
-                return (
-                  <div
-                    key={p.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => { onChange(p.id, p.defaultModel); setOpen(false); }}
-                    onMouseEnter={() => setHovered(p.id)}
-                    onMouseLeave={() => setHovered(h => (h === p.id ? null : h))}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 8,
-                      padding: "11px 12px", borderRadius: 8, marginBottom: 2,
-                      background: isSel
-                        ? "color-mix(in srgb, var(--acc) 16%, transparent)"
-                        : isHover
-                        ? "color-mix(in srgb, var(--t) 7%, transparent)"
-                        : "transparent",
-                      color: isSel ? "var(--acc)" : "var(--t)",
-                      fontSize: "var(--fs-13)", fontFamily: "var(--font)", cursor: "pointer",
-                      userSelect: "none", transition: "background .1s",
-                    }}
-                  >
-                    <span style={{ flex: 1, fontWeight: isSel ? 500 : 400 }}>{p.label}</span>
-                    {p.hint && (
-                      <span style={{ color: isSel ? "color-mix(in srgb, var(--acc) 70%, var(--t3))" : "var(--t3)", fontSize: "var(--fs-11)" }}>
-                        {p.hint}
-                      </span>
-                    )}
-                    <span style={{ width: 12, textAlign: "center", color: "var(--acc)", fontSize: "var(--fs-12)", flexShrink: 0 }}>
-                      {isSel ? "✓" : ""}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+      {open && createPortal(
+        <AppDialog title="选择服务商" width={420} onClose={() => setOpen(false)}>
+          <div className="provider-options">
+            {allowed && !PROVIDERS.some(p => allowed(p.id)) &&
+              <div className="hs-hint">请先在「服务商与模型开关」中启用需要的接口。</div>}
+            {PROVIDERS.filter(p => !allowed || allowed(p.id)).map(p => (
+              <button type="button" key={p.id} className="provider-option" aria-pressed={value === p.id}
+                onClick={() => { onChange(p.id, p.defaultModel); setOpen(false); }}>
+                <span>{p.label}</span>
+                {p.hint && <small>{p.hint}</small>}
+                <span aria-hidden>{value === p.id && "✓"}</span>
+              </button>
+            ))}
           </div>
-        </div>
+        </AppDialog>, document.body,
       )}
     </>
   );

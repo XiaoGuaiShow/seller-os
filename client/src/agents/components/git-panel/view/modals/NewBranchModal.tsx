@@ -49,9 +49,9 @@ export default function NewBranchModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 agent-scrim" onClick={onClose} />
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+        className="agent-dialog relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-branch-title"
@@ -92,7 +92,7 @@ export default function NewBranchModal({
             This will create a new branch from the current branch ({currentBranch})
           </p>
 
-          <div className="flex justify-end space-x-3">
+          <div className="agent-actions flex justify-end gap-2">
             <button
               onClick={onClose}
               className="rounded-lg px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

@@ -107,7 +107,7 @@ export default function FolderPicker({
 
   return (
     <div className="modal-bd" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-card fp-card" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal-card fp-card" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
         <div className="m-head">
           <span className="m-title">{title}</span>
         </div>

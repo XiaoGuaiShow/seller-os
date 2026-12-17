@@ -1,3 +1,4 @@
+import { useDialogs } from '../../../../lib/dialogs';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -63,6 +64,7 @@ export default function TaskDetailModal({
   onStatusChange = null,
   onTaskClick = null,
 }: TaskDetailModalProps) {
+  const { notify } = useDialogs();
   const { currentProject, refreshTasks } = useTaskMaster();
 
   const [isEditMode, setIsEditMode] = useState(false);
@@ -119,7 +121,7 @@ export default function TaskDetailModal({
       onEdit?.(editableTask);
     } catch (error) {
       console.error('Failed to save task changes:', error);
-      alert(error instanceof Error ? error.message : 'Failed to update task');
+      notify(error instanceof Error ? error.message : 'Failed to update task');
     } finally {
       setIsSaving(false);
     }
@@ -141,15 +143,15 @@ export default function TaskDetailModal({
       onStatusChange?.(task.id, nextStatus);
     } catch (error) {
       console.error('Failed to update task status:', error);
-      alert(error instanceof Error ? error.message : 'Failed to update task status');
+      notify(error instanceof Error ? error.message : 'Failed to update task status');
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 md:p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center agent-scrim md:p-4">
       <div
         className={cn(
-          'w-full md:max-w-4xl h-full md:h-[90vh] bg-white border border-gray-200 md:rounded-lg shadow-xl flex flex-col',
+          'agent-workspace w-full md:max-w-4xl h-full md:h-[90vh] bg-white border border-gray-200 md:rounded-lg shadow-xl flex flex-col',
           className,
         )}
       >

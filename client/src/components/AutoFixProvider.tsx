@@ -341,31 +341,8 @@ export default function AutoFixProvider({ children }: { children: React.ReactNod
 // ── presentational bits ──────────────────────────────────────────────────────
 function Modal({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        background: "rgba(0,0,0,.5)",
-        display: "grid",
-        placeItems: "center",
-        padding: 16,
-      }}
-    >
-      <div
-        style={{
-          width: "min(720px, 96vw)",
-          maxHeight: "88vh",
-          overflow: "auto",
-          background: "var(--bg2)",
-          border: "1px solid var(--b)",
-          borderRadius: "var(--r)",
-          padding: 18,
-          fontSize: "var(--fs-12)",
-          color: "var(--t2)",
-          lineHeight: 1.7,
-        }}
-      >
+    <div className="fix-backdrop">
+      <div className="fix-dialog" role="dialog" aria-modal="true" aria-labelledby="fix-title">
         {children}
       </div>
     </div>
@@ -373,9 +350,7 @@ function Modal({ children }: { children: React.ReactNode }) {
 }
 
 const Title = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ fontSize: "var(--fs-14)", color: "var(--t)", marginBottom: 10, fontWeight: 600 }}>
-    🛠 {children}
-  </div>
+  <div className="fix-title" id="fix-title">{children}</div>
 );
 const Body = ({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) => (
   <div style={{ marginBottom: 10, ...style }}>{children}</div>
@@ -400,7 +375,7 @@ const Detail = ({ children }: { children: React.ReactNode }) => (
   </pre>
 );
 const Row = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ display: "flex", gap: 8, marginTop: 4 }}>{children}</div>
+  <div className="dialog-actions">{children}</div>
 );
 
 function Diff({ text }: { text: string }) {

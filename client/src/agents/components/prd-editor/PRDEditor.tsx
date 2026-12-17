@@ -1,3 +1,4 @@
+import { useDialogs } from '../../../lib/dialogs';
 import { useCallback, useMemo, useState } from 'react';
 import type { Project } from '../../types/app';
 import { usePrdDocument } from './hooks/usePrdDocument';
@@ -30,6 +31,7 @@ export default function PRDEditor({
   isNewFile = false,
   onSave,
 }: PRDEditorProps) {
+  const { notify } = useDialogs();
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState<boolean>(false);
   const [overwriteFileName, setOverwriteFileName] = useState<string>('');
 
@@ -77,7 +79,7 @@ export default function PRDEditor({
       }
 
       if (result.status === 'failed') {
-        alert(result.message);
+        notify(result.message);
       }
     },
     [content, fileName, savePrd],
