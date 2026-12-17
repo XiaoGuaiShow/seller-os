@@ -114,14 +114,7 @@ async def _store_list() -> List[Dict[str, Any]]:
 
 def status() -> Dict[str, Any]:
     conn = _openapi.connection_state()
-    stores = warehouse.stores()
-    problem = ""
-    try:
-        for sid, s in scope.catalog()["stores"].items():
-            stores[sid] = {**s, "group_key": s["group"], "group_name": s["account_name"],
-                           "erp_name": s["erp_account_name"], "verified": True}
-    except ValueError as exc:
-        problem = str(exc)
+    stores, problem = scope.report_stores()
     return {
         "enabled": bool(_hs.get("bi_sync_enabled")),
         "lingxing_configured": _openapi.is_configured(),

@@ -518,3 +518,47 @@ def test_asin_detail_isolates_failing_sources(monkeypatch):
     assert res["listing"] == [] and "listing" in res["errors"]
     # 非管理员拿不到店铺经营数据
     assert "store" not in res
+
+
+@pytest.mark.parametrize("endpoint", ["inventory", "profit"])
+def test_explicit_store_scope_never_widens(monkeypatch, endpoint):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.routers import store_insights
+    from app.services import seller_os_tools
+
+    calls = []
+
+    async def stub(sids, **kwargs):
+        calls.append(sids)
+        return {"rows": []}
+
+    monkeypatch.setattr(store, endpoint, stub)
+    tool = getattr(seller_os_tools, "_store_" + endpoint)
+    app = FastAPI()
+    app.include_router(store_insights.router)
+    app.dependency_overrides[store_insights.require_admin] = lambda: True
+    with TestClient(app) as client:
+        for raw in ("US-11", "11,xx", "11,,22", "11,11", "0", "  ", "01", "-1", "11,", "３"):
+            assert client.get("/" + endpoint, params={"sids": raw}).status_code == 400, raw
+            with pytest.raises(ValueError, match="店铺"):
+                asyncio.run(tool({"sids": raw}))
+        for raw in (False, [], 0, None):
+            with pytest.raises(ValueError, match="店铺"):
+                asyncio.run(tool({"sids": raw}))
+        assert not calls
+        for raw, expected in (("", None), ("11， 100000022", [11, 100000022])):
+            assert client.get("/" + endpoint, params={"sids": raw}).status_code == 200
+            asyncio.run(tool({"sids": raw}))
+            assert calls[-2:] == [expected, expected]
+
+
+@pytest.mark.parametrize("endpoint", ["inventory", "profit"])
+def test_missing_sid_stops_before_detail_reads(monkeypatch, endpoint):
+    async def fake(dataset, *args, **kwargs):
+        assert dataset == "sellers"
+        return {"rows": [{"sid": 11, "name": "样本"}]}
+
+    monkeypatch.setattr(lxd, "fetch_dataset", fake)
+    with pytest.raises(lx.LingXingError, match="店铺"):
+        asyncio.run(getattr(store, endpoint)([11, 22]))

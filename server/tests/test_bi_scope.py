@@ -154,6 +154,7 @@ def test_business_day_boundary(local, monkeypatch, utc, last_day):
     monkeypatch.setattr(scope, "_today", _site_date)
     monkeypatch.setattr(scope, "datetime", Clock)
     assert client.get("/status").json()["stores"][0]["last_day"] == last_day
+    assert client.get("/overview").json()["end"] == last_day
     assert client.post("/sync", json={**ARGS, "start": last_day, "end": utc[:10]}).status_code == 400
     assert not calls
 
@@ -279,4 +280,58 @@ def test_currency_and_history_only(local, monkeypatch):
     assert asyncio.run(seller_os_tools._bi_query(args))["totals"]["amount"] == 100
     monkeypatch.setattr(sync, "currency", lambda: "CNY")
     assert client.get("/overview", params=args).json()["totals"]["amount"] == 700
+    assert not calls
+
+
+def test_default_period_uses_common_closed_day(local, monkeypatch):
+    client, calls, _, _ = local
+    # 即使目录过期，历史报表仍可用已保存的站点，不能由此授权手动同步。
+    warehouse.save_stores([{"sid": 11, "country": "美国"}, {"sid": 22, "country": "UK"}])
+    monkeypatch.setattr(lingxing_openapi, "is_configured", lambda: False)
+    monkeypatch.setattr(scope, "_today", lambda tz: date(2026, 12, 16 if tz == "America/Los_Angeles" else 17))
+    status = client.get("/status").json()
+    assert status["catalog_error"] and not any(s.get("verified") for s in status["stores"])
+    assert [s["last_day"] for s in status["stores"]] == [END, "2026-12-16"]
+    for ids, last in [("", END), ("11,22", END), ("11", END), ("22", "2026-12-16")]:
+        res = client.get("/overview", params={"sids": ids}).json()
+        assert res["end"] == last and res["start"] == str(date.fromisoformat(last) - timedelta(days=29))
+        assert asyncio.run(seller_os_tools._bi_query({"sids": ids}))["end"] == last
+    assert client.post("/sync", json=ARGS).status_code == 400
+    assert not calls
+
+
+def test_detail_store_and_export_match_page(local):
+    client, calls, _, _ = local
+    warehouse.replace_day(11, END, "USD", [product(11, 53), product(11, 38, "B000000002")])
+    warehouse.replace_day(22, END, "USD", [product(22, 33)])
+    args = {"sids": "11,22", "start": END, "end": END, "q": "B000000002", "compare": False}
+    for dim, desc, expected in [("store", False, [33, 91]), ("store", True, [91, 33]), ("asin", True, [38])]:
+        params = {**args, "dim": dim, "desc": desc}
+        data = client.get("/table", params=params).json()
+        assert [r["amount"] for r in data["rows"]] == expected
+        export = client.get("/export", params=params).content.decode("utf-8-sig")
+        assert [float(r["销售额（USD）"]) for r in csv.DictReader(io.StringIO(export))] == expected
+    assert not calls
+
+
+def test_export_ascending_and_missing_last(local):
+    client, _, _, _ = local
+    warehouse.replace_day(11, END, "USD", [product(11, 53), product(11, 38, "B000000002")])
+    warehouse.replace_day(11, PREV, "USD", [product(11, 20, "B000000003")])
+    export = client.get("/export", params={"start": END, "end": END, "sids": "11", "desc": False})
+    rows = list(csv.DictReader(io.StringIO(export.content.decode("utf-8-sig"))))
+    assert [r["销售额（USD）"] for r in rows] == ["38.0", "53.0", ""]
+    assert "待核" in rows[-1]["状态"]
+
+
+def test_unknown_market_requires_dates_and_preserves_history(local, monkeypatch):
+    client, calls, _, _ = local
+    monkeypatch.setattr(lingxing_openapi, "is_configured", lambda: False)
+    warehouse.save_stores([{"sid": 11, "country": "未知"}])
+    warehouse.replace_day(11, END, "USD", [product(11, 53)])
+    assert client.get("/overview").status_code == 400
+    assert client.get("/table", params={"end": "0001-01-01"}).status_code == 400
+    assert automation._facts_report("bi_sync", {"bi_sync_enabled": True})["verdict"] == "error"
+    args = {"start": START, "end": END}
+    assert client.get("/overview", params=args).json()["totals"]["amount"] == 53
     assert not calls

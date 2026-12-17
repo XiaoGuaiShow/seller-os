@@ -76,7 +76,7 @@ def _side(t: Dict[str, Any]) -> Dict[str, Optional[float]]:
 
 @Q.snapshot
 def margin_diagnosis(start: str, end: str, sids: Optional[List[int]] = None, top: int = 8) -> Dict[str, Any]:
-    start, end = Q.parse_range(start, end)
+    start, end = Q.parse_range(start, end, sids)
     ps, pe = Q.prev_range(start, end)
     coverage = Q.coverage(start, end, sids)
     context = {"start": start, "end": end, "currency": Q._currency(), "coverage": coverage}

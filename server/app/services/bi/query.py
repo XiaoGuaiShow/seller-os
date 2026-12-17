@@ -24,6 +24,7 @@ from functools import wraps
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.services import store_accounts
 from app.services.bi import scope, warehouse
 from app.services.bi.warehouse import SUM_METRICS
 
@@ -39,13 +40,19 @@ SORTABLE = {
 DIMS = {"asin", "parent", "store"}
 
 
-def parse_range(start: str, end: str) -> Tuple[str, str]:
+def parse_range(start: str, end: str, sids: Optional[List[int]] = None) -> Tuple[str, str]:
     """校验日期；缺省 = 截至昨天的近 30 天（今天的数据还在跑，放进来会把趋势尾巴拉低）。"""
-    y = date.today() - timedelta(days=1)
-    if not start or not _DAY_RE.match(start):
-        start = (y - timedelta(days=29)).isoformat()
     if not end or not _DAY_RE.match(end):
-        end = y.isoformat()
+        stores, _ = scope.report_stores()
+        days = [stores.get(sid, {}).get("last_day") for sid in (stores if sids is None else sids)]
+        if not all(days):
+            raise ValueError("无法确定店铺业务日，请核对店铺或指定起止日期")
+        end = min(days) if days else (date.today() - timedelta(days=1)).isoformat()
+    if not start or not _DAY_RE.match(start):
+        try:
+            start = (date.fromisoformat(end) - timedelta(days=29)).isoformat()
+        except (ValueError, OverflowError):
+            raise ValueError("日期无效") from None
     if start > end:
         start, end = end, start
     # 上限一年：再长的区间在本地库里也跑得动，但趋势图会挤成一条线
@@ -60,19 +67,15 @@ def filters(start: str, end: str, raw: Optional[str]) -> tuple:
     if ((start and not _DAY_RE.fullmatch(start)) or (end and not _DAY_RE.fullmatch(end))
             or (start and end and start > end)):
         raise ValueError("请核对起止日期")
+    ids = store_accounts.parse_sids("" if raw is None else raw)
     try:
-        s, e = parse_range(start, end)
+        s, e = parse_range(start, end, ids)
         prev_range(s, e)
-    except (ValueError, OverflowError):
+    except OverflowError:
         raise ValueError("日期无效") from None
     if (start and start != s) or (end and end != e):
         raise ValueError("请按先后顺序选择不超过 366 天的日期")
-    if raw is None or raw == "":
-        return s, e, None
-    parts = [x.strip() for x in str(raw).replace("，", ",").split(",")]
-    if not all(re.fullmatch(r"[1-9][0-9]{0,15}", x) for x in parts) or len(set(parts)) != len(parts):
-        raise ValueError("店铺编号无效或重复")
-    return s, e, [int(x) for x in parts]
+    return s, e, ids
 
 
 def prev_range(start: str, end: str) -> Tuple[str, str]:
@@ -315,7 +318,7 @@ def _table_rows(dim: str, start: str, end: str, sids: Optional[List[int]], *,
                         "amount": None, "pending": True,
                         **({"amount_prev": round(prior["amount"], 2)} if compare else {})})
     # 按稳定业务键配对后再搜索，避免两期标题不一致时把商品误报为缺行。
-    if q.strip():
+    if dim != "store" and q.strip():
         needle = q.strip().casefold()
         out = [r for r in out if any(needle in str(r.get(k) or "").casefold()
                                      for k in ("asin", "parent_asin", "item_name"))]
@@ -391,12 +394,12 @@ _EXPORT_COLS = [
 
 @snapshot
 def export_csv(dim: str, start: str, end: str, sids: Optional[List[int]], sort: str = "amount",
-               q: str = "", compare: bool = True) -> str:
+               q: str = "", compare: bool = True, desc: bool = True) -> str:
     dim = dim if dim in DIMS else "asin"
     sort = sort if sort in SORTABLE else "amount"
     # 导出全部匹配的行，不受页面分页 / 5000 行上限影响
     cov = coverage(start, end, sids, compare)
-    t = {"currency": _currency(), "rows": _table_rows(dim, start, end, sids, sort=sort, q=q,
+    t = {"currency": _currency(), "rows": _table_rows(dim, start, end, sids, sort=sort, desc=desc, q=q,
                                                      compare=cov["comparable"], pending=compare)}
     note = cov["reason"] or ("两期完整" if compare else "本期完整，未开启对比")
     affected = sorted({r["sid"] for r in cov["days"] if r["state"] != "complete"})

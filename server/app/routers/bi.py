@@ -74,11 +74,11 @@ def table(dim: str = "asin", start: str = "", end: str = "", sids: str = "",
 
 @router.get("/export")
 def export(dim: str = "asin", start: str = "", end: str = "", sids: str = "",
-           sort: str = "amount", q: str = "", compare: bool = True) -> Response:
+           sort: str = "amount", q: str = "", compare: bool = True, desc: bool = True) -> Response:
     if dim not in _q.DIMS:
         raise HTTPException(400, f"dim 只能是 {', '.join(sorted(_q.DIMS))}")
     s, e, ids = _filters(start, end, sids)
-    body = _q.export_csv(dim, s, e, ids, sort=sort, q=q, compare=compare)
+    body = _q.export_csv(dim, s, e, ids, sort=sort, q=q, compare=compare, desc=desc)
     name = f"bi-{dim}-{s}_{e}.csv"
     return Response(content=body.encode("utf-8"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

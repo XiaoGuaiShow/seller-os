@@ -1972,14 +1972,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         stores: [{ sid: 101, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 },
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
         rows: 5400, currency: "CNY", last_error: null },
-      stores: new URLSearchParams(location.search).get("multi") === "1" ? [
+      stores: (new URLSearchParams(location.search).get("multi") === "1" ? [
         { sid: 101, name: "Demo-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 102, name: "Demo-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 103, name: "欧洲-UK", country: "UK", currency: "GBP", group_name: "欧洲", erp_name: "主账号" },
         { sid: 104, name: "欧洲-DE", country: "DE", currency: "EUR", group_name: "欧洲", erp_name: "主账号" },
         { sid: 100000201, name: "Northpeak-US", country: "US", currency: "USD", group_name: "Northpeak", erp_name: "二号公司" },
       ] : [{ sid: 101, name: "Demo-US", country: "US", currency: "USD" },
-           { sid: 102, name: "Demo-UK", country: "UK", currency: "GBP" }],
+           { sid: 102, name: "Demo-UK", country: "UK", currency: "GBP" }]
+      ).map(s => ({ ...s, last_day: s.country === "US" ? "2026-11-28" : "2026-11-29" })),
     };
   }],
   ["/bi/sync", { ok: true }],

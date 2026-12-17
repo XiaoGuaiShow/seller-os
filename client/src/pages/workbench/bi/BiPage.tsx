@@ -84,7 +84,11 @@ export default function BiPage() {
 
   const [status, setStatus] = useState<BiStatus | null>(null);
   const storeList = status?.stores || [];
-  const lastDay = storeList.filter((s) => sids.includes(s.sid) && s.last_day).map((s) => s.last_day).sort()[0];
+  // 空筛选代表全部店铺。取各店都已结束的最后一个业务日，不混入仍在营业的站点。
+  const selected = sids.length ? sids.map((sid) => storeList.find((s) => s.sid === sid)) : storeList;
+  const days = selected.map((s) => s?.last_day);
+  const lastDay = days.every(Boolean) ? days.sort()[0] : undefined;
+  const needsDates = selected.length > 0 && !lastDay && range !== "custom";
   const r = rangeOf(range, custom, lastDay);
   const filter: BiFilter = useMemo(() => ({ start: r.start, end: r.end, sids, compare }),
     [r.start, r.end, sids, compare]);
@@ -165,7 +169,8 @@ export default function BiPage() {
       <div className="bi-scroll">
       {statusErr && <Notice tone="bad">{statusErr}</Notice>}
       {!status && !statusErr && <Card><Skeleton rows={4} /></Card>}
-      {status && (
+      {status && needsDates && <Notice tone="warn">部分店铺的业务日无法确定，请核对店铺或自选历史日期。</Notice>}
+      {status && !needsDates && (
         <div className="dsx-stack dsx-enter" key={tab + JSON.stringify(filter)}>
           {tab === "overview" && <OverviewTab filter={filter} tick={dataTick} stores={storeList} />}
           {tab === "sales" && <FocusTab filter={filter} tick={dataTick} stores={storeList} focus="sales" />}
@@ -429,7 +434,8 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [qDeb, setQDeb] = useState(q);
   useEffect(() => { const t = window.setTimeout(() => setQDeb(q.trim()), 300); return () => window.clearTimeout(t); }, [q]);
-  const tb = useLoad(() => biTable(filter, { dim, sort, desc, limit: 500, q: qDeb }), [filter, tick, dim, sort, desc, qDeb]);
+  const search = dim === "store" ? "" : qDeb;
+  const tb = useLoad(() => biTable(filter, { dim, sort, desc, limit: 500, q: search }), [filter, tick, dim, sort, desc, search]);
   const onSort = (k: string) => { if (k === sort) setDesc((d) => !d); else { setSort(k); setDesc(true); } };
   const [exporting, setExporting] = useState(false);
   const cols: Col[] = [
@@ -453,9 +459,9 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
                   <input className="dsx-input" placeholder="搜 ASIN / 标题" value={q} onChange={(e) => setQ(e.target.value)} />
                 </span>
               )}
-              <Button icon="download" disabled={exporting || tb.loading || !tb.data || q.trim() !== qDeb} onClick={async () => {
+              <Button icon="download" disabled={exporting || tb.loading || !tb.data || (dim !== "store" && q.trim() !== search)} onClick={async () => {
                 setExporting(true);
-                try { await saveUrl(biExportUrl(filter, dim, sort, qDeb), `经营分析-${dim}-${filter.start}_${filter.end}.csv`); }
+                try { await saveUrl(biExportUrl(filter, dim, sort, search, desc), `经营分析-${dim}-${filter.start}_${filter.end}.csv`); }
                 finally { setExporting(false); }
               }}>{exporting ? "导出中…" : "导出 CSV"}</Button>
             </>
@@ -463,7 +469,7 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
       {tb.data?.coverage?.reason && <div className="bi-detail-coverage"><CoverageNotice coverage={tb.data.coverage} stores={stores} /></div>}
       {tb.err && <div className="bi-pad"><Notice tone="bad">{tb.err}</Notice></div>}
       {tb.loading && !tb.data ? <div className="bi-pad"><Skeleton rows={6} /></div> : tb.data && (
-        tb.data.rows.length === 0 ? <EmptyState icon="search" title={qDeb ? `没有找到「${qDeb}」` : "这段时间没有数据"} desc={qDeb ? "试试 ASIN 的一部分，或者换个时间范围。" : "换一个时间范围，或者确认这几天已经同步完。"} /> : (
+        tb.data.rows.length === 0 ? <EmptyState icon="search" title={search ? `没有找到「${qDeb}」` : "这段时间没有数据"} desc={search ? "试试 ASIN 的一部分，或者换个时间范围。" : "换一个时间范围，或者确认这几天已经同步完。"} /> : (
           <>
             <BiTableView rows={tb.data.rows} dim={dim} sort={sort} desc={desc} onSort={onSort} restoreSortFocus={restoreSortFocus}
                          currency={tb.data.currency} compare={tb.data.coverage?.comparable ?? filter.compare} cols={cols} />
