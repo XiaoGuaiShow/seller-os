@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from app.core.security import require_user, require_user_info, require_admin
+from app.core.security import current_user, require_user, require_user_info, require_admin
 from app.services import agent_mcp
 from app.services import console_sessions
 from app.services import ivyea_agent_service as svc
@@ -621,7 +621,11 @@ def agent_mcp_delete(name: str, _admin: str = Depends(require_admin)) -> dict[st
 
 
 @router.get("/model/providers")
-def model_providers(refresh: str = "") -> dict[str, Any]:
+def model_providers(refresh: str = "", manage: bool = False) -> dict[str, Any]:
+    if manage:
+        if (current_user.get() or {}).get("role") != "admin":
+            raise HTTPException(403, "仅管理员可管理模型开关")
+        return _call(svc.model_providers, refresh, manage=True)
     return _call(svc.model_providers, refresh) if refresh else _call(svc.model_providers)
 
 

@@ -13,6 +13,7 @@ import {
 } from "./fields";
 import { loadCustomDataSources } from "../../../lib/dataSource";
 import Fold from "./Fold";
+import ModelAccess from "./ModelAccess";
 import { ConnStatusBar, StatusPill, checkedLabel } from "./ConnStatus";
 import AmazonSection from "./AmazonSection";
 import FeishuSection from "./FeishuSection";
@@ -174,13 +175,19 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
   const info = PROVIDERS.find((p) => p.id === provider);
   const [apiForm, setApiForm] = useState(false);
   const subscribed = !!(!apiForm && provider && !info && isAdmin);
-  const directory = useModelCatalog(subscribed);
+  const directory = useModelCatalog(isAdmin, true);
+  const managed = directory.management;
+  const ruleFor = (id: string) => managed.find(p => p.id === (directory.configAliases[id] || id));
+  const canConfigure = (id: string) => !managed.length || !!ruleFor(id)?.enabled;
+  const restricted = !!provider && (!canConfigure(provider) ||
+    ruleFor(provider)?.disabled_models.includes(model.trim() || info?.defaultModel || ""));
   const subscription = directory.providers.find(p => p.id === provider);
   const candidates = subscription?.models || [];
   const unavailable = !candidates.includes(model);
   const pending = directory.loading || !!directory.refreshing;
 
   const connect = async () => {
+    if (pending || restricted) return;
     if (!provider) { setMsg({ ok: false, text: "先选一家模型厂商" }); return; }
     if (subscribed) {
       if (!model || unavailable || pending) return;
@@ -238,7 +245,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
         }}>配置其他接口</button>
       </div> : <div className="hs-row2">
         <Field label={<><Tag kind="req">必填</Tag>模型厂商</>}>
-          <ProviderPicker value={provider} onChange={(id, def) => { setProvider(id); setModel(def); if (id !== "custom") setBaseUrl(""); }} />
+          <ProviderPicker allowed={canConfigure} value={provider} onChange={(id, def) => { setProvider(id); setModel(def); if (id !== "custom") setBaseUrl(""); }} />
         </Field>
         <Field label={<><Tag kind="req">必填</Tag>API Key</>}>
           <SecretInput value={apiKey} onChange={setApiKey} placeholder={info?.envVar || "API Key"} />
@@ -255,13 +262,20 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
           </Field>
         )}
       </div>}
-      <div className="hs-hint">此处配置 SellerAgent。其他智能体的账号和模型在「全局智能体」中单独管理。</div>
+      {restricted && <div role="alert" className="hs-hint">该服务或型号已关闭，请先在下方开关中启用。</div>}
+      <div className="hs-hint">主脑只可选择已启用的服务。新增接口请先在下方「服务商与模型开关」中启用，再配置连接。</div>
       <div className="cnx-actions">
-        <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy || subscribed && (model === vals.ivyea_agent_model || unavailable || pending)}>
+        <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy || pending || restricted || subscribed && (model === vals.ivyea_agent_model || unavailable)}>
           {subscribed ? "保存订阅模型" : busy ? "连接中…（真让模型回一句话）" : "连接"}
         </button>
         {msg && <span className={"hs-test-result " + (msg.ok ? "ok" : "err")}>{msg.text}</span>}
       </div>
+
+      {isAdmin && <Fold id="ai-model-access" title="服务商与模型开关"
+        summary={directory.loading ? "正在读取…" : "管理可用范围 · 已启用 " + managed.filter(r => r.enabled).length + " 项"}
+        nav={false} sub>
+        <ModelAccess rows={managed} loading={pending} error={directory.error} reload={() => void directory.load()} />
+      </Fold>}
 
       <Fold id="ai-agent" title="SellerAgent 服务" summary="服务地址 · 自动启动 · 访问认证" nav={false} sub>
         <Section title="SellerAgent 服务" keys={["ivyea_agent_url", "ivyea_agent_token", "ivyea_agent_auto_start"]}
@@ -298,7 +312,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
       {isAdmin && (
         <Fold id="ai-oauth" title="订阅登录" summary="Claude 订阅 · Codex · Gemini · Qwen · Copilot" nav={false} sub>
           <div className="hs-hint" style={{ marginBottom: 10 }}>
-            这几家不是填 API Key，而是走一次授权登录。登录后它们出现在任务台模型选择器的「已配置」分组里。
+            这几家不是填 API Key，而是走一次授权登录。登录并启用服务商后，可在任务台选择模型。
           </div>
           <SubscriptionLogin />
         </Fold>

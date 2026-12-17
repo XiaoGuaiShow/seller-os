@@ -198,6 +198,10 @@ export default function ModelPicker({
           )}
           {loading && providers.length === 0 && <div className="pop-note">正在取模型清单…</div>}
           {!loading && loadErr && <div className="pop-note bad" role="alert">{loadErr} <button type="button" onClick={() => void load()}>重试</button></div>}
+          {!loading && !loadErr && !query && chosen && (!chosenProvider || chosenProvider.disabled_models?.includes(chosen.model)) &&
+            <div className="pop-note bad" role="alert">之前选的模型已停用，请重新选择或跟随主脑。</div>}
+          {!loading && !loadErr && !query && !groups.ready.length &&
+            <div className="pop-note">暂无可选模型，请在系统配置中启用并连接服务。</div>}
           {groups.ready.map((g) => (
             <div key={g.p.id} className="pop-group">
               <div className="pop-hd">
@@ -237,7 +241,7 @@ export default function ModelPicker({
           {value && onSetDefault && (
             <button type="button" className={"pop-act" + (confirmDefault === value ? " sure" : "")} onClick={() => void doSetDefault()}
                     disabled={savingDefault || !chosenProvider || !providerKeyReady(String(chosenProvider.key_status || ""))
-                      || !!(chosenProvider.catalog_source && !chosenProvider.models?.includes(chosen?.model || ""))}
+                      || !chosenProvider.models?.includes(chosen?.model || "")}
                     title="把它设成主脑：对所有人和定时任务生效">
               {savingDefault ? "保存中…" : confirmDefault === value ? "确定？全局生效" : "设为主脑"}
             </button>

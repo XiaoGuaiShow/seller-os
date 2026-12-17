@@ -342,7 +342,9 @@ export const PROVIDERS: ProviderDef[] = [
 export function ProviderPicker({
   value,
   onChange,
+  allowed,
 }: {
+  allowed?: (id: string) => boolean;
   value: string;
   onChange: (id: string, defaultModel: string) => void;
 }) {
@@ -403,7 +405,9 @@ export function ProviderPicker({
               <span onClick={() => setOpen(false)} style={{ cursor: "pointer", color: "var(--t3)", display: "inline-grid" }} aria-label="关闭"><Icon name="x" size={16} /></span>
             </div>
             <div style={{ overflowY: "auto", WebkitOverflowScrolling: "touch", padding: 6 }}>
-              {PROVIDERS.map(p => {
+              {allowed && !PROVIDERS.some(p => allowed(p.id)) &&
+                <div className="hs-hint">请先在「服务商与模型开关」中启用需要的接口。</div>}
+              {PROVIDERS.filter(p => !allowed || allowed(p.id)).map(p => {
                 const isSel = value === p.id;
                 const isHover = hovered === p.id;
                 return (

@@ -6,6 +6,7 @@ import {
   type AgentId, type AgentRow, type GlobalAgentOverview, type ProbeResult, type SharedState,
 } from "../../../api/globalAgent";
 import { errText } from "../../../lib/errText";
+import { onAgentChanged } from "../../../lib/agentEvents";
 import { HS_FOLD_OPEN_EVENT } from "../../../lib/settingsNav";
 import Fold from "./Fold";
 
@@ -51,7 +52,10 @@ export default function AgentsSection({ onOverview }: {
       setErr(errText(e, "读取智能体失败"));
     }
   }, [loadShared, setData]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return onAgentChanged(() => void load());
+  }, [load]);
 
   const run = async (id: string, what: string, fn: () => Promise<void>) => {
     setBusy((b) => ({ ...b, [id]: what }));

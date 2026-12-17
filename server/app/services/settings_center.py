@@ -144,7 +144,35 @@ def _slot_endpoint(body: ModelCatalogBody, cfg: Dict[str, Any]) -> Dict[str, Any
 
 # ── 路由用的业务入口（路由函数体原样下沉）──────────────────────────────
 
+def _check_model_updates(updates: dict) -> dict:
+    from app.core.errors import ServiceError
+    from app.services import ivyea_agent_service as svc
+    from app.services.agent_backends import model_access
+    cfg = _hs.load()
+    if "model_access" in updates:
+        if len(updates) != 1:
+            raise ServiceError(400, "请单独保存模型开关。")
+        try:
+            directory = svc.model_providers(manage=True)
+        except svc.IvyeaAgentError as exc:
+            raise ServiceError(503, "暂时无法确认服务商，请刷新后重试。") from exc
+        if not directory.get("active") and model_access.saved_primary(cfg)[0]:
+            raise ServiceError(409, "无法核对运行中的主脑，请检查连接后重试。")
+        return {"model_access": model_access.protect_and_merge(
+            updates["model_access"], directory["management"], cfg)}
+    if _IVYEA_AGENT_SYNC_KEYS & updates.keys():
+        target = svc._agent_provider_payload({**cfg, **updates})
+        if target:
+            key = model_access.config_id(target["provider"])
+            # 首次接入允许选择新主脑。已有设置以后更换时必须先启用。
+            if model_access.saved_primary(cfg)[0] or cfg.get("model_access"):
+                svc.require_model(key, target.get("model", ""))
+    return updates
+
+
 async def patch_settings(body: SettingsPatch):
+    if "model_access" in body.settings or _IVYEA_AGENT_SYNC_KEYS & body.settings.keys():
+        body.settings = _check_model_updates(body.settings)
     updated = _hs.save(body.settings)
     # Sync data-source keys into Hermes config if any relevant key was touched.
     if _HERMES_SYNC_KEYS & body.settings.keys():
@@ -272,6 +300,11 @@ async def model_catalog(body: ModelCatalogBody):
                 "catalog": {"ok": False, "models": [], "source": "none",
                             "error": f"取模型清单失败：{exc}"}}
     catalog = result.get("catalog") if isinstance(result, dict) else None
+    if body.slot.strip().lower() == "agent" and isinstance(catalog, dict):
+        from app.services.agent_backends import model_access
+        key = model_access.config_id(payload["provider"])
+        _, hidden = model_access.rule(cfg, key, default=True)
+        catalog["models"] = [m for m in catalog.get("models") or [] if m not in hidden]
     return {"ok": bool(result.get("ok")) if isinstance(result, dict) else False,
             "error": (result or {}).get("error", ""),
             "catalog": catalog or {"ok": False, "models": [], "source": "none", "error": ""}}

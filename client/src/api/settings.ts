@@ -2,6 +2,7 @@ import { api } from "./client";
 import { announceAgentChanged, touchesAgentModel } from "../lib/agentEvents";
 
 export interface HubSettings {
+  model_access?: Record<string, import("./ivyeaAgentAdmin").ModelSwitch>;
   // 模型只有三槽：主脑 ivyea_agent_*、看图 vision_*、生图 image_*
   vision_provider: string;
   vision_model: string;

@@ -116,5 +116,24 @@ def test_primary_inventory_distinct_from_host(monkeypatch):
     monkeypatch.setattr(ivyea_agent_service, "request_json", get)
     d = ivyea_agent_service.model_providers()
     assert d["providers"][0]["models"] == ["actual", "builtin"]
-    assert d["providers"][1]["models"] == []
+    assert [row["id"] for row in d["providers"]] == ["source"]
     assert "private" not in repr(d)
+
+
+def test_local_switch_protects_dispatch_and_keeps_login(monkeypatch):
+    from app.core import hub_settings
+    cfg = {"model_access": {}}
+    monkeypatch.setattr(hub_settings, "load", lambda: cfg)
+    key = "local-antigravity"
+    raw = {key: {"installed": True, "login": True, "models": ["a", "b"]}}
+    monkeypatch.setattr(host_link, "read", lambda: raw)
+    backend = host.BACKENDS[key]
+    assert not backend.detect().ready and backend.detect().logged_in
+    with pytest.raises(AgentError, match="关闭"):
+        asyncio.run(backend.complete("test", "", 1, "a"))
+    cfg["model_access"][key] = {"enabled": True, "disabled_models": ["b"]}
+    monkeypatch.setattr(host, "agent_model", lambda k: "a")
+    assert backend.detect().ready and backend.detect().models == ["a"]
+    with pytest.raises(AgentError):
+        asyncio.run(backend.complete("test", "", 1, "b"))
+    assert raw[key]["login"] and raw[key]["models"] == ["a", "b"]

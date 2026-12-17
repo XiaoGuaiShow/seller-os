@@ -6,7 +6,7 @@ import { errText } from "../lib/errText";
 type Directory = Awaited<ReturnType<typeof ivyeaModelProviders>>;
 
 /** 缓存归服务端登录所有。重新打开、换号或从其他标签页回来时重新核对，忽略旧响应。 */
-export function useModelCatalog(enabled: boolean) {
+export function useModelCatalog(enabled: boolean, manage = false) {
   const [data, setData] = useState<Directory>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -26,9 +26,9 @@ export function useModelCatalog(enabled: boolean) {
         }
         if (sequence.current !== id) return;
         setData(prev => prev && ({ ...prev, providers: prev.providers?.map(p =>
-          p.id === row.id ? { ...p, models: catalog.models } : p) }));
+          p.id === row.id ? { ...p, models: catalog.models.filter(m => !p.disabled_models?.includes(m)) } : p) }));
       } else {
-        const next = await ivyeaModelProviders(row?.id);
+        const next = await ivyeaModelProviders(row?.id, manage);
         if (sequence.current !== id) return;
         if (!next.ok || !Array.isArray(next.providers)) throw new Error("读取模型清单失败，请稍后刷新。");
         setData(next);
@@ -41,7 +41,7 @@ export function useModelCatalog(enabled: boolean) {
     } finally {
       if (sequence.current === id) { setLoading(false); setRefreshing(""); }
     }
-  }, []);
+  }, [manage]);
 
   useEffect(() => {
     if (!enabled) { setData(undefined); setError(""); return; }
@@ -57,7 +57,8 @@ export function useModelCatalog(enabled: boolean) {
     };
   }, [enabled, load]);
 
-  return { providers: data?.providers ?? [], active: data?.active, loading, error, refreshing, refreshed, load };
+  return { management: data?.management ?? [], configAliases: data?.config_aliases ?? {},
+    providers: data?.providers ?? [], active: data?.active, loading, error, refreshing, refreshed, load };
 }
 
 export function catalogNote(p: IvyeaProvider) {
