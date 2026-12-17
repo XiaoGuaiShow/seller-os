@@ -1419,6 +1419,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
           { id: "orca:codex:current", label: "Codex · 当前", status: stale ? "error" : "ok", plan: "Pro",
             windows: stale ? [] : [win("weekly", "本周", 47, 115)], left_pct: stale ? null : 53, fetched_at: now - 60 },
           { id: "orca:codex:system", label: "Codex · 系统默认", status: "ok", plan: "Pro Max",
+            host_switch: synced === "manual" ? "1".repeat(32) : undefined,
             windows: [win("weekly", "本周", 74, 112)], left_pct: 26, fetched_at: now - 60 },
           { id: "orca:claude", label: "Claude Code", status: "no_quota", plan: "API Key", windows: [], left_pct: null },
         ] : []),

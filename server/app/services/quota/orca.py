@@ -1,12 +1,14 @@
-"""Orca 只读额度。宿主先筛选再传给容器，网页只合并展示，不参与账号、续跑和提醒。"""
+"""本机额度和可选的 Codex 手动切换。宿主机持有账号映射，不参与服务端续跑或提醒。"""
 from __future__ import annotations
 
 import json
 import math
 import os
 import re
+import socket
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -60,7 +62,7 @@ def _row(data):
     return row
 
 
-def export(data):
+def export(data, *, targets=None):
     """仅输出白名单。原始邮箱、账号标识、凭据来源、错误文本和任意模型名称不出宿主。"""
     if data.get("ok") is not True:
         raise ValueError("Orca unavailable")
@@ -69,7 +71,7 @@ def export(data):
     rows = {}
     src = limits.get("codex")
     if isinstance(src, dict) and src.get("status") != "unavailable":
-        rows.update(_codex_rows(data, src, limits.get("inactiveCodexAccounts") or []))
+        rows.update(_codex_rows(data, src, limits.get("inactiveCodexAccounts") or [], targets))
     for provider in ("antigravity", "claude"):
         src = limits.get(provider)
         if isinstance(src, dict) and src.get("status") != "unavailable":
@@ -79,7 +81,7 @@ def export(data):
     return rows
 
 
-def _codex_rows(data, src, inactive):
+def _codex_rows(data, src, inactive, targets=None):
     rows = {}
     active = (data.get("codex") or {}).get("activeAccountId")
     meta = src.get("usageMetadata") or {}
@@ -99,13 +101,20 @@ def _codex_rows(data, src, inactive):
         if isinstance(identity, dict) and (identity.get("accountId") or "codex-system-default") != uid:
             continue
         slot = "system" if uid == "codex-system-default" else str(i)
-        rows["codex:" + slot] = _row(other)
+        key = "codex:" + slot
+        rows[key] = _row(other)
+        if targets is not None:
+            targets[key] = uid
     return rows
 
 
 def _path() -> Path:
     from app.core.config import settings
     return Path(settings.data_dir) / "quota" / "orca.json"
+
+
+def _socket_path() -> Path:
+    return _path().with_name("codex-switch.sock")
 
 
 def store(rows):
@@ -128,7 +137,7 @@ def _card(key, row, now, offline):
     from .model import Snapshot, Window
 
     provider, _, slot = key.partition(":")
-    suffix = {"current": "当前", "system": "系统默认", "": ""}.get(slot, "其他 " + slot)
+    suffix = {"current": "当前", "system": "系统默认", "": ""}.get(slot, "账号 " + slot)
     label = _NAMES[provider] + (f" · {suffix}" if suffix else "")
     at = row.get("at")
     snap = Snapshot("orca:" + key, label, fetched_at=at if _number(at) else 0)
@@ -155,7 +164,15 @@ def _card(key, row, now, offline):
         if not snap.windows:
             snap.status, snap.error_kind = "error", "unavailable"
             snap.error = "本机暂无有效额度，等待更新"
-    return snap.to_dict()
+    card = snap.to_dict()
+    if slot and not offline:
+        if slot == "current" and row.get("system") is True:
+            card["account"] = "系统默认"
+        token = row.get("switch")
+        if (slot != "current" and isinstance(token, str) and re.fullmatch("[0-9a-f]{32}", token)
+                and _socket_path().is_socket()):
+            card["host_switch"] = token
+    return card
 
 
 def with_orca(view):
@@ -191,11 +208,91 @@ def with_orca(view):
     return {**view, "providers": cards + local}
 
 
+_switch_lock = threading.Lock()
+
+
+def switch_host(token: str):
+    """仅转发当前快照中的一次性选择码。没有在线接收者即失败，不落待执行指令。"""
+    from app.core.errors import ServiceError
+
+    if not _switch_lock.acquire(blocking=False):
+        raise ServiceError(409, "已有本机账号正在切换，请稍后刷新")
+    try:
+        cards = with_orca({"providers": []})["providers"]
+        match = next((p for p in cards if p.get("host_switch") == token), None)
+        if not match:
+            raise ServiceError(409, "本机账号已变化或同步已断开，请刷新后核对")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(22)
+            client.connect(str(_socket_path()))
+            client.sendall(token.encode("ascii"))
+            result = client.recv(1)
+        if result == b"S":
+            raise ServiceError(409, "本机账号已变化，请核对最新列表")
+        if result != b"Y":
+            raise ServiceError(409, "未确认切换结果，请核对本机当前账号")
+        return match["id"].split(":")[-1]
+    except OSError:
+        raise ServiceError(409, "本机连接已断开，切换结果未确认，请核对当前账号") from None
+    finally:
+        _switch_lock.release()
+
+
+def bridge():
+    """仅由宿主同步任务通过 docker exec 启用。私有套接字不对外监听，也不排队重放。"""
+    import fcntl
+    import select
+
+    path = _socket_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def exchange(request):
+        print(request, flush=True)
+        if not select.select([sys.stdin], [], [], 20)[0]:
+            raise TimeoutError
+        reply = json.loads(sys.stdin.buffer.readline(MAX_BYTES + 1))
+        store(reply["rows"])
+        return reply.get("result")
+
+    with path.with_suffix(".lock").open("a") as lock, socket.socket(socket.AF_UNIX) as listener:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        path.unlink(missing_ok=True)
+        listener.bind(str(path))
+        try:
+            path.chmod(0o600)
+            listener.listen(1)
+            exchange("sync")
+            while True:
+                ready = select.select([listener, sys.stdin], [], [], 60)[0]
+                if sys.stdin in ready:  # 宿主断开立即撤销切换入口
+                    return
+                if not ready:
+                    exchange("sync")
+                    continue
+                client, _ = listener.accept()
+                with client:
+                    client.settimeout(2)
+                    try:
+                        token = client.recv(32, socket.MSG_WAITALL)
+                    except OSError:
+                        continue
+                    if re.fullmatch(b"[0-9a-f]{32}", token):
+                        result = exchange(f"{token.decode('ascii')} {int(time.time())}")
+                        try:
+                            client.sendall({"ok": b"Y", "stale": b"S"}.get(result, b"N"))
+                        except OSError:
+                            pass  # 已完成读回，网页离开也不重放
+        finally:
+            path.unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
     # 原始输入只在宿主机内存中处理，异常时不打印数据或 traceback。
     try:
         if sys.argv[1:] == ["--export"]:
             print(json.dumps(export(json.load(sys.stdin)), allow_nan=False))
+        elif sys.argv[1:] == ["--bridge"]:
+            bridge()
         elif sys.argv[1:] == ["--store"]:
             store(json.loads(sys.stdin.buffer.read(MAX_BYTES + 1)))
         else:
