@@ -1,7 +1,7 @@
 // Listing 工作台 API 层：普通请求 + 后台 job（SSE 进度、轮询兜底）。
 // 自己一个 axios 实例：生图 / 抓取的请求很长，不能套公共实例的 30 秒超时。
 import axios from "axios";
-import type { Job, ProjectDetail, ProjectSummary, RefImages, ReviewInput, ReviewJob } from "../types/listing";
+import type { Job, ProjectDetail, ProjectSummary, RefImages } from "../types/listing";
 import { errText } from "../lib/errText";
 
 const api = axios.create({ baseURL: "/api/listing", withCredentials: true });
@@ -175,9 +175,3 @@ export function watchJob(jobId: string, onUpdate: (job: Job) => void): () => voi
   }
   return finish;
 }
-
-export const startReview = async (id: string, body: ReviewInput): Promise<ReviewJob> =>
-  (await api.post(`/projects/${id}/reviews`, body)).data;
-
-export const reviewHistory = async (id: string, offset: number): Promise<{ items: ReviewJob[]; more: boolean }> =>
-  (await api.get(`/projects/${id}/reviews`, { params: { offset } })).data;

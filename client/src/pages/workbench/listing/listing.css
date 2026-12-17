@@ -197,30 +197,3 @@
 .lst-ct-errors{margin-top:8px}
 .lst-insights{margin:8px 0}
 .lst-insights summary{cursor:pointer;color:var(--t2);font-size:var(--fs-105,13px);padding:4px 0}
-
-/* 当前子体审核，原稿与建议分别呈现。 */
-.lr-review{min-width:0;color:var(--t2);font-size:var(--fs-11);line-height:1.65;overflow-wrap:anywhere}
-.lr-review .lst-section-head{margin-bottom:0}
-.lr-review .lst-section-actions,.lr-images,.lr-history,.lr-sources,.lr-change,.lr-proof{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.lr-form,.lr-result,.lr-group,.lr-group article{display:grid;min-width:0;gap:10px}
-.lr-form,.lr-result,.lr-history{padding-top:12px}
-.lr-meta,.lr-quote,.lr-original,.lr-change{padding:8px 10px;border-radius:6px;background:var(--bg2)}
-.lr-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
-.lr-review summary{cursor:pointer;color:var(--t)}
-.lr-review summary+div{margin-top:6px}
-.lr-form label:not(.lr-confirm){display:grid;gap:4px;min-width:0}
-.lr-form input:not([type=checkbox]),.lr-history select{box-sizing:border-box;min-width:0;max-width:100%;padding:6px 8px;border:1px solid var(--b);background:var(--bg1);border-radius:5px;font:inherit;color:var(--t)}
-.lr-review .lst-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
-.lr-review textarea{width:100%;min-width:0}
-.lr-images{margin-top:6px}
-.lr-images button{padding:4px 6px;border:1px solid var(--b);border-radius:7px;font:inherit;color:var(--t);background:var(--bg1);cursor:pointer}
-.lr-images img,.lr-proof img{display:block;width:76px;height:72px;object-fit:contain}
-.lr-images button[aria-pressed=true]{outline:2px solid var(--acc);outline-offset:1px}
-.lr-proof>div{flex:1;min-width:150px}
-.lr-group article{gap:6px;border:1px solid var(--b);border-radius:8px;padding:12px}
-.lr-group[data-status="确认错误"]>b,.lr-review [role=alert]{color:var(--red)}
-.lr-group[data-status="待核对"]>b{color:var(--amber)}
-.lr-quote{border-left:3px solid var(--acc)}
-.lr-change{justify-content:space-between}
-.lr-change span{flex:1;min-width:130px}
-.lr-sources a{color:var(--acc);text-decoration:underline}

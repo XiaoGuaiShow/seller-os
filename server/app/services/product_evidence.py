@@ -147,15 +147,11 @@ def _original(repo: _Products, commit: str, row: dict, question: str) -> dict:
     return {"原件": source.source_url(repo.repo, commit, {"path": path}), "实际提取页": text}
 
 
-def _lookup(repo: _Products, question: str, *, exact: str = "") -> dict:
+def _lookup(repo: _Products, question: str) -> dict:
     commit = repo.head()
     index = repo.read(commit, _INDEX, 4_000_000).decode("utf-8-sig")
     rows = [json.loads(line) for line in index.splitlines() if line.strip()]
-    if exact:
-        hits = [row for row in rows if any(_norm(x) == _norm(exact)
-                for x in [row["model"], *row["identifiers"]])]
-    else:
-        hits = _matches(rows, question)
+    hits = _matches(rows, question)
     if len(hits) != 1:
         return {"待确认": "请确认唯一的完整型号和配置。尚未读取资料卡或原件。",
                 "候选型号": [r["model"] for r in hits]}
@@ -191,27 +187,13 @@ def attach(payload: dict, question: str) -> str:
     if not has_code:
         result = {"待确认": "请先询问完整产品型号和配置。尚未读取资料卡或原件。"}
     else:
-        result = _fetch(repo, directory, text)
+        try:
+            if not source.REPO.fullmatch(repo) or repo.split("/")[1] in (".", "..") or not directory:
+                raise ValueError("incomplete product source")
+            with tempfile.TemporaryDirectory(prefix="product-docs-") as tmp:
+                result = _lookup(_Products(repo, Path(directory), tmp), text)
+        except Exception as exc:
+            logger.warning("本轮产品资料不可用 (%s)", type(exc).__name__)
+            result = {"待确认": "本轮无法核实产品资料库，不能声称已查卡或原件。请说明缺口。"}
     payload["system"] = (payload.get("system") or "") + "\n\n" + _GUIDE + "\n" + json.dumps(result, ensure_ascii=False)
     return result.get("型号", "")
-
-
-def lookup_model(model: str, original: str = "") -> dict:
-    """审核按已确认的完整标识查卡，待审文字和图片不参与选款。"""
-    repo = os.getenv("SELLER_OS_PRODUCT_DOCS_REPO", "").strip()
-    directory = os.getenv("SELLER_OS_PRODUCT_DOCS_SSH_DIR", "").strip()
-    if not repo or not directory or not model.strip():
-        return {"待确认": "缺少完整型号或产品资料库连接。"}
-    return _fetch(repo, directory, _norm("原件 " + original) if original else "", exact=model)
-
-
-def _fetch(repo: str, directory: str, text: str, *, exact: str = "") -> dict:
-    try:
-        if not source.REPO.fullmatch(repo) or repo.split("/")[1] in (".", "..") or not directory:
-            raise ValueError("incomplete product source")
-        with tempfile.TemporaryDirectory(prefix="product-docs-") as tmp:
-            reader = _Products(repo, Path(directory), tmp)
-            return _lookup(reader, text, exact=exact)
-    except Exception as exc:
-        logger.warning("本轮产品资料不可用 (%s)", type(exc).__name__)
-        return {"待确认": "本轮无法核实产品资料库，不能声称已查卡或原件。请说明缺口。"}

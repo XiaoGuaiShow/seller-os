@@ -14,7 +14,6 @@ import logging
 import os
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Optional
 
@@ -122,17 +121,7 @@ def _parse_amazon_html(html_text: str) -> dict:
             if t and t not in bullets:
                 bullets.append(t)
 
-    result = {"title": title, "bullets": bullets[:5], "description": "", "imageUrls": images}
-    # 不把请求里的 ASIN 当成页面实际选中款。旧页面取不到的字段留空。
-    for tag in re.findall(r"<(?:input|link)\b[^>]{1,2048}>", html_text, re.I):
-        attrs = {k.lower(): v for k, _, v in re.findall(r"""\b([\w-]+)\s*=\s*(["'])(.*?)\2""", tag)}
-        if attrs.get("id") in ("ASIN", "parentASIN") and re.fullmatch(r"[A-Z0-9]{10}", attrs.get("value", "")):
-            result["selected_asin" if attrs["id"] == "ASIN" else "parent_asin"] = attrs["value"]
-        if attrs.get("rel") == "canonical":
-            canonical = re.search(r"/dp/([A-Z0-9]{10})(?:/|$|[?#])", attrs.get("href", ""))
-            if canonical:
-                result["canonical_asin"] = canonical[1]
-    return result
+    return {"title": title, "bullets": bullets[:5], "description": "", "imageUrls": images}
 
 
 async def _scrape_amazon_native(asin: str, marketplace: str, attempts: int = 5,
@@ -428,7 +417,6 @@ async def run_scrape(project_id: str, handle: Optional[JobHandle] = None) -> dic
     if image_urls:
         data["reference_images"] = image_urls
 
-    data["captured_at"] = time.time()
     data["scrape_source"] = (
         "native" if native_ok else
         "browser" if browser_ok else
