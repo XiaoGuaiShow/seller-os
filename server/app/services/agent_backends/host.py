@@ -4,7 +4,8 @@ from __future__ import annotations
 import asyncio
 from typing import AsyncIterator
 
-from app.core import audit, security
+from app.core import audit, hub_settings, security
+from . import model_access
 from . import host_link
 from .protocol import AgentError, Capabilities, Detection, TaskResult, TaskRequest, TextRequest, VisionRequest
 from .settings import agent_model
@@ -26,11 +27,20 @@ class HostBackend:
     def capabilities(self) -> Capabilities:
         return Capabilities(local_text=True)
 
+    def enabled_by_default(self, cfg: dict) -> bool:
+        return self.id in ("local-codex", cfg.get("global_agent"))
+
     def detect(self) -> Detection:
         row = host_link.read().get(self.id) or {}
-        models = row.get("models", [])
+        cfg = hub_settings.load()
+        enabled, hidden = model_access.rule(cfg, self.id, default=self.enabled_by_default(cfg))
+        models = [m for m in row.get("models", []) if m not in hidden] if enabled else []
         override = agent_model(self.id)
         message = row.get("problem", "") if row else _ERRORS["offline"]
+        if not enabled:
+            message = "已关闭，请在系统配置的 AI 模型中启用"
+        elif hidden and not override:
+            message = "已限制部分型号，请先指定一个已启用的本机模型"
         if not message and not models:
             message = "暂无可用模型目录"
         if not message and override and override not in models:

@@ -591,7 +591,7 @@ function AgentsTab() {
       <PresetsSection />
       <LocalCatalog rows={locals} />
       {loading ? <div className="skeleton line lg" /> : (
-      <Section title="SellerAgent 与模型服务商" sub={`${providers.length} 个 provider · 在「系统配置」里切换和填密钥`}>
+      <Section title="SellerAgent 与模型服务商" sub={`${providers.length} 个已启用服务商 · 在「系统配置 → AI 模型」中管理开关`}>
       {error && <div role="alert">{error} <button className="dsx-btn sm" onClick={() => void load()}>重试</button></div>}
       {active && (
         <div className="cap-active">
@@ -613,7 +613,9 @@ function AgentsTab() {
                 {/* 订阅登录（Codex / Claude 订阅 / Gemini CLI…）的取值是
                     authenticated[+refresh]，不是 configured。只认后者的话，
                     明明登录好了这里却不打标。 */}
-                {providerKeyReady(String(p.key_status || "")) && <span className="cap-tag">已配置</span>}
+                {p.key_status === "none" || p.key_status === "aws_sdk"
+                  ? <span className="cap-tag">连接未验证</span>
+                  : <span className="cap-tag">{providerKeyReady(String(p.key_status || "")) ? "已配置" : "待配置"}</span>}
               </div>
               <div className="cap-card-desc">
                 {shown.length

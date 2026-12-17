@@ -428,6 +428,13 @@ async def operate_reject(tid: str) -> Dict[str, Any]:
         raise ServiceError(status_code=400, detail=str(e)) from e
 
 
+async def operate_verify(tid: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return await lxo.verify_ticket(tid, body)
+    except lx.LingXingError as e:
+        raise ServiceError(status_code=400, detail=str(e)) from e
+
+
 async def operate_rollback(tid: str) -> Dict[str, Any]:
     try:
         return await lxo.rollback_ticket(tid, decided_by="human")

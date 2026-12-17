@@ -14,6 +14,7 @@ import { agentLabel } from "../../api/globalAgent";
 const STATUS_FILTERS: [string, string][] = [
   ["awaiting_human", "待确认"], ["reviewing", "复核中"], ["executed", "已执行"],
   ["pending_verification", "待核验"], ["rollback_failed", "回滚失败"],
+  ["verified_applied", "人工核验已生效"], ["verified_not_applied", "人工核验未生效"],
   ["review_rejected", "复核否决"], ["guardrail_blocked", "护栏拦截"], ["failed", "失败"],
 ];
 
@@ -34,6 +35,36 @@ function ttlMinutes(p: OpTtl): number {
 function actorLabel(actor: string) {
   return actor.replace(/^human-batch:/, "人工批量 · ").replace(/^human:/, "人工 · ")
     .replace(/^automation:/, "自动化 · ").replace(/^agent$/, "AI 助手");
+}
+
+function VerifyPending({ ticket, summary, busy, submit }: {
+  ticket: any; summary: string; busy: boolean; submit: (body: Record<string, string>) => void;
+}) {
+  const confirm = useConfirm();
+  const [outcome, setOutcome] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const action = ticket.result?.action === "rollback" ? "回滚" : ticket.result?.action === "execute" ? "执行" : "旧请求";
+  const label = outcome === "applied" ? "已生效" : "未生效";
+  async function verify() {
+    if (!outcome || !evidence.trim() || busy) return;
+    if (await confirm({
+      title: "确认人工核验结论",
+      message: [summary, action + " · " + label, evidence.trim(),
+        "已核对领星记录中的店铺、对象、时间和请求。结案后不能修改，不会重发或自动回滚。"].join("\n"),
+      confirmText: "确认结案", danger: true,
+    })) submit({ outcome, evidence: evidence.trim(), updated_at: ticket.updated_at });
+  }
+  return <div className="lxt-block">
+    <div className="lxt-block-hd">人工核验 · {action}</div>
+    <p>请核对领星操作日志或原始回执。只看当前值无法确认本次请求是否生效。依据不足请保持待核验。</p>
+    <Select<string> value={outcome} onChange={setOutcome} options={[
+      { value: "", label: "选择核验结论" }, { value: "applied", label: action + "已生效" },
+      { value: "not_applied", label: action + "未生效" },
+    ]} />
+    <input className="dsx-input" aria-label="核验依据" value={evidence} maxLength={500}
+      placeholder="日志时间、回执编号及核对结果，请勿填写密钥" onChange={e => setEvidence(e.target.value)} />
+    <Button disabled={!outcome || !evidence.trim() || busy} onClick={verify}>登记核验结果</Button>
+  </div>;
 }
 
 export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
@@ -94,7 +125,8 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   useEffect(() => {
     if (!sel || !["reviewing", "executing", "pending_verification", "awaiting_human"].includes(sel.status)) return;
     const fresh = tickets.find(t => t.id === sel.id);
-    if (fresh && fresh.status !== sel.status) void openTicket(sel.id, true);
+    if (fresh && (fresh.status !== sel.status ||
+        (sel.status === "pending_verification" && fresh.updated_at !== sel.updated_at))) void openTicket(sel.id, true);
   }, [tickets]);
 
   /* 从「优化建议」跳转过来时，自动打开刚生成的工单 */
@@ -477,6 +509,14 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                   </div>
                 )}
                 {sel.error && <Notice tone={sel.status === "pending_verification" ? "warn" : "bad"}>{sel.error}</Notice>}
+                {sel.status === "pending_verification" && <VerifyPending key={sel.id + sel.updated_at} ticket={sel}
+                  busy={busy} summary={decisionLine(sel)} submit={body => act(sel.id, "verify", body, "已登记人工核验结果")} />}
+                {sel.result?.verification && <div className="lxt-block">
+                  <div className="lxt-block-hd">{sel.result.action === "rollback" ? "回滚" : "请求"} · {sel.status_label}</div>
+                  <div>核验人 {actorLabel(sel.result.verification.actor)} · {fmtTs(sel.result.verification.verified_at)}</div>
+                  <div>核验依据：{sel.result.verification.evidence}</div>
+                  <div>原始提示：{sel.result.verification.original_error}</div>
+                </div>}
               </div>
 
               <div className="lxt-d-foot">
@@ -486,7 +526,7 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                 </div>
                 <div className="lxt-d-foot-end">
                   {sel.status === "awaiting_human" && <>
-                    {!active && <span className="lxt-need">要先开启写操作开关</span>}
+                    {!active && <span className="lxt-need">可只读预览，执行需开启写操作</span>}
                     <Button onClick={() => act(sel.id, "reject", {}, "已驳回")} disabled={busy}>驳回</Button>
                     <Button onClick={() => act(sel.id, "confirm", { dry_run: true })} disabled={busy}>预览请求</Button>
                     <Button kind="primary" onClick={async () => { if (await confirm({ title: "确认执行写操作", message: `将真实写入领星。\n${decisionLine(sel)}\n确定执行？`, confirmText: "确认执行", danger: true, icon: "⚠" })) act(sel.id, "confirm", { dry_run: false }, "已执行"); }} disabled={busy || !active}>确认执行</Button>
