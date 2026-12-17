@@ -66,7 +66,7 @@ STEPS: List[Dict[str, Any]] = [
     {"id": "bi_sync", "lane": "sync", "kind": "flag", "name": "经营分析同步", "flag": "bi_sync_enabled",
      "desc": "每天把领星的销售、广告、利润存到本机。", "requires": ["lingxing"], "when": "每天", "link": "/bi"},
     {"id": "cockpit_sync", "lane": "sync", "kind": "flag", "name": "广告看板预热", "flag": "cockpit_sync_enabled",
-     "desc": "后台提前取好广告报表，我的店铺打开就有数。", "requires": ["lingxing"], "when": "每 30 分钟", "link": "/store"},
+     "desc": "先备齐常用日期和环比，再分批更新近 60 天的 SP、SB、SD 日报和月汇率。看板直接读本地。", "requires": ["lingxing"], "when": "每 30 分钟", "link": "/store?tab=ads"},
 ]
 STEP_BY_ID = {s["id"]: s for s in STEPS}
 TEMPLATE_NAMES = {s["template"]["name"]: s["id"] for s in STEPS if s.get("template")}

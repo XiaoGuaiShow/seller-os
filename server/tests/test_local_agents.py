@@ -24,7 +24,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(host_link, "root", lambda: tmp_path)
     monkeypatch.setattr(host, "agent_model", lambda k: "")
     monkeypatch.setattr(host.audit, "record", lambda *a, **k: None)
-    monkeypatch.setitem(worker.BASE, "_account", lambda *a: {})
+    monkeypatch.setitem(worker.BASE, "_account", lambda *a, **kw: {})
     monkeypatch.setattr(worker, "query", lambda *a: pytest.fail("real CLI"))
     token = security.current_user.set({"role": "admin"})
     yield
@@ -68,7 +68,7 @@ def test_installed_not_logged_in_never_saved(monkeypatch):
 @pytest.mark.parametrize("name", ["codex", "claude", "antigravity"])
 def test_worker_verifies_identity_and_choice_before_dispatch(monkeypatch, name):
     state = ["one"]
-    monkeypatch.setattr(worker, "discover", lambda k, data:
+    monkeypatch.setattr(worker, "discover", lambda k, data, **kw:
                         (dict(installed=True, login=True, models=["valid"]), tuple(state)))
     calls = []
     monkeypatch.setattr(worker, "execute", lambda *args: calls.append(args) or {"text": "ok"})
@@ -86,7 +86,7 @@ def test_worker_verifies_identity_and_choice_before_dispatch(monkeypatch, name):
 
 def test_fixed_command_and_stdin(tmp_path):
     assert worker.valid(["x", "--x", "x", "a;echo", "ok[1m]", "hello world"]) == ["x", "ok[1m]"]
-    for name in worker.NAMES:
+    for name in ("claude", "codex"):
         argv, env, data = worker.command(name, (worker.BASE["SYSTEM"],), "test", "user-content", str(tmp_path))
         assert "user-content" not in repr(argv) and data == b"user-content"
         assert not any(key.endswith("KEY") for key in env)
@@ -209,7 +209,7 @@ def test_text_session_owner_model_and_restrictions(directory, monkeypatch, tmp_p
     monkeypatch.setattr(turns, "_session_dir", lambda sid: str(tmp_path / sid))
     payload = {"model": "text/local-antigravity:One", "message": "x"}
     for field, value in (("approval", "auto"), ("goal_mode", True), ("attachments", ["file"]), ("skill", "a")):
-        with pytest.raises(AgentError, match="纯文本"):
+        with pytest.raises(AgentError, match="移除附件"):
             turns.prepare({**payload, field: value}, "alice")
     p = turns.prepare(payload, "alice")
 
@@ -266,3 +266,125 @@ def test_directory_independent_and_primary_protected(directory, monkeypatch):
     security.current_user.set({"role": "employee"})
     with pytest.raises(ivyea_agent_service.IvyeaAgentUnavailable):
         ivyea_agent_service.model_providers()
+
+
+@pytest.fixture
+def desktop(tmp_path, monkeypatch):
+    folder = tmp_path / "orca/workspaces/SellerOS-Antigravity"
+    folder.mkdir(mode=0o700, parents=True)
+    monkeypatch.setattr(worker, "NODE", tmp_path)
+    monkeypatch.setattr(worker, "ENTRY", tmp_path / "stub.js")
+    worker.ENTRY.touch()
+    return folder
+
+
+@pytest.mark.parametrize("case", [
+    "success", "terminal", "wrong_folder", "wrong_agent", "previous", "wrong_session",
+    "shared", "fenced", "mismatch", "shortened", "more", "failed", "timeout", "cancel",
+])
+def test_desktop_text_only_once(case, desktop, monkeypatch):
+    sid = "00000000-0000-0000-0000-000000000001"
+    rid = "00000000-0000-0000-0000-000000000002"
+    target = "orca_session_id:" + sid
+    sent = []
+    reads = []
+    text = "只答 OK\n测试 $(false) --now"
+
+    def call(folder, end, control, *args, **kw):
+        assert folder == desktop
+        if args[0] == "launch":
+            assert args[1:] == ("--worktree", "path:" + str(folder), "--surface", "chat",
+                               "--agent", "antigravity", "--model", "gemini-4-neon")
+            return dict(outcome=dict(kind="terminal" if case == "terminal" else "structured", sessionId=sid),
+                        receipt=dict(mode="structured"), worktreeId="id::" + ("bad" if case == "wrong_folder" else str(folder)))
+        if args[0] == "read":
+            assert args[1] == target
+            reads.append(1)
+            entries = [dict(kind="message", role="user", text=text if case != "mismatch" else "other"),
+                       dict(kind="message", role="assistant", text="OK", shortened=case == "shortened")]
+            if case == "more":
+                entries.append(dict(kind="message", role="user", text="next"))
+            return dict(kind="chat", source="chat", orcaSessionId=sid, limited=False,
+                        agent="other" if case == "wrong_agent" else "antigravity",
+                        entries=entries if sent or case == "previous" else [])
+        if args[0] == target:
+            assert reads and args == (target,) and kw == {"text": text}
+            sent.append(1)
+            return dict(status="accepted", receipt=dict(requestId=rid, orcaSessionId=rid if case == "wrong_session" else sid))
+        assert args[:3] == ("wait", rid, "--timeout")
+        if case == "timeout":
+            raise TimeoutError
+        if case == "cancel":
+            raise InterruptedError
+        return dict(status="fenced" if case == "fenced" else "done", requestId=rid, orcaSessionId=sid,
+                    turn="shared" if case == "shared" else "own", outcome="failed" if case == "failed" else "success")
+
+    monkeypatch.setattr(worker, "chat_call", call)
+    result = worker.execute("antigravity", (), "gemini-4-neon", text, 30, None)
+    if case == "success":
+        assert result == {"text": "OK"}
+    else:
+        assert result == {"error": {"timeout": "chat_timeout", "cancel": "cancelled"}.get(case, "chat")}
+    assert len(sent) == (0 if case in ("terminal", "wrong_folder", "wrong_agent", "previous") else 1)
+
+
+def test_desktop_private_folder_required(desktop, monkeypatch):
+    assert worker.chat_workspace() == desktop
+    desktop.chmod(0o755)
+    with pytest.raises(ValueError):
+        worker.chat_workspace()
+    desktop.chmod(0o700)
+    (desktop / "unexpected").touch()
+    with pytest.raises(ValueError):
+        worker.chat_workspace()
+    assert worker.execute("antigravity", (), "x", "text", 5, None, []) == {"error": "changed"}
+
+
+def test_desktop_stdin_and_cancel(desktop, monkeypatch):
+    import time
+    reader, writer = os.pipe()
+    try:
+        fake = desktop.parent / "echo"
+        fake.write_text("#!/bin/sh\ncat\n")
+        fake.chmod(0o700)
+        monkeypatch.setattr(worker, "NODE", fake)
+        popen = worker.subprocess.Popen
+        calls = []
+
+        def capture(argv, **kw):
+            assert "private-message" not in repr(argv) and "private-message" not in repr(kw["env"])
+            assert argv[1:3] == ["-e", worker.SEND] and argv[-1] == "orca_session_id:test"
+            assert kw["cwd"] == desktop and "shell" not in kw
+            calls.append(1)
+            return popen(argv, **kw)
+
+        monkeypatch.setattr(worker.subprocess, "Popen", capture)
+        args = (desktop, time.monotonic() + 3, reader, "orca_session_id:test")
+        result = worker.chat_call(*args, text='{"ok":true,"result":{"message":"private-message"}}')
+        assert result == {"message": "private-message"}
+        os.write(writer, b"x")
+        with pytest.raises(InterruptedError):
+            worker.chat_call(*args, text="private-message")
+        assert len(calls) == 1
+    finally:
+        os.close(reader)
+        os.close(writer)
+
+
+def test_preflight_failure_never_starts_or_replays(monkeypatch):
+    import subprocess
+    request = dict(action="text", agent="local-antigravity", prompt="a", model="chosen", timeout=30)
+    worker_instance = worker.Worker()
+    monkeypatch.setattr(worker, "execute", lambda *a: pytest.fail("unexpected dispatch"))
+    calls = []
+
+    def timeout(*args, **kw):
+        calls.append(kw)
+        raise subprocess.TimeoutExpired("fake", 15)
+
+    monkeypatch.setattr(worker, "discover", timeout)
+    assert worker_instance.handle(request, None) == {"error": "catalog_timeout"}
+    assert calls == [{"sending": True}]
+    monkeypatch.setitem(worker.BASE, "_account", timeout)
+    assert worker_instance.handle(request, None) == {"error": "account_check"}
+    assert calls[1:] == [{"timeout": 10}]

@@ -228,7 +228,7 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
         </div>
       )}
       {subscribed ? <div>
-        <Field label={`SellerAgent · ${subscription?.label || provider}`} hint="使用服务端订阅，与文本智能体的账号分开管理。">
+        <Field label={`SellerAgent · ${subscription?.label || provider}`} hint="使用服务端订阅，与直连智能体的账号分开管理。">
           <select className="hs-input" aria-label="SellerAgent 订阅模型" value={model} disabled={pending || !candidates.length}
             onChange={e => { setModel(e.target.value); setMsg(null); }}>
             {unavailable && <option disabled value={model}>{directory.loading ? "正在读取订阅模型…" :
@@ -272,8 +272,8 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
       </div>
 
       {directory.textAgents.length > 0 && <div className="local-catalog">
-        <b>文本智能体</b>
-        <div className="hs-hint">可在任务台、悬浮助手和 AI 分析中选择。仅处理文本，不能设为 SellerAgent 主脑。</div>
+        <b>直连智能体</b>
+        <div className="hs-hint">任务台和悬浮助手可按来源对话或生图，AI 分析只接收文字。不能设为 SellerAgent 主脑。</div>
         {directory.textAgents.map(p => <details key={p.id}>
           <summary>{p.label} · {catalogNote(p)}</summary>
           <div className="lx-chips">{p.models?.map(m => <code key={m}>{m}</code>)}</div>

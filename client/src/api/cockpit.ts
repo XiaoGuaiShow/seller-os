@@ -155,6 +155,9 @@ type AdsSummary = Omit<Metrics, "spend" | "sales"> & {
 
 export interface AdsBoard {
   generated_at: string;
+  data_from: string | null;
+  data_to: string | null;
+  cache_stale?: boolean;
   source: string;
   currency: string;
   exchange: {
@@ -188,18 +191,33 @@ export interface AdsBoard {
 }
 
 export async function fetchAdsBoard(opts: {
-  sids?: string; days?: number; top?: number; force?: boolean; currency?: AdsCurrency;
+  sids?: string; days?: number; top?: number; currency?: AdsCurrency;
+  force?: boolean;
   adType?: AdScope; signal?: AbortSignal; onContinue?: () => void;
 } = {}) {
-  // 仅在服务端确认已缓存新的完整日报时续取。失败、限流和主动刷新均不重试。
-  for (let page = 0; page < 40; page++) {
-    const { data, status } = await api.get<AdsBoard>("/cockpit/ads", {
-      params: { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25, force: opts.force ?? false,
-        currency: opts.currency, ad_type: opts.adType, sliced: !opts.force },
-      signal: opts.signal, timeout: 300000,
+  const params = { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25,
+    currency: opts.currency, ad_type: opts.adType };
+  const url = "/cockpit/ads";
+  if (!opts.force) {
+    const { data } = await api.get<AdsBoard | { scope?: never }>(url, {
+      params: { ...params, preview: true }, signal: opts.signal, timeout: 60000,
     });
-    if (status !== 202) return data;
-    if (opts.force) break;
+    return data.scope ? data : null;
+  }
+  // 只有手动刷新才跨店重读全期。仅在服务端已缓存完整日报的 202 后续取。
+  let since: string | undefined;
+  for (let page = 0; page < 64; page++) {
+    const { data, status } = await api.get<AdsBoard | { since: string }>(url, {
+      params: { ...params, force: true, sliced: true, since }, signal: opts.signal, timeout: 300000,
+    });
+    if (status !== 202 && "scope" in data) {
+      if (data.totals && (!data.data_from || !data.data_to)) throw new Error("未收到领星取数时间，请确认看板服务已更新。");
+      return data;
+    }
+    if (status !== 202 || !("since" in data) || !data.since || (since && data.since !== since)) {
+      throw new Error("本轮广告核对无法继续，请刷新。");
+    }
+    since = data.since;
     opts.onContinue?.();
   }
   throw new Error("广告日报尚未取全，请缩短日期范围或稍后刷新。");
@@ -295,6 +313,7 @@ export interface CockpitStatus {
   fast_lane: { enabled: boolean; max_pct: number; require_human: boolean };
   sync: {
     enabled: boolean; interval_minutes: number; days: number;
+    ads_ready_at?: string | null; ads_ready_days?: number | null;
     last_started_at: string | null; last_finished_at: string | null;
     age_minutes: number | null; last_result: any; running: boolean;
   };

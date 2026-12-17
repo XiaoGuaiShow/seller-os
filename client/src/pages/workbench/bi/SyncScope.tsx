@@ -29,14 +29,90 @@ function PreviewDays({ days, stores }: { days: StoreDay[]; stores: BiStore[] }) 
   );
 }
 
-export function CoverageNotice({ coverage, stores }: { coverage: BiCoverage; stores: BiStore[] }) {
+export function syncLabel(status: BiStatus) {
+  const currency = status.currency === "USD" ? "美元" : "人民币";
+  if (status.connection.ok === false) return "领星连接异常，同步暂停";
+  if (status.progress.running) return currency + "数据同步中";
+  if (!status.lingxing_configured || !status.lingxing_enabled) return "领星数据源未启用";
+  if (status.progress.last_error) return "上轮同步遇到问题";
+  return status.enabled ? "等待自动同步" : "自动同步未开启";
+}
+
+function estimate({ started_at, done, total }: BiStatus["progress"]) {
+  const elapsed = Date.now() / 1000 - started_at;
+  if (total && done >= total) return "正在收尾";
+  if (!done || !started_at || !Number.isFinite(elapsed) || elapsed <= 0) return "正在估算剩余时间";
+  const seconds = elapsed * (total - done) / done;
+  return seconds < 60 ? "预计本轮剩余不到 1 分钟" : `预计本轮还需约 ${Math.ceil(seconds / 60)} 分钟`;
+}
+
+// 完整度只看查询范围内各店的逐日状态。仓库的最晚日期不代表前面的日期已补齐。
+function DateCoverage({ coverage }: { coverage: BiCoverage }) {
+  const byDay = new Map<string, boolean>();
+  for (const { day, state } of coverage.days) {
+    if (day) byDay.set(day, byDay.get(day) !== false && state === "complete");
+  }
+  if (!byDay.size) return null;
+  const dates = [...byDay.keys()].filter((d) => byDay.get(d)).sort();
+  const last = dates.at(-1);
+  return (
+    <span className="bi-date-coverage" title={dates.length ? "已完整日期 " + dates.join("、") : undefined}>
+      <span>已完整 {dates.length}/{byDay.size} 天</span>
+      {last && <> · <span>最新完整日 <time dateTime={last}>{last}</time></span></>}
+    </span>
+  );
+}
+
+function SyncProgress({ status, coverage }: { status: BiStatus; coverage?: BiCoverage }) {
+  const p = status.progress;
+  const failed = p.failed?.length ?? 0;
+  const percent = p.total > 0 ? Math.floor(100 * p.done / p.total) : null;
+  return (
+    <section className="bi-sync-progress" aria-label="同步进度">
+      <div className="bi-sync-line" role="status">
+        <strong>{p.trigger === "manual" ? "手动同步" : "自动同步"}{percent !== null && ` ${percent}%`}</strong>
+        {p.total > 0 ? <span>本轮已处理 {p.done}/{p.total} 个店铺日</span> : <span>正在核对店铺和日期</span>}
+        {failed > 0 && <span className="bi-sync-failed">成功 {p.done - failed} · 失败 {failed}</span>}
+        <span className="bi-sync-eta">{estimate(p)}</span>
+      </div>
+      <progress aria-label="本轮已处理店铺日" value={p.total ? p.done : undefined} max={p.total || 1} />
+      {coverage && <div className="bi-sync-line">
+        {coverage.days.length > 0 && <span>所选范围 <DateCoverage coverage={coverage} /></span>}
+        <span>{coverage.available ? "数据自动刷新" : "数据入库后自动刷新"}</span>
+        {coverage.available > 0 && coverage.reason && <span>{coverage.reason}</span>}
+      </div>}
+    </section>
+  );
+}
+
+export function CoverageNotice({ coverage, status }: { coverage: BiCoverage; status: BiStatus }) {
+  const { stores, progress } = status;
+  if (progress.running && status.connection.ok !== false) {
+    return <SyncProgress status={status} coverage={coverage} />;
+  }
+  if (coverage?.reason && !coverage.available && status.enabled && status.lingxing_configured &&
+      status.lingxing_enabled && status.connection.ok !== false && !progress.last_error &&
+      !coverage.days.some((d) => d.state === "failed")) {
+    return <section className="bi-sync-progress" role="status">
+      <div className="bi-sync-line">
+        <strong>所选范围尚无 {status.currency} 数据</strong>
+        <DateCoverage coverage={coverage} />
+      </div>
+      <span>最近 {status.backfill_days} 天的数据会分批同步，入库后图表自动刷新。
+        {coverage.days.some((d) => d.state === "other_currency") && "也可以切回原币种查看已有记录。"}
+      </span>
+    </section>;
+  }
   if (!coverage?.reason) return null;
   const { reason, days, previous_gaps: gaps } = coverage;
   const missing = days.filter((d) => d.state !== "complete");
   const affected = [...new Set((missing.length ? missing : gaps).map((d) => d.sid))];
   const names = affected.slice(0, 2).map((sid) => stores.find((s) => s.sid === sid)?.name || "#" + sid);
   return (
-    <Notice tone="warn">{reason}
+    <Notice tone="warn">
+      {progress.last_error && !progress.running && <>上轮同步异常{progress.total > 0 && <>，失败 {progress.failed?.length ?? 0} 个店铺日，未执行 {progress.total - progress.done} 个</>} · </>}
+      {coverage.complete < coverage.total && <DateCoverage coverage={coverage} />}
+      {reason}
       {names.length > 0 && <> · {names.join("、")}{affected.length > names.length && <>等 {affected.length} 家店</>}</>}
     </Notice>
   );
@@ -100,7 +176,7 @@ function ScopePreview({ status, filter, onStart, busy, setBusy }: ScopeProps & {
   const again = read.filter((d) => d.last_success).length;
   return (
     <div className="bi-scope">
-      {p.running ? <Notice>{p.scope ? `同步中 · ${p.done}/${p.total} 个店铺日` : "自动同步进行中，请稍后再试。"}</Notice>
+      {p.running ? <SyncProgress status={status} />
         : <>
           {same && <Notice tone={failed || p.last_error ? "warn" : "good"}>
             上轮成功 {p.done - failed} · 失败 {failed}（保留旧值 {p.retained?.length ?? 0}） · 未执行 {p.total - p.done}

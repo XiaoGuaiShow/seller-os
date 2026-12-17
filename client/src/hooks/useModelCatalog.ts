@@ -64,7 +64,7 @@ export function useModelCatalog(enabled: boolean, manage = false) {
 }
 
 export function catalogNote(p: IvyeaProvider) {
-  if (p.text_only) return ["仅文本", p.account, (p.models?.length || 0) + " 个模型"].filter(Boolean).join(" · ");
+  if (p.text_only) return [p.native_image ? "对话 · 生图" : "对话", p.account, (p.models?.length || 0) + " 个模型"].filter(Boolean).join(" · ");
   if (p.catalog_warning) return p.catalog_warning;
   if (!p.catalog_source) return "";
   return `${p.catalog_source === "live" ? "实时获取" : "最近获取"} · ${p.models?.length || 0} 个模型`;
@@ -75,7 +75,7 @@ export function useBusinessModels() {
   const { allProviders } = useModelCatalog(true);
   return allProviders.flatMap(p => {
     if (!providerKeyReady(String(p.key_status || ""))) return [];
-    const source = [p.label || p.id, p.text_only && "仅文本", p.account].filter(Boolean).join(" · ");
+    const source = [p.label || p.id, p.text_only && "对话", p.account].filter(Boolean).join(" · ");
     return (p.models || []).map(model => ({
       value: (p.text_only ? p.id : "model/" + p.id) + ":" + model,
       label: model, sub: source,

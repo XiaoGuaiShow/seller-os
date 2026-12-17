@@ -177,6 +177,8 @@ export type ManagedProvider = IvyeaProvider & ModelSwitch & {
 
 export type IvyeaProvider = {
   text_only?: boolean;
+  /** 当前直连账号可使用该来源的内置生图工具。 */
+  native_image?: boolean;
   account?: string;
   disabled_models?: string[];
   id: string;

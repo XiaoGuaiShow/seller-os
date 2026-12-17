@@ -18,7 +18,33 @@ from .settings import agent_model
 
 _ERRORS = {"busy": "智能体正在处理其他请求，请稍后再试", "changed": "账号或模型已变化，请重新探测",
            "timeout": "智能体响应超时，未重试", "failed": "调用失败，请核对登录、模型和可用额度",
+           "account_check": "发送前无法确认账号，尚未提交请求。请检查桌面端连接",
+           "catalog_check": "发送前读取模型目录失败，尚未提交请求。请刷新模型列表",
+           "catalog_timeout": "发送前读取模型目录超时，尚未提交请求。请稍后刷新模型列表",
+           "generation": "生图工具没有返回成功结果，请先检查该来源的生成记录",
+           "unsupported": "当前来源没有可用的生图工具，请重新检查该来源",
+           "chat": "未能确认独立会话的回复，请检查桌面端会话和授权。未自动重发",
+           "chat_timeout": "等待超时，桌面端会话可能仍在运行，请先核对再决定是否重发",
            "offline": "文本服务未连接", "large": "内容过长，请缩短后再试"}
+
+
+# 仅展示和记录固定分类，不能把 CLI 错误原文、图片或账号信息传给网页及审计。
+_IMAGE_ERRORS = {
+    **{key: _ERRORS[key] for key in ("busy", "changed", "timeout", "account_check",
+                                    "catalog_check", "catalog_timeout", "generation", "unsupported")},
+    "offline": "本机生图连接中断，请核对结果，未自动重试",
+    "network": "Codex 与服务端的连接中断，未自动重试",
+    "login": "Codex 登录校验失败，请检查 Mac 上当前账号的登录状态",
+    "model": "当前账号无法使用所选型号，请检查已启用的型号",
+    "limit": "Codex 返回用量或频率限制，请查看当前账号的额度提示",
+    "tool": "本机 Codex 不支持所需的命令或生图工具，请检查 CLI 版本",
+    "rejected": "Codex 拒绝了本次请求，请检查图片和提示词",
+    "large": "图片或请求过大，请压缩后再提交",
+    "missing": "会话已结束，但未找到本次唯一的新图片，请核对本机生成结果",
+    "invalid": "返回的图片未通过 PNG 校验，未保存",
+    "cli": "Codex 命令未正常完成，未自动重试",
+    "failed": "执行器未返回具体原因，未自动重试",
+}
 
 
 def allowed() -> bool:
@@ -61,7 +87,7 @@ class HostBackend:
         return Detection(self.id, self.label, installed=bool(row.get("installed")), logged_in=row.get("login"),
                          model=override or "", account=row.get("account", ""), models=models,
                          capabilities=self.capabilities(), ready=not message and bool(row.get("login")),
-                         problem=message, notice="仅文本 · 使用当前账号 · 不执行文件操作")
+                         problem=message, notice=row.get("notice") or "使用当前账号，普通对话不执行文件操作。")
 
     async def complete(self, prompt: str, system: str, timeout: float, model: str = "") -> str:
         if not allowed():
@@ -74,7 +100,7 @@ class HostBackend:
         body = {"action": "text", "agent": self.id, "key": item.get("key"), "model": chosen,
                 "prompt": prompt, "system": system, "timeout": min(300, max(1, int(timeout)))}
         try:
-            reply = await asyncio.wait_for(host_link.request(body), body["timeout"] + 12)
+            reply = await asyncio.wait_for(host_link.request(body), body["timeout"] + 38)
         except asyncio.TimeoutError:
             reply = {"error": "timeout"}
         except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
@@ -82,11 +108,20 @@ class HostBackend:
         except ValueError:
             reply = {"error": "large"}
         text = reply.get("text", "").strip()
-        audit.record("agents", "local.text", target=self.id + "/" + (chosen or "default"),
+        code = reply.get("error")
+        audit.record("agents", "local.text", detail={"reason": code} if code in _ERRORS else None, target=self.id + "/" + (chosen or "default"),
                      outcome="ok" if text else "failed")
         if not text:
             raise AgentError(self.id, _ERRORS.get(reply.get("error"), _ERRORS["failed"]), kind="unavailable")
         return text
+
+    async def draw(self, prompt: str) -> bytes:
+        """只用本次对话选定的来源和型号，不查全局生图设置，也不传对话历史。"""
+        try:
+            target = image_target(self)
+            return await generate_png(target, prompt, [], backend=self)
+        except ServiceError as exc:
+            raise AgentError(self.id, str(exc), kind="unavailable") from exc
 
     async def generate(self, req: TextRequest) -> AsyncIterator[str]:
         yield await self.complete(req.prompt, req.system, req.timeout)
@@ -136,34 +171,38 @@ def text_directory() -> list[dict]:
         # 默认型号未设或失效时，仍允许明确选取未被关闭的型号。
         if not det.ready and not backend.for_model(det.models[0]).detect().ready:
             continue
-        result.append({"id": TEXT_PREFIX + key, "label": backend.label, "text_only": True,
+        image = (host_link.read().get(key) or {}).get("image") is True
+        result.append({"native_image": image, "id": TEXT_PREFIX + key, "label": backend.label, "text_only": True,
                        "account": det.account, "models": det.models, "model_count": len(det.models),
                        "key_status": "valid", "default_model": det.model if det.ready else ""})
     return result
 
 
-def image_target() -> dict[str, str]:
+def image_target(backend: HostBackend | None = None) -> dict[str, str]:
     """只允许已启用的本机执行端。临时身份码不返回网页，不写入配置。"""
     if not allowed():
-        raise ServiceError(403, "本机 Codex 生图仅对管理员开放")
-    backend = BACKENDS["local-codex"]
+        raise ServiceError(403, "生图仅对管理员开放")
+    backend = backend or BACKENDS["local-codex"]
     row = host_link.read().get(backend.id) or {}
-    if row.get("image") is False:
+    if backend.id == "local-codex" and row.get("image") is False:
         raise ServiceError(503, "本机 Codex 当前为按量计费登录，请切换到订阅账号")
-    if not row.get("key") or not row.get("image"):
+    if row.get("image") is not True:
+        raise ServiceError(503, backend.label + " 生图未连接，请检查当前账号和执行器")
+    if not row.get("key"):
         raise ServiceError(503, "本机生图未连接，请启动或更新 Mac 上的本机执行器")
     det = backend.detect()
     if not det.ready:
-        raise ServiceError(503, det.problem or "请检查本机 Codex 登录和模型设置")
+        raise ServiceError(503, det.problem or "请检查当前账号和模型设置")
     return {"agent": backend.id, "key": row["key"], "model": det.model or ""}
 
 
-async def generate_png(target: dict[str, str], prompt: str, refs: list[str]) -> bytes:
-    if image_target() != target:
+async def generate_png(target: dict[str, str], prompt: str, refs: list[str], *,
+                       backend: HostBackend | None = None) -> bytes:
+    if image_target(backend) != target:
         raise ServiceError(409, "本机账号或模型已变化，请重新提交")
     body = {**target, "action": "image", "prompt": prompt, "refs": refs, "timeout": 240}
     try:
-        reply = await asyncio.wait_for(host_link.request(body), 265)
+        reply = await asyncio.wait_for(host_link.request(body), 280)
     except asyncio.TimeoutError:
         reply = {"error": "timeout"}
     except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
@@ -177,11 +216,10 @@ async def generate_png(target: dict[str, str], prompt: str, refs: list[str]) -> 
         ok = not reply.get("error")
     except (ValueError, TypeError, OSError, SyntaxError, Image.DecompressionBombError):
         ok = False
+    error = reply.get("error") or "invalid"
+    reason = error if isinstance(error, str) and error in _IMAGE_ERRORS else "failed"
     audit.record("agents", "local.image", target=target["agent"] + "/" + (target["model"] or "default"),
-                 outcome="ok" if ok else "failed")
+                 outcome="ok" if ok else "failed", detail=None if ok else {"reason": reason})
     if not ok:
-        messages = {**_ERRORS, "offline": "本机生图连接中断，请核对结果，未自动重试",
-                    "missing": "未找到本次会话唯一的新图片，请核对本机生成结果",
-                    "large": "图片或提示词过大，请压缩后再提交"}
-        raise ServiceError(502, "本机 Codex 生图失败：" + messages.get(reply.get("error"), _ERRORS["failed"]))
+        raise ServiceError(502, BACKENDS[target["agent"]].label + " 生图失败：" + _IMAGE_ERRORS[reason])
     return raw

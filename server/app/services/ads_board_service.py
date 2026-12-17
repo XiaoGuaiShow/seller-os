@@ -32,6 +32,7 @@ from app.core import hub_settings as _hs
 from app.services import lingxing_data as _data
 from app.services import lingxing_advice as advice
 from app.services import lingxing_service as _gw
+from app.services.lingxing_data import CacheMiss
 
 logger = logging.getLogger("seller_os.services.ads_board")
 
@@ -42,11 +43,21 @@ MAX_HOURLY_CAMPAIGNS = 12
 DEFAULT_CURRENCY = "USD"
 DEFAULT_AD_TYPE = "all"
 AD_TYPES = ("sp", "sb", "sd")
+BOARD_MAX_DAYS = 30
 CampaignKey = tuple[int, str, str]
 
 
 class BoardWarming(Exception):
     """本次已缓存完整日报，网页可在下一次请求中继续读取。"""
+
+
+def board_ttl(age: int) -> int:
+    """按店铺业务日分层。巡检和搜索词等仍使用各自的读取策略。"""
+    if age <= 1:
+        return 30 * 60
+    if age <= 7:
+        return 2 * 3600
+    return 6 * 3600 if age <= 14 else 24 * 3600
 
 
 SEVERITY_ORDER = {"crit": 0, "warn": 1, "info": 2}
@@ -99,8 +110,8 @@ def _pct_change(now: float, before: float) -> Optional[float]:
     return float(round((now - before) / before * 100, 1))
 
 
-async def _stores(sids: Optional[List[int]]) -> tuple:
-    return await _data.campaign_stores(sids, caller="ads_board")
+async def _stores(sids: Optional[List[int]], *, preview: bool = False, force: bool = False) -> tuple:
+    return await _data.campaign_stores(sids, caller="ads_board", cache_only=preview, force=force)
 
 
 def _month_rates(body: dict, month: str) -> dict[str, Decimal]:
@@ -129,52 +140,79 @@ def _month_rates(body: dict, month: str) -> dict[str, Decimal]:
     return rates
 
 
-async def _load_rates(account: str, month: str, force: bool) -> dict[str, Decimal]:
+async def _load_rates(account: str, month: str, force: bool, *, preview: bool = False,
+                      since: Optional[datetime] = None, stamps: Optional[list[str]] = None) -> dict[str, Decimal]:
     dataset = "ads.currency_month"
     scope = {"erp_account": account, "date": month}
     key = _data._params_hash(dataset, scope)
-    cached = None if force else _data._cache_get(dataset, key, 3600)
-    if cached:
+    cached = None if force else _data._cache_get(dataset, key, 365 * 86400 if preview else 3600)
+    if cached and (since is None or datetime.fromisoformat(cached["synced_at"]) >= since):
         try:
-            return _month_rates(cached["payload"], month)
+            rates = _month_rates(cached["payload"], month)
+            if stamps is not None:
+                stamps.append(cached["synced_at"])
+            return rates
         except ValueError:
             pass
+    if preview:
+        raise CacheMiss
     try:
         body = await _gw.call_openapi_read("/erp/sc/routing/finance/currency/currencyMonth",
                                           {"date": month}, read_account=account, caller="ads_board")
         rates = _month_rates(body, month)
     except (_gw.LingXingError, TimeoutError, ValueError):
-        if force:
+        if force or since is not None:
             # 主动刷新已失败，下次切换币种不能悄悄恢复到旧的「我的汇率」。
             _data._cache_put(dataset, key, scope, None)
         raise
-    _data._cache_put(dataset, key, scope, body if rates else None)
+    synced = _data._cache_put(dataset, key, scope, body if rates else None)
+    if stamps is not None and synced:
+        stamps.append(synced)
     return rates
 
 
 class _BoardFX:
     """同一次看板请求中，各店和两个窗口共享所属账号同月的同一份汇率。"""
 
-    def __init__(self, currency: str, force: bool):
+    def __init__(self, currency: str, force: bool, *, preview: bool = False, since: Optional[datetime] = None,
+                 warming: bool = False):
         self.currency = currency
         self.force = force
+        self.preview = preview
+        self.since = since
+        self.warming = warming
+        self.stamps: list[str] = []
         self.tables: dict[tuple, dict] = {}
         self.used: dict[tuple, dict] = {}
         self.missing: dict[str, set] = {"current": set(), "previous": set()}
 
     async def factor(self, store: dict, day: str, period: str, rows: list, paused: set) -> Optional[Decimal]:
         source, account, month = store["currency"], store["erp_account"], day[:7]
-        if source == self.currency or not any(_f(r["cost"]) or _f(r["sales"]) for r in rows):
+        if not self.warming and (source == self.currency or not any(_f(r["cost"]) or _f(r["sales"]) for r in rows)):
             return Decimal(1)
         key = (account, month)
         if key not in self.tables:
             try:
-                self.tables[key] = {} if account in paused else await _load_rates(account, month, self.force)
+                self.tables[key] = {} if account in paused else await _load_rates(
+                    account, month, self.force, preview=self.preview, since=self.since, stamps=self.stamps)
+                if self.warming:
+                    scope = {"erp_account": account, "date": month}
+                    ds = "ads.currency_month"
+                    if not _data._cache_get(ds, _data._params_hash(ds, scope), 3600):
+                        raise _gw.LingXingError("汇率未写入缓存")
+            except CacheMiss:
+                self.tables[key] = {}
             except (_gw.LingXingError, TimeoutError, ValueError):
                 logger.warning("广告汇率读取失败：%s %s", account, month)
+                if self.since is not None or self.warming:
+                    raise _gw.LingXingError(f"{month} 领星汇率读取失败，本轮核对未完成") from None
                 self.tables[key] = {}
         rates = self.tables[key]
         label = store.get("erp_account_name") or ("主账号" if account == "main" else account)
+        if self.warming:
+            needed = {source, "USD", "CNY"} - rates.keys()
+            if needed:
+                raise _gw.LingXingError(f"{label} {month} 缺少领星汇率 {'、'.join(sorted(needed))}")
         missing = [code for code in (source, self.currency) if code not in rates]
         if missing:
             self.missing[period].update(f"{label} · {month} · {code}" for code in missing)
@@ -210,7 +248,10 @@ def _summary(bucket: dict, missing_rates: bool) -> dict:
 
 
 async def _reports(store: dict, now: datetime, days: int, force: bool, paused: set,
-                   types: tuple[str, ...] = ("sp",), deadline: Optional[float] = None) -> tuple:
+                   types: tuple[str, ...] = ("sp",), deadline: Optional[float] = None, *,
+                   preview: bool = False, since: Optional[datetime] = None,
+                   stamps: Optional[list[str]] = None, warming: bool = False,
+                   stale: Optional[set] = None) -> tuple:
     """同一站点各类型均完整才纳入当天。今日数据仅用于 SP 预算进度。"""
     today = _data.campaign_today(store, now)
     periods = {"today": {}, "current": {}, "previous": {}}
@@ -220,7 +261,7 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
         day = (today - timedelta(days=age)).isoformat()
         period = "today" if not age else "current" if age <= days else "previous"
         daily = []
-        required = types if age else tuple(t for t in types if t == "sp")
+        required = types if age or warming else tuple(t for t in types if t == "sp")
         if not required:
             continue
         for kind in required:
@@ -228,11 +269,27 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
             if store["erp_account"] in paused:
                 gaps.append({**gap, "reason": "账号限流，已停止本轮读取"})
                 break
-            result = await _data.campaign_day(store, day, ttl=_data.campaign_ttl(age),
-                                              force=force and age <= 1, ad_type=kind)
+            ttl = board_ttl(age) if warming or preview else _data.campaign_ttl(age)
+            try:
+                result = await _data.campaign_day(store, day, ttl=ttl, force=force and age <= 1, ad_type=kind,
+                                                  caller="cockpit_sync" if warming else "ads_board",
+                                                  cache_only=preview, since=since)
+            except CacheMiss:
+                if age:
+                    raise
+                gaps.append({**gap, "reason": "今日预算进度还未同步"})
+                break
+            if result.get("stale"):
+                if not age:
+                    gaps.append({**gap, "reason": "今日预算进度已过期"})
+                    break
+                if stale is not None:
+                    stale.add(store["sid"])
             if result.get("limited"):
                 paused.add(store["erp_account"])
             if not result["complete"]:
+                if since is not None or warming:
+                    raise _gw.LingXingError(f"{store['name']} {day} {kind.upper()} {result['reason']}，本轮核对未完成")
                 gap["reason"] = result["reason"]
                 if result.get("prior"):
                     old = result["prior"]
@@ -243,19 +300,25 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
                 gaps.append(gap)
                 break
             rows = result["rows"]
+            if age and stamps is not None and result.get("synced_at"):
+                stamps.append(result["synced_at"])
             if rows:
                 pid = str(rows[0]["profile_id"])
                 if profile and profile != pid:
+                    if since is not None or preview or warming:
+                        raise _gw.LingXingError(f"{store['name']} 跨日或跨类型广告账号不一致")
                     gaps.append({**gap, "reason": "跨日或跨类型广告账号不一致"})
                     break
                 profile = pid
-                daily.extend({**row, "ad_type": kind} for row in rows)
+                if age or kind == "sp":
+                    daily.extend({**row, "ad_type": kind} for row in rows)
             # 一次只在整批已核齐后让出请求，缓存命中或读取失败不触发续取。
             if deadline and not result["cached"] and time.monotonic() >= deadline and not gaps:
                 # 缓存写入是尽力而为。未保存时不能让客户端循环重取相同日报。
                 dataset = f"{kind}_campaign_report.complete"
                 key = _data._params_hash(dataset, result["scope"])
-                if not _data._cache_get(dataset, key, _data.campaign_ttl(age)):
+                saved = _data._cache_get(dataset, key, _data.campaign_ttl(age))
+                if not saved or saved["synced_at"] < result["synced_at"]:
                     raise _gw.LingXingError("广告日报未能缓存，请稍后重试")
                 raise BoardWarming
         else:
@@ -375,21 +438,26 @@ def _anomalies(camp: Dict[str, Any], cfg: Dict[str, Any],
 async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 force: bool = False, top: int = 25,
                 caller: str = "cockpit", currency: str = DEFAULT_CURRENCY,
-                ad_type: str = "sp", deadline: Optional[float] = None) -> Dict[str, Any]:
-    """网页入口显式传入范围。仅依赖 SP 的内部巡检和定时任务保留原范围。"""
+                ad_type: str = "sp", deadline: Optional[float] = None,
+                preview: bool = False, since: Optional[datetime] = None,
+                refresh_stores: bool = False) -> Dict[str, Any]:
+    """网页和预热显式指定广告类型，原有巡检保持 SP 范围。"""
+    warming = caller == "cockpit_sync"
     types = AD_TYPES if ad_type == "all" else (ad_type,)
     if any(kind not in AD_TYPES for kind in types):
         raise ValueError("无效的广告类型")
     if not _gw.is_master_enabled():
         raise _gw.LingXingError("领星集成未启用（总开关关闭）")
     days = max(1, min(int(days), 60))
-    stores, skipped = await _stores(sids)
+    stores, skipped = await _stores(sids, preview=preview, force=refresh_stores)
     cfg = _cfg()
     now = datetime.now(timezone.utc)
 
     if len(stores) == 1:
         currency = next(iter(stores.values()))["currency"]
-    fx = _BoardFX(currency, force)
+    fx = _BoardFX(currency, force, preview=preview, since=since, warming=warming)
+    stamps: list[str] = []
+    stale: set[int] = set()
     totals, prev_totals = _summary_bucket(), _summary_bucket()
     campaign_spend: dict[CampaignKey, Decimal] = {}
     store_spend: dict[int, Decimal] = {}
@@ -411,7 +479,8 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     for sid, store in stores.items():
         problems: List[str] = []
         until = None if any(missing.values()) or paused else deadline
-        periods, gaps = await _reports(store, now, days, force, paused, types, until)
+        periods, gaps = await _reports(store, now, days, force, paused, types, until,
+                                       preview=preview, since=since, stamps=stamps, warming=warming, stale=stale)
         for gap in gaps:
             missing[gap["period"]].add(sid)
         coverage.append({"sid": sid, "store": store["name"], "marketplace": store["code"],
@@ -436,8 +505,15 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
             if kind not in active_types or store["erp_account"] in paused:
                 continue
             try:
-                configs[kind] = await _data.ad_config(store, f"{kind}_campaigns", "ads_board", force=force)
+                configs[kind] = await _data.ad_config(
+                    store, f"{kind}_campaigns", "cockpit_sync" if warming else "ads_board",
+                    force=force, cache_only=preview, since=since)
+            except CacheMiss:
+                # 活动名称和设置不参与金额，预览缺配置时仍可展示完整报表。
+                continue
             except _gw.LingXingError as exc:
+                if warming:
+                    raise _gw.LingXingError(f"{store['name']} {kind.upper()} 活动列表未核齐。{exc}") from exc
                 problems.append(f"{kind.upper()} 活动列表未核齐。{exc}")
         campaigns_by_store[sid] = sum(map(len, configs.values()))
         cutoff = (_data.campaign_today(store, now) - timedelta(days=lag)).isoformat()
@@ -553,8 +629,17 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     totals_d = _summary(totals, bool(fx.missing["current"]))
     prev_d = _summary(prev_totals, bool(fx.missing["previous"]))
     money_comparable = comparable and not any(fx.missing.values())
+    stamps.extend(fx.stamps)
+    if (since is not None or warming) and any(
+            _data.campaign_today(s, datetime.now(timezone.utc)) != _data.campaign_today(s, since or now)
+            for s in stores.values()):
+        raise _gw.LingXingError("核对期间店铺已跨日，请刷新当前日期范围")
     return {
         "generated_at": now.isoformat(),
+        "data_from": min(stamps, default=None),
+        "data_to": max(stamps, default=None),
+        "cache_stale": bool(stale or (preview and any(
+            (now - datetime.fromisoformat(ts)).total_seconds() > 3600 for ts in fx.stamps))),
         "source": "lingxing",
         "currency": currency,
         "exchange": {"months": list(fx.used.values()),

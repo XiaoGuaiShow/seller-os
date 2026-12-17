@@ -151,7 +151,7 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
     }
     setOverride(source ? { sid: source === textAgent ? sessionId : "", value } : undefined);
     if (!source) input.setModelPick(value);
-    else notify("info", "仅发送对话文本，使用当前账号额度。不调用工具或读取工作区。");
+    else notify("info", "使用所选来源的账号和额度。支持生图时可点击「生图」，工具权限以该来源为准。");
   };
   const { send, pendingTopRef } = useSendTurn({
     session, live, notify, composer, setComposer, modelPick, modelSwitchable, agentTakesAttachments,

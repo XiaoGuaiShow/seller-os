@@ -2875,6 +2875,12 @@ button.af-line:hover{background:var(--bg2)}
 .cc-bar-right{container:composer-actions / inline-size;gap:8px;flex:1 1 110px;justify-content:flex-end}
 .cc-bar-right .mp-wrap{min-width:32px;flex:0 1 auto}
 .cc-bar-right .cc-chip-model{min-width:0}
+.cc-bar-right:has(.cc-chip-draw){flex-basis:174px}
+.cc-bar-right .cc-chip-draw{flex:none}
+.cc-bar-right .cc-chip-draw[aria-pressed="true"]{color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+@container composer-actions (width < 174px){
+  .cc-chip-draw .cc-chip-label{display:none}
+}
 @container composer (width < 640px){
   .cc-bar-left{gap:4px}
   .cc-bar-right{gap:6px;flex-basis:76px}

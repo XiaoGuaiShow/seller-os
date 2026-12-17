@@ -69,7 +69,7 @@ export default function ModelAccess({ rows, loading, error, reload }: {
         return <div className="ma-row" key={p.id} data-service={p.id}>
           <div className="ma-head">
             <div><strong>{name}</strong>{p.protected && <span className="ma-current">{p.local ? "全局" : "主脑"}</span>}
-              <small>{connection(p)} · {p.local ? "仅文本" : "SellerAgent"}</small></div>
+              <small>{connection(p)} · {p.local ? "直连智能体" : "SellerAgent"}</small></div>
             <label><input type="checkbox" role="switch" aria-label={"启用 " + name} checked={enabled}
               disabled={busy || p.protected} onChange={e => edit(p, { enabled: e.target.checked, disabled_models: off })} />
               {enabled ? "已启用" : "已关闭"}</label>

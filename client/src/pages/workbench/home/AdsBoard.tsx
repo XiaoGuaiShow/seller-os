@@ -2,7 +2,7 @@ import { groupedStoreOptions } from "../../../lib/storeGroups";
 import { useFabAvoid } from "../../../lib/fabPosition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  fetchAdsBoard, fetchHourly,
+  fetchAdsBoard, fetchCockpitStatus, fetchHourly, type CockpitStatus,
   type AdsBoard as AdsBoardData, type AdsCurrency, type AdScope, type AdjustIntent, type Campaign,
   type HourlyResult,
 } from "../../../api/cockpit";
@@ -35,9 +35,13 @@ function pct(v: number | null | undefined, digits = 1): string {
   return `${(v * 100).toFixed(digits)}%`;
 }
 
-function hhmm(iso: string): string {
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+function readWindow(from: string, to: string): string {
+  const format = (iso: string) => new Date(iso).toLocaleString("zh-CN", {
+    month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+  const a = format(from), b = format(to);
+  if (a === b) return a;
+  return a + "–" + (a.slice(0, 5) === b.slice(0, 5) ? b.slice(-5) : b);
 }
 
 function num(v: number | null | undefined, digits = 0): string {
@@ -74,9 +78,10 @@ function HourChart({ result, names }: { result: HourlyResult; names?: Record<str
 const SEV_TONE: Record<string, InsightTone> = { crit: "bad", warn: "warn", info: "info" };
 const SEV_IMPACT: Record<string, string> = { crit: "影响大", warn: "留意", info: "提醒" };
 
-function CampaignRow({ c, showTools, onAdjust, onHourly }: {
+function CampaignRow({ c, showTools, cached, onAdjust, onHourly }: {
   c: Campaign;
   showTools: boolean;
+  cached: boolean;
   onAdjust: (intent: AdjustIntent, label: string, unit: string) => void;
   onHourly: (c: Campaign) => void;
 }) {
@@ -119,7 +124,7 @@ function CampaignRow({ c, showTools, onAdjust, onHourly }: {
           <td className="ads-actions" data-fab-avoid="column">
             {isSp ? <>
               <Button size="sm" kind="ghost" icon="report" onClick={() => onHourly(c)}>小时</Button>
-              <Button size="sm" disabled={!c.daily_budget} onClick={() => onAdjust({
+              <Button size="sm" disabled={cached || !c.daily_budget} onClick={() => onAdjust({
                 op_type: "campaign_budget", sid: c.sid, target_id: c.campaign_id,
                 target_name: c.name, cur_value: c.daily_budget,
                 new_value: c.daily_budget,
@@ -147,7 +152,7 @@ function CampaignRow({ c, showTools, onAdjust, onHourly }: {
                   {c.anomalies.map(a => (
                     <InsightCard key={a.code} tone={SEV_TONE[a.severity] || "info"} impact={SEV_IMPACT[a.severity]}
                       title={a.label} detail={a.detail}
-                      actions={isSp && a.intent && (
+                      actions={!cached && isSp && a.intent && (
                         <Button size="sm" kind="primary" onClick={() => onAdjust(a.intent!, a.label, "")}>
                           按建议调整 → {a.intent.new_value}
                         </Button>
@@ -204,6 +209,10 @@ function ReportGaps({ board }: { board: AdsBoardData }) {
 export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
   const avoidActions = useFabAvoid();
   const [board, setBoard] = useState<AdsBoardData | null>(null);
+  const [source, setSource] = useState<"local" | "manual" | "stale">("local");
+  const [sync, setSync] = useState<CockpitStatus["sync"] | null>(null);
+  const seenSync = useRef<string | null | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [days, setDays] = useState(7);
@@ -229,32 +238,47 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
    *    顶部 KPI 还是全部店铺的数（以前就是这样，选了店 KPI 不变）；
    *  · 活动表是全局 top 25，前端过滤会把这家店排在 25 名以外的活动全丢掉。
    */
-  const load = (force = false) => {
+  const load = (manual = false, background = false) => {
     const id = ++request.current;
     pending.current?.abort();
     pending.current = new AbortController();
-    setContinuing(false); setAllIssues(false);
-    setBoard(null); setHourly(null); setDrawer(null); setHourlyBusy(false);
+    setContinuing(false); setRefreshing(manual);
+    if (!background) {
+      setAllIssues(false); setHourly(null); setDrawer(null); setHourlyBusy(false);
+      if (!manual) { setBoard(null); setSource("local"); }
+    }
     setLoading(true); setError("");
-    fetchAdsBoard({ days, force, currency, adType, sids: store === "all" ? "" : String(store),
+    const accept = (b: AdsBoardData | null) => {
+      if (id !== request.current) return;
+      if (!b) {
+        if (background && board) throw new Error("本地数据尚未取全");
+        return;
+      }
+      if (!b.scope.ad_type || (adType && b.scope.ad_type !== adType) || b.scope.days !== days ||
+          (store !== "all" && (b.scope.sids.length !== 1 || b.scope.sids[0] !== store))) {
+        throw new Error("未收到所选范围的广告报表，请确认看板服务已更新。");
+      }
+      if (b.scope.store_count > 1 && (!b.exchange || !b.currency || (currency && b.currency !== currency))) {
+        throw new Error("未收到指定币种的广告汇总，请确认看板服务已更新。");
+      }
+      setBoard(b);
+      setSource(b.cache_stale ? "stale" : manual ? "manual" : "local");
+      if (store === "all") {
+        setStores((b.coverage ?? b.by_store).map(s => ({ sid: s.sid, store: s.store, marketplace: s.marketplace })));
+      }
+    };
+    fetchAdsBoard({ days, currency, adType, sids: store === "all" ? "" : String(store),
+      force: manual,
       signal: pending.current.signal, onContinue: () => { if (id === request.current) setContinuing(true); } })
-      .then(b => {
+      .then(accept)
+      .catch(e => {
         if (id !== request.current) return;
-        if (!b.scope.ad_type || (adType && b.scope.ad_type !== adType)) {
-          setError("未收到所选类型的广告报表，请确认看板服务已更新。");
-          return;
-        }
-        if (b.scope.store_count > 1 && (!b.exchange || !b.currency || (currency && b.currency !== currency))) {
-          setError("未收到指定币种的广告汇总，请确认看板服务已更新。");
-          return;
-        }
-        setBoard(b);
-        if (store === "all") {
-          setStores((b.coverage ?? b.by_store).map(s => ({ sid: s.sid, store: s.store, marketplace: s.marketplace })));
-        }
+        setError(errText(e, "加载失败"));
+        setSource("stale");
       })
-      .catch(e => { if (id === request.current) setError(errText(e, "加载失败")); })
-      .finally(() => { if (id === request.current) setLoading(false); });
+      .finally(() => {
+        if (id === request.current) { setLoading(false); setRefreshing(false); }
+      });
   };
 
   useEffect(() => {
@@ -262,6 +286,38 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
     return () => { request.current++; pending.current?.abort(); };
   }, [days, store, currency, adType]);
 
+  // 只看本机预热状态。每个完成时间最多读取一次，后台标签页不轮询。
+  useEffect(() => {
+    let closed = false, checking = false;
+    const check = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const { sync: current } = await fetchCockpitStatus();
+        if (!closed) setSync(current);
+      } catch { /* 状态接口不可用时仍可查看本地日报。 */ }
+      finally { checking = false; }
+    };
+    void check();
+    const timer = window.setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      closed = true; window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sync || loading || drawer || hourlyBusy) return;
+    const previous = seenSync.current;
+    seenSync.current = sync.ads_ready_at ?? null;
+    if (previous !== undefined && sync.ads_ready_at && previous !== sync.ads_ready_at &&
+        (sync.ads_ready_days ?? 0) >= days) load(false, true);
+  }, [sync, loading, drawer, hourlyBusy, days]);
+
+  const syncFailed = source !== "manual" && sync?.enabled && !sync.running &&
+    (sync.last_result?.ads_ok ?? sync.last_result?.ok) === false;
+  const cached = source === "stale" || refreshing || !!syncFailed;
   const campaigns = board?.by_campaign ?? [];
   const showTools = campaigns.some(c => c.ad_type === "sp");
   const campaignNames = useMemo(() => Object.fromEntries(
@@ -354,14 +410,29 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
           {showDetails && <Button size="sm" kind="ghost" onClick={() => setShowNotes(v => !v)}>
             {showNotes ? "收起说明" : "投放说明"}{skipped.length ? ` · 已跳过 ${skipped.length} 店` : ""}
           </Button>}
-          {board?.generated_at && !loading && <span className="ads-asof">更新于 {hhmm(board.generated_at)}</span>}
-          <Button icon="regenerate" onClick={() => load(true)} disabled={loading}>{loading ? "刷新中…" : "刷新"}</Button>
+          {board?.data_from && board.data_to && (
+            <span className="ads-asof" role="status" title="本期、环比期日报和汇率的实际取数时间">
+              {cached ? "缓存" : source === "manual" ? "领星取数" : "本地同步"} · {readWindow(board.data_from, board.data_to)}
+            </span>
+          )}
+          <Button icon="regenerate" onClick={() => load(true)} disabled={loading}>{refreshing ? "核对中…" : "刷新"}</Button>
         </div>
       </div>
 
       <LingXingGate error={error} />
+      {!loading && syncFailed && <Notice tone="warn">
+        上次预热未完成。{sync?.last_result?.error} {board ? "仍显示上次缓存。" : ""}
+      </Notice>}
+      {cached && board && !loading && !syncFailed && <Notice tone="warn">
+        {error ? "本轮核对未完成" : "部分数据已过期"}，仍显示上次缓存。请稍后刷新。
+      </Notice>}
+      {!loading && !board && !error && <Notice tone="neutral">
+        {sync?.running ? "后台正在同步，备齐后自动显示。" : "所选范围还没有完整缓存。点「刷新」向领星读取本期和环比期。"}
+      </Notice>}
+      {sync?.enabled === false && source !== "manual" && !sync.running &&
+        <Notice tone="neutral">后台预热未开启。可在<a href="/automation?step=cockpit_sync">自动化</a>中开启广告看板预热。</Notice>}
       {loading && !board && <Card>
-        {continuing && <p role="status">正在按店铺补齐领星日报，已完成的日期会保留。可切换广告类型或缩短日期范围。</p>}
+        <p role="status">{!refreshing ? "正在读取本地日报…" : continuing ? "正在分批核对领星日报，已完成的日期会保留。" : "正在向领星核对本期和环比期数据…"}</p>
         <Skeleton rows={4} height={22} />
       </Card>}
 
@@ -396,7 +467,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
               <InsightCard key={i} tone={SEV_TONE[a.severity] || "info"} impact={SEV_IMPACT[a.severity]}
                 title={a.label} detail={a.detail}
                 meta={[a.name, a.store].filter(Boolean).join(" · ")}
-                actions={a.intent && (
+                actions={!cached && a.intent && (
                   <Button size="sm" kind="primary" onClick={() => setDrawer({ intent: a.intent!, label: a.label, unit: "" })}>
                     按建议调整
                   </Button>
@@ -406,7 +477,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
         </section>
       )}
 
-      {!loading && !partial && campaigns.length === 0 && !error && (
+      {board && !loading && !partial && campaigns.length === 0 && !error && (
         <Card>
           <EmptyState icon="ad-waste" title="这段时间没有广告数据"
             desc="活动都在归档或暂停，或者这段时间没有投放。未开通广告的店铺已自动跳过。" />
@@ -427,7 +498,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
               </thead>
               <tbody ref={avoidActions}>
                 {campaigns.map(c => (
-                  <CampaignRow key={`${c.sid}:${c.ad_type}:${c.campaign_id}`} c={c} showTools={showTools}
+                  <CampaignRow key={`${c.sid}:${c.ad_type}:${c.campaign_id}`} c={c} showTools={showTools} cached={cached}
                                onAdjust={(intent, label, unit) => setDrawer({ intent, label, unit })}
                                onHourly={showHourly} />
                 ))}
