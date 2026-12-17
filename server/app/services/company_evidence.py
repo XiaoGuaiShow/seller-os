@@ -18,7 +18,13 @@ _TERM = re.compile(r"同词|同一?个?词|同一?个?搜索词|一个词|相同
 _GROUP = re.compile(r"广告组|跨组|(?:两|多|几|不同|[2-9])个?组")
 _BUSINESS = re.compile(r"公司|企业|内部规定|操作流程|SOP", re.I)
 _OBJECT = re.compile(r"库存池|在途|交期|断货|否词|归因窗口|搜索词|广告组|可售量|广告归因|安全库存|备货|补货")
-_NUMBER = re.compile(r"(?<![\w.-])(?:[KB]\d+|KBR_[a-zA-Z0-9_-]+)(?![\w.-])", re.ASCII)
+# 编号格式与同步入口共用，整段匹配，不能截取型号、文件名或更长编号的一部分。
+_TOKEN = re.compile(
+    r"(?:(?P<product>型号|料号)(?:\s*[为是:：=])?\s*"
+    r"|(?P<reference>知识编号|规则编号|规程编号|(?i:\bSOP)(?:编号)?)(?:\s*[:：#【])?\s*)?"
+    r"(?<![\w.+-])(?P<number>" + source.NUMBER.pattern + r")(?![\w+-]|\.[\w+-])", re.ASCII)
+# 即便清单中已无该条目，明确点名的规则也不能退回相似搜索。
+_RESERVED = re.compile(r"(?:[KB]\d+|KBR_[\w-]+|AUTO_K_[\w-]+)", re.ASCII)
 _MAX_BODY = 8000  # 超长不截断冒充已交付全文
 
 _GUIDE = (
@@ -103,28 +109,55 @@ def _document(k, card: dict) -> dict | None:
             "分类": meta["category"], "适用范围": meta["scope"], "正文": body}
 
 
+def _snapshot():
+    try:
+        k = company._agent()
+    except ServiceError:
+        return None, None, {}  # 未安装本机知识库或使用远程服务
+    try:
+        original, _, cards = company._registry(k)
+        return k, original, cards
+    except Exception as exc:
+        logger.warning("本轮企业清单不可用 (%s)", type(exc).__name__)
+        return k, None, {}  # 仍可独立核实产品资料
+
+
+def _references(question: str, cards: dict) -> tuple[list[str], str]:
+    numbers = {}
+
+    def separate(match):
+        number = match["number"]
+        if not match["product"] and (number in cards or _RESERVED.fullmatch(number) or match["reference"]):
+            numbers[number] = None
+            return " "  # 仅在产品查询副本中去掉知识编号，用户原话不变。
+        return match.group()
+
+    product_query = _TOKEN.sub(separate, question)
+    return list(numbers), product_query
+
+
 def attach(payload: dict, question: str, *, topics: list[tuple[str, ...]] | None = None) -> None:
     """追加一次性的参考资料，保留用户原话、原生检索、已有系统上下文和审批档位。"""
     if not payload.get("inject_retrieval", True):
         return
-    model = product_evidence.attach(payload, question)
+    # 有编号候选时先对照本地清单，普通对话不访问知识库服务。
+    snapshot = _snapshot() if _TOKEN.search(question) else None
+    numbers, product_query = _references(question, snapshot[2]) if snapshot else ([], question)
+    model = product_evidence.attach(payload, product_query)
     if topics is None:
         topics = _topics(question)
         if model:
             topics.append(("型号", "规格证据"))
             if re.search(r"认证|证书|\b(?:UL|ETL|CSA)\b", question, re.I):
                 topics.append(("认证范围", "市场准入"))
-    numbers = [n for n in dict.fromkeys(_NUMBER.findall(question)) if n.casefold() != model.casefold()]
     if not (topics or numbers or _BUSINESS.search(question) or _OBJECT.search(question)):
         return
-    try:
-        k = company._agent()
-    except ServiceError:
-        return  # 未安装本机知识库或使用远程服务时不传本机资料
+    k, original, cards = snapshot or _snapshot()
+    if k is None:
+        return
     docs = []
     try:
-        original, _, cards = company._registry(k)
-        if not cards and not numbers and not k._sources_file().is_file():
+        if original == "" and not numbers and not k._sources_file().is_file():
             return
         if cards:
             company._check_agent(k)
