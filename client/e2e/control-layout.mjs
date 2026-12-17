@@ -106,7 +106,9 @@ try {
   }
   for (const route of ["/store&tab=ads", "/store&tab=inventory", "/store&tab=promo", "/dashboard&tab=keyword"]) {
     await go(route, ".dsx-row-toggle");
-    for (const open of [true, false]) {
+    // 库存页默认展开首行，其余看板默认收起。先切换，再回到初始状态。
+    const initial = await read(() => document.querySelector(".dsx-row-toggle").getAttribute("aria-expanded") === "true");
+    for (const open of [!initial, initial]) {
       await read(() => document.querySelector(".dsx-row-toggle").click());
       await waitFor(send, `document.querySelector(".dsx-row-toggle")?.getAttribute("aria-expanded")==="${open}"`, route);
     }

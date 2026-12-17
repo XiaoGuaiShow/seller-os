@@ -3,9 +3,13 @@ import { fetchInventory, type InventoryResult, type InventoryRow, type Inventory
 import { useFabAvoid } from "../../../lib/fabPosition";
 import { errText } from "../../../lib/errText";
 import { FailedStores, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
-import { Button, Card, RowToggle, EmptyState, FilterTiles, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
+import { Button, Card, RowToggle, EmptyState, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
 import { fetchDemand, fetchSupply, fetchTransfers, type Demand, type Supply, type Transfers } from "../../../api/inventorySupply";
 import { FOCUS, focusRows, inventoryRows, type BoardRow, type Focus } from "./inventoryRows";
+import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, BookmarkCheck, Boxes, ChevronDown,
+  ChevronUp, ClipboardList, History, ListChecks, Search, SlidersHorizontal, TimerReset, Trash2, TriangleAlert, Truck, X } from "lucide-react";
+import InventoryDetail from "./InventoryDetail";
+import { columns, followKey, planFor, purchaseSummary, salesGap, sortedRows, stationView, type Sort } from "./inventoryView";
 import "./inventoryBoard.css";
 
 const CHECKS = {
@@ -19,6 +23,7 @@ const CHECKS = {
   ordered: ["采购未交", (g: BoardRow) => !!g.ordered || !!g.open],
   buy: ["建议采购", (g: BoardRow) => !!g.buy],
   ship: ["建议发货", (g: BoardRow) => !!g.ships.length],
+  quiet: ["近期无销量", (g: BoardRow) => g.focus === "quiet"],
   pending: ["数据待核", (g: BoardRow) => g.pending],
 } as const;
 type InStore = (f: InventoryRow) => boolean;
@@ -26,7 +31,16 @@ type Check = keyof typeof CHECKS;
 const keys = Object.keys(CHECKS) as Check[];
 const PAGE = 50;
 const SOURCE: Record<string, string> = { restock: "补货", awd: "AWD", local: "本地仓", overseas: "其他海外仓", locks: "AWD 锁定", orders: "采购明细" };
-type Filter = "all" | "low" | "need" | "arriving" | "older";
+type Filter = "all" | "low" | "need" | "arriving" | "older" | "ordered";
+type Follow = { label: string; scope: string; store: string; note: string; done: boolean };
+const tiles = [
+  ["all", "全部库存", Boxes, "含单独的仓库和采购记录"],
+  ["need", FOCUS.need, TriangleAlert, "近 30 天有销量，无可售，未见本站来货或可调库存"],
+  ["arriving", FOCUS.arriving, Truck, "近 30 天有销量，无可售，有分仓可用量、在途或待交付"],
+  ["older", FOCUS.older, History, "近 30 天无销量，近 90 天有销量，当前无可售"],
+  ["low", "快断货", TimerReset, "按 FBA 分站覆盖预警"],
+  ["ordered", "采购未交", ClipboardList, "采购明细或补货汇总存在待交付，可能与其他分类重合"],
+] as const;
 
 const STATUS_ZH: Record<InventoryStatus, string> = { out: "FBA 可售为零", low: "快断货", excess: "冗余", ok: "正常", unknown: "待核" };
 const TARGET_KEY = "seller-os.inventory.target-days";
@@ -87,7 +101,17 @@ export default function InventoryBoard() {
   const [salesError, setSalesError] = useState("");
   const [waiting, setWaiting] = useState(true);
   const [problem, setProblem] = useState("");
-  const [expanded, setExpanded] = useState<string[]>([]);
+  // null 随筛选默认展开首行，空串表示用户已主动收起。
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [more, setMore] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [saved, setSaved] = useState(new Map<string, Follow>());
+  const listRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const scrollRow = useRef(false);
+  const locating = useRef("");
   const [transfers, setTransfers] = useState<Transfers>();
   const [transferError, setTransferError] = useState("");
   const transferRequest = useRef(false);
@@ -99,7 +123,7 @@ export default function InventoryBoard() {
     forced.current = force;
     transferRequest.current = false;
     setWaiting(true); setProblem(""); setSupply(undefined); setTransfers(undefined);
-    setTransferError(""); setExpanded([]);
+    setTransferError(""); setExpanded(null);
     setChecking(true); setDemand(undefined); setSalesError("");
     void fetchDemand(force).then(batch => {
       if (id === supplySeq.current) setDemand(batch);
@@ -119,9 +143,8 @@ export default function InventoryBoard() {
     const timer = window.setTimeout(() => void loadSupply(), 0);
     return () => window.clearTimeout(timer);
   }, [loadSupply]);
-  function toggle(g: BoardRow) {
-    setExpanded(old => old.includes(g.id) ? old.filter(k => k !== g.id) : [...old, g.id]);
-    if (!g.awd.length || transferRequest.current || expanded.includes(g.id)) return;
+  function loadTransfers() {
+    if (!supply || transferRequest.current) return;
     transferRequest.current = true;
     const id = supplySeq.current;
     void fetchTransfers(forced.current).then(batch => {
@@ -133,7 +156,9 @@ export default function InventoryBoard() {
     });
   }
 
-  useEffect(() => { setPage(0); }, [filter, checks, store, q, showDormant, supply, demand, data]);
+  useEffect(() => {
+    setPage(0); setExpanded(null);
+  }, [filter, checks, store, q, showDormant, sort, savedOnly, supply, demand, data]);
   const groups = useMemo(() => inventoryRows(data?.rows ?? [], supply), [data, supply]);
   const incomplete = !data || !!data.stale || data.stores.some(x => x.error);
   const all = useMemo(() => focusRows(groups, supply, demand, store, incomplete), [groups, supply, demand, store, incomplete]);
@@ -146,22 +171,78 @@ export default function InventoryBoard() {
   const hidden = !needle ? scoped.filter(g => g.dormant).length : 0;
   const visible = (g: BoardRow) => !g.dormant || showDormant || !!needle;
   const inStore = (f: InventoryRow) => !store || String(f.sid) === store;
-  const check = (g: BoardRow, k: Check) => CHECKS[k][1](g, inStore);
-  const live = scoped.filter(g => visible(g) && checks.every(k => check(g, k)));
+  const check = (g: BoardRow, k: Check) => CHECKS[k][1](g, inStore) || (k === "pending" && !!salesGap(g, store));
+  const scope = supply?.scope || "";
+  const savedHere = Array.from(saved).filter(([, value]) => value.scope === scope);
+  const followed = (g: BoardRow) => saved.has(followKey(g, scope));
+  const included = (g: BoardRow) => visible(g) && (!savedOnly || followed(g));
+  const live = scoped.filter(g => included(g) && checks.every(k => check(g, k)));
   const matches = (g: BoardRow, k: Filter) => k === "all" || (k === "low"
-    ? g.fba.some(f => inStore(f) && f.status === "low") : g.focus === k);
+    ? g.fba.some(f => inStore(f) && f.status === "low") : k === "ordered" ? check(g, "ordered") : g.focus === k);
   const chipCount = (k: Check) => {
-    if (waiting || !supply || (k === "peer" && !ready)) return "—";
+    if (waiting || !supply || (k === "peer" && !ready) || (k === "quiet" && !historyReady)) return "—";
     const src = supply.sources;
     if ((incomplete && ["zero", "inbound", "excess", "restock"].includes(k))
         || (k === "ordered" && src.orders.stale) || (k === "inbound" && src.awd.stale)
         || (k === "awd" && src.awd.stale) || (k === "factory" && src.local.stale)
         || ((k === "buy" || k === "ship" || k === "ordered") && src.restock.stale)) return "—";
-    return scoped.filter(g => visible(g) && matches(g, filter) && check(g, k) &&
+    return scoped.filter(g => included(g) && matches(g, filter) && check(g, k) &&
       checks.every(other => other === k || check(g, other))).length;
   };
   const count = (k: Filter) => live.filter(g => matches(g, k)).length;
-  const rows = live.filter(g => matches(g, filter));
+  const rows = sortedRows(live.filter(g => matches(g, filter)), store, sort);
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE) - 1));
+  const pageRows = rows.slice(currentPage * PAGE, (currentPage + 1) * PAGE);
+  const busy = loading || waiting || checking;
+  const openId = expanded === null && !busy ? pageRows[0]?.id : expanded;
+  const hasOpen = pageRows.some(g => g.id === openId);
+  const purchase = needle || filter === "ordered" ? purchaseSummary(rows, needle) : undefined;
+  const stopped = ready && filter === "need" ? rows.filter(g => stationView(g, store).stopped).length : 0;
+  const canSave = !busy && sameScope;
+  const narrowed = !!(q || store || checks.length || sort || filter !== "all" || savedOnly || showDormant);
+  const availableGroups = useMemo(() => {
+    const index = new Map<string, BoardRow | null>();
+    for (const g of all) {
+      const key = followKey(g, scope);
+      index.set(key, index.has(key) ? null : g);
+    }
+    return index;
+  }, [all, scope]);
+
+  function reset() {
+    setFilter("all"); setChecks([]); setShowDormant(false); setQ(""); setStore("");
+    setMore(false); setSort(null); setSavedOnly(false); setPage(0); setExpanded(null);
+  }
+  function updateSaved(key: string, item?: Follow) {
+    setSaved(old => {
+      const next = new Map(old);
+      if (item) next.set(key, item); else next.delete(key);
+      return next;
+    });
+  }
+  function openList() {
+    setListOpen(true);
+    requestAnimationFrame(() => listRef.current?.scrollIntoView({ block: "start" }));
+  }
+  function locate(g: BoardRow, selectedStore: string) {
+    reset(); setListOpen(false); setStore(selectedStore);
+    setQ(g.msku || g.sku || g.listings[0]?.fnsku || "");
+    scrollRow.current = true;
+    locating.current = followKey(g, scope);
+  }
+  useEffect(() => {
+    if (!locating.current) return;
+    const i = rows.findIndex(g => followKey(g, scope) === locating.current);
+    locating.current = "";
+    if (i >= 0) { setPage(Math.floor(i / PAGE)); setExpanded(rows[i].id); }
+    else scrollRow.current = false;
+  });
+  useEffect(() => {
+    if (scrollRow.current && hasOpen) {
+      scrollRow.current = false;
+      requestAnimationFrame(() => boardRef.current?.querySelector(".inv-summary.is-open")?.scrollIntoView({ block: "start" }));
+    }
+  });
   const names = new Map(Object.entries(supply?.stores || {}));
   for (const x of data?.stores ?? []) names.set(String(x.sid), x.store);
   if (all.some(g => g.listings.some(l => l.sid === 0))) names.set("0", "未归属店铺");
@@ -169,10 +250,23 @@ export default function InventoryBoard() {
   const failedStores = (data?.stores || []).filter((x) => x.error);
 
   const unverified = scoped.filter(g => g.focus === "verify").length;
-  const tile = (k: Filter) => (k === "older" ? historyReady : ready) ? fmtNum(count(k)) : checking || loading || waiting ? "…" : "—";
+  function tile(k: Filter) {
+    if (k === "all") return fmtNum(live.length);
+    const verified = k === "ordered" ? supply && !supply.sources.orders.stale && !supply.sources.restock.stale
+      : k === "low" ? !incomplete : k === "older" ? historyReady : ready;
+    return verified ? fmtNum(count(k)) : busy ? "…" : "—";
+  }
+  function goToPage(next: number) {
+    setPage(next); setExpanded(null); scrollRow.current = true;
+  }
   const storage = stores.filter((x) => x.storage_next_month != null);
   return (
-    <div className="dsx-stack">
+    <div className="dsx-stack inv-page" ref={boardRef}
+      onKeyDown={e => {
+        if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).closest(".dsx-pop-wrap")) return;
+        if (listOpen) setListOpen(false);
+        else if (hasOpen) setExpanded("");
+      }}>
       <div className="ads-toolbar">
         <div className="dsx-toolbar-start inv-params">
           <label title="从今天起的估算缺口，未加头程天数">
@@ -193,6 +287,9 @@ export default function InventoryBoard() {
         </div>
         <div className="dsx-toolbar-end">
           {data?.synced_at && !data.stale && <span className="ads-asof">FBA 更新于 {fmtWhen(data.synced_at)}</span>}
+          <Button aria-expanded={listOpen} onClick={() => listOpen ? setListOpen(false) : openList()}>
+            <ListChecks size={16} /> 跟进清单 {savedHere.length}
+          </Button>
           <Button icon="regenerate" onClick={() => { void load(true); void loadSupply(true); }} disabled={loading || waiting || checking}>{loading || waiting || checking ? "读取中…" : "刷新"}</Button>
         </div>
       </div>
@@ -213,56 +310,114 @@ export default function InventoryBoard() {
       {!!supply?.warnings.length && <Notice tone="warn">{supply.warnings.join("。")}。</Notice>}
       {loading && !supply ? <Card><Skeleton rows={4} height={20} /></Card> : data || supply ? (
         <>
-          <FilterTiles<Filter> value={filter} onChange={v => setFilter(v === filter ? "all" : v)} items={[
-            { key: "all", label: "全部库存", value: fmtNum(live.length) },
-            { key: "need", label: FOCUS.need, value: tile("need"), tone: ready && count("need") ? "bad" : undefined,
-              hint: "近 30 天有销量，当前无 FBA 可售，未见本站来货或可调库存" },
-            { key: "arriving", label: FOCUS.arriving, value: tile("arriving"), tone: ready && count("arriving") ? "warn" : undefined,
-              hint: "近 30 天有销量，无 FBA 可售，有分仓可用量、在途或待交付" },
-            { key: "older", label: FOCUS.older, value: tile("older"), hint: "近 30 天无销量，近 90 天有销量，当前无 FBA 可售" },
-            { key: "low", label: "快断货", value: !incomplete ? fmtNum(count("low")) : "—", hint: "仅看 FBA 当前可售天数" },
-          ]} />
-          <Card flush title="库存与采购" desc="按近 30 天销量跟进缺货，近 31–90 天有销量的单列复核。共享库存只计一次。"
+          {listOpen && <div ref={listRef} className="inv-list">
+            <Card title={"跟进清单 · " + savedHere.length}
+              desc={"已完成 " + savedHere.filter(([,t]) => t.done).length + " 项。仅本页保留，离开页面或重新加载后清空。"}
+              actions={<Button kind="ghost" onClick={() => setListOpen(false)} aria-label="关闭跟进清单"><X size={16} /></Button>}>
+              {!savedHere.length && <span>点击商品右侧的书签，或展开商品后加入跟进。</span>}
+              {savedHere.map(([key, t]) => {
+                const g = availableGroups.get(key);
+                return <div key={key} className="inv-todo">
+                  <div>
+                    <label><input type="checkbox" checked={t.done} onChange={e => updateSaved(key, {...t, done: e.target.checked})} />
+                      {t.done ? <s>{t.label}</s> : t.label}</label>
+                    <textarea className="dsx-input" rows={2} aria-label={"跟进备注 " + t.label} maxLength={500}
+                      value={t.note} onChange={e => updateSaved(key, {...t, note: e.target.value})} />
+                  </div>
+                  <Button size="sm" disabled={!g || busy} onClick={() => g && locate(g, t.store)}>{g ? "查看商品" : "关联待核"}</Button>
+                  <Button size="sm" kind="ghost" aria-label={"移出跟进 " + t.label} onClick={() => updateSaved(key)}><Trash2 size={16} /></Button>
+                </div>;
+              })}
+            </Card>
+          </div>}
+          <div className="inv-tiles" role="tablist" aria-label="库存分类">
+            {tiles.map(([key, label, Icon, hint]) =>
+              <button type="button" key={key} role="tab" aria-selected={filter === key} title={hint}
+                className={"dsx-ftile " + key + (filter === key ? " on" : "") + (key === "need" && ready && count("need") ? " bad" : "")}
+                onClick={() => setFilter(filter === key ? "all" : key)}>
+                <span className="inv-symbol"><Icon size={20} /></span>
+                <span><span className="dsx-ftile-label">{label}</span>
+                  <span className="dsx-ftile-value dsx-num">{tile(key)}</span></span>
+              </button>)}
+          </div>
+          <Card flush className="inv-card" title="库存与补货"
             actions={<>
+              <div className="inv-search"><Search size={15} />
+                <input className="dsx-input inv-find" placeholder="商品、SKU、ASIN、采购单" aria-label="搜索商品、SKU、ASIN、采购单"
+                  value={q} onChange={e => setQ(e.target.value)} />
+                {q && <button type="button" onClick={() => setQ("")} aria-label="清空搜索"><X size={15} /></button>}
+              </div>
               {names.size > 1 && <Select<string> icon="store" value={store} onChange={setStore}
                 options={[{ value: "", label: "全部店铺" }, ...Array.from(names, ([value, label]) => ({value, label}))]} />}
-              <input className="dsx-input inv-find" placeholder="ASIN / SKU / 品名 / 采购单" value={q} onChange={e => setQ(e.target.value)} />
+              <Button aria-expanded={more} className="inv-more" onClick={() => setMore(!more)}>
+                <SlidersHorizontal size={15} />筛选{checks.length || ""}
+              </Button>
+              <Button className="inv-fold" disabled={!rows.length} onClick={() => setExpanded(hasOpen ? "" : pageRows[0].id)}>
+                {hasOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}{hasOpen ? "收起详情" : "展开首行"}
+              </Button>
             </>}>
-            <div className="inv-chips">
+            {more && <div className="inv-chips">
               {keys.map(k => <button key={k} type="button" aria-pressed={checks.includes(k)}
                 onClick={() => setChecks(old => old.includes(k) ? old.filter(v => v !== k) : [...old, k])}>
                 {CHECKS[k][0]} <b>{chipCount(k)}</b>
               </button>)}
+              <button type="button" aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}>已跟进 {savedHere.length}</button>
               {hidden > 0 && <button type="button" aria-pressed={showDormant} onClick={() => setShowDormant(!showDormant)}>
                 {showDormant ? "隐藏" : "显示"}未动销 <b>{hidden}</b></button>}
-              {(!!checks.length || filter !== "all") && <button type="button" onClick={() => { setChecks([]); setFilter("all"); }}>清除组合</button>}
-            </div>
-            {!rows.length ? <EmptyState icon="package" title={waiting || checking ? "正在核对库存与销量" : "没有符合条件的记录"}
+            </div>}
+            {narrowed && <div className="inv-refined">
+              <span>共 {fmtNum(rows.length)} 组</span>
+              {store && <span>FBA 和销量按所选店铺，仓库与采购按整组</span>}
+              {stopped > 0 && <span>{stopped} 组链接显示停售，先确认是否继续销售</span>}
+              {purchase && <span>匹配采购单 {purchase.count} 行 · 明细未交 {fmtNum(purchase.total)} 件
+                {supply?.sources.orders.stale && "（待核）"}</span>}
+              {checks.map(k => <span key={k}>{CHECKS[k][0]}</span>)}
+              {savedOnly && <span>已跟进</span>}
+              {showDormant && <span>含未动销</span>}
+              {sort && <span>{columns[sort.column]}{sort.descending ? "降序" : "升序"}</span>}
+              <Button size="sm" kind="ghost" onClick={reset}>重置筛选</Button>
+            </div>}
+            {!rows.length ? <EmptyState icon="package" title={busy ? "正在核对库存与销量" : "没有符合条件的记录"}
                 desc={problem || (!ready ? "缺失的供应数据不能按零处理。" : "可调整上面的筛选条件。")} /> :
               <TableScroll className="inv-wrap">
                 <table className="dsx-table inv-board">
                   <thead><tr>
-                    <th>商品 / 店铺</th>
-                    <th className="num">FBA 可售<small>在途</small></th>
-                    <th className="num">AWD 可用<small>记录在途</small></th>
-                    <th className="num">工厂可用<small>锁定</small></th>
-                    <th className="num">采购待交付<small>明细未交</small></th>
-                    <th className="num">30 天销量<small>90 天销量</small></th>
-                    <th className="num">建议采购<small>建议发货</small></th>
-                    <th>库存状态<small>跟进事项</small></th>
+                    <th>商品与站点</th>
+                    {columns.map((title, column) => {
+                      const active = sort?.column === column;
+                      const Icon = !active ? ArrowUpDown : sort.descending ? ArrowDown : ArrowUp;
+                      return <th key={title} className={"num sortable" + (active ? " on" : "")}
+                        aria-sort={!active ? "none" : sort.descending ? "descending" : "ascending"}>
+                        <button type="button" className="dsx-sort-button"
+                          onClick={() => setSort(!active ? { column, descending: true } : sort.descending ? { column, descending: false } : null)}>
+                          {title}<Icon size={12} />
+                        </button>
+                      </th>;
+                    })}
+                    <th>运营状态</th><th aria-label="跟进" />
                   </tr></thead>
-                  <tbody>{rows.slice(page * PAGE, (page + 1) * PAGE).map(g =>
-                    <InvRow key={g.id} g={g} store={store} open={expanded.includes(g.id)} toggle={() => toggle(g)}
-                      transfers={transfers} transferError={transferError} loading={loading || waiting} supply={supply} />
-                  )}</tbody>
+                  <tbody>{pageRows.map(g => {
+                    const key = followKey(g, scope);
+                    return <InvRow key={g.id} g={g} store={store} open={openId === g.id}
+                      toggle={() => {
+                        scrollRow.current = hasOpen && openId !== g.id;
+                        setExpanded(openId === g.id ? "" : g.id);
+                      }}
+                      transfers={transfers} loadTransfers={loadTransfers} transferError={transferError}
+                      supply={supply} ready={ready} purchaseMode={filter === "ordered" || !!purchase}
+                      saved={saved.has(key)} showList={openList}
+                      onSave={canSave && availableGroups.get(key) === g ? note => updateSaved(key, saved.has(key) ? undefined :
+                        { label: (g.msku || g.sku) + " · " + (names.get(store) || g.scope), note, done: false, scope, store }) : undefined} />;
+                  })}</tbody>
                 </table>
               </TableScroll>}
+
             <div className="dsx-table-foot inv-foot" data-fab-avoid="footer" ref={rows.length > PAGE ? avoidActions : undefined}>
               <span>共 {rows.length} 组 · “—” 表示未核实，0 表示明确为零</span>
               {rows.length > PAGE && <>
-                <Button size="sm" disabled={!page} onClick={() => setPage(page - 1)}>上一页</Button>
-                <span>{page + 1} / {Math.ceil(rows.length / PAGE)}</span>
-                <Button size="sm" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage(page + 1)}>下一页</Button>
+                <Button size="sm" disabled={!currentPage} onClick={() => goToPage(currentPage - 1)}>上一页</Button>
+                <span>{currentPage + 1} / {Math.ceil(rows.length / PAGE)}</span>
+                <Button size="sm" disabled={(currentPage + 1) * PAGE >= rows.length} onClick={() => goToPage(currentPage + 1)}>下一页</Button>
               </>}
             </div>
             <div className="inv-sources">
@@ -281,55 +436,27 @@ export default function InventoryBoard() {
 }
 const STATUS_TONE: Record<InventoryStatus, "bad" | "warn" | "good" | "neutral"> = { out: "bad", low: "warn", excess: "warn", ok: "good", unknown: "warn" };
 
-/** 亚马逊库存健康报告里的「建议操作」原样是英文；认得的翻成中文，不认得的原样给。 */
-const ACTION_ZH: [RegExp, string][] = [
-  [/no action/i, "无需处理"],
-  [/removal/i, "建议移除"],
-  [/liquidat/i, "建议清算"],
-  [/(reduce|lower).*price|price.*(reduce|lower)/i, "建议降价"],
-  [/promotion|deal|coupon|outlet/i, "建议做促销"],
-  [/restock|replenish|send inventory/i, "建议补货"],
-  [/fix.*listing|listing.*(issue|fix)/i, "修复 Listing"],
-];
-function actionZh(a: string): string {
-  for (const [re, zh] of ACTION_ZH) if (re.test(a)) return zh;
-  return a;
-}
-
-function pendingReason(r: InventoryRow): string {
-  if (r.dormant) return "—";
-  if (r.fulfillable == null) return "可售待核";
-  if (r.inbound) return "到货时间待核";
-  if (r.reserved && !r.fulfillable) return "预留释放待核";
-  if (r.inbound == null || r.reserved == null || r.unsellable == null) return "库存待核";
-  return r.daily_sales == null ? "日均待核" : "数据待核";
+function focusTone(focus: Focus) {
+  return focus === "need" ? "bad" : focus === "quiet" || focus === "peer" ? "neutral" : "warn";
 }
 
 type RowProps = {
-  g: BoardRow; store: string; open: boolean; toggle: () => void; loading: boolean;
-  transfers?: Transfers; transferError: string; supply?: Supply;
+  g: BoardRow; store: string; open: boolean; toggle: () => void; ready: boolean;
+  transfers?: Transfers; transferError: string; supply?: Supply; loadTransfers: () => void;
+  saved: boolean; onSave?: (note: string) => void; showList: () => void; purchaseMode: boolean;
 };
 
-function InvRow({ g, store, open, toggle, transfers, transferError, loading, supply }: RowProps) {
-  const r = g.report;
-  const f = store ? g.fba.find(x => String(x.sid) === store) : g.fba[0];
-  const shared = g.listings.length > 1;
-  const differentStock = !store && g.fba.some(x => x.fulfillable !== f?.fulfillable);
-  const differentTransit = !store && g.fba.some(x => x.inbound !== f?.inbound);
-  const varying = differentStock || differentTransit;
+function InvRow(props: RowProps) {
+  const { g, store, open, toggle, ready, purchaseMode, saved, onSave } = props;
+  const view = stationView(g, store);
+  const { f, low, available, po } = view;
+  const plan = planFor(g, view, ready, purchaseMode);
   const title = f?.name || g.msku || g.sku;
-  const status = varying ? "unknown" : f?.status;
-  const tone = g.focus ? focusTone(g.focus) : status ? STATUS_TONE[status] : "warn";
-  const label = g.focus ? FOCUS[g.focus] : status ? STATUS_ZH[status] : "FBA 待核";
-  const send = g.ships.map(d => d.label.replace("本地仓发 ", "本地→").replace("本地仓发海外仓", "本地→海外").replace("海外仓发 ", "海外→") + " " + fmtNum(d.quantity));
-  const ows = transfers?.sources.transfers.rows.filter(o => g.awd.some(a => a.wid === o.wid &&
-    a.sid === o.sid && a.sku === o.sku && a.product === o.product && !!a.fnsku && a.fnsku === o.fnsku));
-  const sourceQty = (value: number | undefined | null) => !supply && loading && value == null ? "…" : fmtNum(value);
-  const awd = g.awd.length > 0;
-  const local = g.warehouses.filter(w => w.kind === 1);
-  const overseas = g.warehouses.filter(w => w.kind !== 1 && !g.awd.some(a => a.wid === w.wid &&
-    a.sid === w.sid && a.available === w.available && a.inbound === w.transfer && w.locked === 0));
-  const issues = [...new Set([...g.problems, ...(r?.issues ?? []), ...(supply?.warnings ?? [])])];
+  const status = low ? "low" : available === "分站" ? "unknown" : f?.status;
+  const pendingPo = ready && !g.conflict && g.focus !== "verify" && !!po && (purchaseMode || g.focus === "quiet" || !f);
+  const tone = pendingPo ? "warn" : g.focus ? focusTone(g.focus) : status ? STATUS_TONE[status] : "warn";
+  const label = pendingPo ? "采购未交" : g.focus ? FOCUS[g.focus] : status ? STATUS_ZH[status] : "FBA 待核";
+  const follow = onSave && (() => onSave(plan.tasks.map(t => t[1]).join("，")));
   return <Fragment>
     <tr className={"inv-summary" + (open ? " is-open" : "")} onClick={e => {
       if (!(e.target as Element).closest("button,a,input")) toggle();
@@ -339,129 +466,24 @@ function InvRow({ g, store, open, toggle, transfers, transferError, loading, sup
                    aria-label={(open ? "收起 " : "展开 ") + (g.msku || g.sku)} />
         <div>
           <ProductCell image={f?.image} title={title} asin={f?.asin || g.listings[0].asin}
-            sub={g.msku === title ? "" : g.msku || g.sku} size={34} />
-          <small title={g.scope}>{shared ? "共享 · " + g.listings.length + " 站 · " : ""}{f?.store || g.scope}</small>
+            sub={g.msku === title ? "" : g.msku || g.sku} size={40} />
+          <small title={g.scope}>{f?.store || g.scope}{g.listings.length > 1 && " · 共享 " + g.listings.length + " 站"}</small>
         </div>
       </div></td>
-      <td className="num" data-label="FBA 可售"><b className={g.focus === "need" ? "inv-zero" : ""}>
-        {differentStock ? "分站查看" : fmtNum(f?.fulfillable)}</b><small>在途 {differentTransit ? "分站查看" : fmtNum(f?.inbound)}</small></td>
-      <td className="num" data-label="AWD 可用"><b>{sourceQty(g.awdQty)}</b>
-        <small>在途 {sourceQty(g.awdInbound)}</small>
-        {g.warehouseAvailable != null && <small className="inv-action">仓库可用 {fmtNum(g.warehouseAvailable)} · 待核</small>}
-        {!awd && r?.overseas != null && <small>海外合计 {fmtNum(r.overseas)}</small>}</td>
-      <td className="num" data-label="工厂可用"><b>{sourceQty(g.factoryQty)}</b>
-        <small>锁定 {sourceQty(g.locked)}</small>
-        {g.factoryQty == null && r?.local != null && <small>本地合计 {fmtNum(r.local)}</small>}</td>
-      <td className="num" data-label="采购待交付"><b>{sourceQty(g.ordered)}</b>
-        <small>{g.open != null ? "明细未交 " + fmtNum(g.open) : g.ordered ? "明细待核" : g.ordered === 0 ? "领星汇总" : "待核"}</small></td>
-      <td className="num" data-label="30 天销量"><b>{fmtNum(g.sales30)}</b><small>90 天 {fmtNum(g.sales90)}</small></td>
-      <td className="num" data-label="建议采购"><b className={g.buy ? "inv-restock" : ""}>
-        {g.allowed && r?.excluded ? "无需补货" : sourceQty(g.buy)}</b>
-        {send.length ? send.map(x => <small key={x}>{x}</small>) : <small>{g.allowed && !r?.excluded ? "发货 0" : "发货 —"}</small>}
-      </td>
-      <td className="inv-state"><Pill tone={tone} dot>{label}</Pill>
-        {g.focus && g.focus !== "quiet" ? <small>{g.reason}</small> :
-          r?.risk === 1 ? <small className="inv-action">预计断货 {r.risk_date || "日期待核"}</small> :
-          f && f.restock == null && !varying && !f.dormant && <small>{pendingReason(f)}</small>}
-        {!loading && g.pending && !g.focus && status !== "unknown" && <small className="inv-action">数据待核</small>}
-      </td>
+      {columns.map((name, i) => {
+        const n = view.values[i];
+        return <td key={name} className="num" data-label={name}
+          title={i === 5 ? g.open != null ? "采购单明细未交" : g.ordered != null ? "补货汇总待交付" : "缺少明细" : undefined}>
+          <b className={n == null ? "muted" : i === 1 && n === 0 ? "neg" : i >= 3 && n ? "pos" : ""}>{typeof n === "string" ? n : fmtNum(n)}</b>
+        </td>;
+      })}
+      <td className="inv-state"><Pill tone={tone} dot>{label}</Pill></td>
+      <td><button className="inv-mark" aria-label={(saved ? "移出跟进 " : "加入跟进 ") + (g.msku || g.sku)}
+        aria-pressed={saved} title={!onSave ? "商品归属待确认" : saved ? "移出跟进" : "加入跟进"} type="button"
+        disabled={!onSave} onClick={follow}>{saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}</button></td>
     </tr>
-    {open && <tr className="inv-expanded"><td colSpan={8}>
-      <div className="inv-detail">
-        <div className="inv-lead">
-          <div>
-            <strong>{g.msku || g.sku}</strong>
-            {shared && <span>共享 {g.listings.length} 站 · 数量不累加</span>}
-            <small>{g.sku && <>本地 SKU {g.sku}　</>}{g.product && <>商品编号 {g.product}　</>}{g.scope}</small>
-          </div>
-          <div className="inv-decide"><Pill tone={tone} dot>{label}</Pill>{g.reason && <span>{g.reason}</span>}</div>
-        </div>
-        <section className="inv-stations">
-          <h4>FBA 分站明细 <small>订单占用、调仓和在途不计入可售。预留与下方明细不累加。</small></h4>
-          {g.evidence.map(({f: x, link, sales30, sales90, alternatives}) =>
-            <div className="inv-station" key={x.sid}>
-              <div className="inv-station-line">
-                <div>
-                  <strong>{x.store}</strong> {link && <span>{link.status === 1 ? "在售" : link.status === 0 ? "停售" : "状态待核"}</span>}
-                  <small>{x.asin} · {x.fnsku || "FNSKU 待核"}</small>
-                </div>
-                <Numbers values={[["可售", x.fulfillable], ["在途", x.inbound], ["预留", x.reserved],
-                  ["不可售", x.unsellable], ["30 天销量", sales30], ["90 天销量", sales90]]} />
-              </div>
-              <div className="inv-facts">
-                {!!(x.customer_orders || x.transferring || x.processing || x.researching) &&
-                  <small>买家订单 {fmtNum(x.customer_orders)} · 调仓 {fmtNum(x.transferring)} · 处理中 {fmtNum(x.processing)} · 调查中 {fmtNum(x.researching)}</small>}
-                {x.inbound !== 0 && <small>准备中 {fmtNum(x.inbound_parts?.working)} · 已发出 {fmtNum(x.inbound_parts?.shipped)} · 接收中 {fmtNum(x.inbound_parts?.receiving)}</small>}
-                <small>估算日均 {fmtNum(x.daily_sales, 2)} · 可售天数 {fmtNum(x.cover_days, 2)} · 覆盖缺口 {x.restock == null ? pendingReason(x) : fmtNum(x.restock)}
-                  {x.restock != null && x.recommended_action && <> · {actionZh(x.recommended_action)}</>}</small>
-              </div>
-              {alternatives.map(a => <small className="inv-action" key={a.msku}>同店另有 {a.msku} 可售 {fmtNum(a.available)} 件 · {a.condition == null || link?.condition == null ? "成色待核" : "成色相同"}，未合并库存</small>)}
-            </div>)}
-          {!g.fba.length && <small>尚未匹配 FBA 分站库存</small>}
-          {g.listings.filter(l => !g.fba.some(x => x.sid === l.sid)).map(l =>
-            <small key={l.sid}>{l.sid ? "#" + l.sid : "未归属店铺"}　{l.asin}　{l.fnsku || "FNSKU 待核"}</small>)}
-        </section>
-        <div className="inv-panels">
-          <section>
-            <h4>AWD 与海外仓</h4>
-            {g.awd.map((a,i) => <div className="inv-entry" key={i}>
-              <strong>{a.name}</strong><small>仓库 #{a.wid} · 店铺 #{a.sid}</small>
-              <Numbers values={[["可用", a.available], ["待发", a.reserved], ["转 FBA", a.to_fba]]} />
-              {!!a.to_fba && <small>转 FBA 可能已计入 FBA 在途，请勿重复相加</small>}
-              <small>记录在途 {fmtNum(a.inbound)} · 标发 {fmtNum(a.marked)} {!!(a.inbound || a.marked) && "· 请核实发运状态"}</small>
-            </div>)}
-            {overseas.map((w,i) => <small key={i}>{w.name} #{w.wid} · 仓库可用 {fmtNum(w.available)} · 锁定 {fmtNum(w.locked)} · 调拨在途 {fmtNum(w.transfer)}</small>)}
-            {!awd && !overseas.length && <small>未匹配海外仓明细</small>}
-            {ows?.map((o,i) => <div className="inv-entry" key={i}>
-              <strong>{o.order}</strong><small>备货 {fmtNum(o.sent)} · 已收 {fmtNum(o.received)} · 预计到货 {o.due || "待核"}</small>
-            </div>)}
-            {awd && <small>{transferError || transfers?.warnings.join("。") || (transfers
-              ? (ows?.length ? "备货单更新 " + fmtWhen(transfers.sources.transfers.synced_at) : "未匹配到待收货的 AWD 备货单") : "正在读取备货单…")}</small>}
-            <footer>海外汇总可用 {fmtNum(r?.overseas)} · 在途 {fmtNum(r?.transit)}，与分仓不累加</footer>
-          </section>
-          <section>
-            <h4>工厂与本地仓</h4>
-            {local.map((w,i) => <div key={i} className="inv-entry">
-              <strong>{w.name}</strong><small>{w.factory ? "工厂仓" : "本地仓"} #{w.wid} · 店铺 #{w.sid}</small>
-              <Numbers values={[["在库", w.total], ["可用", w.available], ["锁定", w.locked]]} />
-              <small>待到货 {fmtNum(w.pending)} · 调拨在途 {fmtNum(w.transfer)}</small>
-            </div>)}
-            {!local.length && <small>未匹配本地仓明细</small>}
-            <footer>本地汇总可用 {fmtNum(r?.local)} · 仅明确标识的工厂仓计入工厂可用</footer>
-          </section>
-          <section>
-            <h4>采购与交付</h4>
-            {g.orders.map(o => <div className="inv-entry" key={o.order + "/" + o.line}>
-              <strong>{o.order}</strong><small>{o.name} #{o.wid}</small>
-              <Numbers values={[["订购", o.ordered], ["已入库", o.received], ["未交", o.pending]]} />
-              <small>退货 {fmtNum(o.returned)} · 换货 {fmtNum(o.exchanged)} · 预计到货 {o.due || "待核"}</small>
-            </div>)}
-            {!g.orders.length && <small>近 365 天更新的采购单中未匹配待到货明细</small>}
-            <footer>汇总待交付 {fmtNum(g.ordered)} · 不重复计入仓库待到货</footer>
-          </section>
-        </div>
-        <section className="inv-advice">
-          <h4>领星补货建议 <small>{r?.sync || "未匹配补货汇总"}</small></h4>
-          {r && <>
-            <div className="inv-directions">{r.directions.map(d => <div key={d.label}>
-              <span>{d.label}</span><strong>{!g.allowed ? "待核" : r.excluded ? "无需补货" : fmtNum(d.quantity) + " 件"}</strong>
-              {g.allowed && !r.excluded && d.date && <small>{d.date}</small>}
-            </div>)}</div>
-            <small>补货汇总可售 {fmtNum(r.available)} · 有效 {fmtNum(r.effective)} · 在途 {fmtNum(r.inbound)} · 汇总近 30 天销量 {fmtNum(r.sales)} · 预测日均 {fmtNum(r.avg, 2)}</small>
-            <small>缺货提醒使用分站销量。补货汇总的统计时间可能不同，建议日期不代表到货日期。</small>
-          </>}
-          {!!issues.length && <div className="inv-notes">{issues.map(x => <small key={x}>{x}</small>)}</div>}
-        </section>
-      </div>
+    {open && <tr className="inv-expanded"><td colSpan={9}>
+      <InventoryDetail key={store} {...props} view={view} plan={plan} tone={tone} follow={follow} />
     </td></tr>}
   </Fragment>;
-}
-
-function focusTone(focus: Focus) {
-  return focus === "need" ? "bad" : focus === "quiet" || focus === "peer" ? "neutral" : "warn";
-}
-
-function Numbers({values}: {values: [string, number | null | undefined][]}) {
-  return <dl className="inv-numbers">{values.map(([label, value]) =>
-    <div key={label}><dt>{label}</dt><dd>{fmtNum(value)}</dd></div>)}</dl>;
 }
