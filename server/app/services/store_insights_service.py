@@ -209,6 +209,11 @@ def _inventory_row(r: Dict[str, Any], store: Dict[str, Any], *,
         "image": str(r.get("product_image") or ""),
         "fnsku": str(r.get("fnsku") or ""),
         "sku": str(r.get("sku") or ""),
+        "channel": str(r.get("fulfillment_channel_name") or "").strip().upper(),
+        "customer_orders": _quantity(r.get("reserved_customerorders")),
+        "transferring": _quantity(r.get("reserved_fc_transfers")),
+        "processing": _quantity(r.get("reserved_fc_processing")),
+        "researching": _quantity(r.get("afn_researching_quantity")),
         "inbound_parts": dict(zip(("shipped", "receiving", "working"), parts)),
         "fulfillable": fulfillable,
         "inbound": inbound,
@@ -257,6 +262,8 @@ async def inventory(sids: Optional[List[int]] = None, *, target_days: int = 60,
             stale.append(f"{meta['name']}：{'、'.join(dict.fromkeys(gaps))}")
         store_rows = [_inventory_row(r, meta, target_days=target_days, warn_days=warn_days,
                                      complete=not (catalog_stale or gaps)) for r in raw]
+        # fbaList 同时返回自发货。库存页只统计 FBA，其他来源仍保留原始报表。
+        store_rows = [x for x in store_rows if x["channel"] != "FBM"]
         rows.extend(store_rows)
         live = [x for x in store_rows if not x["dormant"]]
         storage = [x["storage_next_month"] for x in live if x["storage_next_month"] is not None]

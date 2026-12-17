@@ -27,6 +27,17 @@ export type Supply = Batch<{
   restock: Source<Restock>; awd: Source<Awd>; local: Source<Warehouse>;
   overseas: Source<Warehouse>; locks: Source<Warehouse>; orders: Source<Purchase>;
 }>;
+export interface SalesListing extends Listing {
+  msku: string; channel: string; status: Qty; condition: Qty; available: Qty; sales30: Qty;
+}
+export type Demand = Batch<{
+  listings: Source<SalesListing>;
+  history: Source<{sid: number; msku: string; asin: string; sales90: Qty}>;
+}> & { through: string };
+
+export async function fetchDemand(force: boolean) {
+  return (await api.get<Demand>("/store/inventory/supply", { params: { part: "demand", force: force ? 1 : 0 }, timeout: 155000 })).data;
+}
 export type Transfers = Batch<{ transfers: Source<Transfer> }>;
 
 export async function fetchSupply(force: boolean) {

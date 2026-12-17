@@ -1,5 +1,5 @@
 import type { InventoryRow } from "../../../api/insights";
-import type { Awd, Listing, Purchase, Restock, Supply, Warehouse } from "../../../api/inventorySupply";
+import type { Demand, SalesListing, Awd, Listing, Purchase, Restock, Supply, Warehouse } from "../../../api/inventorySupply";
 
 type Group = {
   id: string; msku: string; sku: string; scope: string; listings: Listing[];
@@ -73,10 +73,10 @@ function summarize(g: Group, supply?: Supply) {
   return { ...g, ordered, open, awdQty: awd, awdInbound: inbound, warehouseAvailable, factoryQty: local, locked,
     allowed, buy: directions[0]?.quantity, ships, pending, dormant: !!dormant, search };
 }
-export type BoardRow = ReturnType<typeof summarize>;
+type GroupRow = ReturnType<typeof summarize>;
 
 /** 主行是唯一分组依据。同一店铺的多个候选或标识冲突都保留为待核，绝不按相似商品名合并。 */
-export function inventoryRows(fba: InventoryRow[], supply?: Supply): BoardRow[] {
+export function inventoryRows(fba: InventoryRow[], supply?: Supply): GroupRow[] {
   const sources = supply?.sources;
   const groups = (sources?.restock.rows ?? []).map(r => group(r.id, r.msku, r.listings, r.scope, r));
   const byStore = new Map<number, Group[]>();
@@ -89,6 +89,7 @@ export function inventoryRows(fba: InventoryRow[], supply?: Supply): BoardRow[] 
   }
   groups.forEach(index);
   for (const f of fba) {
+    if (f.channel === "FBM") continue;
     const match = (byStore.get(f.sid) ?? []).filter(g => g.report && g.msku === f.msku);
     const g = match[0];
     const link = g?.listings.find(l => l.sid === f.sid);
@@ -149,7 +150,116 @@ export function inventoryRows(fba: InventoryRow[], supply?: Supply): BoardRow[] 
     }
   }
   const result = groups.map(g => summarize(g, supply));
-  const rank = (g: BoardRow) => g.dormant ? 6 : g.fba.some(f => f.status === "out") ? 0 :
+  const rank = (g: GroupRow) => g.dormant ? 6 : g.fba.some(f => f.status === "out") ? 0 :
     g.fba.some(f => f.status === "low") ? 1 : g.buy || g.ships.length ? 2 : g.ordered || g.open ? 3 : g.pending ? 4 : 5;
   return result.sort((a, b) => rank(a) - rank(b));
+}
+
+export const FOCUS = {
+  need: "补货待处理", arriving: "到货待跟进", older: "疑似长期断货",
+  peer: "同款另有库存", quiet: "近期无销量", verify: "缺货待核",
+} as const;
+export type Focus = keyof typeof FOCUS;
+type Evidence = {
+  f: InventoryRow; link?: SalesListing; sales30: Amount; sales90: Amount;
+  alternatives: SalesListing[];
+};
+export type BoardRow = GroupRow & {
+  focus?: Focus; evidence: Evidence[]; sales30: Amount; sales90: Amount; reason: string;
+};
+
+const key = (sid: number, value: string) => sid + "/" + value;
+function comparable(a: SalesListing, b: SalesListing) {
+  if (a.condition != null && b.condition != null) return a.condition === b.condition;
+  // Amazon Grade and Resell 使用 amzn.gr 前缀。未知成色只能提示核对，不能据此调货。
+  return ![a, b].some(x => x.msku.toLowerCase().startsWith("amzn.gr."));
+}
+
+/** 先在完整店铺内查同款，再按所选店铺算销量。筛选词、分页都不能改变同款判断。 */
+export function focusRows(groups: GroupRow[], supply?: Supply, demand?: Demand, store = "", incomplete = false): BoardRow[] {
+  const scopeOk = !!supply?.scope && demand && supply.scope === demand.scope;
+  const src = scopeOk ? demand.sources : undefined;
+  const links = new Map((src?.listings.rows ?? []).map(x => [key(x.sid, x.msku), x]));
+  const history = new Map((src?.history.rows ?? []).map(x => [key(x.sid, x.msku), x]));
+  const byAsin = new Map<string, SalesListing[]>();
+  const listingsOk = !!src && !src.listings.stale && !incomplete;
+  function lookup(f: InventoryRow) {
+    const x = links.get(key(f.sid, f.msku));
+    if (x?.channel === "FBA" && x.asin && x.asin === f.asin && x.fnsku && x.fnsku === f.fnsku) return x;
+  }
+  for (const g of groups) {
+    for (const f of g.fba) {
+      const x = lookup(f);
+      if (listingsOk && x?.status === 1 && (x.available ?? 0) > 0 && (f.fulfillable ?? 0) > 0) {
+        const k = key(x.sid, x.asin);
+        const list = byAsin.get(k) ?? [];
+        list.push(x);
+        byAsin.set(k, list);
+      }
+    }
+  }
+  const supplyOk = !!supply && !supply.warnings.length && !Object.values(supply.sources).some(x => x.stale);
+  const rows = groups.map((g): BoardRow => {
+    const evidence = g.fba.map((f): Evidence => {
+      const link = lookup(f);
+      const prev = history.get(key(f.sid, f.msku));
+      const alternatives = link && f.fulfillable === 0
+        ? (byAsin.get(key(f.sid, f.asin)) ?? []).filter(x => x.msku !== f.msku && comparable(link, x)) : [];
+      const sales30 = listingsOk ? link?.sales30 ?? null : null;
+      const sales90 = listingsOk && !src?.history.stale && link && prev?.asin === f.asin ? prev.sales90 : null;
+      return { f, link, sales30, sales90, alternatives };
+    });
+    const chosen = evidence.filter(x => !store || String(x.f.sid) === store);
+    const sales30 = total(chosen, x => x.sales30), sales90 = total(chosen, x => x.sales90);
+    const row: BoardRow = { ...g, evidence, sales30, sales90, reason: "" };
+    if (!chosen.some(x => x.f.fulfillable === 0)) return row;
+    const mark = (focus: Focus, reason: string): BoardRow => ({
+      ...row, focus, reason, dormant: false, pending: row.pending || focus === "verify" || focus === "peer",
+    });
+    if (!supplyOk
+        || !listingsOk || g.conflict || sales30 == null || chosen.length !== g.listings.filter(x => !store || String(x.sid) === store).length
+        || chosen.some(x => x.f.fulfillable !== 0 || x.link?.available !== 0 || x.f.inbound == null)) {
+      return mark("verify", "销量、库存来源或分站数量待核");
+    }
+    if (!sales30 && sales90 == null) return mark("verify", "90 天销量待核");
+    if (!sales30 && !sales90) {
+      // 仅折叠已经确认停售、且没有待交付或仓库动作的旧链接。缺汇总仍保留查询入口。
+      const inactive = !g.report && chosen.every(x => x.link?.status === 0 && x.f.dormant && x.f.researching === 0)
+        && !g.awd.length && !g.orders.length && g.warehouses.every(w =>
+          [w.available, w.total, w.locked, w.pending, w.transfer].every(n => n === 0));
+      return { ...mark("quiet", "近 90 天无销量，保留库存和采购记录"), dormant: inactive || g.dormant };
+    }
+    const selling = chosen.filter(x => sales30 ? x.sales30 : x.sales90);
+    if (selling.every(x => x.alternatives.length)) return mark("peer", "同店同 ASIN 另有在售库存，请核对成色与配送");
+    if (!sales30) return mark("older", "近 30 天无销量，前 60 天有销量，核对是否继续销售");
+    const r = g.report;
+    // 共享汇总只说明组内有货。若来货仅见于别站，不能推断本站有覆盖。
+    const required = selling.filter(x => !x.alternatives.length);
+    const hasLocalSource = ({f}: Evidence) => f.inbound ||
+      g.awd.some(a => a.sid === f.sid && (a.available || a.inbound || a.to_fba)) ||
+      g.warehouses.some(w => w.sid === f.sid && (w.available || w.transfer || w.pending)) ||
+      g.orders.some(o => o.sid === f.sid && o.pending);
+    const reason = g.awdQty ? "AWD 有可用库存，核对转仓进度"
+      : g.fba.some(x => x.inbound) || g.awd.some(x => x.to_fba) || r?.inbound ? "有 FBA 在途，核对接收时间"
+      : g.awdInbound || r?.transit ? "已记录海外在途，请核对发运和接收进度"
+      : g.factoryQty || g.warehouses.some(x => x.available || x.transfer) || r?.local || r?.overseas ? "其他仓有可用量或调拨，核对发货安排"
+      : g.open || g.ordered || g.warehouses.some(x => x.pending) ? "有待到货记录，核对交期" : "";
+    if (reason && g.listings.length > 1 && !required.every(hasLocalSource)) {
+      return mark("verify", "共享组有库存或来货，销售站点的覆盖待核");
+    }
+    if (reason) return mark("arriving", reason);
+    if (!r || r.available !== 0 || [r.inbound, r.local, r.overseas, r.transit, r.ordered].some(n => n == null)
+        || g.orders.some(x => x.pending == null) || g.awd.some(x => x.available == null || x.inbound == null || x.to_fba == null)
+        || g.warehouses.some(x => x.available == null || x.pending == null || x.transfer == null)) {
+      return mark("verify", "缺少完整的分仓或采购数量");
+    }
+    return mark("need", chosen.some(x => x.f.transferring || x.f.processing) ? "调仓或处理中，核对可售恢复时间"
+      : chosen.some(x => x.f.researching) ? "有库存正在调查，核对可售恢复时间"
+      : chosen.some(x => x.f.customer_orders) ? "买家订单已占用库存，未见后续补货"
+      : "未见本站可调库存、在途或采购未交，请核实补货需求");
+  });
+  const rank = (g: BoardRow) => g.focus === "need" ? 0 : g.focus === "arriving" ? 1 : g.focus === "older" ? 2
+    : g.fba.some(f => f.status === "low") ? 3 : g.open || g.ordered ? 4 : g.focus ? 6 : 5;
+  return rows.sort((a, b) => rank(a) - rank(b) || (rank(a) <= 2
+    ? (b.sales30 ?? 0) - (a.sales30 ?? 0) || (b.sales90 ?? 0) - (a.sales90 ?? 0) : 0));
 }

@@ -1865,14 +1865,24 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     const source = (rows: unknown[]) => ({ rows, synced_at: ago(1), stale: false });
     const stores = { "101": "Demo-US", "102": "Demo-UK" };
     const product = { sid: 101, product: 301, sku: "SKU-1", fnsku: "FN-1", wid: 5, name: "示例 AWD" };
-    if (url.includes("part=transfers")) return { stores, warnings: [], sources: {
+    if (url.includes("part=demand")) {
+      const listings = [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({
+        sid: i === 5 ? 102 : 101, msku: "IV-LAMP-" + i, asin: "B0DEMO000" + i, fnsku: "FN-" + i,
+        status: i === 8 ? 0 : 1, channel: "FBA", available: [0,0,42,120,900,60,0,0,0][i],
+        sales30: i === 8 ? 0 : 24,
+      }));
+      return { stores, scope: "demo", warnings: [], through: "2026-11-27", sources: {
+        listings: source(listings), history: source(listings.map(x => ({...x, sales90: 48}))),
+      } };
+    }
+    if (url.includes("part=transfers")) return { stores, scope: "demo", warnings: [], sources: {
       transfers: source([{ ...product, order: "OWS-DEMO", sent: 80, received: 10, due: "" }]),
     } };
-    return { stores, warnings: [], sources: {
-      restock: source([1, 2, 3, 4, 5, 6].map(i => ({
+    return { stores, scope: "demo", warnings: [], sources: {
+      restock: source([1, 2, 3, 4, 5, 6, 7, 8].map(i => ({
         id: "demo-" + i, msku: "IV-LAMP-" + i, scope: i === 5 ? "Demo-UK" : "Demo-US",
         listings: [{ sid: i === 5 ? 102 : 101, fnsku: "FN-" + i, asin: "B0DEMO000" + i }],
-        available: [0, 0, 42, 120, 900, 60, 0][i], inbound: [0, 15, 0, 200, 0, 30, 0][i],
+        available: [0, 0, 42, 120, 900, 60, 0, 0, 0][i], inbound: [0, 15, 0, 200, 0, 30, 0, 0, 0][i],
         sales: 90, avg: 3, local: i === 2 ? 20 : 0, overseas: i === 1 ? 120 : 0, transit: i === 1 ? 70 : 0,
         ordered: i === 6 ? 60 : 0, sync: ago(2), issues: [], trusted: true, excluded: 0,
         risk: i === 1 ? 1 : 0, risk_date: i === 1 ? "2027-01-05" : "",
@@ -1906,12 +1916,14 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         mk(5, { store: "Demo-UK", currency: "GBP", sid: 102, fulfillable: 60, inbound: 30, days_of_supply: 15,
                 daily_sales: 4, cover_days: 15, restock: null, status: "low" }),
         mk(6, { dormant: true, status: "out" }),
+        mk(7, { status: "out", reserved: 6, customer_orders: 6 }),
+        mk(8, { status: "out", dormant: true }),
       ],
       stores: [
-        { sid: 101, store: "Demo-US", currency: "USD", skus: 4, dormant: 1, out: 1, low: 1, excess: 1, storage_next_month: 38.4, synced_at: "2026-11-28T08:00:00+00:00" },
+        { sid: 101, store: "Demo-US", currency: "USD", skus: 5, dormant: 2, out: 2, low: 1, excess: 1, storage_next_month: 38.4, synced_at: "2026-11-28T08:00:00+00:00" },
         { sid: 102, store: "Demo-UK", currency: "GBP", skus: 1, dormant: 0, out: 0, low: 1, excess: 0, storage_next_month: 6.1, synced_at: "2026-11-28T08:00:00+00:00" },
       ],
-      summary: { skus: 5, out: 1, low: 2, excess: 1, restock_skus: stale ? 0 : 1, dormant: 1 },
+      summary: { skus: 6, out: 2, low: 2, excess: 1, restock_skus: stale ? 0 : 1, dormant: 2 },
       params: { target_days: 60, warn_days: 21 },
       synced_at: stale ? "2026-09-04T07:03:53+00:00" : "2026-11-28T08:00:00+00:00",
       stale: stale ? "令牌接口错误 2001013: app authentication failed" : "",

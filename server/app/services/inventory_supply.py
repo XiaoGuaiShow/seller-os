@@ -16,6 +16,8 @@ _STOCK = "/erp/sc/routing/data/local_inventory/inventoryDetails"
 _AWD = "/basicOpen/openapi/storage/awdWarehouseDetail"
 _PO = "/erp/sc/routing/data/local_inventory/purchaseOrderList"
 _OWS = "/erp/sc/routing/owms/inbound/listInbound"
+_LISTING = "/erp/sc/data/mws/listing"
+_PERFORMANCE = data.READ_DATASETS["product_performance"]["route"]
 _CALLER = "inventory_supply"
 _TTL = 1800
 # 同一路由只允许一个在途请求。按事件循环隔离，最后一个等待者退出后不保留锁。
@@ -49,6 +51,9 @@ async def _pages(route, params, key, size=200):
         async with lock:
             _require(not store_accounts.is_multi())
             body = await gw.call_openapi_read(route, {**params, **paging}, caller=_CALLER)
+            if route in (_PERFORMANCE, _LISTING):
+                # 单店查询。并发浏览器也须按同一接口串行，避免耗尽令牌桶。
+                await asyncio.sleep(1.2)
         _require(
             isinstance(body, dict)
             and body.get("code") == 0
@@ -56,9 +61,10 @@ async def _pages(route, params, key, size=200):
             and not body.get("error_details")
             and body.get("success") is not False
         )
-        envelope = body.get("data") if route == _AWD else body
+        nested = route in (_AWD, _PERFORMANCE)
+        envelope = body.get("data") if nested else body
         _require(isinstance(envelope, dict))
-        rows, count = envelope.get("list" if route == _AWD else "data"), envelope.get("total")
+        rows, count = envelope.get("list" if nested else "data"), envelope.get("total")
         _require(type(count) is int and 0 <= count <= size * 40)
         if total is None:
             total = count
@@ -72,6 +78,63 @@ async def _pages(route, params, key, size=200):
         if len(result) == total:
             return result
     raise ValueError("超过读取上限")
+
+
+async def _listings(catalog):
+    """用 Listing 的滚动销量。停售可能是缺货的结果，故保留停售行。"""
+    result = []
+    for sid in catalog:
+        rows = await _pages(_LISTING, {"sid": sid, "is_delete": 0}, lambda r: _text(r.get("seller_sku")), 1000)
+        for r in rows:
+            _require(str(r.get("sid")) == sid and qty(r.get("is_delete")) == 0)
+            channel = _text(r.get("fulfillment_channel_type")).upper()
+            if channel == "FBM":
+                continue
+            result.append(
+                {
+                    "sid": int(sid),
+                    "msku": r["seller_sku"],
+                    "asin": _text(r.get("asin")),
+                    "fnsku": _text(r.get("fnsku")),
+                    "channel": channel,
+                    "status": qty(r.get("status")),
+                    "condition": qty(r.get("item_condition")),
+                    "available": qty(r.get("afn_fulfillable_quantity")),
+                    "sales30": qty(r.get("thirty_volume")),
+                }
+            )
+    return result
+
+
+async def _history(catalog, today):
+    """按 MSKU 取近 90 天。只接受一店一 ASIN 一 MSKU，禁止把 ASIN 销量分给各链接。"""
+
+    def identity(r):
+        prices = r.get("price_list")
+        _require(isinstance(prices, list) and len(prices) == 1 and isinstance(prices[0], dict))
+        return _text(prices[0].get("seller_sku"))
+
+    result = []
+    for sid in catalog:
+        params = {
+            "sid": sid,
+            "start_date": str(today - timedelta(days=90)),
+            "end_date": str(today - timedelta(days=1)),
+            "summary_field": "msku",
+            "sort_field": "volume",
+            "sort_type": "desc",
+            "is_recently_enum": False,
+            "purchase_status": 0,
+        }
+        for r in await _pages(_PERFORMANCE, params, identity, 1000):
+            asins = r.get("asins")
+            _require(isinstance(asins, list) and len(asins) == 1 and isinstance(asins[0], dict))
+            link = r["price_list"][0]
+            _require(r.get("sids") == [int(sid)] and str(link.get("sid")) == str(asins[0].get("sid")) == sid)
+            volume = qty(r.get("volume"))
+            _require(volume is not None and volume == qty(link.get("volume")) and _text(asins[0].get("asin")))
+            result.append({"sid": int(sid), "msku": identity(r), "asin": asins[0]["asin"], "sales90": volume})
+    return result
 
 
 async def _restock(catalog):
@@ -286,12 +349,15 @@ async def snapshot(part="stock", *, force=False):
         "locks": ("AWD 锁定", lambda c: read_awd(c, locks=True)),
         "orders": ("采购明细", lambda c: _orders(c, today)),
     }
-    if part == "transfers":
+    if part == "demand":
+        readers = {"listings": ("Listing 销量", _listings), "history": ("90 天销量", lambda c: _history(c, today))}
+        result["through"] = str(today - timedelta(days=1))
+    elif part == "transfers":
         readers = {"transfers": ("AWD 备货单", _transfers)}
 
     async def read(name, title, loader):
         dataset = "inventory_board_" + name
-        params = {**scope, "day": str(today)} if name == "orders" else scope
+        params = {**scope, "day": str(today)} if name == "orders" or part == "demand" else scope
         key = data._params_hash(dataset, params)
         hit = None if force else data._cache_get(dataset, key, _TTL)
         stale = False

@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/pages/workbench/home/inventoryRows
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 });
-const { inventoryRows } = await import("data:text/javascript;base64," + Buffer.from(outputText).toString("base64"));
+const { inventoryRows, focusRows } = await import("data:text/javascript;base64," + Buffer.from(outputText).toString("base64"));
 const listing = { sid: 7, fnsku: "FX", asin: "AS" };
 const stock = { ...listing, msku: "MX", sku: "P", fulfillable: 0, inbound: 0, dormant: true, status: "out" };
 const product = { sid: 7, sku: "P", fnsku: "FX", product: 9, wid: 1 };
@@ -61,3 +61,55 @@ onlyWarehouse.sources.awd.rows = [awd];
 const [matched] = inventoryRows([], onlyWarehouse);
 assert.deepEqual([matched.warehouseAvailable, matched.awdQty], [null, 120]);
 console.log("库存共享、缺数、跨站冲突、单据与分仓匹配通过");
+
+// 销量、分站库存和在途必须分别核实，不能靠零可售推断缺货。
+const single = { ...main, listings: [listing] };
+const fba = { ...stock, channel: "FBA", researching: 0 };
+const link = { ...listing, msku: "MX", channel: "FBA", available: 0, status: 0, sales30: 5, condition: 11 };
+function focus({ report = single, extra, items = [fba], links = [link], sales90 = 7, store = "",
+  stale = false, scope = "s", incomplete = false, staleHistory = false } = {}) {
+  const supply = { ...batch(report, extra), scope: "s" };
+  const demand = { scope, sources: {
+    listings: { rows: links, stale },
+    history: { rows: links.map(x => ({ ...x, sales90 })), stale: staleHistory },
+  } };
+  return focusRows(inventoryRows(items, supply), supply, demand, store, incomplete).find(g => g.msku === "MX" && g.fba.length);
+}
+assert.equal(focus().focus, "need");
+assert.equal(focus({ items: [{ ...fba, transferring: 3 }] }).focus, "need");
+assert.equal(focus({ items: [{ ...fba, inbound: 3 }] }).focus, "arriving");
+for (const extra of [{ orders: [po] }, { awd: [awd] }, { local: [wh] }]) {
+  assert.equal(focus({ extra }).focus, "arriving");
+}
+const old = { ...link, sales30: 0 };
+assert.equal(focus({ links: [old] }).focus, "older");
+assert.equal(focus({ links: [old], staleHistory: true }).focus, "verify");
+assert.equal(focus({ staleHistory: true }).focus, "need");
+assert.equal(focus({ links: [old], sales90: 0 }).focus, "quiet");
+assert.equal(focus({ links: [old], sales90: 0, report: null }).dormant, true);
+assert.equal(focus({ links: [old], sales90: 0, report: null, extra: { orders: [po] } }).dormant, false);
+assert.equal(focus({ items: [{ ...fba, channel: "FBM" }], report: null }), undefined);
+for (const fault of [{ scope: "other" }, { incomplete: true }, { stale: true }, { extra: { stale: true } },
+  { report: null }, { links: [] }, { links: [{ ...link, sales30: null }] }, { links: [{ ...link, fnsku: "XX" }] },
+  { links: [{ ...link, available: 1 }] }, { report: { ...single, ordered: null } }]) {
+  assert.equal(focus(fault).focus, "verify");
+}
+
+const other = { ...link, sid: 8, sales30: 0 };
+const sharedFocus = { items: both, links: [link, other], report: main };
+assert.equal(focus(sharedFocus).sales30, 5);
+assert.equal(focus({ ...sharedFocus, store: "8" }).focus, "older");
+assert.equal(focus({ ...sharedFocus, extra: { awd: [{ ...awd, sid: 8 }] } }).focus, "verify");
+
+function withPeer(overrides = {}, own = link) {
+  const peer = { ...link, msku: "NEW", fnsku: "FY", status: 1, available: 6, ...overrides };
+  return focus({ links: [own, peer], items: [fba, { ...fba, ...peer, fulfillable: 6 }] });
+}
+assert.equal(withPeer().focus, "peer");
+assert.equal(withPeer().fba[0].fulfillable, 0);
+assert.equal(withPeer({ condition: null }).pending, true);
+for (const other of [{ condition: 4 }, { condition: null, msku: "amzn.gr.used" },
+  { sid: 8 }, { status: 0 }, { channel: "FBM" }, { available: 0 }]) {
+  assert.equal(withPeer(other).focus, "need");
+}
+console.log("缺货分类、同店同款、跨站来货、缺数与授权变化通过");
