@@ -182,14 +182,14 @@ async function run() {
       Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 
     // 本机账号显示只读快照，服务端账号仍按原有流程切换。默认看当前，即使其他账号余量更少。
-    const synced = '#quota [aria-label="本机账号"]';
+    const synced = '#quota [aria-label="同步账号"]';
     for (const state of ["ok", "stale"]) {
       await send("Page.navigate", { url: `${ORIGIN}/?r=/servmon&synced=${state}` });
       await waitFor(send, `document.querySelectorAll('${synced} [role=listitem]').length === 3`, "本机账号");
       assert.deepEqual(await focus(), ["Codex · 当前", state === "ok" ? "47%" : "—%"]);
       assert.equal(await evaluate(send, `document.querySelectorAll('${synced} button').length`), 0);
       const text = await evaluate(send, `document.querySelector('#quota').innerText`);
-      assert.doesNotMatch(text, /Orca|Codex 现在没有登录/i);
+      assert.doesNotMatch(text, /Orca|本机|Codex 现在没有登录/i);
       assert.match(text, /Pro Max · 本周剩 26%/);
       assert.match(text, /API Key · 按量计费/);
       assert.ok(await evaluate(send, `!!document.querySelector('.acx-sec .acx-card button[title^="切到"]')`));
@@ -204,7 +204,8 @@ async function run() {
     await waitFor(send, `document.querySelectorAll('${synced} button').length === 1`, "仅本机备选账号可切换");
     await evaluate(send, `document.querySelector('${synced} button').click()`);
     await waitFor(send, `document.querySelector('.confirm-msg')?.innerText.includes('Pro Max')`, "确认目标套餐");
-    assert.match(await evaluate(send, "document.querySelector('.confirm-msg').innerText"), /新启动的 Codex/);
+    assert.equal(await evaluate(send, "document.querySelector('.confirm-title').innerText"), "切换 Codex 账号？");
+    assert.match(await evaluate(send, "document.querySelector('.confirm-msg').innerText"), /这台 Mac 上新启动的 Codex/);
     await evaluate(send, "document.querySelector('.confirm-foot button').click()");
     await waitFor(send, "!document.querySelector('.confirm-title')", "取消本机切换");
     assert.deepEqual(await focus(), ["Codex · 当前", "47%"]);

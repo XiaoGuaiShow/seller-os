@@ -143,8 +143,8 @@ def _card(key, row, now, offline):
     snap = Snapshot("orca:" + key, label, fetched_at=at if _number(at) else 0)
     if offline or not _number(at) or not -60 <= now - at <= READ_TTL:
         snap.status, snap.error_kind = "error", "stale"
-        snap.error = "本机额度同步已中断" if offline else "本机暂无近期读数"
-        snap.next_step = "请检查本机额度同步，等待下一次更新"
+        snap.error = "额度同步已中断" if offline else "暂无近期读数"
+        snap.next_step = "请检查额度同步，等待下一次更新"
     elif row.get("api") is True:
         snap.status, snap.plan = "no_quota", "API Key"
         snap.next_step = "按用量计费，没有订阅额度窗口"
@@ -163,7 +163,7 @@ def _card(key, row, now, offline):
                                        f"{name} · {group}" if group else name, used, reset))
         if not snap.windows:
             snap.status, snap.error_kind = "error", "unavailable"
-            snap.error = "本机暂无有效额度，等待更新"
+            snap.error = "暂无有效额度，等待更新"
     card = snap.to_dict()
     if slot and not offline:
         if slot == "current" and row.get("system") is True:
@@ -194,8 +194,8 @@ def with_orca(view):
     except FileNotFoundError:
         return view
     except (OSError, AttributeError, KeyError, TypeError, ValueError, RecursionError):
-        cards = [Snapshot("orca:error", "本机额度", status="error", error_kind="failed",
-                          error="本机额度文件不可用", fetched_at=0).to_dict()]
+        cards = [Snapshot("orca:error", "同步额度", status="error", error_kind="failed",
+                          error="额度文件不可用", fetched_at=0).to_dict()]
     covered = {c["id"].split(":")[1] for c in cards}
     local = []
     for p in view["providers"]:
@@ -216,24 +216,24 @@ def switch_host(token: str):
     from app.core.errors import ServiceError
 
     if not _switch_lock.acquire(blocking=False):
-        raise ServiceError(409, "已有本机账号正在切换，请稍后刷新")
+        raise ServiceError(409, "已有账号切换请求正在处理，请稍后刷新")
     try:
         cards = with_orca({"providers": []})["providers"]
         match = next((p for p in cards if p.get("host_switch") == token), None)
         if not match:
-            raise ServiceError(409, "本机账号已变化或同步已断开，请刷新后核对")
+            raise ServiceError(409, "账号已变化或同步已断开，请刷新后核对")
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(22)
             client.connect(str(_socket_path()))
             client.sendall(token.encode("ascii"))
             result = client.recv(1)
         if result == b"S":
-            raise ServiceError(409, "本机账号已变化，请核对最新列表")
+            raise ServiceError(409, "账号已变化，请核对最新列表")
         if result != b"Y":
-            raise ServiceError(409, "未确认切换结果，请核对本机当前账号")
+            raise ServiceError(409, "未确认切换结果，请核对当前账号")
         return match["id"].split(":")[-1]
     except OSError:
-        raise ServiceError(409, "本机连接已断开，切换结果未确认，请核对当前账号") from None
+        raise ServiceError(409, "连接已断开，切换结果未确认，请核对当前账号") from None
     finally:
         _switch_lock.release()
 

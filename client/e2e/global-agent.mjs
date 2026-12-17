@@ -50,6 +50,11 @@ async function run() {
     assert.equal(await evaluate(send, `document.querySelectorAll(".agx-row.is-on").length`), 1);
     assert.ok((await text(send, row("ivyea"))).includes("全局"));
     assert.equal(await text(send, row("ivyea") + " .agx-name b"), "SellerAgent");
+    assert.equal(await text(send, row("local-codex") + " .agx-name b"), "Codex");
+    const agents = await text(send, ".agx");
+    assert.doesNotMatch(agents, /本机/);
+    assert.match(agents, /文本智能体/);
+    assert.match(agents, /服务端智能体/);
     const icon = q(row("ivyea") + " .agx-name img");
     await waitFor(send, `document.querySelector(${icon})?.naturalWidth > 0`, "SellerAgent 图标加载");
     assert.equal(await evaluate(send, `document.querySelector(${icon}).getAttribute("src")`), "/selleros.svg");

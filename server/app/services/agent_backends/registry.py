@@ -104,7 +104,7 @@ def detect_all(*, fresh: bool = False) -> list[Detection]:
         if host.allowed():
             result.append(backend.detect())
         else:
-            result.append(Detection(key, backend.label, problem="本机文本仅限管理员", capabilities=backend.capabilities()))
+            result.append(Detection(key, backend.label, problem="文本智能体仅限管理员使用", capabilities=backend.capabilities()))
     return result
 
 

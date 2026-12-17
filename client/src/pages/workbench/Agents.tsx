@@ -86,7 +86,7 @@ export default function Agents() {
     <div className="lx-base">
       {locals.length > 0 && <div className="lx-nav">
         <button className="dsx-btn sm" aria-pressed={!local} onClick={() => setLocal(false)}>服务端会话</button>
-        <button className="dsx-btn sm" aria-pressed={local} onClick={() => setLocal(true)}>本机文本对话</button>
+        <button className="dsx-btn sm" aria-pressed={local} onClick={() => setLocal(true)}>文本对话</button>
       </div>}
       {local && <LocalChat rows={locals} />}
     <div hidden={local && !!locals.length}

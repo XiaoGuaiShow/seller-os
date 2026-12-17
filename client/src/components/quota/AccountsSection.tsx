@@ -42,7 +42,7 @@ export default function AccountsSection({ acc, synced, thresholds, onSwitched }:
                 onClick={() => void acc.saveSettings({ resume: !view.resume })}>
           撞上限自动续 {view.resume ? "开" : "关"}
         </button>
-        <small>{synced.length ? "自动续跑只使用服务端账号。本机账号不参与自动切换。" : "额度用完时，有别的号就换号接着做，没有就等重置后接着做"}</small>
+        <small>{synced.length ? "自动续跑和自动切换仅适用于服务端账号。" : "额度用完时，有别的号就换号接着做，没有就等重置后接着做"}</small>
       </div>
       {acc.err && <div className="qp-alert" role="alert">{acc.err}</div>}
       {view.providers.map((p) => (
@@ -83,7 +83,7 @@ function SyncedAccounts({ items, onSwitched }: { items: QuotaProvider[]; onSwitc
     if (!q.host_switch || pending) return;
     const label = [q.label, q.plan].filter(Boolean).join(" · ");
     const ok = await confirm({
-      title: "切换本机 Codex 账号？", confirmText: "确认切换",
+      title: "切换 Codex 账号？", confirmText: "确认切换",
       message: `切换到「${label}」后，这台 Mac 上新启动的 Codex 将使用该账号。正在运行的会话、SellerAgent 和服务端账号保持不变。`,
     });
     if (!ok) return;
@@ -94,7 +94,7 @@ function SyncedAccounts({ items, onSwitched }: { items: QuotaProvider[]; onSwitc
       onSwitched();
       setSuccess(`已切换到「${label}」，新启动的 Codex 将使用该账号。`);
     } catch (e) {
-      setError(errText(e) || "切换结果未确认，请核对本机当前账号。");
+      setError(errText(e) || "切换结果未确认，请核对当前账号。");
       hostQuotaChanged();
     } finally { setPending(""); }
   };
@@ -103,7 +103,7 @@ function SyncedAccounts({ items, onSwitched }: { items: QuotaProvider[]; onSwitc
     <>
       {error && <div role="alert" className="qp-alert">{error}</div>}
       {success && <div role="status" className="acx-done">{success}</div>}
-      <div className="acx-list" aria-label="本机账号" role="list">
+      <div className="acx-list" aria-label="同步账号" role="list">
         {items.map((q) => {
           const w = q.status === "ok" ? tightest(q.windows) : null;
           const current = q.id.endsWith(":current");
@@ -117,11 +117,11 @@ function SyncedAccounts({ items, onSwitched }: { items: QuotaProvider[]; onSwitc
                 </span>
                 {q.host_switch ? (
                   <button type="button" className="qp-btn" disabled={!!pending} onClick={() => void choose(q)}
-                          aria-label={`切换到本机 ${q.label} ${q.plan || ""}`}>
+                          aria-label={`切换到 ${q.label} ${q.plan || ""}`}>
                     <Icon name="swap" size={13} />{pending === q.id ? "切换中…" : "切换"}
                   </button>
-                ) : current && enabled ? <span className="acx-badge">本机当前</span> : (
-                  <span className="acx-hint">本机 · 只读</span>
+                ) : current && enabled ? <span className="acx-badge">当前</span> : (
+                  <span className="acx-hint">只读</span>
                 )}
               </div>
             </div>
@@ -155,8 +155,8 @@ function ProviderAccounts({ p, acc, synced, onHostSwitched, thresholds, onAdd, o
           <ProviderMark id={p.id} label={p.label} size={22} />
           <div>
             <b>{p.label} 账号</b>
-            <small>{synced.some((q) => q.host_switch) ? "本机切换仅对新启动的 Codex 生效，已有会话保持不变。"
-              : synced.length ? "本机账号仅供查看，网页可切换已添加的服务端账号。" : "额度用完点一下切到另一个号，对话和记忆不受影响"}</small>
+            <small>{synced.some((q) => q.host_switch) ? "切换仅对新启动的 Codex 生效，已有会话保持不变。"
+              : synced.length ? "同步的账号仅供查看，网页可切换已添加的服务端账号。" : "额度用完点一下切到另一个号，对话和记忆不受影响"}</small>
           </div>
         </div>
         {!p.unsupported && (

@@ -135,7 +135,7 @@ def set_model(agent_id: str, model: str) -> dict[str, Any]:
     data = models()
     model = (model or "").strip()
     if model and backend.capabilities().local_text and model not in backend.detect().models:
-        raise ServiceError(400, "该模型不在当前本机目录，请重新探测")
+        raise ServiceError(400, "该模型不在当前目录，请重新探测")
     if model:
         data[key] = model
     else:
@@ -151,7 +151,7 @@ async def local_text(agent_id: str, prompt: str, model: str) -> dict:
     key = _known(agent_id)
     backend = registry.get(key)
     if not backend.capabilities().local_text or not prompt.strip():
-        raise ServiceError(400, "请选择本机文本智能体并填写内容")
+        raise ServiceError(400, "请选择文本智能体并填写内容")
     try:
         return {"text": await backend.complete(prompt, "", 180, model)}
     except AgentError as exc:

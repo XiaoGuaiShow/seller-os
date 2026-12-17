@@ -108,7 +108,7 @@ export default function DeepAnalysisPanel({
               disabled={loading}
               title="选择智能体"
               options={[...agents.map(a => ({ value: a.id, label: a.display_name || a.id })),
-                ...local.map(a => ({ value: a.id, label: a.label, disabled: !a.ready }))]}
+                ...local.map(a => ({ value: a.id, label: a.label + " · 仅文本", disabled: !a.ready }))]}
             />
           ) : (
             <span className="market-deep-no-agent">暂无可用智能体</span>
@@ -118,7 +118,7 @@ export default function DeepAnalysisPanel({
             onClick={handleStart}
             disabled={loading || !selectedAgent}
           >
-            {loading ? "创建中…" : localRow ? "预览本机分析" : "开始分析 →"}
+            {loading ? "创建中…" : localRow ? "预览分析" : "开始分析 →"}
           </button>
         </div>
 

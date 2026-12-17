@@ -91,7 +91,7 @@ def discover(name, data):
         answer = query([BASE["CLI"], "agent", "models", "--agent", name, "--environment", "local", "--json"])
         row["models"] = valid(m.get("id") for m in answer["result"]["models"])
     if not row["login"]:
-        row["problem"] = "请核对本机当前登录"
+        row["problem"] = "请核对当前登录"
     return row, identity
 
 
@@ -184,7 +184,7 @@ class Worker:
                     items["local-" + name] = self.update(name, data)
                 except (KeyError, TypeError, AttributeError, ValueError, OSError, subprocess.TimeoutExpired):
                     self.current.pop(name, None)
-                    items["local-" + name] = {"problem": "本机登录或模型目录读取失败", "installed": True}
+                    items["local-" + name] = {"problem": "登录状态或模型目录读取失败", "installed": True}
             return {"items": items}
         name = req["agent"][6:]
         if req["action"] != "text" or req["agent"] != "local-" + name or name not in NAMES:
