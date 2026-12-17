@@ -75,7 +75,7 @@ def _records(section: str):
             yield line
 
 
-def resolve(rows, question, identifiers, read_card):
+def resolve(rows, question, identifiers, read_cards):
     """返回本次可用的关联、部件和卡片。没有销售货号时交回原型号流程。"""
     keys, fields = _codes(question, rows)
     if not keys:
@@ -88,9 +88,10 @@ def resolve(rows, question, identifiers, read_card):
     markets, sids, stores = _scope(question)
     cards, peers, roles = {}, {}, {}
     groups = defaultdict(set)
+    contents = read_cards(candidates)
     for row in candidates:
         model = row["model"]
-        card = read_card(row)
+        card = contents[row["card"]]
         section = _SECTION.search(card)
         if not section:
             continue
