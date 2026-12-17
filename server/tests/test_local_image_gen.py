@@ -86,6 +86,8 @@ out.mkdir(parents=True)
 (out / ('exec-' + str(uuid.uuid4()) + '.png')).write_bytes(ref.read_bytes())
 (out / 'input-path').write_text(str(ref))
 print(json.dumps(dict(type='thread.started', thread_id=thread)))
+print(json.dumps(dict(type='error', message='Reconnecting... 2/5 (request timed out)')))
+print(json.dumps(dict(type='item.completed', item=dict(type='error', message='Falling back to HTTPS'))))
 print(json.dumps(dict(type='item.completed', item=dict(text='use /etc/passwd'))))
 print(json.dumps(dict(type='turn.completed')))
 """)
@@ -271,3 +273,76 @@ def test_bad_inputs_and_corrupt_output_do_not_create_images(local, monkeypatch):
     monkeypatch.setattr(host_link, "request", broken)
     asyncio.run(run())
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("stream disconnected before completion", "network"),
+    ("usage_limit_reached", "limit"),
+    ("Not logged in", "login"),
+    ("unknown feature image_generation", "tool"),
+    ("invalid_request_error", "rejected"),
+    ("model_not_found", "model"),
+    ("unspecified", "cli"),
+])
+def test_image_cli_errors_are_classified_without_returning_raw_text(message, expected):
+    events = [
+        {"type": "error", "message": "Reconnecting... 2/5 (stream disconnected)"},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "unauthorized"}},
+        {"type": "turn.failed", "error": {"message": message + " private-details"}},
+    ]
+    response = b"\n".join(json.dumps(ev).encode() for ev in events)
+    assert worker._image_failure(response, b"") == {"error": expected}
+    assert worker._image_failure(b"", message.encode()) == {"error": expected}
+
+
+def test_worker_failed_executable_returns_reason_and_never_retries(local, tmp_path):
+    w, _, _, row = local
+    worker.BIN.mkdir()
+    cli = worker.BIN / "codex"
+    cli.write_text(f"#!{sys.executable}\n" + """
+import sys, os, pathlib
+with (pathlib.Path(os.environ['HOME'])/'calls').open('a') as f:
+    f.write('one')
+assert 'num_last_images_to_include=1' in sys.stdin.read()
+print('Error: not logged in, sensitive details', file=sys.stderr)
+sys.exit(1)
+""")
+    cli.chmod(0o700)
+    read, write = os.pipe()
+    try:
+        req = {"action": "image", "agent": "local-codex", "key": row["key"], "model": "test",
+               "refs": [encoded(png())], "prompt": "private", "timeout": 5}
+        assert w.handle(req, read) == {"error": "login"}
+        assert (tmp_path / "calls").read_text() == "one"
+    finally:
+        os.close(read)
+        os.close(write)
+
+
+@pytest.mark.parametrize("failure,reason", [("network", "network"), ("private-cli-details", "failed"),
+                                             (None, "invalid"), ("failed", "failed")])
+def test_image_error_only_audits_allowed_reason(local, monkeypatch, failure, reason):
+    entries = []
+    monkeypatch.setattr(host.audit, "record", lambda *a, **kw: entries.append(kw))
+
+    async def fail(body):
+        return {"error": failure, "png": "broken"}
+
+    monkeypatch.setattr(host_link, "request", fail)
+    with pytest.raises(ServiceError) as exc:
+        asyncio.run(im.local_png(im.require(), "private-prompt", "1024x1024", []))
+    assert len(entries) == 1 and entries[0]["detail"] == {"reason": reason}
+    assert "private" not in str(entries) + exc.value.detail
+    assert "额度" not in exc.value.detail
+
+
+def test_local_translation_keeps_wide_reference_size(local):
+    _, calls, _, _ = local
+    buf = BytesIO()
+    Image.new("RGB", (1956, 804), "white").save(buf, "PNG")
+    src = tr.save_bytes_to_workspace(buf.getvalue(), source="upload")
+    req = tr.TranslateReq(image_id=src["id"], target_langs=["FR"], image_source="local")
+    result = asyncio.run(tr.translate_image(req))
+    assert result["results"][0]["parent_id"] == src["id"]
+    assert len(calls) == 1 and "1956x804" in calls[0]["prompt"]
+    assert tr._nearest_size(buf.getvalue()) == "1536x1024"

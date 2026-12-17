@@ -122,8 +122,8 @@ const qp = (f: BiFilter) => ({
   start: f.start, end: f.end, sids: f.sids.join(","), compare: f.compare,
 });
 
-export async function biStatus() {
-  const { data } = await api.get<BiStatus>("/bi/status");
+export async function biStatus(signal?: AbortSignal) {
+  const { data } = await api.get<BiStatus>("/bi/status", { signal });
   return data;
 }
 

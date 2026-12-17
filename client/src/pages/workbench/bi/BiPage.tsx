@@ -3,9 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  biExportUrl, biOverview, biStatus, biTable,
-  type BiFilter, type BiOverview, type BiRow, type BiStatus, type BiStore, type BiTable,
+  biExportUrl, biOverview, biTable,
+  type BiFilter, type BiOverview, type BiRow, type BiStatus, type BiTable,
 } from "../../../api/bi";
+import { isRequestInterrupted } from "../../../api/client";
 import { patchSettings } from "../../../api/settings";
 import { errText } from "../../../lib/errText";
 import { saveUrl } from "../../../lib/saveBlob";
@@ -17,7 +18,8 @@ import {
   PageHeader, ProductCell, Segmented, Select, Skeleton,
 } from "../../../components/ds";
 import { BiMetricBoard, BiTableView, M, fmtHeadline, type Col, type MetricDef, type MetricGroup } from "./biShared";
-import { CoverageNotice, SyncScope } from "./SyncScope";
+import { useBiStatus } from "./useBiStatus";
+import { CoverageNotice, SyncScope, syncLabel } from "./SyncScope";
 import { OverviewBoard, OverviewLoading } from "./OverviewBoard";
 
 /**
@@ -84,7 +86,8 @@ export default function BiPage() {
   const [compare, setCompare] = useState(prefs.compare);
   useEffect(() => { localStorage.setItem(LS, JSON.stringify({ range, custom, sids, compare })); }, [range, custom, sids, compare]);
 
-  const [status, setStatus] = useState<BiStatus | null>(null);
+  const [changingCurrency, setChangingCurrency] = useState(false);
+  const { status, error: statusErr, tick, reload } = useBiStatus(changingCurrency);
   const storeList = status?.stores || [];
   // 空筛选代表全部店铺。取各店都已结束的最后一个业务日，不混入仍在营业的站点。
   const selected = sids.length ? sids.map((sid) => storeList.find((s) => s.sid === sid)) : storeList;
@@ -95,16 +98,10 @@ export default function BiPage() {
   const filter: BiFilter = useMemo(() => ({ start: r.start, end: r.end, sids, compare }),
     [r.start, r.end, sids, compare]);
 
-  const [statusErr, setStatusErr] = useState("");
-  const [changingCurrency, setChangingCurrency] = useState(false);
+  const [currencyErr, setCurrencyErr] = useState("");
   const confirm = useConfirm();
   const [syncOpen, setSyncOpen] = useState(false);
   const closeSync = useCallback(() => setSyncOpen(false), []);
-  const loadStatus = useCallback(async () => {
-    try { setStatus(await biStatus()); setStatusErr(""); }
-    catch (e) { setStatusErr(errText(e, "读取同步状态失败")); }
-  }, []);
-  useEffect(() => { void loadStatus(); }, [loadStatus]);
   async function changeCurrency(next: BiStatus["currency"]) {
     if (!status || next === status.currency || changingCurrency || status.progress.running) return;
     const accepted = await confirm({
@@ -114,32 +111,17 @@ export default function BiPage() {
       confirmText: `切换为 ${next}`,
     });
     if (!accepted) return;
+    setCurrencyErr("");
     setChangingCurrency(true);
     try {
       const saved = await patchSettings({ bi_currency: next });
       if (saved.settings.bi_currency !== next) throw new Error("币种未保存，请刷新后重试");
       // 重新读取服务端的币种和覆盖范围，避免旧报表套用新单位。
-      setStatus(null);
-      await loadStatus();
+      reload();
     } catch (e) {
-      setStatusErr(errText(e, "切换币种失败，请刷新后核对"));
+      setCurrencyErr(errText(e, "切换币种失败，请刷新后核对"));
     } finally { setChangingCurrency(false); }
   }
-  // 同步进行中时每 5 秒看一次进度，完了就停
-  useEffect(() => {
-    if (!status?.progress.running) return;
-    const t = window.setInterval(() => { void loadStatus(); }, 5000);
-    return () => window.clearInterval(t);
-  }, [status?.progress.running, loadStatus]);
-
-
-  // 同步跑完一轮时让各标签重新取数
-  const [dataTick, setDataTick] = useState(0);
-  const wasRunning = useRef(false);
-  useEffect(() => {
-    if (wasRunning.current && !status?.progress.running) setDataTick((n) => n + 1);
-    wasRunning.current = !!status?.progress.running;
-  }, [status?.progress.running]);
 
   const yesterday = lastDay || rangeOf("7", custom).end;
   const storePicker = storeList.length > 0 && (
@@ -183,23 +165,24 @@ export default function BiPage() {
       {syncOpen && status && createPortal(
         <AppDialog title="同步所选范围" width={780} onClose={closeSync}>
           <SyncScope status={status} filter={filter} storePicker={storePicker}
-                     onStart={(progress) => setStatus({ ...status, progress })} />
+                     onStart={reload} />
         </AppDialog>,
         document.body,
       )}
 
       {/* 页头一行吸顶，其余整页滚（ds-craft §2 / §39） */}
       <div className="bi-scroll">
+      {currencyErr && <Notice tone="bad">{currencyErr}</Notice>}
       {statusErr && <Notice tone="bad">{statusErr}</Notice>}
       {!status && !statusErr && <Card><Skeleton rows={4} /></Card>}
       {status && needsDates && <Notice tone="warn">部分店铺的业务日无法确定，请核对店铺或自选历史日期。</Notice>}
       {status && !needsDates && (
         <div className="dsx-stack dsx-enter" key={tab + status.currency + JSON.stringify(filter)}>
-          {tab === "overview" && <OverviewTab filter={filter} tick={dataTick} stores={storeList} />}
-          {tab === "sales" && <FocusTab filter={filter} tick={dataTick} stores={storeList} focus="sales" />}
-          {tab === "ads" && <FocusTab filter={filter} tick={dataTick} stores={storeList} focus="ads" />}
-          {tab === "profit" && <FocusTab filter={filter} tick={dataTick} stores={storeList} focus="profit" />}
-          {tab === "detail" && <DetailTab filter={filter} tick={dataTick} stores={storeList} />}
+          {tab === "overview" && <OverviewTab filter={filter} tick={tick} status={status} />}
+          {tab === "sales" && <FocusTab filter={filter} tick={tick} status={status} focus="sales" />}
+          {tab === "ads" && <FocusTab filter={filter} tick={tick} status={status} focus="ads" />}
+          {tab === "profit" && <FocusTab filter={filter} tick={tick} status={status} focus="profit" />}
+          {tab === "detail" && <DetailTab filter={filter} tick={tick} status={status} />}
         </div>
       )}
       </div>
@@ -220,7 +203,8 @@ function SyncMeta({ status }: { status: BiStatus }) {
       </MetaItem>
     );
   }
-  if (!last) return <MetaItem tone="idle">还没有数据</MetaItem>;
+  if (status.progress.running) return <MetaItem>{syncLabel(status)}</MetaItem>;
+  if (!last) return <MetaItem tone="idle">{syncLabel(status)}</MetaItem>;
   return (
     <>
       <MetaItem>数据到 {last.slice(5)}</MetaItem>
@@ -229,25 +213,53 @@ function SyncMeta({ status }: { status: BiStatus }) {
   );
 }
 
-/* ── 数据加载（事件驱动 + 序号防串）───────────────────────────────────────── */
+/* ── 数据加载（仅更新当前查询）───────────────────────────────────────── */
 
-function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+// 筛选和排序变化时丢弃旧结果。仅仓库变化时保留图表和当前选择，慢请求期间的刷新合并为一次。
+function useLoad<T>(fn: () => Promise<T>, deps: unknown[], tick: string, status: BiStatus) {
   const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
-  const seq = useRef(0);
+  const interrupted = useRef(false);
+  const refresh = useRef<() => void>(() => {});
   useEffect(() => {
-    const my = ++seq.current;
+    let active = true, busy = false, queued = false;
     setData(null);
-    setLoading(true);
     setErr("");
-    fn().then((d) => { if (my === seq.current) setData(d); })
-      .catch((e) => { if (my === seq.current) setErr(errText(e, "读取失败")); })
-      .finally(() => { if (my === seq.current) setLoading(false); });
+    refresh.current = async () => {
+      if (busy) { queued = true; return; }
+      busy = true;
+      interrupted.current = false;
+      setLoading(true);
+      try {
+        const next = await fn();
+        if (active) { setData(next); setErr(""); }
+      } catch (e) {
+        if (active) {
+          interrupted.current = isRequestInterrupted(e);
+          setErr(errText(e, "读取失败"));
+        }
+      } finally {
+        busy = false;
+        if (active) {
+          if (queued) { queued = false; refresh.current(); }
+          else setLoading(false);
+        }
+      }
+    };
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { refresh.current(); }, [...deps, tick]);
+  // 末次报表读取可能恰好断网。下一次状态查询成功时补读，即使已经没有新的入库进度。
+  useEffect(() => {
+    if (interrupted.current) refresh.current();
+  }, [status]);
   return { data, err, loading };
 }
+
+type ReportProps = { filter: BiFilter; tick: string; status: BiStatus };
 
 function Incomplete({ ov }: { ov: BiOverview }) {
   const missing = ov.days - ov.complete_days;
@@ -260,13 +272,16 @@ function Incomplete({ ov }: { ov: BiOverview }) {
 
 /* ── 总览 ─────────────────────────────────────────────────────────────────── */
 
-function OverviewTab({ filter, tick, stores }: { filter: BiFilter; tick: number; stores: BiStore[] }) {
-  const { data: ov, err, loading } = useLoad(() => biOverview(filter), [filter, tick]);
-  if (err) return <Notice tone="bad">{err}</Notice>;
+function OverviewTab({ filter, tick, status }: ReportProps) {
+  const { data: ov, err, loading } = useLoad(() => biOverview(filter), [filter], tick, status);
+  if (err && !ov) return <Notice tone="bad">{err}</Notice>;
   if (loading && !ov) return <OverviewLoading />;
   if (!ov) return null;
   const cur = ov.currency;
-  const notice = <CoverageNotice coverage={ov.coverage} stores={stores} />;
+  const notice = <>
+    {err && <Notice tone="bad">刷新失败，仍显示上次结果 · {err}</Notice>}
+    <CoverageNotice coverage={ov.coverage} status={status} />
+  </>;
   if (ov.coverage?.available === 0) return notice;
   return (
     <>
@@ -339,19 +354,22 @@ const FOCUS: Record<"sales" | "ads" | "profit", {
   },
 };
 
-function FocusTab({ filter, tick, focus, stores }: { filter: BiFilter; tick: number; stores: BiStore[]; focus: "sales" | "ads" | "profit" }) {
+function FocusTab({ filter, tick, focus, status }: ReportProps & { focus: "sales" | "ads" | "profit" }) {
   const cfg = FOCUS[focus];
   const [sort, setSort] = useState(cfg.sort);
   const [desc, setDesc] = useState(cfg.desc);
   const restoreSortFocus = useRef(false);
-  const ov = useLoad(() => biOverview(filter), [filter, tick]);
-  const tb = useLoad(() => biTable(filter, { dim: "asin", sort, desc, limit: 50 }), [filter, tick, sort, desc]);
+  const ov = useLoad(() => biOverview(filter), [filter], tick, status);
+  const tb = useLoad(() => biTable(filter, { dim: "asin", sort, desc, limit: 50 }), [filter, sort, desc], tick, status);
   const onSort = (k: string) => { if (k === sort) setDesc((d) => !d); else { setSort(k); setDesc(true); } };
-  if (ov.err) return <Notice tone="bad">{ov.err}</Notice>;
+  if (ov.err && !ov.data) return <Notice tone="bad">{ov.err}</Notice>;
   if (ov.loading && !ov.data) return <LoadingBoard />;
   if (!ov.data) return null;
   const cur = ov.data.currency;
-  const notice = <CoverageNotice coverage={ov.data.coverage} stores={stores} />;
+  const notice = <>
+    {ov.err && <Notice tone="bad">刷新失败，仍显示上次结果 · {ov.err}</Notice>}
+    <CoverageNotice coverage={ov.data.coverage} status={status} />
+  </>;
   const incomplete = focus === "profit" && ov.data.coverage && ov.data.coverage.complete < ov.data.coverage.total;
   if (ov.data.coverage?.available === 0) return notice;
   return (
@@ -381,7 +399,7 @@ const DETAIL_COLS: MetricDef[] = [
   M.spend, M.acos, M.tacos, M.predict_gross_profit, M.margin, M.gross_profit, M.settled_margin, M.refund_rate,
 ];
 
-function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; stores: BiStore[] }) {
+function DetailTab({ filter, tick, status }: ReportProps) {
   const [dim, setDim] = useState<BiTable["dim"]>("asin");
   const [sort, setSort] = useState("amount");
   const [desc, setDesc] = useState(true);
@@ -391,7 +409,7 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
   const [qDeb, setQDeb] = useState(q);
   useEffect(() => { const t = window.setTimeout(() => setQDeb(q.trim()), 300); return () => window.clearTimeout(t); }, [q]);
   const search = dim === "store" ? "" : qDeb;
-  const tb = useLoad(() => biTable(filter, { dim, sort, desc, limit: 500, q: search }), [filter, tick, dim, sort, desc, search]);
+  const tb = useLoad(() => biTable(filter, { dim, sort, desc, limit: 500, q: search }), [filter, dim, sort, desc, search], tick, status);
   const onSort = (k: string) => { if (k === sort) setDesc((d) => !d); else { setSort(k); setDesc(true); } };
   const [exporting, setExporting] = useState(false);
   const cols: Col[] = [
@@ -422,10 +440,10 @@ function DetailTab({ filter, tick, stores }: { filter: BiFilter; tick: number; s
               }}>{exporting ? "导出中…" : "导出 CSV"}</Button>
             </>
           }>
-      {tb.data?.coverage?.reason && <div className="bi-detail-coverage"><CoverageNotice coverage={tb.data.coverage} stores={stores} /></div>}
+      {tb.data && (status.progress.running || tb.data.coverage?.reason) && <div className="bi-detail-coverage"><CoverageNotice coverage={tb.data.coverage} status={status} /></div>}
       {tb.err && <div className="bi-pad"><Notice tone="bad">{tb.err}</Notice></div>}
       {tb.loading && !tb.data ? <div className="bi-pad"><Skeleton rows={6} /></div> : tb.data && (
-        tb.data.rows.length === 0 ? <EmptyState icon="search" title={search ? `没有找到「${qDeb}」` : "这段时间没有数据"} desc={search ? "试试 ASIN 的一部分，或者换个时间范围。" : "换一个时间范围，或者确认这几天已经同步完。"} /> : (
+        tb.data.coverage?.available === 0 ? null : tb.data.rows.length === 0 ? <EmptyState icon="search" title={search ? `没有找到「${qDeb}」` : "这段时间没有数据"} desc={search ? "试试 ASIN 的一部分，或者换个时间范围。" : "换一个时间范围，或者确认这几天已经同步完。"} /> : (
           <>
             <BiTableView rows={tb.data.rows} dim={dim} sort={sort} desc={desc} onSort={onSort} restoreSortFocus={restoreSortFocus}
                          currency={tb.data.currency} compare={tb.data.coverage?.comparable ?? filter.compare} cols={cols} />

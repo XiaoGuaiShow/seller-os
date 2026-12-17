@@ -23,6 +23,24 @@ _ERRORS = {"busy": "智能体正在处理其他请求，请稍后再试", "chang
            "offline": "文本服务未连接", "large": "内容过长，请缩短后再试"}
 
 
+# 仅展示和记录固定分类，不能把 CLI 错误原文、图片或账号信息传给网页及审计。
+_IMAGE_ERRORS = {
+    **{key: _ERRORS[key] for key in ("busy", "changed", "timeout")},
+    "offline": "本机生图连接中断，请核对结果，未自动重试",
+    "network": "Codex 与服务端的连接中断，未自动重试",
+    "login": "Codex 登录校验失败，请检查 Mac 上当前账号的登录状态",
+    "model": "当前账号无法使用所选型号，请检查已启用的型号",
+    "limit": "Codex 返回用量或频率限制，请查看当前账号的额度提示",
+    "tool": "本机 Codex 不支持所需的命令或生图工具，请检查 CLI 版本",
+    "rejected": "Codex 拒绝了本次请求，请检查图片和提示词",
+    "large": "图片或请求过大，请压缩后再提交",
+    "missing": "会话已结束，但未找到本次唯一的新图片，请核对本机生成结果",
+    "invalid": "返回的图片未通过 PNG 校验，未保存",
+    "cli": "Codex 命令未正常完成，未自动重试",
+    "failed": "执行器未返回具体原因，未自动重试",
+}
+
+
 def allowed() -> bool:
     return (security.current_user.get() or {}).get("role") == "admin"
 
@@ -179,11 +197,10 @@ async def generate_png(target: dict[str, str], prompt: str, refs: list[str]) -> 
         ok = not reply.get("error")
     except (ValueError, TypeError, OSError, SyntaxError, Image.DecompressionBombError):
         ok = False
+    error = reply.get("error") or "invalid"
+    reason = error if isinstance(error, str) and error in _IMAGE_ERRORS else "failed"
     audit.record("agents", "local.image", target=target["agent"] + "/" + (target["model"] or "default"),
-                 outcome="ok" if ok else "failed")
+                 outcome="ok" if ok else "failed", detail=None if ok else {"reason": reason})
     if not ok:
-        messages = {**_ERRORS, "offline": "本机生图连接中断，请核对结果，未自动重试",
-                    "missing": "未找到本次会话唯一的新图片，请核对本机生成结果",
-                    "large": "图片或提示词过大，请压缩后再提交"}
-        raise ServiceError(502, "本机 Codex 生图失败：" + messages.get(reply.get("error"), _ERRORS["failed"]))
+        raise ServiceError(502, "本机 Codex 生图失败：" + _IMAGE_ERRORS[reason])
     return raw
