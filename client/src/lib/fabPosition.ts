@@ -11,7 +11,7 @@
  * 都由小标挨着屏幕边 —— 所以球自己离顶 / 底边要多空出这么多（拖动夹边、默认位置都算上）。这里只认「要空多少像素」，
  * 不认是什么小标。默认位置通过 CSS 变量 --fab-reserve 交给样式（球的 bottom 加上它）。
  */
-import { useMemo, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 
 export type FabPos = { x: number; y: number };
 
@@ -94,6 +94,59 @@ function subscribe(l: () => void) {
 
 export function useFabPos(): FabPos | null {
   return useSyncExternalStore(subscribe, () => pos, () => null);
+}
+
+/** 可滚动的操作区。只挪默认位置，拖动仍从实际显示位置开始，不改用户保存的位置。 */
+export function useFabAvoid() {
+  const [region, setRegion] = useState<HTMLElement | null>(null);
+  // 拖动过程只关心是否离开默认位置，避免每移动一像素都重绘整张表。
+  const custom = useSyncExternalStore(subscribe, () => pos !== null, () => false);
+  useLayoutEffect(() => {
+    if (!region || custom) return;
+    const content = region.closest(".content");
+    const style = document.body.style;
+    const header = content?.querySelector(".dsx-head");
+    let lift = 0, shift = 0;
+    const place = () => {
+      if (!ballEl || pos) return;
+      const ball = ballEl.getBoundingClientRect();
+      // 还原未避让时的右下角，避免上一帧的偏移引起位置来回跳动。
+      const bottom = ball.bottom + lift + reserve;
+      const right = ball.right + shift;
+      const box = region.getBoundingClientRect();
+      const edge = region.querySelector("[data-fab-avoid]")?.getBoundingClientRect() ?? box;
+      const overlaps = box.bottom > ball.top + lift - MARGIN && box.top < bottom + MARGIN &&
+        edge.left < right && edge.right > right - Math.max(ball.width, document.querySelector(".fab-acc-host")?.clientWidth ?? 0);
+      // 操作列上方有空位就停在表头一侧。表格铺满整屏时退到操作列左边。
+      const top = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+      const above = box.top > top + ball.height + reserve + 2 * MARGIN;
+      const nextLift = overlaps && above ? Math.ceil(bottom - box.top + MARGIN) : 0;
+      const nextShift = overlaps && !above ? Math.max(0, Math.ceil(right - edge.left + MARGIN)) : 0;
+      if (lift === nextLift && shift === nextShift) return;
+      lift = nextLift;
+      shift = nextShift;
+      style.setProperty("--fab-lift", `${lift}px`);
+      style.setProperty("--fab-shift", `${shift}px`);
+    };
+    const ro = new ResizeObserver(place);
+    ro.observe(region);
+    if (ballEl) ro.observe(ballEl);
+    if (content) ro.observe(content);
+    if (content?.firstElementChild) ro.observe(content.firstElementChild);
+    content?.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    const unsubscribe = subscribe(place);
+    place();
+    return () => {
+      unsubscribe();
+      ro.disconnect();
+      content?.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+      style.removeProperty("--fab-lift");
+      style.removeProperty("--fab-shift");
+    };
+  }, [region, custom]);
+  return setRegion;
 }
 
 /** 现在球在哪（没拖过 = 默认右下角）—— 拖动的起点。 */

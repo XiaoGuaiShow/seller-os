@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchProfit, type ProfitResult } from "../../../api/insights";
 import { errText } from "../../../lib/errText";
 import { FailedStores, fmtWhen, fmtMoney, fmtPct } from "../../../components/insights/ui";
-import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton } from "../../../components/ds";
+import { Button, Card, EmptyState, Notice, Pill, ProductCell, Segmented, Skeleton, TableScroll } from "../../../components/ds";
 import Flag from "../../../components/Flag";
 
 /**
@@ -125,7 +125,7 @@ export default function ProfitBoard() {
                 ? <EmptyState icon="wallet" title="这个期间没有商品利润记录" />
                 : <EmptyState compact icon="step-ok" title={filter === "losing" ? "没有亏钱的 ASIN" : "没有符合条件的 ASIN"} />
             ) : (
-              <div className="dsx-table-wrap">
+              <TableScroll>
                 <table className="dsx-table">
                   <thead>
                     <tr>
@@ -148,7 +148,7 @@ export default function ProfitBoard() {
                   </tbody>
                 </table>
                 {rows.length > 500 && <div className="dsx-table-foot"><span>只显示前 500 条</span></div>}
-              </div>
+              </TableScroll>
             )}
           </Card>
           <FailedStores stores={failed} />
