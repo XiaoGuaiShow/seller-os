@@ -1,11 +1,12 @@
 """虚拟店铺、临时工单库。只在写网关边界收集请求，外部接口一律替换。"""
 import asyncio
 import json
+from contextvars import ContextVar
 from types import SimpleNamespace
 
 import pytest
 
-from app.core.security import current_user
+from app.core import security
 from app.services import lingxing_operate as op
 from app.services import lingxing_optimizer as optimizer
 from app.services import lingxing_report as report
@@ -25,7 +26,6 @@ def shop(tmp_path, monkeypatch):
     monkeypatch.setattr(op._hs, "get", cfg.get)
     monkeypatch.setattr(gw, "is_operate_active", lambda: cfg["active"])
     monkeypatch.setattr(op, "disable_operate", lambda: cfg.update(active=False))
-    actor = current_user.set(dict(id="test-user", role="admin"))
     base = dict(profile_id=2, campaign_id=10, state="enabled")
     group = dict(base, ad_group_id=80)
     sources = dict(spCampaigns=[dict(base, daily_budget=10)],
@@ -78,8 +78,20 @@ def shop(tmp_path, monkeypatch):
     monkeypatch.setattr(op, "review_intent", review)
     monkeypatch.setattr(op, "send_alert", quiet)
     monkeypatch.setattr(op, "_op_lock", asyncio.Lock())
-    yield fake
-    current_user.reset(actor)
+    actor = security.current_user.set(dict(id="test-user", role="admin"))
+    try:
+        yield fake
+    finally:
+        actor.var.reset(actor)
+
+
+def test_shop_uses_current_login_context(request, monkeypatch):
+    # 其他套件可能在 pytest 收集用例后重载 security，模拟这种替换而不污染整个进程。
+    active = ContextVar("test_user", default=None)
+    monkeypatch.setattr(security, "current_user", active)
+    request.getfixturevalue("shop")
+    assert active.get() == {"id": "test-user", "role": "admin"}
+    assert op._actor("human") == "human:test-user"
 
 
 def receipt(tid, code="SUCCESS", field="keywordId"):
@@ -264,12 +276,12 @@ def test_limit_and_actor(shop):
     with pytest.raises(op._gw.LingXingError):
         run(op.batch_tickets_action("confirm", list(map(str, range(51)))))
     tid = ready()
-    token = current_user.set(None)
+    token = security.current_user.set(None)
     try:
         with pytest.raises(op._gw.LingXingError):
             run(op.batch_tickets_action("confirm", [tid]))
     finally:
-        current_user.reset(token)
+        token.var.reset(token)
     assert not shop.writes
 
 
@@ -378,12 +390,12 @@ def test_legacy_incomplete_review_not_actionable(shop):
 
 def test_actor_permissions_and_preview_batch(shop):
     a, b = ready(), ready(target_id="52")
-    token = current_user.set(dict(id="staff", role="member"))
+    token = security.current_user.set(dict(id="staff", role="member"))
     try:
         with pytest.raises(op._gw.LingXingError):
             run(op.batch_tickets_action("confirm", [a, b]))
     finally:
-        current_user.reset(token)
+        token.var.reset(token)
     for who in ["agent", "automation:neg_cleanup"]:
         with pytest.raises(op._gw.LingXingError):
             run(op.confirm_ticket(a, who))
@@ -504,12 +516,12 @@ def test_preview_with_switch_off_is_read_only(shop):
     batch = run(op.batch_tickets_action("confirm", [tid], dry_run=True))
     assert batch["results"][0]["status"] == "preview"
     blocked(tid, "开关")
-    token = current_user.set(None)
+    token = security.current_user.set(None)
     try:
         with pytest.raises(op._gw.LingXingError):
             run(op.confirm_ticket(tid, dry_run=True))
     finally:
-        current_user.reset(token)
+        token.var.reset(token)
     shop.src["spKeywords"][0]["bid"] = .5
     with pytest.raises(op._gw.LingXingError):
         run(op.confirm_ticket(tid, dry_run=True))
@@ -559,12 +571,12 @@ def test_verification_requires_pending_admin_fresh_record_and_evidence(shop):
     for bad in [proof, dict(valid, evidence="  "), dict(valid, outcome="unknown"), dict(valid, evidence="a"*501)]:
         with pytest.raises(op._gw.LingXingError):
             run(op.verify_ticket(tid, bad))
-    token = current_user.set({"role": "user", "id": 2})
+    token = security.current_user.set({"role": "user", "id": 2})
     try:
         with pytest.raises(op._gw.LingXingError):
             run(op.verify_ticket(tid, valid))
     finally:
-        current_user.reset(token)
+        token.var.reset(token)
     assert t == op.get_ticket(tid) and len(shop.writes) == 1
 
 

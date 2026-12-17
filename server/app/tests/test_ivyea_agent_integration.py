@@ -1,7 +1,6 @@
 """IvyeaAgent bridge routes inside SellerOS."""
 from __future__ import annotations
 
-import importlib
 import asyncio
 import sys
 from pathlib import Path
@@ -14,6 +13,8 @@ from app.core.errors import ServiceError
 
 
 _ORIGIN = "https://test.example.com"
+
+
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
@@ -22,16 +23,28 @@ def ctx(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("IVYEA_AGENT_URL", "127.0.0.1:9876")
     monkeypatch.setenv("IVYEA_AGENT_TOKEN", "secret-token")
 
-    from app.core import config as cfg_mod
-    importlib.reload(cfg_mod)
-    from app.core import security as sec_mod
-    importlib.reload(sec_mod)
-    from app.services import ivyea_agent_service as svc_mod
-    importlib.reload(svc_mod)
+    from app.core.security import current_user
     from app.routers import ivyea_agent as router_mod
-    importlib.reload(router_mod)
+    from app.services import ivyea_agent_service as svc_mod
 
-    return svc_mod, router_mod
+    # 重载模块会替换登录上下文、路由依赖及异常类。仅隔离本组会改动的进程状态。
+    monkeypatch.setattr(svc_mod, "_LAST_START_ATTEMPT", 0.0)
+    monkeypatch.setattr(svc_mod, "_LAST_MODEL_SYNC_SIGNATURE", "")
+    monkeypatch.setattr(svc_mod, "_VISION_SLOT_PUSHED", False)
+    actor = current_user.set(None)
+    try:
+        yield svc_mod, router_mod
+    finally:
+        current_user.reset(actor)
+
+
+def test_bridge_fixture_preserves_login_context(request):
+    from app.core import security
+
+    original = security.current_user
+    request.getfixturevalue("ctx")
+    assert security.current_user is original
+    assert original.get() is None
 
 
 class FakeRequest:
