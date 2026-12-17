@@ -62,11 +62,6 @@ export async function autofixRestart(id: string) {
   return data;
 }
 
-export async function autofixRollback(id: string) {
-  const { data } = await api.post<AutofixJob>(`/autofix/${id}/rollback`, {}, { timeout: 700000 });
-  return data;
-}
-
 export async function autofixReject(id: string) {
   const { data } = await api.post<{ ok: boolean }>(`/autofix/${id}/reject`, {});
   return data;

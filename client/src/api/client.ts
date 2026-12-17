@@ -128,21 +128,6 @@ export async function adminSetUserPermissions(uid: number, position: string, per
   return data as { ok: boolean; position: string; permissions: string[] };
 }
 
-export async function asinInspect(asin: string) {
-  const { data } = await api.post("/amazon/asin/inspect", { asin });
-  return data as {
-    asin: string;
-    valid: boolean;
-    marketplace_hint: string;
-    note: string;
-  };
-}
-
-export async function listingDemo() {
-  const { data } = await api.get("/amazon/listing/demo");
-  return data as { title_score: number; bullet_count: number; suggestions: string[] };
-}
-
 // --- ASIN deep audit ---
 
 export type AuditJobMeta = {

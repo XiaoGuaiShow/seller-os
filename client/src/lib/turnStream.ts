@@ -392,5 +392,3 @@ export function createTurnStream(deps: TurnStreamDeps): TurnStream {
     usage: () => turnUsage,
   };
 }
-
-export default createTurnStream;

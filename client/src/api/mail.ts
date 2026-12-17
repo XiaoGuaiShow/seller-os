@@ -42,12 +42,6 @@ export interface MailProvider {
   hint: string;
 }
 
-export interface MailStats {
-  received: number; classified: number; open: number; overdue_soon: number; replied: number;
-  notices_high: number; last_sync: number; configured: boolean;
-  last_error: { text: string; at: number };
-}
-
 export async function detectMailProvider(address: string): Promise<MailProvider> {
   const { data } = await api.post<MailProvider>("/mail/detect", { address }, { timeout: 20000 });
   return data;
@@ -55,11 +49,6 @@ export async function detectMailProvider(address: string): Promise<MailProvider>
 
 export async function syncMail(): Promise<{ ok: boolean; added?: number; other?: number }> {
   const { data } = await api.post("/mail/sync", null, { timeout: 180000 });
-  return data;
-}
-
-export async function getMailStats(days = 7): Promise<MailStats> {
-  const { data } = await api.get<MailStats>("/mail/stats", { params: { days } });
   return data;
 }
 

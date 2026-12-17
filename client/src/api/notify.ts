@@ -42,8 +42,3 @@ export async function testNotify(url = ""): Promise<{ ok: boolean; detail: strin
 export async function getBudget(): Promise<BudgetStatus> {
   return (await api.get("/notify/budget", { timeout: 60000 })).data;
 }
-
-/** 顶栏用：只读缓存，永远很快。 */
-export async function getBudgetSummary(): Promise<BudgetStatus> {
-  return (await api.get("/notify/budget/summary")).data;
-}

@@ -34,9 +34,7 @@ export function unescapeWithMathProtection(text: string) {
 
   processedText = processedText.replace(
     new RegExp(`${placeholderPrefix}(\\d+)${placeholderSuffix}`, 'g'),
-    (match, index) => {
-      return mathBlocks[parseInt(index, 10)];
-    },
+    (_, index) => mathBlocks[parseInt(index, 10)],
   );
 
   return processedText;

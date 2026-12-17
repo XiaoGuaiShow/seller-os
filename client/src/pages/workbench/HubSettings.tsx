@@ -25,7 +25,7 @@ import {
 import { useAuth } from "../../App";
 import { errText } from "../../lib/errText";
 import {
-  Dot, Field, LLMModelBlock, ModelNameInput, SecretInput, Section, Tag, TestButton, TxtInput,
+  Field, LLMModelBlock, ModelNameInput, SecretInput, Section, Tag, TestButton, TxtInput,
   type SaveStatus,
 } from "./settings/fields";
 import Fold, { FoldGroup } from "./settings/Fold";
