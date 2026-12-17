@@ -1,8 +1,8 @@
-export type ResearchMode = "keyword" | "asin";
+import type { ReportMode } from "./reportStream";
 
 export interface HistoryEntry {
   id: string;
-  mode: ResearchMode;
+  mode: ReportMode;
   query: string;
   marketplace: string;
   provider: string;
@@ -36,69 +36,6 @@ export async function deleteHistoryEntry(id: string): Promise<void> {
 
 export async function clearHistory(): Promise<void> {
   await fetch("/api/market/history", { method: "DELETE", credentials: "include" });
-}
-
-export interface ResearchReq {
-  mode: ResearchMode;
-  query: string;
-  marketplace: string;
-  data_source?: string;   // "sorftime" | "sellersprite"
-  /** 交叉验证再比哪几家（空 = 只用 data_source 一家） */
-  cross_sources?: string[];
-  /** 写报告的智能体；"" = 跟随全局 */
-  agent?: string;
-}
-
-export type SseEvent =
-  | { type: "phase"; phase: string }
-  | { type: "progress"; step: string; done: number; total: number }
-  | { type: "attempt"; provider: string }    // sent when a new provider is about to be tried
-  | { type: "source"; requested: string; actual: string; label: string; cross?: string[] }
-  | { type: "crosscheck"; phase: "start"; sources: string[] }
-  | { type: "crosscheck"; phase: "source"; source: string; ok: boolean; error?: string | null }
-  | { type: "crosscheck"; phase: "done"; counts: { agree: number; differ: number; diverge: number }; compared: number }
-  | { type: "token"; text: string; provider: string }
-  | { type: "warn"; detail: string }
-  | { type: "error"; detail: string }
-  | { type: "done"; provider: string; elapsed_s: number; data_source?: string; data_source_label?: string };
-
-export function streamResearch(
-  req: ResearchReq,
-  onEvent: (evt: SseEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  return fetch("/api/market/research", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(req),
-    signal,
-  }).then(async (resp) => {
-    if (!resp.ok) {
-      const text = await resp.text().catch(() => "");
-      throw new Error(`HTTP ${resp.status}: ${text}`);
-    }
-    const reader = resp.body!.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const parts = buf.split("\n\n");
-      buf = parts.pop() ?? "";
-      for (const part of parts) {
-        const line = part.trim();
-        if (!line.startsWith("data:")) continue;
-        const raw = line.slice(5).trim();
-        try {
-          onEvent(JSON.parse(raw) as SseEvent);
-        } catch {
-          // ignore malformed SSE
-        }
-      }
-    }
-  });
 }
 
 export interface PulseResult {

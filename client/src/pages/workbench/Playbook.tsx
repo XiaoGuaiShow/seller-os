@@ -4,13 +4,10 @@ import { Button, MetaItem, Notice, PageHeader, Segmented } from "../../component
 import Icon from "../../components/Icon";
 import { useEffect, useRef, useState } from "react";
 import {
-  streamPlaybook,
   fetchHistory,
   saveHistoryEntry,
   deleteHistoryEntry,
   clearHistory as apiClearHistory,
-  type PlaybookMode,
-  type SseEvent,
   type HistoryEntry,
 } from "../../api/playbook";
 import {
@@ -26,7 +23,8 @@ import DataSourcePicker from "../../components/DataSourcePicker";
 import { AgentPicker, useInsightOptions } from "../../components/insight/AnalysisPickers";
 import { useAllSources } from "../../components/CrossCheck";
 import { allSourcesChoice } from "../../lib/sourceScope";
-import CrossProgress, { type CrossState, crossReducer } from "../../components/CrossProgress";
+import type { ReportMode } from "../../api/reportStream";
+import { ReportStatus, useReportStream } from "./ReportStream";
 import { FLAG_URL, currencyOf } from "../../lib/marketplaces";
 import DeepAnalysisPanel, { type DeepAnalysisType } from "../../components/DeepAnalysisPanel";
 import {
@@ -36,7 +34,7 @@ import JobView from "./insight/JobView";
 
 interface LocalHistoryEntry {
   id: string;
-  mode: PlaybookMode;
+  mode: ReportMode;
   query: string;
   marketplace: string;
   price: string;
@@ -65,7 +63,7 @@ const MARKETPLACES: { code: string; name: string }[] = [
   { code: "AU", name: "澳大利亚" },
 ];
 
-const EXAMPLE_QUERIES: Record<PlaybookMode, string[]> = {
+const EXAMPLE_QUERIES: Record<ReportMode, string[]> = {
   keyword: ["wireless earbuds", "yoga mat", "air fryer", "led desk lamp"],
   asin: ["B08N5WRWNW", "B09G9FPHY6", "B07ZPKN6YR"],
 };
@@ -95,16 +93,8 @@ const PLAYBOOK_ANALYSIS_TYPES: readonly DeepAnalysisType[] = [
   },
 ];
 
-type Phase = "idle" | "collecting" | "synthesizing" | "done" | "error";
-
-interface ProgressItem {
-  step: string;
-  done: number;
-  total: number;
-}
-
 export default function Playbook() {
-  const [mode, setMode] = useState<PlaybookMode>("keyword");
+  const [mode, setMode] = useState<ReportMode>("keyword");
   const [query, setQuery] = useState("");
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
@@ -121,22 +111,11 @@ export default function Playbook() {
   const dataSource: DataSourceId = allOn && firstReady ? firstReady : pickedSource;
   const changeDataSource = (id: DataSourceId) => { setDataSource(id); setDataSourceState(id); all.setOn(false); };
   const dsReady = dataSourceMeta(dataSource, "playbook").ready;
-  const [cross, setCross] = useState<CrossState | null>(null);
-
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [progress, setProgress] = useState<ProgressItem | null>(null);
-  const [provider, setProvider] = useState("");
-  const [actualDataSource, setActualDataSource] = useState<DataSourceId>(dataSource);
-  const [actualSourceLabel, setActualSourceLabel] = useState(dataSourceMeta(dataSource, "playbook").name);
-  const [attemptingProvider, setAttemptingProvider] = useState("");
-  const [report, setReport] = useState("");
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [elapsedS, setElapsedS] = useState<number | null>(null);
-  const [errorMsg, setErrorMsg] = useState("");
+  const stream = useReportStream("playbook", dataSource);
+  const { phase, provider, actualDataSource, actualSourceLabel, report, reportRef, elapsedS, liveTimer, isRunning } = stream;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [copyLabel, setCopyLabel] = useState("复制");
   const [dlMenuOpen, setDlMenuOpen] = useState(false);
-  const [liveTimer, setLiveTimer] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<LocalHistoryEntry[]>([]);
   // Sorftime 走统一报告任务：利润、ACoS、出价、预算全由程序按公式算（可在报告里逐行核对），AI 只解读
@@ -149,29 +128,10 @@ export default function Playbook() {
   // 新流程售价可不填（程序按对标竞品现价 / 主流价格带中位价算）；老流程（AI 直接写）仍然必填
   const priceOk = viaInsight ? (!price.trim() || Number(price) > 0) : !!price.trim();
 
-  const abortRef = useRef<AbortController | null>(null);
-  const reportRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const dlMenuRef = useRef<HTMLDivElement>(null);
-  const startTimeRef = useRef<number>(0);
 
   const hasCsvBlock = !!extractCsvBlock(report);
-
-  useEffect(() => {
-    if (reportRef.current && phase === "synthesizing") {
-      reportRef.current.scrollTop = reportRef.current.scrollHeight;
-    }
-  }, [report, phase]);
-
-  useEffect(() => {
-    if (phase !== "collecting" && phase !== "synthesizing") return;
-    startTimeRef.current = Date.now();
-    setLiveTimer(0);
-    const id = setInterval(() => {
-      setLiveTimer(Math.round((Date.now() - startTimeRef.current) / 1000));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [phase]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -192,16 +152,13 @@ export default function Playbook() {
   }, [dlMenuOpen]);
 
   const handleSubmit = async () => {
-    if (!query.trim() || !priceOk || phase === "collecting" || phase === "synthesizing") return;
+    if (!query.trim() || !priceOk || isRunning) return;
     if (!dsReady) return;  // selected data source not wired yet — button is disabled
     // 「全部已接的」= 其余已接的几家一起核对核心数字；选了某一家 = 只用它（ADR-0072）。
     // 利润 / 出价仍只用出报告那一家算，交叉验证单列一节（以前新流程不做，用户在下拉里找不到「全部」以为没法比）
     const crossSources = allOn ? all.crossFor(dataSource) : [];
     if (viaInsight) {
-      setErrorMsg("");
-      setReport("");
-      setWarnings([]);
-      setPhase("idle");
+      stream.reset();
       try {
         const meta = await insightStart("playbook", {
           mode, query: query.trim(), site: marketplace,
@@ -212,77 +169,16 @@ export default function Playbook() {
         setJobId(meta.id);
       } catch (e) {
         setJobId(null);
-        setErrorMsg(insightError(e, "没能开始生成"));
-        setPhase("error");
+        stream.fail(insightError(e, "没能开始生成"));
       }
       return;
     }
     setJobId(null);
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-
-    setPhase("collecting");
-    setProgress(null);
-    setReport("");
-    setWarnings([]);
-    setProvider("");
-    setActualDataSource(dataSource);
-    setActualSourceLabel(dataSourceMeta(dataSource, "playbook").name);
-    setAttemptingProvider("");
-    setElapsedS(null);
-    setErrorMsg("");
-    setCross(null);
-
-    try {
-      await streamPlaybook(
-        { mode, query: query.trim(), marketplace, price: price.trim(), cost: cost.trim(), data_source: dataSource,
-          cross_sources: crossSources, agent },
-        (evt: SseEvent) => {
-          if (evt.type === "phase") {
-            setPhase(evt.phase as Phase);
-          } else if (evt.type === "progress") {
-            setProgress({ step: evt.step, done: evt.done, total: evt.total });
-          } else if (evt.type === "crosscheck") {
-            setCross((c) => crossReducer(c, evt));
-          } else if (evt.type === "attempt") {
-            setAttemptingProvider(evt.provider);
-          } else if (evt.type === "source") {
-            setActualDataSource(evt.actual as DataSourceId);
-            setActualSourceLabel(evt.label);
-          } else if (evt.type === "token") {
-            setProvider(evt.provider);
-            setReport((r) => r + evt.text);
-          } else if (evt.type === "warn") {
-            setWarnings((w) => [...w, evt.detail]);
-          } else if (evt.type === "error") {
-            setErrorMsg(evt.detail);
-            setPhase("error");
-          } else if (evt.type === "done") {
-            setProvider(evt.provider);
-            if (evt.data_source) setActualDataSource(evt.data_source as DataSourceId);
-            if (evt.data_source_label) setActualSourceLabel(evt.data_source_label);
-            setElapsedS(evt.elapsed_s);
-            setPhase("done");
-          }
-        },
-        ctrl.signal,
-      );
-    } catch (err: any) {
-      if (err?.name !== "AbortError") {
-        const raw = String(err?.message || err);
-        const friendly = /network error|Failed to fetch|TypeError/i.test(raw)
-          ? `与服务器的连接中断。常见原因：(1) AI 合成耗时过长被反代掐断；(2) ${actualSourceLabel} 暂不可用导致采集失败；(3) 服务端 502/503。请检查 SellerOS 服务日志，或稍后重试。`
-          : raw;
-        setErrorMsg(friendly);
-        setPhase("error");
-      }
-    }
-  };
-
-  const handleStop = () => {
-    abortRef.current?.abort();
-    setPhase("idle");
+    await stream.start({
+      mode, query: query.trim(), marketplace,
+      price: price.trim(), cost: cost.trim(),
+      data_source: dataSource, cross_sources: crossSources, agent,
+    });
   };
 
   const handleCopy = () => {
@@ -342,10 +238,7 @@ export default function Playbook() {
     if (p.site) setMarketplace(p.site);
     setPrice(p.price != null ? String(p.price) : "");
     setCost(p.cost != null ? String(p.cost) : "");
-    setReport("");
-    setPhase("idle");
-    setWarnings([]);
-    setErrorMsg("");
+    stream.reset();
     setJobRunning(j.status === "queued" || j.status === "running");
     setJobId(j.id);
     setHistoryOpen(false);
@@ -378,17 +271,10 @@ export default function Playbook() {
     setMarketplace(entry.marketplace);
     setPrice(entry.price);
     setCost(entry.cost);
-    setProvider(entry.provider);
     const loadedSource = (entry.data_source || "sorftime") as DataSourceId;
     setDataSource(loadedSource);
     setDataSourceState(loadedSource);
-    setActualDataSource(loadedSource);
-    setActualSourceLabel(dataSourceMeta(loadedSource, "playbook").name);
-    setElapsedS(entry.elapsedS);
-    setReport(entry.report);
-    setPhase("done");
-    setWarnings([]);
-    setErrorMsg("");
+    stream.restore(entry, loadedSource);
     setHistoryOpen(false);
   };
 
@@ -419,14 +305,9 @@ export default function Playbook() {
     ...history.map((e) => ({ k: "old" as const, ts: e.ts, e })),
   ].sort((a, b) => b.ts - a.ts);
 
-  const isRunning = phase === "collecting" || phase === "synthesizing";
   // 没打开报告、没在生成：历史直接摆在表单下面（ReportHistory）
   const idle = !jobId && !report && !isRunning;
   const currentMkt = MARKETPLACES.find((m) => m.code === marketplace)!;
-  const progressPct = progress
-    ? Math.round((progress.done / progress.total) * 100)
-    : phase === "synthesizing" ? 100 : 15;
-
   return (
     <div className="market-page mkx dsx-enter">
       <PageHeader title="打法推荐"
@@ -482,7 +363,7 @@ export default function Playbook() {
               : `单件成本估算（选填，${cur}：采购+头程+FBA，用于利润/ACOS 测算）`}
           /></label>
           {isRunning ? (
-            <Button kind="danger" onClick={handleStop}>停止</Button>
+            <Button kind="danger" onClick={stream.stop}>停止</Button>
           ) : (
             <>
               <Button kind="primary" onClick={handleSubmit} disabled={!query.trim() || !priceOk || !dsReady || (viaInsight && jobRunning)}
@@ -505,47 +386,7 @@ export default function Playbook() {
         )}
       </section>
 
-      {/* Progress */}
-      {isRunning && (
-        <div className="market-progress-wrap">
-          <div className="market-progress-label">
-            <span>
-              {phase === "collecting"
-                ? progress
-                  ? `采集中 · ${progress.step}（${progress.done}/${progress.total}）`
-                  : `连接 ${actualSourceLabel}…`
-                : `AI 合成中${provider ? `（${provider}）` : ""}…`}
-            </span>
-            <span className="market-progress-pct">
-              {progress ? `${progressPct}%` : phase === "synthesizing" ? "合成中" : ""}
-            </span>
-          </div>
-          <div className="market-progress-bar">
-            <div
-              className={"market-progress-fill" + (phase === "synthesizing" ? " shimmer" : "")}
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          {cross && <CrossProgress state={cross} />}
-          {phase === "synthesizing" && !report && attemptingProvider && liveTimer >= 20 && (
-            <div className="market-progress-hint">
-              主脑正在写，整篇通常 2-6 分钟。已等待 {liveTimer}s
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Warnings */}
-      {warnings.length > 0 && (
-        <div className="market-warnings">
-          {warnings.map((w, i) => <div key={i} className="rf-warn-line"><Icon name="alert" size={14} />{w}</div>)}
-        </div>
-      )}
-
-      {/* Error */}
-      {phase === "error" && (
-        <div className="market-error">{errorMsg || "发生未知错误"}</div>
-      )}
+      <ReportStatus stream={stream} />
 
       {jobId && (
         <JobView id={jobId} onUpdate={onJobUpdate}

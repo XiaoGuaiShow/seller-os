@@ -10,7 +10,7 @@ import CopyStep from "./CopyStep";
 import DeliveryStep from "./DeliveryStep";
 import ProductStep from "./ProductStep";
 import ProjectRail from "./ProjectRail";
-import { ToastProvider, useToast } from "./toast";
+import { ToastProvider, useToast } from "../../../components/toast";
 import { useListingProject } from "./useListingProject";
 import VisualStep from "./VisualStep";
 import Flag from "../../../components/Flag";
@@ -143,7 +143,7 @@ function WorkbenchInner() {
 
 export default function ListingWorkbench() {
   return (
-    <ToastProvider>
+    <ToastProvider prefix="lst">
       <WorkbenchInner />
     </ToastProvider>
   );

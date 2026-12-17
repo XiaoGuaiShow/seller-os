@@ -187,5 +187,3 @@ export interface Plan {
 }
 
 export type CreativeSets = Partial<Record<"gallery" | "aplus", Plan>>;
-
-export type ToastTone = "success" | "warn" | "error" | "info";

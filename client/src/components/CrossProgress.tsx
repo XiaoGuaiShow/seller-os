@@ -1,4 +1,5 @@
 /** 生成过程中，交叉验证那几家各自取到没有。进度条下面一行。 */
+import type { SseEvent } from "../api/reportStream";
 import Icon from "./Icon";
 
 export type CrossState = {
@@ -8,10 +9,7 @@ export type CrossState = {
   compared?: number;
 };
 
-type CrossEvt =
-  | { type: "crosscheck"; phase: "start"; sources: string[] }
-  | { type: "crosscheck"; phase: "source"; source: string; ok: boolean; error?: string | null }
-  | { type: "crosscheck"; phase: "done"; counts: { agree: number; differ: number; diverge: number }; compared: number };
+type CrossEvt = Extract<SseEvent, { type: "crosscheck" }>;
 
 export function crossReducer(state: CrossState | null, evt: CrossEvt): CrossState {
   const s = state || { sources: [], done: {} };
