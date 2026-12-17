@@ -283,3 +283,134 @@ def test_enabling_neg_cleanup_records_when():
     t0 = _t.time()
     auto.set_enabled("neg_cleanup", True, principal="admin@x")
     assert auto._load()["enabled_at"]["neg_cleanup"] >= t0
+
+
+@pytest.fixture
+def scheduled_clock(monkeypatch):
+    from datetime import datetime
+    from app.core import backup, jobs
+    from app.services import lingxing_automation as lxa
+    from app.services import lingxing_service as lx
+
+    class Clock(datetime):
+        local = datetime(2026, 12, 6, 3, 35)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.local.astimezone(tz) if tz else cls.local
+
+    monkeypatch.setattr(lxa, "datetime", Clock)
+    monkeypatch.setattr(schedules, "datetime", Clock)
+    monkeypatch.setattr(schedules, "_LAST_BACKUP_DAY", "")
+    monkeypatch.setattr(jobs, "_TERMINAL_LISTENERS", [])
+    monkeypatch.setattr(backup, "create", lambda: pytest.fail("不应执行备份"))
+    monkeypatch.setattr(backup, "prune", lambda **kw: pytest.fail("不应清理备份"))
+    monkeypatch.setattr(lx, "is_master_enabled", lambda: True)
+    monkeypatch.setattr(lxa, "_resolve_sids", lambda: pytest.fail("不应请求店铺"))
+    monkeypatch.setattr(lxa, "_notify_run", lambda run: pytest.fail("不应通知"))
+    lx.init_db()
+    jobs.init_db()
+    return Clock
+
+
+@pytest.mark.parametrize("status", ["collecting", "analyzing", "done", "failed"])
+def test_advisory_restart_preserves_existing_run(scheduled_clock, status):
+    from datetime import timezone
+    from app.services import lingxing_automation as lxa
+
+    started = scheduled_clock.local.replace(minute=30).astimezone(timezone.utc)
+    lxa._save_run({"id": "legacy", "started_at": started.isoformat(),
+                   "trigger": "scheduled", "status": status, "summary": "原记录"})
+    result = asyncio.run(lxa.run_once(trigger="scheduled"))
+    assert result["id"] == "legacy"
+    assert result["status"] == status and result["summary"] == "原记录"
+    assert len(lxa.list_runs()) == 1
+
+
+def test_advisory_once_per_local_day_manual_independent(scheduled_clock, monkeypatch):
+    from datetime import timedelta
+    from unittest.mock import AsyncMock
+    from app.services import lingxing_automation as lxa
+
+    sellers, notify = AsyncMock(return_value=[]), AsyncMock()
+    monkeypatch.setattr(lxa, "_resolve_sids", sellers)
+    monkeypatch.setattr(lxa, "_collect", AsyncMock(return_value=[]))
+    monkeypatch.setattr(lxa, "_notify_run", notify)
+    manual = asyncio.run(lxa.run_once())
+    first = asyncio.run(lxa.run_once("scheduled"))
+    assert first["id"] != manual["id"] and first["status"] == "done"
+    assert asyncio.run(lxa.run_once("scheduled"))["id"] == first["id"]
+    assert asyncio.run(lxa.run_once())["id"] != first["id"]
+    scheduled_clock.local += timedelta(days=7)
+    assert asyncio.run(lxa.run_once("scheduled"))["id"] != first["id"]
+    assert sellers.await_count == notify.await_count == len(lxa.list_runs()) == 4
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "orphaned", "failed", "cancelled"])
+def test_backup_restart_does_not_replay_existing_job(scheduled_clock, status):
+    from app.core import jobs
+
+    jid = jobs.create("backup.daily", {"date": "2026-12-06"}, retriable=False)
+    if status != "queued":
+        assert jobs.claim(jid, lease_seconds=-1)
+    if status == "orphaned":
+        assert jobs.recover_orphans()["orphaned"] == 1
+    if status == "failed":
+        jobs.fail(jid, "模拟中断")
+    if status == "cancelled":
+        jobs.cancel(jid)
+    asyncio.run(schedules._daily_backup_tick())
+    assert [j["id"] for j in jobs.list_jobs(kind="backup.daily")] == [jid]
+    assert jobs.get(jid)["status"] == status
+
+
+def test_backup_restart_skips_same_day_only(scheduled_clock, tmp_path, monkeypatch):
+    from datetime import timedelta
+    from unittest.mock import Mock
+    from app.core import backup, jobs
+
+    artifact = tmp_path / "test-only"
+    artifact.write_bytes(b"sample")
+    create, prune = Mock(return_value=artifact), Mock(return_value=[])
+    monkeypatch.setattr(backup, "create", create)
+    monkeypatch.setattr(backup, "prune", prune)
+    jobs.create("backup.manual", {"date": "2026-12-06"})
+    asyncio.run(schedules._daily_backup_tick())
+    schedules._LAST_BACKUP_DAY = ""
+    asyncio.run(schedules._daily_backup_tick())
+    assert create.call_count == prune.call_count == 1
+    scheduled_clock.local += timedelta(days=1, hours=-1)
+    asyncio.run(schedules._daily_backup_tick())
+    assert create.call_count == 1
+    scheduled_clock.local += timedelta(hours=1)
+    asyncio.run(schedules._daily_backup_tick())
+    assert create.call_count == prune.call_count == 2
+    rows = jobs.list_jobs(kind="backup.daily")
+    assert {j["payload"]["date"] for j in rows} == {"2026-12-06", "2026-12-07"}
+    assert all(j["status"] == jobs.SUCCEEDED and not j["retriable"] for j in rows)
+
+
+def test_concurrent_schedulers_reserve_one_record(scheduled_clock):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import timezone
+    from threading import Barrier
+    from app.core import jobs
+    from app.services import lingxing_automation as lxa
+
+    gate = Barrier(2, timeout=10)
+    started = scheduled_clock.now(timezone.utc)
+
+    def reserve(n):
+        gate.wait()
+        job_id = jobs.create_daily_backup("2026-12-06")
+        gate.wait()
+        previous = lxa._save_run({"id": str(n), "started_at": started.isoformat(),
+                                  "trigger": "scheduled", "status": "collecting"})
+        return job_id, previous or str(n)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(reserve, (1, 2)))
+    assert sum(bool(job_id) for job_id, _ in claims) == 1
+    assert len(jobs.list_jobs(kind="backup.daily")) == 1
+    assert len(lxa.list_runs()) == 1
+    assert {run_id for _, run_id in claims} == {lxa.list_runs()[0]["id"]}

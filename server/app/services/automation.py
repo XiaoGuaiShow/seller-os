@@ -212,7 +212,10 @@ def _facts_report(step_id: str, cfg: Dict[str, Any]) -> Optional[Dict[str, Any]]
         prog = st.get("progress") or {}
         if not cfg.get("bi_sync_enabled"):
             return None
-        s, e = query.parse_range("", "")
+        try:
+            s, e = query.parse_range("", "")
+        except ValueError as exc:
+            return m.report("error", str(exc))
         tot = _safe(lambda: query.totals(s, e, None), {})
         cov = st.get("coverage") or {}
         n = len(st.get("stores") or [])

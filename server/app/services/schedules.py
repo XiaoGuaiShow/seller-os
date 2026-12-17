@@ -663,14 +663,17 @@ async def _daily_backup_tick() -> None:
     core/backup 的说明里，UI 上也会以 warning 的形式显示出来。
     """
     global _LAST_BACKUP_DAY
-    today = datetime.now().strftime("%Y-%m-%d")
-    if today == _LAST_BACKUP_DAY or datetime.now().hour != 3:
+    now = datetime.now()
+    today = now.date().isoformat()
+    if today == _LAST_BACKUP_DAY or now.hour != 3:
         return
-    _LAST_BACKUP_DAY = today
 
     from app.core import backup, jobs
 
-    job_id = jobs.create("backup.daily", {"date": today}, retriable=False)
+    job_id = jobs.create_daily_backup(today)
+    _LAST_BACKUP_DAY = today
+    if job_id is None:
+        return
 
     def _work(jid: str):
         jobs.progress(jid, 10, "正在快照数据库")

@@ -80,9 +80,13 @@ async def _stores(sids: Optional[List[int]], *, force: bool,
         sid = meta["sid"]
         if not isinstance(sid, int):
             continue
-        if sids and sid not in sids:
+        if sids is not None and sid not in sids:
             continue
+        if sids is not None and sid in out:
+            raise _gw.LingXingError("当前目录中所选店铺编号重复")
         out[sid] = meta
+    if sids is not None and (not sids or set(sids).difference(out)):
+        raise _gw.LingXingError("所选店铺不在当前目录中")
     return out
 
 
@@ -484,8 +488,6 @@ async def profit(sids: Optional[List[int]] = None, *, days: int = 7,
     days = max(1, min(int(days or 7), 7))
     stale: List[str] = []
     stores = await _stores(sids, force=force, stale=stale)
-    if sids and set(sids).difference(stores):
-        raise _gw.LingXingError("所选店铺不在当前目录中")
     rows: List[dict] = []
     per_store: List[dict] = []
     now = datetime.now(timezone.utc)

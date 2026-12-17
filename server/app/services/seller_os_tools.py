@@ -539,7 +539,9 @@ async def _lingxing_dashboard(args: dict[str, Any]) -> Any:
 async def _store_inventory(args: dict[str, Any]) -> Any:
     """我的店铺·库存：断货 / 快断货 / 冗余 + FBA 覆盖缺口。只读。"""
     from app.services import store_insights_service as store
-    sids = [int(x) for x in str(args.get("sids") or "").replace("，", ",").split(",") if x.strip().isdigit()] or None
+    from app.services.store_accounts import parse_sids
+
+    sids = parse_sids(args.get("sids", ""))
     res = await store.inventory(sids, target_days=int(args.get("target_days") or 60),
                                 warn_days=int(args.get("warn_days") or 21))
     # 这里只看 FBA。全零行不能推断商品下架，也不代表没有采购待交付。
@@ -550,7 +552,9 @@ async def _store_inventory(args: dict[str, Any]) -> Any:
 async def _store_profit(args: dict[str, Any]) -> Any:
     """我的店铺·利润：按 ASIN 的毛利 / 毛利率 / TACoS，按店铺币种。只读。"""
     from app.services import store_insights_service as store
-    sids = [int(x) for x in str(args.get("sids") or "").replace("，", ",").split(",") if x.strip().isdigit()] or None
+    from app.services.store_accounts import parse_sids
+
+    sids = parse_sids(args.get("sids", ""))
     res = await store.profit(sids, days=int(args.get("days") or 7))
     res["rows"] = res["rows"][:300]
     return _limit(res)

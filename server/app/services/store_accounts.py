@@ -46,6 +46,18 @@ DEFAULT_HOST = "https://openapi.lingxing.com"
 _lock = threading.Lock()
 
 
+def parse_sids(raw: Any) -> Optional[List[int]]:
+    """省略或空字符串表示全部。任一项有误时拒绝整个筛选，保留全局店铺编号。"""
+    if raw == "":
+        return None
+    if not isinstance(raw, (str, int)) or isinstance(raw, bool):
+        raise ValueError("店铺编号应为逗号分隔的正整数")
+    parts = [x.strip() for x in str(raw).replace("，", ",").split(",")]
+    if not all(re.fullmatch(r"[1-9][0-9]{0,15}", x) for x in parts) or len(set(parts)) != len(parts):
+        raise ValueError("店铺编号无效或重复")
+    return [int(x) for x in parts]
+
+
 class AccountError(ValueError):
     """登记表校验失败 —— 消息直接给用户看。"""
 
