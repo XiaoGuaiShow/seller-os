@@ -1,4 +1,4 @@
-"""按完整型号从独立只读仓库取本轮证据。不把资料卡混入通用的模糊检索。"""
+"""按完整型号或已登记的销售货号从独立只读仓库取本轮证据。"""
 from __future__ import annotations
 
 import hashlib
@@ -9,16 +9,19 @@ import os
 import re
 import shlex
 import tempfile
-import unicodedata
 from pathlib import Path
 
 from app.services import company_knowledge_source as source
+from app.services import product_sales
+from app.services.product_sales import normalize as _norm
 
 logger = logging.getLogger(__name__)
 _INDEX = "products/index.jsonl"
 _INTENT = re.compile(
     r"型号|料号|产品资料|资料卡|规格|产品参数|原件|说明书|包装|额定|尺寸|材质|认证|插座|插头|门铃|保护盒|防水盒"
-    r"|listing|文案|卖点|五点|词位|关键词调研|产品审核|\.pdf")
+    r"|listing|文案|卖点|五点|词位|关键词调研|产品审核|\.pdf"
+    r"|公头|母头|什么产品|什么商品|(?:几|多少)\s*(?:[安伏]|[av](?![a-z]))|电流|电压|产品介绍")
+_SALES_QUESTION = re.compile(r"(?:几|多少)\s*[套件]|的资料|的参数")
 _MODEL = re.compile(r"(?<![a-z0-9_.-])(?:[a-z]{1,6}-[a-z]*\d+[a-z][a-z0-9]*|\d{3,}[a-z]+)(?![a-z0-9_.-])")
 _SHORT = re.compile(
     r"(?:(?:请|帮我|请帮我)?(?:查一下|查查|查询|查|看看|看一下|介绍一下|介绍)\s*)?"
@@ -34,9 +37,11 @@ _GUIDE = (
     "不得由型号推断当前在售、包装批次或认证适用性。审核 Listing 时如缺少待审原文请用户补充。"
 )
 
-
-def _norm(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+_SALES_GUIDE = (
+    "销售关联只证明登记的货号与部件关系。按部件分别引用本轮资料卡和原件，写出对应型号和固定链接。"
+    "多站点部件一致时可直接回答共同参数，不要仅因跨站追问。不得从货号、部件数量或单件规格"
+    "推算每包套数、整套认证或当前在售状态。未提供包装依据时明确说明。"
+)
 
 
 class _Products(source.GitHubSSH):
@@ -117,17 +122,21 @@ def _read_pdf(repo: _Products, commit: str, path: str, pages: list[int]) -> list
     return result
 
 
+def _files(row: dict) -> dict:
+    return {ref["path"]: item for item in row["originals"] for ref in item["sources"]}
+
+
+def _named_pdfs(files: dict, question: str) -> list[str]:
+    return [p for p in files if re.search(
+        r"(?:^|[\s《「【“'（(<]|文件名[:：]?|读取|打开)" + re.escape(_norm(p.split("/")[-1])) + r"(?![a-z0-9_.-])",
+        question,
+    )]
+
+
 def _original(repo: _Products, commit: str, row: dict, question: str) -> dict:
-    files = {}
-    for item in row["originals"]:
-        for ref in item["sources"]:
-            path = ref["path"]
-            files[path] = item
+    files = _files(row)
     if ".pdf" in question:
-        choices = [p for p in files if re.search(
-            r"(?:^|[\s《「【“'（(<]|文件名[:：]?|读取|打开)" + re.escape(_norm(p.split("/")[-1])) + r"(?![a-z0-9_.-])",
-            question,
-        )]
+        choices = _named_pdfs(files, question)
     else:
         kinds = [k for k in ("规格书", "说明书", "包装", "报告", "证书") if k in question]
         choices = [p for p, item in files.items() if p.lower().endswith(".pdf")
@@ -147,15 +156,7 @@ def _original(repo: _Products, commit: str, row: dict, question: str) -> dict:
     return {"原件": source.source_url(repo.repo, commit, {"path": path}), "实际提取页": text}
 
 
-def _lookup(repo: _Products, question: str) -> dict:
-    commit = repo.head()
-    index = repo.read(commit, _INDEX, 4_000_000).decode("utf-8-sig")
-    rows = [json.loads(line) for line in index.splitlines() if line.strip()]
-    hits = _matches(rows, question)
-    if len(hits) != 1:
-        return {"待确认": "请确认唯一的完整型号和配置。尚未读取资料卡或原件。",
-                "候选型号": [r["model"] for r in hits]}
-    row = hits[0]
+def _card(repo: _Products, commit: str, row: dict) -> str:
     model, path = row["model"], row["card"]
     if path != f"products/{model}/README.md":
         raise ValueError("wrong card")
@@ -163,11 +164,41 @@ def _lookup(repo: _Products, question: str) -> dict:
     identity = re.search(r"^\|\s*型号\s*\|\s*([^|\n]+?)\s*\|", card, re.M)
     if not identity or _norm(identity[1]) != _norm(model):
         raise ValueError("model mismatch")
-    result = {"型号": model, "资料卡": source.source_url(repo.repo, commit, {"path": path}),
-              "资料卡正文": card}
-    if _PAGE.search(question) or re.search(r"原件|原文|(?:读|查|看).*(?:规格书|说明书|包装规格单)|\.pdf", question):
-        result.update(_original(repo, commit, row, question))
-    return result
+    return card
+
+
+def _lookup(repo: _Products, question: str) -> dict:
+    commit = repo.head()
+    index = repo.read(commit, _INDEX, 4_000_000).decode("utf-8-sig")
+    rows = [json.loads(line) for line in index.splitlines() if line.strip()]
+    hits = _matches(rows, question)
+    original = _PAGE.search(question) or re.search(r"原件|原文|(?:读|查|看).*(?:规格书|说明书|包装规格单)|\.pdf", question)
+
+    def evidence(row, card):
+        result = {"型号": row["model"], "资料卡": source.source_url(repo.repo, commit, {"path": row["card"]}),
+                  "资料卡正文": product_sales.card_body(card)}
+        if original:
+            result.update(_original(repo, commit, row, question))
+        return result
+
+    sales = product_sales.resolve(rows, question, hits, lambda row: _card(repo, commit, row))
+    if sales is not None:
+        if "待确认" in sales:
+            return sales
+        cards = sales.pop("cards")
+        known = {_norm(k) for row, _, _ in cards for k in row["identifiers"]}
+        if any(m[1] not in known for m in _DECLARED.finditer(question)):
+            return {"待确认": "指定的型号和销售记录不一致，请核对。"}
+        if len(cards) > 1 and ".pdf" in question:
+            cards = [c for c in cards if _named_pdfs(_files(c[0]), question)]
+        if original and len(cards) != 1:
+            return {"待确认": "请指定要核对的部件或原件文件名。尚未读取原件。"}
+        sales["部件资料"] = [dict(evidence(row, card), 部件=role) for row, card, role in cards]
+        return sales
+    if len(hits) != 1:
+        return {"待确认": "请确认唯一的完整型号或已登记的 MSKU、ASIN。尚未读取资料卡或原件。",
+                "候选型号": [r["model"] for r in hits]}
+    return evidence(hits[0], _card(repo, commit, hits[0]))
 
 
 def attach(payload: dict, question: str) -> str:
@@ -181,11 +212,13 @@ def attach(payload: dict, question: str) -> str:
     short = _SHORT.fullmatch(text)
     if re.fullmatch(r"b\d+", text) or (short and re.fullmatch(r"k\d+", short["id"])) or text.startswith("kbr_"):
         return ""
-    has_code = re.search(r"\d|[a-z]+-[a-z]+", text)
-    if not (_INTENT.search(text) or _MODEL.search(text) or (short and has_code)):
+    sales_field = product_sales.has_field(text)
+    has_code = sales_field or re.search(r"\d|[a-z]+-[a-z]+", text)
+    if not (sales_field or _INTENT.search(text) or _MODEL.search(text) or (short and has_code)
+            or (_SALES_QUESTION.search(text) and product_sales.has_code(text))):
         return ""
     if not has_code:
-        result = {"待确认": "请先询问完整产品型号和配置。尚未读取资料卡或原件。"}
+        result = {"待确认": "请先询问完整型号、MSKU 或 ASIN。尚未读取资料卡或原件。"}
     else:
         try:
             if not source.REPO.fullmatch(repo) or repo.split("/")[1] in (".", "..") or not directory:
@@ -195,5 +228,6 @@ def attach(payload: dict, question: str) -> str:
         except Exception as exc:
             logger.warning("本轮产品资料不可用 (%s)", type(exc).__name__)
             result = {"待确认": "本轮无法核实产品资料库，不能声称已查卡或原件。请说明缺口。"}
-    payload["system"] = (payload.get("system") or "") + "\n\n" + _GUIDE + "\n" + json.dumps(result, ensure_ascii=False)
-    return result.get("型号", "")
+    guide = _GUIDE + (_SALES_GUIDE if "销售关联" in result else "")
+    payload["system"] = (payload.get("system") or "") + "\n\n" + guide + "\n" + json.dumps(result, ensure_ascii=False)
+    return result.get("型号") or "、".join(part["型号"] for part in result.get("部件资料", []))
