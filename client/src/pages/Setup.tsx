@@ -435,7 +435,7 @@ function StepApiKeys({
     <>
       <div style={S.title}>生图模型</div>
       <div style={S.sub}>
-        Listing 出图和图片翻译要用。没有可以跳过，以后在系统配置 → 生图模型里补。
+        这里可填写自定义 API。使用本机 Codex 时可跳过此步，稍后在系统配置 → 生图模型中选择。
       </div>
 
       {([

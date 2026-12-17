@@ -293,6 +293,15 @@ async def test_value(key: str, value: Optional[str]) -> Dict[str, Any]:
     模型这类成组的配置走真实调用，用的是**已保存**的值：先保存再测。"""
     val = value.strip() if value else _hub_get(key)
 
+    if key == "image_source" and val == "local":
+        from app.core.errors import ServiceError
+        from app.services.agent_backends import host
+        try:
+            host.image_target()
+        except ServiceError as exc:
+            return _err(exc.detail)
+        return _ok("本机已连接，未调用生图")
+
     # Map keys to probes
     if key == "sorftime_key":
         return await _probe_sorftime(val)
@@ -347,6 +356,8 @@ async def self_check() -> Dict[str, Any]:
     """Run the real online test for every *configured* item; return a matrix so
     the admin sees green/red per item (no more 'saved but errors at runtime')."""
     async def _one(key: str, label: str) -> Dict[str, Any]:
+        if key == "image_base_url" and _hub_get("image_source") == "local":
+            key, label = "image_source", "本机生图"
         if not _hub_get(key):
             return {"key": key, "label": label, "status": "skip", "detail": "未配置"}
         try:

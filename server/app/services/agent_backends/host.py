@@ -1,11 +1,16 @@
-"""本机文本适配器。与服务端命令行身份分开，不继承文件、工具、权限或 MCP。"""
+"""本机文本适配器与独立生图入口。与服务端命令行身份分开。"""
 from __future__ import annotations
 
 import asyncio
+import base64
 from copy import copy
+from io import BytesIO
 from typing import AsyncIterator
 
+from PIL import Image
+
 from app.core import audit, hub_settings, security
+from app.core.errors import ServiceError
 from . import model_access
 from . import host_link
 from .protocol import AgentError, Capabilities, Detection, TaskResult, TaskRequest, TextRequest, VisionRequest
@@ -135,3 +140,48 @@ def text_directory() -> list[dict]:
                        "account": det.account, "models": det.models, "model_count": len(det.models),
                        "key_status": "valid", "default_model": det.model if det.ready else ""})
     return result
+
+
+def image_target() -> dict[str, str]:
+    """只允许已启用的本机执行端。临时身份码不返回网页，不写入配置。"""
+    if not allowed():
+        raise ServiceError(403, "本机 Codex 生图仅对管理员开放")
+    backend = BACKENDS["local-codex"]
+    row = host_link.read().get(backend.id) or {}
+    if row.get("image") is False:
+        raise ServiceError(503, "本机 Codex 当前为按量计费登录，请切换到订阅账号")
+    if not row.get("key") or not row.get("image"):
+        raise ServiceError(503, "本机生图未连接，请启动或更新 Mac 上的本机执行器")
+    det = backend.detect()
+    if not det.ready:
+        raise ServiceError(503, det.problem or "请检查本机 Codex 登录和模型设置")
+    return {"agent": backend.id, "key": row["key"], "model": det.model or ""}
+
+
+async def generate_png(target: dict[str, str], prompt: str, refs: list[str]) -> bytes:
+    if image_target() != target:
+        raise ServiceError(409, "本机账号或模型已变化，请重新提交")
+    body = {**target, "action": "image", "prompt": prompt, "refs": refs, "timeout": 240}
+    try:
+        reply = await asyncio.wait_for(host_link.request(body), 265)
+    except asyncio.TimeoutError:
+        reply = {"error": "timeout"}
+    except (OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+        reply = {"error": "offline"}
+    except ValueError:
+        reply = {"error": "large"}
+    try:
+        raw = base64.b64decode(reply.get("png", ""), validate=True)
+        with Image.open(BytesIO(raw), formats=("PNG",)) as image:
+            image.verify()
+        ok = not reply.get("error")
+    except (ValueError, TypeError, OSError, SyntaxError, Image.DecompressionBombError):
+        ok = False
+    audit.record("agents", "local.image", target=target["agent"] + "/" + (target["model"] or "default"),
+                 outcome="ok" if ok else "failed")
+    if not ok:
+        messages = {**_ERRORS, "offline": "本机生图连接中断，请核对结果，未自动重试",
+                    "missing": "未找到本次会话唯一的新图片，请核对本机生成结果",
+                    "large": "图片或提示词过大，请压缩后再提交"}
+        raise ServiceError(502, "本机 Codex 生图失败：" + messages.get(reply.get("error"), _ERRORS["failed"]))
+    return raw

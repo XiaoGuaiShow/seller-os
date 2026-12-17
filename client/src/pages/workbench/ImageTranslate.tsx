@@ -30,6 +30,7 @@ const stripFlagEmoji = (label: string) => label.replace(/[\u{1F1E6}-\u{1F1FF}]/g
 
 export default function ImageTranslate() {
   const { confirm, prompt, notify } = useDialogs();
+  const [imageSource, setImageSource] = useState("api");
   const [langs, setLangs] = useState<Lang[]>([]);
   const [workspace, setWorkspace] = useState<Img[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -56,7 +57,11 @@ export default function ImageTranslate() {
 
   useEffect(() => {
     (async () => {
-      try { setLangs(await listLangs()); } catch { /* ignore */ }
+      try {
+        const data = await listLangs();
+        setImageSource(data.image_source || "api");
+        setLangs(data.langs);
+      } catch { /* ignore */ }
       await Promise.all([refreshWorkspace(), refreshFolders()]);
     })();
   }, []);
@@ -143,7 +148,7 @@ export default function ImageTranslate() {
     } catch { /* ignore */ }
   }
 
-  // ── Batch translate (one request per source image, languages parallel within) ──
+  // 本机每次处理一种语言，各自拥有独立的超时窗口。
   async function onTranslate() {
     const sources = Array.from(selectedIds);
     if (sources.length === 0 || picked.size === 0) return;
@@ -153,13 +158,17 @@ export default function ImageTranslate() {
     for (let i = 0; i < sources.length; i++) {
       const sid = sources[i];
       const src = workspace.find((w) => w.id === sid);
-      try {
-        const res = await translateImage(sid, langArr);
-        acc.push({ sourceId: sid, sourceUrl: src?.url || "", results: res });
-      } catch (e: any) {
-        acc.push({ sourceId: sid, sourceUrl: src?.url || "", results: langArr.map((c) => ({ code: c, error: errText(e, "失败") })) });
+      const results: TResult[] = [];
+      const groups = imageSource === "local" ? langArr.map(code => [code]) : [langArr];
+      for (const group of groups) {
+        try {
+          results.push(...await translateImage(sid, group, imageSource));
+        } catch (e: any) {
+          results.push(...group.map(code => ({ code, error: errText(e, "失败") })));
+        }
+        setBatches([...acc, { sourceId: sid, sourceUrl: src?.url || "", results: [...results] }]);
       }
-      setBatches([...acc]);
+      acc.push({ sourceId: sid, sourceUrl: src?.url || "", results });
       setProgress({ done: i + 1, total: sources.length });
     }
     await Promise.all([refreshWorkspace(), refreshFolders()]);
@@ -253,7 +262,7 @@ export default function ImageTranslate() {
         {/* ── 翻译面板 ── */}
         <div className="dsx-card itx-panel">
           <div className="itx-head">
-            <div><h2>翻译</h2><p>选目标站点的语言，一次出整套</p></div>
+            <div><h2>翻译</h2><p>{imageSource === "local" ? "本机 Codex 按语言依次生成，消耗订阅额度" : "选目标站点的语言，一次出整套"}</p></div>
             <span className={"dsx-pill" + (selectedIds.size ? " brand" : "")}>已选 <b className="dsx-num">{selectedIds.size}</b> 张源图</span>
           </div>
           <div className="image-translate-scroll itx-scroll itx-ctrl">
