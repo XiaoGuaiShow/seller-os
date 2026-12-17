@@ -71,14 +71,24 @@ def console_brief(session_id: str = "") -> dict[str, Any]:
     """
     from app.services.console_bridge import store
     agent_id = registry.current_id()
+    session = {}
     if session_id and store.is_external(session_id):
-        agent_id = registry.normalize((store.session(session_id) or {}).get("agent") or agent_id)
+        session = store.session(session_id) or {}
+        agent_id = registry.normalize(session.get("agent") or agent_id)
     elif session_id:
         agent_id = next((i for i in registry.ids() if registry.get(i).capabilities().native_console), agent_id)
     det = registry.detect(agent_id)
     caps = registry.get(agent_id).capabilities()
-    return {"agent": agent_id, "label": det.label, "chip": model_chip(det), "display": model_display(det),
-            "per_turn_model": bool(caps.native_console), "ready": det.ready}
+    result = {"agent": agent_id, "label": det.label, "chip": model_chip(det), "display": model_display(det),
+              "per_turn_model": bool(caps.native_console), "ready": det.ready}
+    if caps.local_text:
+        from app.services.agent_backends import host
+        if host.allowed():
+            result["text_agent"] = host.TEXT_PREFIX + agent_id
+            result["selected_model"] = session.get("native_id") or ""
+            if result["selected_model"]:
+                result["chip"] = result["selected_model"]
+    return result
 
 
 def shared_status(agent_id: str) -> dict[str, Any]:

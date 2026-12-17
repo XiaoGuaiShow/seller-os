@@ -1,11 +1,12 @@
 /**
  * 报告类页面的「数据源 / 补充词源 / 谁来分析」三个选择器（关键词策略先用，其它报告页可直接复用）。
  *
- * 选项全从后端 GET /insight/options 来：没就绪的照样列出来、灰掉、写明缺什么 ——
+ * 智能体来自 /insight/options，指定型号来自共享模型目录。没就绪的照样列出来、灰掉、写明缺什么 ——
  * 不让用户以为「没有这个选项」，也不让他选了一个跑起来才报错的。
  */
 import { useEffect, useState } from "react";
 import { onAgentChanged } from "../../lib/agentEvents";
+import { useBusinessModels } from "../../hooks/useModelCatalog";
 import { MultiSelect, Select } from "../ds";
 import { insightKinds, insightOptions, type InsightChoice, type InsightKind, type InsightOptions } from "../../api/insight";
 
@@ -53,12 +54,16 @@ export function AgentPicker({ opts, value, onChange }: {
   opts: InsightOptions | null; value: string; onChange: (id: string) => void;
 }) {
   const agents = opts?.agents || [];
+  const models = useBusinessModels();
   const current = agents.find((a) => a.current);
   const options = [
     { value: "", label: "跟随全局", sub: current ? current.label : undefined },
     ...agents.map((a) => ({ value: a.id, label: a.label, disabled: !a.ready, sub: a.ready ? undefined : a.note })),
+    ...models,
   ];
-  const shown = value ? (agents.find((a) => a.id === value)?.label || value) : `跟随全局${current ? `（${current.label}）` : ""}`;
+  const choice = models.find(m => m.value === value);
+  const shown = value ? (choice ? choice.label + " · " + choice.sub :
+    agents.find(a => a.id === value)?.label || "请重新选择") : `跟随全局${current ? `（${current.label}）` : ""}`;
   return (
     <Select<string> icon="model" value={value} onChange={onChange}
       label={<><span className="dsx-picker-cap">AI 分析</span>{shown}</>} options={options} />

@@ -65,7 +65,7 @@ async def options(cu: Dict[str, Any] = Depends(require_user_info)) -> Dict[str, 
     current = registry.current_id()
     dets = await asyncio.to_thread(registry.detect_all)
     agents = [{"id": d.id, "label": d.label, "ready": bool(d.ready), "note": "" if d.ready else (d.problem or "未就绪"),
-               "current": d.id == current} for d in dets if d.installed]
+               "current": d.id == current} for d in dets if d.installed and not d.capabilities.local_text]
     # cross_sources：「全部已接的」会拿哪几家核对数字（ADR-0072）；default_ready：选它时谁出报告
     cross = [{"id": s["id"], "label": s["label"]} for s in cross_source.configured("market") if "keyword" in s.get("modes", [])]
     return {"sources": keyword_sources.options(), "default_source": keyword_sources.DEFAULT,

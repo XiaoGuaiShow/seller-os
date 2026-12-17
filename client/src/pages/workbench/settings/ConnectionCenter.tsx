@@ -271,6 +271,14 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
         {msg && <span className={"hs-test-result " + (msg.ok ? "ok" : "err")}>{msg.text}</span>}
       </div>
 
+      {directory.textAgents.length > 0 && <div className="local-catalog">
+        <b>文本智能体</b>
+        <div className="hs-hint">可在任务台、悬浮助手和 AI 分析中选择。仅处理文本，不能设为 SellerAgent 主脑。</div>
+        {directory.textAgents.map(p => <details key={p.id}>
+          <summary>{p.label} · {catalogNote(p)}</summary>
+          <div className="lx-chips">{p.models?.map(m => <code key={m}>{m}</code>)}</div>
+        </details>)}
+      </div>}
       {isAdmin && <Fold id="ai-model-access" title="服务商与模型开关"
         summary={directory.loading ? "正在读取…" : "管理可用范围 · 已启用 " + managed.filter(r => r.enabled).length + " 项"}
         nav={false} sub>

@@ -1,3 +1,4 @@
+import { useBusinessModels } from "../../hooks/useModelCatalog";
 import { useEffect, useState } from "react";
 import * as lx from "../../api/lingxing";
 import { getSettings, patchSettings, type HubSettings } from "../../api/settings";
@@ -56,7 +57,10 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
   const [secret, setSecret] = useState(""); const [mcp, setMcp] = useState("");
   const [probe, setProbe] = useState<any>(null);
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
-  const [avail, setAvail] = useState<any[]>([]); const [personas, setPersonas] = useState<string[]>([]);
+  const [baseAvail, setAvail] = useState<any[]>([]);
+  const avail = [...baseAvail, ...useBusinessModels().filter(o => !o.value.includes(","))
+    .map(o => ({ id: o.value, label: o.label + " · " + o.sub, ok: true }))];
+  const [personas, setPersonas] = useState<string[]>([]);
   const [provs, setProvs] = useState<string[]>(["global", "global", "global"]);
   const [analysisProv, setAnalysisProv] = useState("global");
   const [models, setModels] = useState<any[]>([]); const [cm, setCm] = useState<any>({});

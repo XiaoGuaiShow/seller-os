@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import copy
 from typing import AsyncIterator
 
 from app.core import audit, hub_settings, security
@@ -23,6 +24,13 @@ class HostBackend:
     def __init__(self, name: str, label: str):
         self.id = "local-" + name
         self.label = label
+        self.requested = ""
+
+    def for_model(self, model: str) -> "HostBackend":
+        """选择只跟着本次调用走，不修改注册表单例或全局设置。"""
+        bound = copy(self)
+        bound.requested = model
+        return bound
 
     def capabilities(self) -> Capabilities:
         return Capabilities(local_text=True)
@@ -35,7 +43,7 @@ class HostBackend:
         cfg = hub_settings.load()
         enabled, hidden = model_access.rule(cfg, self.id, default=self.enabled_by_default(cfg))
         models = [m for m in row.get("models", []) if m not in hidden] if enabled else []
-        override = agent_model(self.id)
+        override = self.requested or agent_model(self.id)
         message = row.get("problem", "") if row else _ERRORS["offline"]
         if not enabled:
             message = "已关闭，请在系统配置的 AI 模型中启用"
@@ -54,7 +62,7 @@ class HostBackend:
         if not allowed():
             raise AgentError(self.id, "文本调用仅对管理员开放", kind="unavailable")
         item = host_link.read().get(self.id) or {}
-        det = self.detect()
+        det = self.for_model(model).detect() if model else self.detect()
         chosen = model or det.model
         if not det.ready or (chosen and chosen not in det.models):
             raise AgentError(self.id, det.problem or _ERRORS["changed"], kind="unavailable")
@@ -85,8 +93,45 @@ class HostBackend:
     async def run_task(self, req: TaskRequest) -> TaskResult:
         if req.write or req.skill or req.builtin_skill:
             raise AgentError(self.id, "此智能体仅处理文本，请换用支持工具的智能体", kind="unavailable")
-        return TaskResult(text=await self.complete(req.prompt, req.system, req.timeout))
+        text = await self.complete(req.prompt, req.system, req.timeout)
+        # 无原生会话的文本后端使用现有的续聊标识保存上一次明确选择的型号。
+        return TaskResult(text=text, session_id=self.requested)
 
 
 BACKENDS = {a.id: a for a in (HostBackend("codex", "Codex"), HostBackend("claude", "Claude Code"),
                                HostBackend("antigravity", "Antigravity"))}
+
+
+TEXT_PREFIX = "text/"
+
+
+def text_selection(value: str) -> tuple[HostBackend, str]:
+    """text/<执行端>:<原始型号>。仅对已启用、在线、可用的精确组合放行。"""
+    key, _, model = value.removeprefix(TEXT_PREFIX).partition(":")
+    if not allowed():
+        raise AgentError(key, "文本智能体仅限管理员使用", kind="unavailable")
+    if not value.startswith(TEXT_PREFIX) or key not in BACKENDS or not model or model.strip() != model:
+        raise AgentError(key, "文本模型无效，请重新选择", kind="unavailable")
+    backend = BACKENDS[key].for_model(model)
+    det = backend.detect()
+    if not det.ready or model not in det.models:
+        raise AgentError(key, det.problem or "文本模型未就绪，请重新选择", kind="unavailable")
+    return backend, model
+
+
+def text_directory() -> list[dict]:
+    """型号和账号显示名来自同一份文本智能体目录。绝不返回执行端的内部校验码。"""
+    if not allowed():
+        return []
+    result = []
+    for key, backend in BACKENDS.items():
+        det = backend.detect()
+        if not det.models or not det.logged_in:
+            continue
+        # 默认型号未设或失效时，仍允许明确选取未被关闭的型号。
+        if not det.ready and not backend.for_model(det.models[0]).detect().ready:
+            continue
+        result.append({"id": TEXT_PREFIX + key, "label": backend.label, "text_only": True,
+                       "account": det.account, "models": det.models, "model_count": len(det.models),
+                       "key_status": "valid", "default_model": det.model if det.ready else ""})
+    return result

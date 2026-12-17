@@ -491,7 +491,7 @@ async function pumpSse(res: Response, handlers: IvyeaStreamHandlers) {
     } catch {
       detail = await res.text().catch(() => "");
     }
-    throw new Error(detail || `HTTP ${res.status}`);
+    throw Object.assign(new Error(detail || `HTTP ${res.status}`), { status: res.status });
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
