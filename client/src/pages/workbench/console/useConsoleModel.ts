@@ -6,7 +6,7 @@
  * 现在：
  *   - 显示谁由后端判定（/ivyea-agent/console/agent：会话在哪家就是哪家，新开的看全局）；
  *   - 换会话、或系统配置里改了智能体/模型（lib/agentEvents 广播）就重读；
- *   - 那一家不说任务台原生协议 → 模型位只读，点它去「系统配置 → 智能体」。
+ *   - 文本会话按来源续聊，其他不支持逐轮选型的后端只读。
  * 开跑事件（start）带回的模型名照样用 setModel 覆盖 —— 那是这一轮真用上的。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,6 +21,7 @@ const OLD_VERSION_LOCK: ModelLock = { hint: "当前 AI 服务不支持按会话�
 
 export function useConsoleModel(sessionId: string) {
   const [model, setModel] = useState("");
+  const [bound, setBound] = useState<{ sid: string; source: string; selected: string }>();
   /** agent 认不认 payload.model（≥ v1.15.4）。老版本会忽略它 —— 那就别给假开关。 */
   const [modelSwitchable, setModelSwitchable] = useState(false);
   /**
@@ -41,9 +42,10 @@ export function useConsoleModel(sessionId: string) {
     const ver = String(health.version || "");
     setAgentTakesAttachments(atLeast(ver, "1.15.3"));
     const b = brief.status === "fulfilled" ? brief.value : null;
+    setBound({ sid, source: b?.text_agent || "", selected: b?.selected_model || "" });
     if (b && !b.per_turn_model) {
       setModel(b.chip || b.label);
-      setModelSwitchable(false);
+      setModelSwitchable(!!b.text_agent);
       setModelLock({ hint: `这条由 ${b.display} 来跑，它用哪个模型在「系统配置 → 智能体」里指定`, section: "agents" });
       return;
     }
@@ -58,5 +60,7 @@ export function useConsoleModel(sessionId: string) {
   useEffect(() => { void load(sessionId); }, [load, sessionId]);
   useEffect(() => onAgentChanged(() => void load(sessionId)), [load, sessionId]);
 
-  return { model, setModel, modelSwitchable, agentTakesAttachments, modelLock };
+  const loaded = bound?.sid === sessionId;
+  return { model, setModel, modelSwitchable: loaded && modelSwitchable, agentTakesAttachments, modelLock,
+    loaded, textAgent: loaded ? bound.source : "", selected: loaded ? bound.selected : "" };
 }

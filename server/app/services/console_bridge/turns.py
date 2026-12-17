@@ -20,7 +20,7 @@ from typing import Any, AsyncIterator, Callable, Optional
 
 from app.core.config import settings
 from app.core.streaming import HEARTBEAT
-from app.services.agent_backends import limits, registry
+from app.services.agent_backends import host, limits, registry
 from app.services.agent_backends.protocol import AgentError, Capabilities, ChatRequest, TaskRequest
 from app.services.global_agent import model_chip
 
@@ -210,6 +210,21 @@ class Prepared:
     resume_ctx: dict = field(default_factory=dict)
 
 
+def is_text_turn(session_id: str, model: str) -> bool:
+    if model.strip().startswith(host.TEXT_PREFIX):
+        return True
+    try:
+        if session_id:
+            if not store.is_external(session_id):
+                return False
+            backend = registry.get((store.session(session_id) or {}).get("agent", ""))
+        else:
+            backend = registry.get(registry.current_id())
+    except AgentError:
+        return False  # 由 prepare 统一拒绝未知来源，转换成开流前的错误。
+    return hasattr(backend, "capabilities") and backend.capabilities().local_text
+
+
 def handles(session_id: str) -> bool:
     """这一轮该不该走这里：续一条外部会话，或者新开一轮而全局智能体说不了任务台的原生协议。
     续一条原生会话照旧回原生那条路 —— 会话在哪家，就由哪家接着聊。"""
@@ -221,16 +236,41 @@ def handles(session_id: str) -> bool:
 def prepare(payload: dict[str, Any], principal: str, hooks: Optional[Hooks] = None) -> Prepared:
     """定下会话、后端、这一轮的请求。抛 AgentError = 这一家现在用不了（路由转成 503 + 原因）。"""
     sid = str(payload.get("session_id") or "")
+    choice = str(payload.get("model") or "").strip()
+    explicit = host.text_selection(choice)[0] if choice.startswith(host.TEXT_PREFIX) else None
+    previous = ""
+    previous_owner = None
     if sid and store.is_external(sid):
         row = store.session(sid)
         if not row:
             raise AgentError("console", "这条会话找不到了（可能被删了），新开一条吧", kind="unavailable")
         agent_id = row["agent"]
+        previous = row.get("native_id") or ""
+        previous_owner = row.get("principal") or ""
     else:
-        agent_id = registry.current_id()
+        agent_id = explicit.id if explicit else registry.current_id()
         sid = store.new_id(agent_id)
     backend = registry.get(agent_id)
-    det = registry.detect(agent_id)
+    caps = backend.capabilities() if hasattr(backend, "capabilities") else Capabilities()
+    if choice and not explicit:
+        raise AgentError(agent_id, "这条会话无法使用该模型，请新建任务。", kind="unavailable")
+    if explicit:
+        backend = explicit
+        if backend.id != agent_id:
+            raise AgentError(agent_id, "切换智能体请新建任务，原会话会保留。", kind="unavailable")
+    if caps.local_text:
+        if previous_owner is not None and previous_owner != principal:
+            raise AgentError(agent_id, "不能使用其他用户的文本会话", kind="unavailable")
+        if not explicit and previous:
+            backend, _ = host.text_selection(f"{host.TEXT_PREFIX}{agent_id}:{previous}")
+        if not host.allowed():
+            raise AgentError(agent_id, "文本智能体仅限管理员使用", kind="unavailable")
+        if (payload.get("attachments") or payload.get("skill") or payload.get("goal_mode")
+                or payload.get("approval") not in (None, "", "none")):
+            raise AgentError(agent_id, "仅支持纯文本，请移除附件和技能，关闭目标模式并选择只读。", kind="unavailable")
+        det = backend.detect()
+    else:
+        det = registry.detect(agent_id)
     if not det.ready:
         raise AgentError(agent_id, f"{det.label} 现在用不了：{det.problem or '未就绪'}"
                          + (f"（{det.fix}）" if det.fix else ""), kind="unavailable")
@@ -240,7 +280,6 @@ def prepare(payload: dict[str, Any], principal: str, hooks: Optional[Hooks] = No
     later.cancel(sid)       # 排着「到点接着做」的会话，用户自己先开口了：以他的为准
     cwd = str(payload.get("workspace") or "")
     row = store.ensure_session(sid, agent_id, cwd or _session_dir(sid), principal)
-    caps = backend.capabilities() if hasattr(backend, "capabilities") else Capabilities()
     write, approvals, notice = mode_of(payload, caps)
     chat_native = hasattr(backend, "chat")
     extra = _attachments_text(payload)

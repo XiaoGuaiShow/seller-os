@@ -142,6 +142,15 @@ def clean_agent(value: Any) -> str:
     if not agent:
         return ""
     from app.services.agent_backends import registry
+    from app.services.agent_backends import host
+    if agent.startswith((host.TEXT_PREFIX, "model/")):
+        from app.services.ai_synthesis_service import text_backend
+        from app.services.agent_backends.protocol import AgentError
+        try:
+            text_backend(agent)
+        except AgentError as exc:
+            raise ValueError(str(exc)) from exc
+        return agent
     if registry.normalize(agent) not in registry.ids():
         raise ValueError(f"不认识的智能体：{agent}")
     return registry.normalize(agent)

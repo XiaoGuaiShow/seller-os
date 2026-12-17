@@ -176,6 +176,8 @@ export type ManagedProvider = IvyeaProvider & ModelSwitch & {
 };
 
 export type IvyeaProvider = {
+  text_only?: boolean;
+  account?: string;
   disabled_models?: string[];
   id: string;
   label?: string;
@@ -200,7 +202,7 @@ export function providerModelId(m: unknown): string {
 
 export async function ivyeaModelProviders(refresh?: string, manage = false) {
   const { data } = await api.get<{
-    ok: boolean; providers?: IvyeaProvider[]; active?: any;
+    ok: boolean; providers?: IvyeaProvider[]; text_agents?: IvyeaProvider[]; directory_warning?: string; active?: any;
     management?: ManagedProvider[]; config_aliases?: Record<string, string>;
   }>(
     "/ivyea-agent/model/providers", { params: { refresh, manage: manage || undefined } },

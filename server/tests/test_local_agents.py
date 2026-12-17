@@ -140,3 +140,129 @@ def test_local_switch_protects_dispatch_and_keeps_login(monkeypatch):
     with pytest.raises(AgentError):
         asyncio.run(backend.complete("test", "", 1, "b"))
     assert raw[key]["login"] and raw[key]["models"] == ["a", "b"]
+
+
+@pytest.fixture
+def directory(monkeypatch):
+    key = "local-antigravity"
+    host_link.snapshot().touch()
+    cfg = {"model_access": {key: {"enabled": True, "disabled_models": ["hidden"]}}}
+    monkeypatch.setattr(host.hub_settings, "load", lambda: cfg)
+    monkeypatch.setattr(host_link, "read", lambda: {key: {
+        "login": True, "installed": True, "models": ["One", "Two", "hidden"],
+        "account": "当前", "key": "internal-only",
+    }})
+    calls = []
+
+    async def reply(body):
+        calls.append((body["agent"], body["model"]))
+        await asyncio.sleep(0)
+        return {"text": body["model"]}
+
+    monkeypatch.setattr(host_link, "request", reply)
+    return cfg["model_access"][key], calls
+
+
+def test_text_directory_scope_and_obsolete_choices(directory):
+    from app.services.insight import jobs
+    rule, calls = directory
+    rows = host.text_directory()
+    assert len(rows) == 1 and rows[0]["models"] == ["One", "Two"]
+    assert "internal-only" not in str(rows)
+    selected = "text/local-antigravity:One"
+    assert jobs.clean_agent(selected) == selected
+    bound = host.text_selection(selected)[0]
+    for raw in ("text/local-antigravity:one", "text/local-antigravity:hidden", "text/local-antigravity:"):
+        with pytest.raises(ValueError):
+            jobs.clean_agent(raw)
+    rule["enabled"] = False
+    assert not host.text_directory()
+    with pytest.raises(AgentError):
+        asyncio.run(bound.complete("prompt", "", 2))
+    rule["enabled"] = True
+    security.current_user.set({"role": "employee"})
+    assert not host.text_directory()
+    with pytest.raises(ValueError, match="管理员"):
+        jobs.clean_agent(selected)
+    assert not calls
+
+
+def test_report_and_review_model_is_request_scoped(directory):
+    from app.services import ai_synthesis_service as ai, lingxing_ai
+    from app.services.insight import ai as insight
+
+    async def run():
+        a = "text/local-antigravity:One"
+        b = "text/local-antigravity:Two"
+        ai.preferred_agent.set(a)
+        insight.job_agent.set(b)
+        assert await asyncio.gather(ai.generate_text("x"), insight.generate("x", ""),
+                                    lingxing_ai._review_generate(b, "x")) == ["One", (b, "Two"), "Two"]
+    asyncio.run(run())
+    assert sorted(directory[1]) == [("local-antigravity", m) for m in ("One", "Two", "Two")]
+    assert not host.BACKENDS["local-antigravity"].requested
+
+
+def test_text_session_owner_model_and_restrictions(directory, monkeypatch, tmp_path):
+    from app.services.console_bridge import store, turns
+    monkeypatch.setattr(store, "_path", lambda: tmp_path / "ext.sqlite3")
+    monkeypatch.setattr(turns, "_session_dir", lambda sid: str(tmp_path / sid))
+    payload = {"model": "text/local-antigravity:One", "message": "x"}
+    for field, value in (("approval", "auto"), ("goal_mode", True), ("attachments", ["file"]), ("skill", "a")):
+        with pytest.raises(AgentError, match="纯文本"):
+            turns.prepare({**payload, field: value}, "alice")
+    p = turns.prepare(payload, "alice")
+
+    async def run():
+        return [f async for f in turns.stream(p)]
+
+    asyncio.run(run())
+    assert store.session(p.session_id)["native_id"] == "One"
+    again = {"session_id": p.session_id, "message": "again"}
+    with pytest.raises(AgentError, match="其他用户"):
+        turns.prepare(again, "bob")
+    with pytest.raises(AgentError, match="新建任务"):
+        turns.prepare({**again, "model": "other:One"}, "alice")
+    assert turns.prepare(again, "alice").backend.requested == "One"
+    assert directory[1] == [("local-antigravity", "One")]
+
+
+def test_native_model_respects_provider_and_original_case(monkeypatch):
+    from app.services import ai_synthesis_service as ai
+    from app.services.agent_backends import ivyea
+    sent = []
+
+    async def ready():
+        return "http://127.0.0.1:1", {}
+
+    async def stream(client, url, payload, headers):
+        sent.append(payload["model"])
+        yield "token", {"text": "ok"}
+
+    monkeypatch.setattr(ivyea.IvyeaBackend, "_ready", staticmethod(ready))
+    monkeypatch.setattr(ivyea, "_sse", stream)
+    monkeypatch.setattr(ivyea_agent_service, "require_model", lambda *a: None)
+    monkeypatch.setattr(ivyea_agent_service, "model_providers", lambda: {
+        "providers": [{"id": "fixture", "models": ["M:Tag"], "key_status": "valid"}]})
+    assert asyncio.run(ai.generate_text_provider("model/fixture:M:Tag", "x")) == "ok"
+    with pytest.raises(RuntimeError, match="目录"):
+        asyncio.run(ai.generate_text_provider("model/other:M:Tag", "x"))
+    assert sent == ["fixture:M:Tag"]
+
+
+def test_directory_independent_and_primary_protected(directory, monkeypatch):
+    from app.services import settings_center
+
+    def offline(*a, **kw):
+        raise ivyea_agent_service.IvyeaAgentUnavailable("offline")
+
+    monkeypatch.setattr(ivyea_agent_service, "request_json", offline)
+    directory_data = ivyea_agent_service.model_providers()
+    assert directory_data["providers"] == [] and directory_data["text_agents"][0]["label"] == "Antigravity"
+    with pytest.raises(ivyea_agent_service.IvyeaAgentUnavailable):
+        ivyea_agent_service.model_providers(manage=True)
+    with pytest.raises(ServiceError, match="主脑"):
+        settings_center._check_model_updates({"ivyea_agent_provider": "text/local-antigravity"})
+    security.current_user.set({"role": "employee"})
+    with pytest.raises(ivyea_agent_service.IvyeaAgentUnavailable):
+        ivyea_agent_service.model_providers()

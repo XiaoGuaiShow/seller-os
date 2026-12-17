@@ -164,6 +164,9 @@ def _check_model_updates(updates: dict) -> dict:
         target = svc._agent_provider_payload({**cfg, **updates})
         if target:
             key = model_access.config_id(target["provider"])
+            from app.services.agent_backends import host
+            if key.startswith(host.TEXT_PREFIX) or key in host.BACKENDS:
+                raise ServiceError(400, "文本智能体不能设为 SellerAgent 主脑。")
             # 首次接入允许选择新主脑。已有设置以后更换时必须先启用。
             if model_access.saved_primary(cfg)[0] or cfg.get("model_access"):
                 svc.require_model(key, target.get("model", ""))
