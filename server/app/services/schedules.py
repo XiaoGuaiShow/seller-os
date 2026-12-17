@@ -677,9 +677,9 @@ async def _daily_backup_tick() -> None:
 
     def _work(jid: str):
         jobs.progress(jid, 10, "正在快照数据库")
-        path = backup.create()
-        jobs.progress(jid, 90, "清理旧备份")
-        pruned = backup.prune(keep=7)
+        path = backup.create(daily=True)
+        jobs.progress(jid, 90, "轮换每日备份")
+        pruned = backup.prune(keep=7, daily=True)
         return {"path": str(path), "bytes": path.stat().st_size, "pruned": pruned}
 
     await jobs.run(job_id, lambda jid: asyncio.to_thread(_work, jid))

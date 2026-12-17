@@ -195,7 +195,7 @@ def test_dry_run_is_the_default_and_changes_nothing(data_dir, tmp_path):
 def test_dry_run_reports_what_would_be_overwritten(data_dir):
     path = backup.create(data_dir=data_dir)
     report = backup.restore(path, data_dir=data_dir)
-    assert "biz.sqlite3" in report["will_overwrite"]
+    assert not report["ok"] and "biz.sqlite3" in report["will_overwrite"]
 
 
 def test_wrong_passphrase_fails_closed(data_dir, tmp_path):
@@ -242,21 +242,169 @@ def test_restore_blocks_zip_path_traversal(data_dir, tmp_path):
 
 # ── 保留策略 ────────────────────────────────────────────────────────────
 
-def test_prune_keeps_the_newest_n(data_dir):
+def test_prune_keeps_the_newest_n_in_group_only(data_dir):
     import os
-    import time
 
-    made = []
-    for i in range(5):
-        p = data_dir / "backups" / f"seller-os-backup-2026010{i}-000000.zip"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"x")
-        os.utime(p, (time.time() + i, time.time() + i))
-        made.append(p)
+    complete = backup.create(passphrase=PASSPHRASE)
+    manual = backup.create()
+    legacy = complete.with_name("seller-os-backup-20260101-000000.zip")
+    legacy.write_bytes(complete.read_bytes())
+    made = [backup.create(daily=True) for _ in range(6)]
+    for i, p in enumerate(made):
+        os.utime(p, (100 + i,) * 2)
+    made[-1].write_bytes(b"truncated")
+    assert backup.prune(keep=0, daily=True) == 0
+    assert backup.prune(keep=2, daily=True) == 3
+    assert set(complete.parent.iterdir()) == {complete, legacy, manual, *made[-3:]}
+    assert backup.inspect(legacy)["ok"]
+    assert backup.prune(keep=1) == 0
+    assert complete.read_bytes() == legacy.read_bytes()
 
-    assert backup.prune(keep=2, data_dir=data_dir) == 3
-    left = sorted(p.name for p in (data_dir / "backups").glob("*.zip"))
-    assert left == sorted(p.name for p in made[-2:])
+
+def test_same_second_cannot_overwrite_an_earlier_package(data_dir, monkeypatch):
+    from datetime import datetime
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(backup, "datetime", Mock(now=Mock(return_value=datetime(2026, 1, 1))))
+    first = backup.create()
+    original = first.read_bytes()
+    (data_dir / "new.txt").write_text("updated")
+    second = backup.create()
+    assert first != second and first.read_bytes() == original
+    assert "files/new.txt" in _names(second)
+
+
+@pytest.mark.parametrize("suffix", [".db", ".sqlite3", ".sqlite"])
+def test_nested_databases_have_independent_committed_snapshots(data_dir, suffix):
+    from contextlib import ExitStack, closing
+
+    with ExitStack() as stack:
+        for user in ("one", "two"):
+            folder = data_dir / "users" / user
+            folder.mkdir(parents=True)
+            db = stack.enter_context(closing(sqlite3.connect(folder / ("history" + suffix))))
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE history(value TEXT)")
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            db.execute("INSERT INTO history VALUES(?)", (user,))
+            db.commit()
+            db.execute("INSERT INTO history VALUES('uncommitted')")
+        archive = backup.create(dest_dir=data_dir / "users" / "archives")
+    fresh = data_dir / "restored"
+    assert backup.restore(archive, dry_run=False, data_dir=fresh)["ok"]
+    for user in ("one", "two"):
+        with closing(sqlite3.connect(fresh / "users" / user / ("history" + suffix))) as db:
+            assert db.execute("SELECT value FROM history").fetchall() == [(user,)]
+
+
+@pytest.mark.parametrize("failure", ["database", "settings", "encryption", "publish", "verify"])
+def test_faults_do_not_publish_or_prune(data_dir, monkeypatch, failure):
+    from app.routers import health
+
+    old = backup.create()
+    original = old.read_bytes()
+
+    def stop(*args, **kwargs):
+        raise OSError("simulated I/O failure")
+
+    if failure == "database":
+        nested = data_dir / "users"
+        nested.mkdir()
+        (nested / "bad.db").write_bytes(b"not a SQLite file")
+    elif failure == "settings":
+        (data_dir / "hub_settings.json").write_text("{")
+    elif failure == "encryption":
+        monkeypatch.setattr(secrets, "encrypt_mapping", stop)
+    elif failure == "publish":
+        monkeypatch.setattr(backup.os, "replace", stop)
+    else:
+        monkeypatch.setattr(backup, "inspect", lambda path: {"ok": False})
+    monkeypatch.setattr(backup, "prune", lambda **kw: pytest.fail("失败时不应轮换"))
+    with pytest.raises(health.HTTPException) as caught:
+        health.backup_create(health.BackupBody(keep=1), _admin="admin")
+    assert caught.value.status_code == 500
+    assert list(old.parent.iterdir()) == [old] and old.read_bytes() == original
+
+
+def test_encrypted_settings_must_not_get_a_replacement_key(data_dir):
+    config = data_dir / "hub_settings.json"
+    config.write_text(json.dumps({"api_key": secrets.encrypt(SECRET)}))
+    key = data_dir / ".master.key"
+    key.unlink()
+    with pytest.raises(RuntimeError, match="hub_settings"):
+        backup.create(passphrase=PASSPHRASE)
+    assert not key.exists()
+    assert not list((data_dir / "backups").iterdir())
+
+
+@pytest.mark.parametrize("fault", ["no_key", "key_cut", "duplicate", "bad_size", "unlisted", "stale_wal"])
+def test_inconsistent_manifests_stop_before_writing(data_dir, fault):
+    src = backup.create(passphrase=PASSPHRASE)
+    bad = data_dir / "bad.zip"
+    with zipfile.ZipFile(src) as original, zipfile.ZipFile(bad, "w") as modified:
+        manifest = json.loads(original.read(backup.MANIFEST))
+        for name in original.namelist():
+            if name == backup.MANIFEST:
+                continue
+            payload = original.read(name)
+            if name == "secrets/master.key.enc":
+                if fault == "no_key":
+                    continue
+                if fault == "key_cut":
+                    payload = payload[:12]
+            modified.writestr(name, payload)
+        if fault == "duplicate":
+            manifest["entries"].append(manifest["entries"][0])
+        if fault == "bad_size":
+            manifest["total_bytes"] += 1
+        if fault == "unlisted":
+            modified.writestr("files/extra", b"x")
+        if fault == "stale_wal":
+            import hashlib
+            modified.writestr("files/biz.sqlite3-wal", b"x")
+            manifest["entries"].append({"path": "files/biz.sqlite3-wal", "bytes": 1,
+                                        "sha256": hashlib.sha256(b"x").hexdigest()})
+            manifest["total_bytes"] += 1
+        modified.writestr(backup.MANIFEST, json.dumps(manifest))
+    target = data_dir / "new"
+    assert not backup.inspect(bad)["ok"]
+    assert not backup.restore(bad, passphrase=PASSPHRASE, dry_run=False, data_dir=target)["ok"]
+    assert not target.exists()
+
+
+def test_restore_rejects_even_a_lone_stale_wal(data_dir):
+    path = backup.create()
+    target = data_dir / "other"
+    target.mkdir()
+    stale = target / "biz.sqlite3-wal"
+    stale.write_bytes(b"old")
+    for dry in (True, False):
+        result = backup.restore(path, data_dir=target, dry_run=dry)
+        assert not result["ok"] and any("空目录" in p for p in result["problems"])
+        assert list(target.iterdir()) == [stale] and stale.read_bytes() == b"old"
+
+
+def test_interrupted_restore_exposes_no_partial_data(data_dir, monkeypatch):
+    from pathlib import Path
+
+    path = backup.create()
+    target = data_dir / "other"
+    target.mkdir()
+    original_open = Path.open
+    interrupted = []
+
+    def fail_second(self, mode="r", *args, **kwargs):
+        if mode == "xb" and self.name == "hub_settings.json":
+            assert (self.parent / "biz.sqlite3").is_file()
+            interrupted.append(self.name)
+            raise OSError("disk full")
+        return original_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_second)
+    result = backup.restore(path, data_dir=target, dry_run=False)
+    assert interrupted == ["hub_settings.json"]
+    assert not result["ok"] and result["restored"] == 0
+    assert not list(target.iterdir()) and not list(data_dir.glob(".restore-*"))
 
 
 # ── 接口 ────────────────────────────────────────────────────────────────
