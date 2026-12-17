@@ -10,8 +10,6 @@ import KnowledgeGovernancePanel from "./KnowledgeGovernance";
 import MemoryPanel from "./MemoryPanel";
 import {
   brainChatStatus,
-  brainChatMigrateToAgent,
-  brainDoctor,
   brainFileRead,
   brainFileWrite,
   brainFileDelete,
@@ -32,31 +30,7 @@ import {
   type BrainUploadItem,
   type BrainUploadResponse,
 } from "../../api/client";
-import {
-  answerResetDiscards,
-  ivyeaAgentChatStream,
-  ivyeaAwaitSessionAnswer,
-  ivyeaChatSession,
-  ivyeaChatSessionDelete,
-  ivyeaChatSessions,
-} from "../../api/ivyeaAgent";
 import { errText } from "../../lib/errText";
-
-// Unified chat store = the agent's native session library (shared with the
-// floating dock). These lightweight shapes normalize the agent responses for
-// this page's UI.
-type ChatSession = { id: string; title: string; updated?: number };
-type ChatMsg = { id: string; role: string; content: string };
-
-const CHAT_ROLES = new Set(["user", "assistant"]);
-function sessionTitle(preview?: string): string {
-  return (preview || "").trim().replace(/\s+/g, " ").slice(0, 50) || "新对话";
-}
-function toChatMessages(sid: string, messages: { role: string; content: string }[]): ChatMsg[] {
-  return (messages || [])
-    .filter((m) => CHAT_ROLES.has(m.role) && (m.content || "").trim())
-    .map((m, i) => ({ id: `${sid}-${i}`, role: m.role, content: m.content || "" }));
-}
 
 type Tab = "company" | "governance" | "upload" | "search" | "pages" | "templates" | "settings" | "memory";
 
@@ -78,8 +52,6 @@ const PRIMARY_TABS: { key: Tab; label: string }[] = [
   // 知识是**外部事实**（有来源、要引证），记忆是**关于你的事**（有溯源、要你确认）。
   { key: "memory", label: "记忆" },
 ];
-
-// 空状态的 Amazon 运营快捷提问（点击直接发送）
 
 const CATEGORIES = [
   ["inbox", "收件箱"],
@@ -103,10 +75,6 @@ function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function Stat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
-  return <div className="met"><div className="ml">{label}</div><div className="mv" style={{ color: tone ?? "var(--t)" }}>{value}</div></div>;
 }
 
 function MiniAlert({ kind, children }: { kind: "ok" | "warn" | "bad" | "info"; children: React.ReactNode }) {
@@ -146,7 +114,7 @@ export default function Brain() {
   const [tab, setTabState] = useState<Tab>(getInitialTab);
 
   // 路由导航（点侧边栏「知识库工作台」）时按导航目标的 query 重置 tab：无 ?tab=
-  // 就回到「对话」。此前 setTab 用 replaceState 把 ?tab=governance 写进地址栏，
+  // 就回到「搜索」。此前 setTab 用 replaceState 把 ?tab=governance 写进地址栏，
   // 刷新/重进都会带着它，"点进来就是治理中心"。页内切 tab 走 replaceState，
   // 不触发 router location 变化，所以不会跟这里打架；深链 ?tab=xxx 仍然尊重。
   useEffect(() => {
@@ -170,18 +138,6 @@ export default function Brain() {
   const [flash, setFlash] = useState<string | null>(null);
 
   const [chatStatus, setChatStatus] = useState<BrainChatStatus | null>(null);
-  const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [chatInput, setChatInput] = useState("");
-  const [sending, setSending] = useState(false);
-  const [liveStatus, setLiveStatus] = useState("");
-  const [savingKb, setSavingKb] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [sessionFilter, setSessionFilter] = useState("");
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
-  const [sessionSheetOpen, setSessionSheetOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
 
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadCategory, setUploadCategory] = useState("inbox");
@@ -197,14 +153,6 @@ export default function Brain() {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
     url.searchParams.delete("session");   // 对话已移到任务台，这一页不再有会话概念
-    window.history.replaceState({}, "", url.toString());
-  }, []);
-
-  const setActiveSessionUrl = useCallback((sessionId: string) => {
-    localStorage.setItem("brain.lastSessionId", sessionId);
-    const url = new URL(window.location.href);
-    url.searchParams.set("tab", "chat");
-    url.searchParams.set("session", sessionId);
     window.history.replaceState({}, "", url.toString());
   }, []);
 
@@ -241,28 +189,13 @@ export default function Brain() {
     }
   }, []);
 
-  const refreshSessions = useCallback(async (): Promise<ChatSession[]> => {
-    const list = await ivyeaChatSessions(50);
-    const normalized = (list.sessions || []).map((s) => ({ id: s.id, title: sessionTitle(s.preview), updated: s.updated }));
-    setSessions(normalized);
-    return normalized;
-  }, []);
-
-
   useEffect(() => {
     loadOverview();
     loadFiles();
     loadUploads();
   }, [loadOverview, loadFiles, loadUploads]);
 
-  useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth <= 760);
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
-
   const selectedFile = useMemo(() => files.find((f) => f.path === selectedPath), [files, selectedPath]);
-  const stats = overview?.stats;
   // The front door is IvyeaAgent; the legacy GBrain readiness/embedding notices
   // (Ollama, gbrain bin, version-compat) only matter when we've degraded to it.
   const legacyGbrainMode = !chatStatus?.home;
@@ -352,58 +285,6 @@ export default function Brain() {
     setContent(tpl.content);
     setTab("pages");
     setFlash(`已载入模板：${tpl.label}。检查路径后保存。`);
-  };
-
-  const runDoctor = async () => {
-    setLoading(true);
-    setErr(null);
-    try {
-      const d = await brainDoctor();
-      setFlash(JSON.stringify(d, null, 2));
-    } catch (e: any) {
-      setErr(errText(e, "Doctor 失败"));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-
-  const deleteSession = async (sessionId: string) => {
-    const ok = await confirm({ title: "删除该会话", message: "删除后无法恢复，浮标里的这条历史也会一并删除。", confirmText: "删除", danger: true });
-    if (!ok) return;
-    try {
-      await ivyeaChatSessionDelete(sessionId);
-      if (activeSession?.id === sessionId) {
-        setActiveSession(null);
-        setMessages([]);
-      }
-      await refreshSessions();
-    } catch (e: any) {
-      setErr(errText(e, "删除失败"));
-    }
-  };
-
-const copyMessage = (m: ChatMsg) => {
-    navigator.clipboard?.writeText(m.content).then(() => {
-      setCopiedId(m.id);
-      setTimeout(() => setCopiedId((id) => (id === m.id ? null : id)), 1500);
-    });
-  };
-
-
-  const saveAsKnowledge = async (m: ChatMsg) => {
-    if (savingKb) return;
-    setSavingKb(m.id);
-    setErr(null);
-    try {
-      const r = await brainIngestText(m.content, true);
-      setFlash(`已存入知识库：${r.saved_path || "已保存"}`);
-      await Promise.all([loadFiles(), loadOverview()]);
-    } catch (e: any) {
-      setErr(errText(e, "存入知识库失败"));
-    } finally {
-      setSavingKb(null);
-    }
   };
 
   const doUpload = async () => {
@@ -716,8 +597,6 @@ const copyMessage = (m: ChatMsg) => {
           </div>
         </div>
       )}
-
-      <style>{`@media (max-width: 760px) { .brain-chat-grid { grid-template-columns: 1fr !important; } }`}</style>
     </div>
   );
 }
