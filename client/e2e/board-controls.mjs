@@ -47,6 +47,37 @@ try {
     });
   });
 
+  for (const [mode, expected, width] of [
+    ["partial", "待审批未能读取", 1280], ["failed", "领星工单", 390],
+    ["http", "收件箱读取失败", 390], ["partial&filter=todo", "待审批未能读取", 390],
+  ]) {
+    await go("/inbox&inbox=" + mode, ".ib-page .dsx-notice", width);
+    const state = await read(() => {
+      const notice = document.querySelector(".ib-page .dsx-notice");
+      const box = notice.getBoundingClientRect();
+      const first = document.querySelector(".ibx-item");
+      return {
+        text: document.querySelector(".ib-page").innerText,
+        visible: getComputedStyle(notice).visibility === "visible" && box.height > 0
+          && box.left >= 0 && box.right <= innerWidth && box.bottom < innerHeight
+          && (!first || box.bottom <= first.getBoundingClientRect().top),
+      };
+    });
+    assert.ok(state.visible && state.text.includes(expected), JSON.stringify(state));
+    assert.doesNotMatch(state.text, /没有要处理的|收件箱是空的|这一类没有消息|全部已读|private detail/);
+    if (mode === "partial") assert.match(state.text, /商品异动 0/);
+  }
+  await go("/inbox&inbox=empty", ".ib-page .dsx-empty", 390);
+  assert.match(await read(() => document.querySelector(".ib-page").innerText), /收件箱是空的/);
+  await go("/inbox&inbox=many", ".ib-page .dsx-head-actions button", 1280);
+  assert.equal(await read(() => document.querySelectorAll(".ibx-item").length), 202);
+  assert.match(await read(() => document.querySelector(".ib-page").innerText), /202 条未读/);
+  await click(send, ".ib-page .dsx-head-actions button");
+  await waitFor(send, 'document.querySelectorAll(".ibx-unread").length === 0', "普通消息已读", 5000);
+  assert.equal(await read(() => document.querySelectorAll(".ibx-item.sticky").length), 1);
+  assert.match(await read(() => document.querySelector(".ib-page").innerText), /1 条未读/);
+  console.log("inbox: partial, failed, http, filtered, empty, 202 unread → 1 sticky: ok");
+
   await go("/inbox&filter=quota", ".ib-page .dsx-seg .on", 390);
   assert.ok(await tabVisible(), "链接进入时 AI 额度应已可见");
   assert.equal(await read(() => document.querySelector(".ib-page .dsx-seg .on").textContent.includes("AI 额度")), true);
@@ -68,6 +99,40 @@ try {
   await read(() => document.querySelector(".kgx-views button:last-child").click());
   await delay(150);
   assert.ok(await tabVisible(), "知识库两排选中标签都要可见");
+
+  // 两店最后完整日分别为 11-28、11-29。外部 ASIN 深链带来的搜索不能污染整店汇总。
+  await go("/bi&tab=detail&q=B0DEMO0002", ".bi-tbl tbody tr", 1440, 900);
+  const rangeTitle = () => read(() => document.querySelector(".bi-page .dsx-range").title);
+  assert.equal(await rangeTitle(), "2026-11-22 ~ 2026-11-28");
+  assert.equal(await read(() => document.querySelector(".bi-page .dsx-search input").value), "B0DEMO0002");
+  const biButton = (name) => evaluate(send, `[...document.querySelectorAll(".bi-page button")]
+    .find(b => b.innerText.trim() === ${JSON.stringify(name)}).click()`);
+  await biButton("按店铺");
+  await waitFor(send, 'document.querySelectorAll(".bi-tbl tbody tr").length === 2', "店铺汇总");
+  assert.equal(await read(() => !!document.querySelector(".bi-page .dsx-search input")), false);
+  await click(send, ".bi-tbl th[aria-sort=descending] button");
+  await waitFor(send, '!!document.querySelector(".bi-tbl th[aria-sort=ascending]")', "升序");
+  // 只截取下载参数，不把文件写进用户的下载目录。
+  await read(() => {
+    const original = window.fetch;
+    window.fetch = async (url, options) => {
+      if (!String(url).startsWith("/api/bi/export?")) return original(url, options);
+      window.fetch = original;
+      window.biExport = Object.fromEntries(new URL(url, location.origin).searchParams);
+      return new Response("CSV");
+    };
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("a[download]")) e.preventDefault();
+    }, true);
+  });
+  await biButton("导出 CSV");
+  await waitFor(send, "!!window.biExport", "导出参数");
+  assert.deepEqual(await read(() => window.biExport), {
+    dim: "store", sort: "amount", desc: "false", q: "", compare: "true", sids: "",
+    start: "2026-11-22", end: "2026-11-28",
+  });
+  await biButton("按 ASIN");
+  assert.equal(await read(() => document.querySelector(".bi-page .dsx-search input").value), "B0DEMO0002");
 
   // 等数据卡片撑起滚动区，避免把系统滚动条出现时的 3px 宽差计入按钮位移。
   await go("/bi", ".bi-page .dsx-metric", 1440, 900);

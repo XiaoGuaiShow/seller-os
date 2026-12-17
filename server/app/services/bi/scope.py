@@ -89,6 +89,29 @@ def catalog() -> dict:
             "binding": _sign([(a.id, a.index, a.host, a.appid, a.secret) for a in active])}
 
 
+def report_stores() -> tuple[dict, str]:
+    """网页与 AI 只读报表共用。历史站点只用于日期，不授予同步资格。"""
+    stores = warehouse.stores()
+    problem = ""
+    try:
+        for sid, s in catalog()["stores"].items():
+            stores[sid] = {**s, "group_key": s["group"], "group_name": s["account_name"],
+                           "erp_name": s["erp_account_name"], "verified": True}
+    except ValueError as exc:
+        problem = str(exc)
+    for store in stores.values():
+        if store.get("last_day"):
+            continue
+        country = store.get("country") or ""
+        market = marketplaces.lookup(country=country, code=country)
+        if market["code"]:
+            try:
+                store["last_day"] = (_today(market["tz"]) - timedelta(days=1)).isoformat()
+            except ZoneInfoNotFoundError:
+                continue
+    return stores, problem
+
+
 def selected(sids: list, end: str) -> tuple:
     current = catalog()
     if not sids or len(sids) != len(set(sids)) or any(s not in current["stores"] for s in sids):

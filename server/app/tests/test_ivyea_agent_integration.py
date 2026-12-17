@@ -31,6 +31,9 @@ def ctx(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(svc_mod, "_LAST_START_ATTEMPT", 0.0)
     monkeypatch.setattr(svc_mod, "_LAST_MODEL_SYNC_SIGNATURE", "")
     monkeypatch.setattr(svc_mod, "_VISION_SLOT_PUSHED", False)
+    # 登录测试重载 security 后，已导入的路由仍可能引用旧的 ContextVar。
+    # 只在本例内让路由读取测试设置的身份，退出后恢复原引用和身份。
+    monkeypatch.setattr(router_mod, "current_user", current_user)
     actor = current_user.set(None)
     try:
         yield svc_mod, router_mod
@@ -42,8 +45,8 @@ def test_bridge_fixture_preserves_login_context(request):
     from app.core import security
 
     original = security.current_user
-    request.getfixturevalue("ctx")
-    assert security.current_user is original
+    _, router = request.getfixturevalue("ctx")
+    assert router.current_user is security.current_user is original
     assert original.get() is None
 
 

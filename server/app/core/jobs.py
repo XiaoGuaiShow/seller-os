@@ -131,6 +131,25 @@ def create(
     return job_id
 
 
+def create_daily_backup(day: str) -> Optional[str]:
+    """按本地日期只排一次。旧版任务和中断记录同样占用当天名额，手动备份独立。"""
+    from app.core import obs
+
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for row in conn.execute("SELECT payload FROM jobs WHERE kind='backup.daily'"):
+            payload = _row(row)["payload"]
+            if isinstance(payload, dict) and payload.get("date") == day:
+                return None
+        job_id = uuid.uuid4().hex
+        conn.execute(
+            "INSERT INTO jobs(id, kind, payload, status, retriable, created_at, request_id) "
+            "VALUES(?, 'backup.daily', ?, ?, 0, ?, ?)",
+            (job_id, json.dumps({"date": day}), QUEUED, int(time.time()), obs.get_request_id()),
+        )
+    return job_id
+
+
 def claim(job_id: str, *, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> bool:
     """把任务标成 running 并拿一段租约。已经被别人持有时返回 False。"""
     now = int(time.time())

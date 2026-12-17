@@ -1972,14 +1972,15 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         stores: [{ sid: 101, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 },
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
         rows: 5400, currency: "CNY", last_error: null },
-      stores: new URLSearchParams(location.search).get("multi") === "1" ? [
+      stores: (new URLSearchParams(location.search).get("multi") === "1" ? [
         { sid: 101, name: "Demo-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 102, name: "Demo-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 103, name: "欧洲-UK", country: "UK", currency: "GBP", group_name: "欧洲", erp_name: "主账号" },
         { sid: 104, name: "欧洲-DE", country: "DE", currency: "EUR", group_name: "欧洲", erp_name: "主账号" },
         { sid: 100000201, name: "Northpeak-US", country: "US", currency: "USD", group_name: "Northpeak", erp_name: "二号公司" },
       ] : [{ sid: 101, name: "Demo-US", country: "US", currency: "USD" },
-           { sid: 102, name: "Demo-UK", country: "UK", currency: "GBP" }],
+           { sid: 102, name: "Demo-UK", country: "UK", currency: "GBP" }]
+      ).map(s => ({ ...s, last_day: s.country === "US" ? "2026-11-28" : "2026-11-29" })),
     };
   }],
   ["/bi/sync", { ok: true }],
@@ -2614,10 +2615,33 @@ export function installMockApi(): void {
   const lxErr = new URLSearchParams(location.search).get("lxerr") === "1";
   const anon = new URLSearchParams(location.search).get("as") === "anon";
 
+  const inboxMode = new URLSearchParams(location.search).get("inbox");
+  let allRead = false;
   const slowReply = async (config: { url?: string; baseURL?: string }) => {
     const ms = delayFor((config.baseURL || "") + (config.url || ""));
     if (ms) await new Promise((r) => setTimeout(r, ms));
     const full = (config.baseURL || "/api").replace(/^\/api/, "") + (config.url || "");
+    if (inboxMode && full === "/inbox/read-all") allRead = true;
+    if (inboxMode && full === "/inbox") {
+      if (inboxMode === "http") throw new Error("inbox endpoint unavailable");
+      const r = reply(config) as { data: unknown };
+      const errors = inboxMode === "failed"
+        ? Object.fromEntries(["approvals", "tickets", "connections", "alerts", "source_health", "quota", "schedules", "mail"]
+            .map(key => [key, "private detail"]))
+        : inboxMode === "partial" ? { approvals: "private detail" } : {};
+      const items = ["partial", "many"].includes(inboxMode) ? Array.from(
+        { length: inboxMode === "many" ? 201 : 1 }, (_, i) => ({
+          id: "alert:" + i, kind: "alert", title: "商品异动 " + i, level: "info",
+          link: "/automation", ts: now - i, sticky: false, read: allRead,
+        })) : [];
+      if (inboxMode === "many") {
+        items.unshift({ id: "ticket:1", kind: "ticket", title: "工单等你确认", level: "warn",
+          link: "/store?tab=tickets", ts: now, sticky: true, read: false });
+      }
+      r.data = { items: items.slice(0, allRead ? 200 : undefined),
+        unread: items.filter(it => !it.read).length, errors };
+      return r as never;
+    }
     // ?as=anon —— 没登录：/auth/me 回 401。只用来看登录页本身长什么样。
     if (anon && full.startsWith("/auth/me")) {
       throw Object.assign(new Error("Request failed with status code 401"), {

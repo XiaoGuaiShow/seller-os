@@ -150,7 +150,7 @@ export async function biTable(f: BiFilter, opts: { dim: BiTable["dim"]; sort: st
   return data;
 }
 
-export function biExportUrl(f: BiFilter, dim: BiTable["dim"], sort: string, q = ""): string {
-  const p = new URLSearchParams({ start: f.start, end: f.end, sids: f.sids.join(","), compare: String(f.compare), dim, sort, q });
+export function biExportUrl(f: BiFilter, dim: BiTable["dim"], sort: string, q = "", desc = true): string {
+  const p = new URLSearchParams({ start: f.start, end: f.end, sids: f.sids.join(","), compare: String(f.compare), dim, sort, desc: String(desc), q });
   return `/api/bi/export?${p}`;
 }

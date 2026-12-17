@@ -35,9 +35,23 @@ _run_lock = asyncio.Lock()
 
 
 # --- persistence ------------------------------------------------------------
-def _save_run(run: Dict[str, Any]) -> None:
+def _save_run(run: Dict[str, Any]) -> Optional[str]:
+    """首次登记定时任务时，同一服务本地日已有记录就返回原 id，任何状态都不补跑。"""
     conn = _gw.connect()
     try:
+        if run.get("trigger") == "scheduled" and run.get("status") == "collecting":
+            scheduled_start = datetime.fromisoformat(run["started_at"])
+            # 调度按本地日，库里是 UTC。两个本地零点分别换算，兼容夏令时和旧版随机 id。
+            midnight = datetime.combine(scheduled_start.astimezone().date(), datetime.min.time())
+            bounds = tuple((midnight + timedelta(days=i)).astimezone(timezone.utc).isoformat()
+                           for i in (0, 1))
+            conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute(
+                "SELECT id FROM lingxing_auto_runs WHERE trigger='scheduled' "
+                "AND started_at>=? AND started_at<? ORDER BY started_at LIMIT 1", bounds,
+            ).fetchone()
+            if existing:
+                return existing[0]
         conn.execute(
             "INSERT OR REPLACE INTO lingxing_auto_runs "
             "(id,started_at,finished_at,status,trigger,scope_json,metrics_json,"
@@ -48,6 +62,7 @@ def _save_run(run: Dict[str, Any]) -> None:
              json.dumps(run.get("proposals"), ensure_ascii=False, default=str),
              run.get("summary", ""), run.get("error", "")))
         conn.commit()
+        return None
     finally:
         conn.close()
 
@@ -269,7 +284,12 @@ async def run_once(trigger: str = "manual") -> Dict[str, Any]:
             "finished_at": None, "status": "collecting", "trigger": trigger,
             "scope": None, "metrics": None, "proposals": None, "summary": "", "error": "",
         }
-        _save_run(run)
+        existing = _save_run(run)
+        if existing:
+            previous = get_run(existing)
+            if previous is None:
+                raise RuntimeError("当日定时建议记录已丢失，请核对运行历史")
+            return previous
         try:
             if not _gw.is_master_enabled():
                 raise _gw.LingXingError("领星集成未启用（总开关关闭）")
@@ -385,9 +405,8 @@ async def scheduler_loop() -> None:
                 now = datetime.now()
                 today = now.strftime("%Y-%m-%d")
                 if due(now, last_fired_date):
-                    last_fired_date = today
-                    logger.info("lingxing auto run firing (%s)", today)
                     await run_once(trigger="scheduled")
+                    last_fired_date = today
         except Exception as e:  # noqa: BLE001
             logger.warning("lingxing auto scheduler error: %s", e)
         await asyncio.sleep(60)
