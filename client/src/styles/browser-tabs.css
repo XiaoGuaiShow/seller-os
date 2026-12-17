@@ -12,7 +12,7 @@
  * · 标签条沿用页头底色。选中项用边框、投影和两侧圆弧区分。 */
 
 .dsx-head.has-tabs {
-  --bt-strip: var(--x-canvas, #fff);      /* = 页头原来的底色：脚下面垫的那层要和它一样 */
+  --bt-strip: var(--x-card, #fff);      /* = 页头原来的底色：脚下面垫的那层要和它一样 */
   --bt-page: var(--x-canvas, #fff);
   --bt-r: 10px;
 }

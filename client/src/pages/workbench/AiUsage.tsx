@@ -76,7 +76,7 @@ function RecentCalls() {
               style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "var(--fs-11)", flexWrap: "wrap" }}
               title={c.failures?.length ? "之前失败：\n" + c.failures.join("\n") : ""}
             >
-              <span style={{ color: c.ok ? "var(--acc)" : "var(--red)", width: 14, display: "inline-grid" }}><Icon name={c.ok ? "check" : "x"} size={13} /></span>
+              <span style={{ color: c.ok ? "var(--x-good)" : "var(--red)", width: 14, display: "inline-grid" }}><Icon name={c.ok ? "check" : "x"} size={13} /></span>
               <span style={{ color: "var(--t3)", minWidth: 120 }}>{c.ts.replace("T", " ")}</span>
               <span style={{ fontWeight: 600, color: "var(--t)", minWidth: 80 }}>{c.provider}</span>
               {c.failures && c.failures.length > 0 && (

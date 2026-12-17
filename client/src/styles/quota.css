@@ -1,10 +1,5 @@
-/* AI 用量与账号 → AI 额度（components/quota）。
-   版式参照 VibeBar：左一块 180° 分段仪表看最紧的一家，右边每家一张卡、每个窗口一条斜纹槽进度条。
-   颜色只认通用的数据令牌（ds-craft.css 第 1 节）：--x-data 高亮（常春藤绿、朱墨朱红…）、
-   --x-data-2 同卡第二条、--x-hatch 斜纹槽。不读任何主题家族的私有变量。 */
+/* 正常、预警和不足与站内状态色一致。进度槽保留斜纹。 */
 .qp {
-  --qp-hi: var(--x-data);
-  --qp-hi-2: var(--x-data-2);
   --qp-off: color-mix(in srgb, var(--x-ink) 11%, transparent);
   --qp-track: var(--x-hatch);
   margin-bottom: 14px;
@@ -46,7 +41,7 @@
 .qg { position: relative; display: flex; flex-direction: column; align-items: center; }
 .qg svg { width: 100%; max-width: 260px; height: auto; display: block; }
 .qg-tick { stroke: var(--qp-off); stroke-width: 5; stroke-linecap: round; transition: stroke .3s; }
-.qg-tick.on { stroke: var(--qp-hi); }
+.qg-tick.on { stroke: var(--x-good); }
 .qg-warn .qg-tick.on { stroke: var(--x-warn); }
 .qg-bad .qg-tick.on { stroke: var(--x-bad); }
 .qg-center { position: absolute; left: 0; right: 0; top: 44%; display: flex; flex-direction: column; align-items: center; gap: 2px; }
@@ -90,8 +85,7 @@
 .qp-win-top b.lv-warn { color: var(--x-warn); }
 .qp-win-top b.lv-bad { color: var(--x-bad); }
 .qp-bar { display: block; height: 8px; border-radius: 999px; background: var(--qp-track); overflow: hidden; }
-.qp-bar i { display: block; height: 100%; border-radius: inherit; background: var(--qp-hi); transition: width .4s var(--x-ease, ease); }
-.qp-win + .qp-win .qp-bar.lv-ok i { background: var(--qp-hi-2); }
+.qp-bar i { display: block; height: 100%; border-radius: inherit; background: var(--x-good); transition: width .4s var(--x-ease, ease); }
 .qp-bar.lv-warn i { background: var(--x-warn); }
 .qp-bar.lv-bad i { background: var(--x-bad); }
 .qp-win-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--x-ink-3); font-variant-numeric: tabular-nums; }
@@ -164,7 +158,7 @@
 .acx-steps li::before { content: counter(acx); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%;
   display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--x-ink-3); background: var(--x-wash); }
 .acx-steps li.on::before { color: var(--x-card); background: var(--x-brand); }
-.acx-steps li.done::before { content: "✓"; color: var(--x-brand); background: color-mix(in srgb, var(--x-brand) 12%, transparent); }
+.acx-steps li.done::before { content: "✓"; color: var(--x-good); background: color-mix(in srgb, var(--x-good) 12%, transparent); }
 .acx-steps b { font-size: 13.5px; font-weight: 600; }
 .acx-steps p { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--x-ink-2); }
 .acx-steps strong { font-weight: 600; color: var(--x-ink); }
@@ -195,7 +189,7 @@
 }
 .qfab:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(15, 23, 20, .16); }
 .qfab.on { border-color: color-mix(in srgb, var(--x-ink) 45%, transparent); }
-.qfab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--x-data); }
+.qfab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--x-good); }
 .qfab.lv-warn .qfab-dot { background: var(--x-warn); }
 .qfab.lv-bad .qfab-dot { background: var(--x-bad); }
 .qfab-k { font-family: var(--x-mono, ui-monospace, monospace); font-size: 10.5px; letter-spacing: .06em; color: var(--x-ink-3); }

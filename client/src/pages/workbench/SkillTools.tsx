@@ -806,7 +806,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
                     <tr key={r.id}>
                       <td style={{ color: "var(--t3)", fontSize: "var(--fs-10)" }}>{r.started_at}</td>
                       <td>
-                        <span style={{ fontSize: "var(--fs-10)", color: r.status === "error" ? "var(--red)" : "var(--acc)" }}>
+                        <span style={{ fontSize: "var(--fs-10)", color: r.status === "error" ? "var(--red)" : "var(--x-good)" }}>
                           {r.status === "error" ? "✕ 失败" : "✓ 完成"}
                         </span>
                         {r.elapsed_s > 0 && <span style={{ fontSize: "var(--fs-9)", color: "var(--t3)", marginLeft: 4 }}>{r.elapsed_s}s</span>}

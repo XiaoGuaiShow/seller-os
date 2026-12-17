@@ -1,40 +1,66 @@
-/* 常春藤·绿的色阶、浮层材质、阴影和动效。--ag-n* 供外部智能体使用。 */
+/* SellerOS 靛蓝。应用和智能体共用浅色灰阶，交互、业务状态与图表分别取色。 */
 :root[data-family="ivy"] {
-  --lc-c-canvas: 255 255 255;
+  --lc-c-canvas: 243 245 250;
   --lc-c-paper: 255 255 255;
-  --lc-c-wash: 247 248 250;
-  --lc-c-sink: 236 238 241;
+  --lc-c-wash: 246 248 252;
+  --lc-c-sink: 235 239 246;
+  --lc-c-hair: 225 230 240;
+  --lc-c-rule: 203 212 227;
+  --lc-c-ink: 22 34 55;
+  --lc-c-muted: 53 67 91;
+  --lc-c-faint: 86 100 123;
+  --lc-c-shadow: var(--lc-c-ink);
 
-  --lc-c-hair: 231 234 238;
-  --lc-c-rule: 219 223 228;
+  --lc-c-brand: 64 84 214;
+  --lc-c-brand-text: 48 68 184;
+  --lc-c-brand-pressed: 37 55 153;
+  --lc-brand-pressed: rgb(var(--lc-c-brand-pressed));
+  --lc-c-brand-soft: 235 239 255;
+  --lc-brand-soft: rgb(var(--lc-c-brand-soft));
+  --lc-c-brand-line: 201 210 252;
+  --lc-brand-line: rgb(var(--lc-c-brand-line));
+  --lc-brand-fill: #5870e0;
 
-  --lc-c-ink: 20 20 20;
-  --lc-c-muted: 58 61 65;
-  --lc-c-faint: 86 91 97;
+  /* 智能体子树使用 Tailwind 的 blue-* 工具类，补齐交互色阶的中间档。 */
+  --ag-b50: 245 247 255;
+  --ag-b300: 165 178 250;
+  --ag-b400: 124 145 241;
+  --ag-b500: 78 98 207;
+  --ag-b900: 31 46 115;
 
-  --lc-c-brand: 0 135 60;
-  --lc-c-brand-text: 0 135 60;
+  --ag-n50:  var(--lc-c-wash);
+  --ag-n100: var(--lc-c-canvas);
+  --ag-n200: var(--lc-c-hair);
+  --ag-n300: var(--lc-c-rule);
+  --ag-n400: 124 139 164;
+  --ag-n500: var(--lc-c-faint);
+  --ag-n600: 69 83 106;
+  --ag-n700: var(--lc-c-muted);
+  --ag-n800: 36 49 70;
+  --ag-n900: var(--lc-c-ink);
+  --ag-n950: 14 23 39;
 
-  --lc-c-shadow: 20 20 20;
+  --lc-c-accent: 186 41 58;
+  --lc-c-ok: 8 113 78;
+  --lc-c-info: 34 92 146;
+  --lc-c-warn: 147 80 9;
+  --lc-c-hint: 107 67 167;
+  --lc-c-calm: 20 102 120;
+  --lc-ok-bg: #e6f6ef;
+  --lc-ok-line: #b5e7d2;
+  --lc-warn-bg: #fff4dd;
+  --lc-warn-line: #f5d7a5;
+  --lc-bad-bg: #fff0f1;
+  --lc-bad-line: #f9c9d1;
+  --lc-info-bg: #eaf4fe;
+  --lc-info-line: #c9e2f6;
 
-  --ag-n50:  252 253 250;
-  --ag-n100: 247 248 243;
-  --ag-n200: 226 229 219;
-  --ag-n300: 208 213 199;
-  --ag-n400: 150 158 140;
-  --ag-n500:  98 106  90;
-  --ag-n600:  69  77  61;
-  --ag-n700:  52  60  45;
-  --ag-n800:  37  44  31;
-  --ag-n900:  28  34  23;
-  --ag-n950:  22  27  18;
-
-  --lc-c-accent: 194 54 44;
-  --lc-c-ok: 0 135 60;
-  --lc-c-info: 45 106 127;
-  --lc-c-warn: 161 92 0;
-  --lc-c-hint: 96 88 150;
-  --lc-c-calm: 46 110 120;
+  /* 销售、流量、退款、广告。指标不跟随按钮换色。 */
+  --ds-series-1: #128368;
+  --ds-series-2: #286bbe;
+  --ds-series-3: #c5601f;
+  --ds-series-4: #8050c1;
+  --ds-series-prev: #828fa6;
 
   /* 代码高亮：按语法角色命名，不按颜色命名。终端和编辑器都从这里取。 */
   --lc-c-syn-key:     130  76 214;

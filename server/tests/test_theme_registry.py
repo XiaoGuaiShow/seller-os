@@ -1,4 +1,4 @@
-"""常春藤工作台的样式契约。页面行为由 workbench-defaults.mjs 验证。"""
+"""靛蓝工作台的样式契约。页面行为由 workbench-defaults.mjs 验证。"""
 
 import re
 from pathlib import Path
@@ -38,13 +38,38 @@ def test_single_workbench_appearance():
 def test_palette_covers_workbench_and_agent_colors():
     """防止移除旧的基础色后，公共颜色或智能体灰阶引用空变量。"""
     css = "\n".join(_css(path) for path in _STYLES.glob("*.css"))
-    defined = set(re.findall(r"(--lc-[\w-]+|--ag-n\d+)\s*:", css))
+    defined = set(re.findall(r"(--lc-[\w-]+|--ag-[nb]\d+)\s*:", css))
     used = set(re.findall(r"var\((--lc-[\w-]+)", css))
+    tailwind = (_SRC.parent / "tailwind.config.js").read_text(encoding="utf-8")
+    used.update(re.findall(r"var\((--(?:ag-[nb]\d+|lc-[\w-]+))", tailwind))
     used.update(f"--ag-n{n}" for n in (50, *range(100, 1000, 100), 950))
     assert not used - defined
-    assert re.search(r"--lc-c-brand:\s*0\s+135\s+60\s*;", css)
-    assert re.search(r"--ivy:\s*#3d5a2a;", css)
+    assert re.search(r"--lc-c-brand:\s*64\s+84\s+214\s*;", css)
+    assert re.search(r"--ivy:\s*var\(--lc-brand-text\);", css)
     assert re.search(r"color-scheme:\s*light\s*;", css)
+
+
+def test_indigo_palette_text_contrast():
+    """只用基础色板中的实际颜色，检查按钮、辅助文字和状态标签。"""
+    css = _css(_STYLES / "lucent-tokens.css")
+    colors = dict(re.findall(r"--lc-([\w-]+):\s*([^;]+);", css))
+
+    def luminance(key):
+        value = colors[key]
+        rgb = bytes.fromhex(value[1:]) if value.startswith("#") else map(int, value.split())
+        linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+                  for v in (channel / 255 for channel in rgb)]
+        r, g, b = linear
+        return .2126 * r + .7152 * g + .0722 * b
+
+    for foreground, background in [
+        ("c-paper", "c-brand"), ("c-brand-text", "c-brand-soft"),
+        ("c-faint", "c-canvas"), ("c-faint", "c-hair"),
+        ("c-ok", "ok-bg"), ("c-warn", "warn-bg"),
+        ("c-accent", "bad-bg"), ("c-info", "info-bg"),
+    ]:
+        dark, light = sorted((luminance(foreground), luminance(background)))
+        assert (light + .05) / (dark + .05) >= 4.5, (foreground, background)
 
 
 @pytest.mark.parametrize("name", ["quota.css", "fab-accessories.css", "browser-tabs.css"])
@@ -63,7 +88,7 @@ def test_table_headers_are_never_transparent():
 
 
 def test_active_tab_has_visible_edges_without_tinting_header():
-    """选中页签靠边线和阴影与同色页头区分。"""
+    """页签保留边线和阴影，页头底色由主题统一提供。"""
     rules = list(_rules(_STYLES / "browser-tabs.css"))
     active = next(body for selector, body in rules if selector == ".dsx-head.has-tabs .dsx-tab.on")
     assert "border-color:" in active and "box-shadow:" in active

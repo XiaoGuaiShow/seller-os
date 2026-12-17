@@ -1,7 +1,7 @@
 /** ops 主题 → agents 子树的桥。
  *
  *  agents 是移植进来的 claudecodeui，用的是 shadcn 那套 HSL 变量
- *  （`--background: 222 84% 5%` 这种三元组）；ops 用的是自己的 `--bg/--acc/--t`。
+ *  （`--background: 222 84% 5%` 这种三元组）；ops 用的是公共的 `--x-*` 颜色。
  *  这个文件把前者按后者算出来，inline 打在 `#agents-root` 上。
  */
 
@@ -58,13 +58,16 @@ function readColor(cs: CSSStyleDeclaration, name: string, fallback: string): str
 
 export function applySellerOSTheme(root: HTMLElement): void {
   const cs = getComputedStyle(document.documentElement);
-  const bg     = readColor(cs, '--bg',  '#0c0c0c');
-  const bg1    = readColor(cs, '--bg1', '#111111');
-  const bg2    = readColor(cs, '--bg2', '#161616');
-  const border = readColor(cs, '--b',   '#262626');
-  const fg     = readColor(cs, '--t',   '#e8e8e8');
-  const fgMut  = readColor(cs, '--t2',  '#a8a8a8');
-  const acc    = readColor(cs, '--acc', '#4ade80');
+  const bg     = readColor(cs, '--x-canvas', '#f3f5fa');
+  const bg1    = readColor(cs, '--x-card', '#ffffff');
+  const bg2    = readColor(cs, '--x-wash', '#f6f8fc');
+  const border = readColor(cs, '--x-line', '#e1e6f0');
+  const fg     = readColor(cs, '--x-ink', '#162237');
+  const fgMut  = readColor(cs, '--x-ink-3', '#56647b');
+  const acc    = readColor(cs, '--x-brand', '#4054d6');
+  const soft   = readColor(cs, '--x-brand-soft', '#ebefff');
+  const active = readColor(cs, '--acc-ink', '#3044b8');
+  const danger = readColor(cs, '--x-bad', '#ba293a');
 
   const vars: Record<string, string> = {
     '--background':             bg,
@@ -79,10 +82,10 @@ export function applySellerOSTheme(root: HTMLElement): void {
     '--secondary-foreground':   fg,
     '--muted':                  bg2,
     '--muted-foreground':       fgMut,
-    '--accent':                 acc,
-    '--accent-foreground':      '0 0% 100%',
-    '--destructive':            '0 63% 31%',
-    '--destructive-foreground': fg,
+    '--accent':                 soft,
+    '--accent-foreground':      active,
+    '--destructive':            danger,
+    '--destructive-foreground': '0 0% 100%',
     '--border':                 border,
     '--input':                  border,
     '--ring':                   acc,

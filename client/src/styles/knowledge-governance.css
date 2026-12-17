@@ -17,7 +17,7 @@
 .kg-alert button { margin-left: auto; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .kg-alert-bad { border-color: color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 8%, transparent); color: var(--red); }
 .kg-alert-info { border-color: color-mix(in srgb, var(--blue) 45%, transparent); background: color-mix(in srgb, var(--blue) 8%, transparent); color: var(--blue); }
-.kg-alert-good { border-color: color-mix(in srgb, var(--acc) 45%, transparent); background: color-mix(in srgb, var(--acc) 8%, transparent); color: var(--acc); }
+.kg-alert-good { border-color: color-mix(in srgb, var(--x-good) 45%, transparent); background: color-mix(in srgb, var(--x-good) 8%, transparent); color: var(--x-good); }
 .kg-section-stack { display: flex; flex-direction: column; gap: 12px; }
 .kg-metrics { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 8px; }
 .kg-metrics-small { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
@@ -27,7 +27,7 @@
 .kg-metric span { color: var(--t3); font-size: var(--fs-95); }
 .kg-metric strong { font-size: 20px; line-height: 1; }
 .kg-metric small { color: var(--t3); font-size: var(--fs-9); }
-.kg-metric-good { border-top-color: var(--acc); }.kg-metric-good strong { color: var(--acc); }
+.kg-metric-good { border-top-color: var(--x-good); }.kg-metric-good strong { color: var(--x-good); }
 .kg-metric-warn { border-top-color: var(--amber); }.kg-metric-warn strong { color: var(--amber); }
 .kg-metric-bad { border-top-color: var(--red); }.kg-metric-bad strong { color: var(--red); }
 .kg-metric-info { border-top-color: var(--blue); }.kg-metric-info strong { color: var(--blue); }
