@@ -242,6 +242,47 @@ def test_restore_blocks_zip_path_traversal(data_dir, tmp_path):
 
 # ── 保留策略 ────────────────────────────────────────────────────────────
 
+def test_daily_rotation_keeps_published_even_if_old_file_is_dated_ahead(data_dir):
+    import os
+
+    manual = backup.create(passphrase=PASSPHRASE)
+    old = [backup.create(daily=True) for _ in range(7)]
+    new = backup.create(daily=True)
+    os.utime(old[0], (new.stat().st_mtime + 3600,) * 2)
+    assert backup.prune(keep=1, daily=True, published=new) == 7
+    assert set(new.parent.iterdir()) == {new, manual}
+    assert backup.inspect(new)["ok"]
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_daily_rotation_keeps_previous_if_new_unavailable(data_dir, missing):
+    old = [backup.create(daily=True) for _ in range(2)]
+    new = backup.create(daily=True)
+    if missing:
+        new.unlink()
+    else:
+        new.write_bytes(b"truncated")
+    with pytest.raises(RuntimeError, match="停止轮换"):
+        backup.prune(keep=1, daily=True, published=new)
+    assert all(backup.inspect(p)["ok"] for p in old)
+
+
+def test_daily_rotation_reports_unlink_failure(data_dir, monkeypatch):
+    old = backup.create(daily=True)
+    new = backup.create(daily=True)
+    unlink = type(old).unlink
+
+    def fail_old(path, *args, **kwargs):
+        if path == old:
+            raise PermissionError("read only")
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(type(old), "unlink", fail_old)
+    with pytest.raises(RuntimeError, match="删除旧备份失败"):
+        backup.prune(keep=1, daily=True, published=new)
+    assert backup.inspect(old)["ok"] and backup.inspect(new)["ok"]
+
+
 def test_prune_keeps_the_newest_n_in_group_only(data_dir):
     import os
 

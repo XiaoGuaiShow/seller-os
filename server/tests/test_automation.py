@@ -385,6 +385,8 @@ def test_backup_restart_skips_same_day_only(scheduled_clock, tmp_path, monkeypat
     scheduled_clock.local += timedelta(hours=1)
     asyncio.run(schedules._daily_backup_tick())
     assert create.call_count == prune.call_count == 2
+    create.assert_called_with(daily=True)
+    prune.assert_called_with(keep=1, daily=True, published=artifact)
     rows = jobs.list_jobs(kind="backup.daily")
     assert {j["payload"]["date"] for j in rows} == {"2026-12-06", "2026-12-07"}
     assert all(j["status"] == jobs.SUCCEEDED and not j["retriable"] for j in rows)

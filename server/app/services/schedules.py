@@ -653,7 +653,7 @@ _LAST_BACKUP_DAY = ""
 
 
 async def _daily_backup_tick() -> None:
-    """每天自动备份一次（本地保留 7 份）。
+    """每天自动备份一次，仅保留最新一份有效的每日包。
 
     走任务账本而不是直接在这儿开个协程：进程被重启打断时，账本里会留下一条
     orphaned 记录，用户能看到"昨天那次备份没跑完"，而不是什么痕迹都没有。
@@ -679,7 +679,7 @@ async def _daily_backup_tick() -> None:
         jobs.progress(jid, 10, "正在快照数据库")
         path = backup.create(daily=True)
         jobs.progress(jid, 90, "轮换每日备份")
-        pruned = backup.prune(keep=7, daily=True)
+        pruned = backup.prune(keep=1, daily=True, published=path)
         return {"path": str(path), "bytes": path.stat().st_size, "pruned": pruned}
 
     await jobs.run(job_id, lambda jid: asyncio.to_thread(_work, jid))
