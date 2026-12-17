@@ -234,3 +234,30 @@ def test_unassigned_and_out_of_scope(sources):
     assert result["sources"]["local"]["rows"][0]["sid"] == 0
     sources.stock["seller_id"] = "999"
     assert not run(inv.snapshot(force=True))["sources"]["local"]["rows"]
+
+
+def test_shared_inventory_endpoint_waits_for_previous_response(sources, monkeypatch):
+    # 同一次页面加载会分别查本地、海外和 AWD 仓。同一路由未返回时再请求会触发限流。
+    read = inv.gw.call_openapi_read
+    active = set()
+    overlaps = []
+    kinds = []
+
+    async def delayed(route, params, **kw):
+        if route in active:
+            overlaps.append(route)
+        active.add(route)
+        if route == inv._STOCK:
+            kinds.append(params["wid"])
+        try:
+            await asyncio.sleep(0.001)
+            return await read(route, params, **kw)
+        finally:
+            active.discard(route)
+
+    monkeypatch.setattr(inv.gw, "call_openapi_read", delayed)
+    result = run(inv.snapshot())
+    assert not overlaps
+    assert sorted(kinds) == ["1", "3", "6"]
+    assert not result["warnings"]
+    assert result["sources"]["locks"]["rows"][0]["locked"] == 2

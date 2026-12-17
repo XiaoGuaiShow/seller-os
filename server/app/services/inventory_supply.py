@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from datetime import datetime, timedelta, timezone
+from weakref import WeakValueDictionary
 
 from app.services import lingxing_data as data, lingxing_service as gw, store_accounts
 from app.services.auto_reports import Ctx, EngineError, stores
@@ -17,6 +18,8 @@ _PO = "/erp/sc/routing/data/local_inventory/purchaseOrderList"
 _OWS = "/erp/sc/routing/owms/inbound/listInbound"
 _CALLER = "inventory_supply"
 _TTL = 1800
+# 同一路由只允许一个在途请求。按事件循环隔离，最后一个等待者退出后不保留锁。
+_route_locks = WeakValueDictionary()
 
 
 def _text(value):
@@ -42,7 +45,10 @@ async def _pages(route, params, key, size=200):
     for index in range(40):
         _require(not store_accounts.is_multi())
         paging = {"page": index + 1, "page_size": size} if route == _OWS else {"offset": len(result), "length": size}
-        body = await gw.call_openapi_read(route, {**params, **paging}, caller=_CALLER)
+        lock = _route_locks.setdefault((asyncio.get_running_loop(), route), asyncio.Lock())
+        async with lock:
+            _require(not store_accounts.is_multi())
+            body = await gw.call_openapi_read(route, {**params, **paging}, caller=_CALLER)
         _require(
             isinstance(body, dict)
             and body.get("code") == 0
