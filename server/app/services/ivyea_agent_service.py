@@ -574,7 +574,19 @@ def skills_search(query: str, limit: int = 8) -> dict[str, Any]:
 
 
 def model_providers() -> dict[str, Any]:
-    return request_json("GET", "/v1/model/providers")
+    result = request_json("GET", "/v1/model/providers")
+    try:
+        active = request_json("GET", "/health", timeout=2.0).get("model") or {}
+    except IvyeaAgentError:
+        return result
+    current = str(active.get("model") or "")
+    for row in result.get("providers") or []:
+        if current and row.get("id") == active.get("provider"):
+            result["active"] = {"provider": row["id"], "label": row.get("label"), "model": current}
+            row["models"] = list(dict.fromkeys([current, *(row.get("models") or [])]))
+            row["model_count"] = len(row["models"])
+            row["current_model"] = current
+    return result
 
 
 def _codex_models(payload: Any) -> list[str]:

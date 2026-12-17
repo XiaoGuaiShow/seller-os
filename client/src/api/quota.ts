@@ -1,4 +1,5 @@
 /** AI 命令行订阅额度（AI 用量与账号 → AI 额度）。后端 /api/monitor/quota*，见 server/app/services/quota。 */
+import { announceAgentChanged } from "../lib/agentEvents";
 import { api } from "./client";
 
 export interface QuotaWindow {
@@ -26,7 +27,9 @@ export async function getQuota(): Promise<QuotaView> {
   return (await api.get("/monitor/quota")).data;
 }
 export async function switchHostAccount(target: string): Promise<QuotaView> {
-  return (await api.post("/monitor/quota/host-switch", { target })).data;
+  const { data } = await api.post("/monitor/quota/host-switch", { target }, { timeout: 40000 });
+  announceAgentChanged();
+  return data;
 }
 export async function refreshQuota(): Promise<QuotaView> {
   // 四家命令行并行起，最慢的一家最多 60 秒

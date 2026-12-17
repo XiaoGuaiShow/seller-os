@@ -15,7 +15,7 @@ import zlib
 from typing import Any, Optional
 
 from app.core.errors import ServiceError
-from app.services.agent_backends import registry, vision_router
+from app.services.agent_backends import registry, vision_router, host_link
 from app.services.agent_backends.protocol import AgentError, Detection, TextRequest, VisionRequest
 
 logger = logging.getLogger("seller_os.services.global_agent")
@@ -24,6 +24,8 @@ logger = logging.getLogger("seller_os.services.global_agent")
 def overview(*, fresh: bool = False) -> dict[str, Any]:
     from app.services.agent_backends.settings import models
     from app.services.shared_layer import connect
+    if fresh:
+        host_link.refresh()
     current = registry.current_id()
     chosen_models = models()
     items = []
@@ -31,7 +33,10 @@ def overview(*, fresh: bool = False) -> dict[str, Any]:
         row = det.to_dict()
         row["selected"] = det.id == current
         row["model_override"] = chosen_models.get(det.id, "")
-        row["shared_layer"] = connect.is_connected_quick(det.id) if det.installed else False
+        if det.capabilities.model_override and not det.capabilities.local_text and det.installed:
+            from app.services.agent_registry import service_models
+            row["models"] = service_models(det.id, det.model)
+        row["shared_layer"] = connect.is_connected_quick(det.id) if det.installed and not det.capabilities.local_text else False
         items.append(row)
     return {"current": current, "items": items, "vision": vision_router.describe()}
 
@@ -90,7 +95,8 @@ def select(agent_id: str) -> dict[str, Any]:
     except AgentError as exc:
         raise ServiceError(400, str(exc)) from exc
     shared: Optional[dict[str, Any]] = None
-    if not registry.get(key).capabilities().builtin_shared:
+    caps = registry.get(key).capabilities()
+    if not caps.builtin_shared and not caps.local_text:
         try:
             shared = connect.connect(key)
         except Exception as exc:  # noqa: BLE001 —— 那家命令行的原话正是要给用户看的
@@ -128,13 +134,28 @@ def set_model(agent_id: str, model: str) -> dict[str, Any]:
         raise ServiceError(400, f"{backend.label} 的模型不在这里设置（到 系统配置 → AI 模型 改）")
     data = models()
     model = (model or "").strip()
+    if model and backend.capabilities().local_text and model not in backend.detect().models:
+        raise ServiceError(400, "该模型不在当前本机目录，请重新探测")
     if model:
         data[key] = model
     else:
         data.pop(key, None)
     hub_settings.save({"agent_models": json.dumps(data, ensure_ascii=False) if data else ""})
     registry.invalidate()
+    from app.core import audit
+    audit.record("agents", "model.set", target=key)
     return {"agent": key, "model": model}
+
+
+async def local_text(agent_id: str, prompt: str, model: str) -> dict:
+    key = _known(agent_id)
+    backend = registry.get(key)
+    if not backend.capabilities().local_text or not prompt.strip():
+        raise ServiceError(400, "请选择本机文本智能体并填写内容")
+    try:
+        return {"text": await backend.complete(prompt, "", 180, model)}
+    except AgentError as exc:
+        raise ServiceError(409, str(exc)) from exc
 
 
 async def probe(agent_id: str, *, vision: bool = False) -> dict[str, Any]:

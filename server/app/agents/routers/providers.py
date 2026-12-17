@@ -50,16 +50,14 @@ def _agent_models(provider: str) -> Optional[dict]:
     if not agent_id:
         return None
     try:
-        from app.services import agent_session_service as svc
-        for a in svc.list_agents_db():
-            if a.get("id") == agent_id and a.get("models"):
-                models = [m for m in a["models"] if isinstance(m, str)]
-                if not models:
-                    return None
-                default = a.get("default_model") or models[0]
-                if default not in models:
-                    models = [default] + models
-                return {"OPTIONS": [{"value": m, "label": m} for m in models], "DEFAULT": default}
+        from app.services.agent_registry import service_models
+        from app.services.agent_backends.settings import agent_model
+        chosen = agent_model(agent_id)
+        models = service_models(agent_id, chosen)
+        if models:
+            catalog = _opts(["default", *models])
+            catalog["DEFAULT"] = chosen or "default"
+            return catalog
     except Exception:
         logger.debug("models = 失败（旁路，已忽略）", exc_info=True)
     return None
@@ -71,7 +69,7 @@ def _agent_models(provider: str) -> Optional[dict]:
 # from ~/.hermes/config.yaml via _hermes_catalog() (see the models endpoint).
 _PROVIDER_MODELS = {
     "claude": _CLAUDE_MODELS,
-    "codex": _opts(["gpt-5.5", "gpt-5", "gpt-5-codex", "o3", "o4-mini", "codex-mini"]),
+    "codex": _DEFAULT_MODELS,
     # ivyea 的主脑在 CLI 内配置（ivyea /model），chat -p 没有 -m 覆盖 —— 只列 default。
     "ivyea": {"OPTIONS": [{"value": "default", "label": "default（ivyea 配置的主脑）",
                            "description": "模型在服务器上用 ivyea /model 或 ivyea config 配置"}],
@@ -137,7 +135,7 @@ async def models(provider: str, bypassCache: bool = False) -> dict:
     else:
         # Prefer the real registry models; fall back to claude's rich catalog or
         # a static list, then a bare default.
-        catalog = _agent_models(provider) or _PROVIDER_MODELS.get(provider) or _DEFAULT_MODELS
+        catalog = await asyncio.to_thread(_agent_models, provider) or _PROVIDER_MODELS.get(provider) or _DEFAULT_MODELS
     # The frontend discards the catalog unless `cache` is a truthy
     # ProviderModelsCacheInfo {updatedAt, expiresAt, source} — so always send one.
     now = datetime.now(timezone.utc)

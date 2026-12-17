@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../App";
+import { LocalChat, useLocalAgents } from "./LocalAgents";
 import { useNavigate } from "react-router-dom";
 import { fetchAgents, type AgentInfo } from "../api/agents";
 import { buildReportDoc, reportReference, writeAgentHandoff } from "../lib/deepAnalysis";
@@ -30,9 +32,13 @@ export default function DeepAnalysisPanel({
   slug?: string;
 }) {
   const navigate = useNavigate();
+  const local = useLocalAgents(useAuth().role === "admin");
+  const [draft, setDraft] = useState<{agent: string; text: string} | null>(null);
+
   const [selectedType, setSelectedType] = useState<string>(types[0]?.id ?? "");
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<string>("");
+  const localRow = local.find(x => x.id === selectedAgent);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
 
@@ -52,6 +58,12 @@ export default function DeepAnalysisPanel({
     setErr("");
     try {
       const typeConf = types.find((t) => t.id === selectedType) ?? types[0];
+      if (localRow) {
+        setDraft({agent: localRow.id, text: typeConf.promptFn(query, marketplace, report)});
+        setLoading(false);
+        return;
+      }
+      if (!agents.some(a => a.id === selectedAgent)) throw new Error("请重新选择可用智能体");
       // Hand the full report over as a document (no truncation, no giant paste):
       // the native composer writes it into the working dir and the prompt asks
       // the agent to Read it. See AppContent's `seller-os-agent-handoff` reader.
@@ -78,7 +90,7 @@ export default function DeepAnalysisPanel({
             <button
               key={t.id}
               className={"market-deep-type" + (selectedType === t.id ? " active" : "")}
-              onClick={() => setSelectedType(t.id)}
+              onClick={() => { setSelectedType(t.id); setDraft(null); }}
             >
               <span className="market-deep-type-icon">{t.icon}</span>
               {t.label}
@@ -88,14 +100,15 @@ export default function DeepAnalysisPanel({
 
         {/* Agent selector + start */}
         <div className="market-deep-actions">
-          {agents.length > 0 ? (
+          {agents.length + local.length > 0 ? (
             <SheetSelect
               className="market-deep-agent-select"
               value={selectedAgent}
-              onChange={setSelectedAgent}
+              onChange={v => { setSelectedAgent(v); setDraft(null); }}
               disabled={loading}
               title="选择智能体"
-              options={agents.map((a) => ({ value: a.id, label: a.display_name || a.id }))}
+              options={[...agents.map(a => ({ value: a.id, label: a.display_name || a.id })),
+                ...local.map(a => ({ value: a.id, label: a.label, disabled: !a.ready }))]}
             />
           ) : (
             <span className="market-deep-no-agent">暂无可用智能体</span>
@@ -105,10 +118,12 @@ export default function DeepAnalysisPanel({
             onClick={handleStart}
             disabled={loading || !selectedAgent}
           >
-            {loading ? "创建中…" : "开始分析 →"}
+            {loading ? "创建中…" : localRow ? "预览本机分析" : "开始分析 →"}
           </button>
         </div>
 
+        {draft && localRow && draft.agent === localRow.id &&
+          <LocalChat key={draft.text} rows={[localRow]} initial={draft.text} />}
         {err && <div className="market-deep-err">{err}</div>}
       </div>
     </div>

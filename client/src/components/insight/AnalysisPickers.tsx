@@ -5,6 +5,7 @@
  * 不让用户以为「没有这个选项」，也不让他选了一个跑起来才报错的。
  */
 import { useEffect, useState } from "react";
+import { onAgentChanged } from "../../lib/agentEvents";
 import { MultiSelect, Select } from "../ds";
 import { insightKinds, insightOptions, type InsightChoice, type InsightKind, type InsightOptions } from "../../api/insight";
 
@@ -12,8 +13,14 @@ export function useInsightOptions(): InsightOptions | null {
   const [opts, setOpts] = useState<InsightOptions | null>(null);
   useEffect(() => {
     let alive = true;
-    insightOptions().then((o) => { if (alive) setOpts(o); }).catch(() => undefined);
-    return () => { alive = false; };
+    let generation = 0;
+    const load = () => {
+      const id = ++generation;
+      insightOptions().then((o) => { if (alive && id === generation) setOpts(o); }).catch(() => undefined);
+    };
+    load();
+    const off = onAgentChanged(load);
+    return () => { alive = false; off(); };
   }, []);
   return opts;
 }

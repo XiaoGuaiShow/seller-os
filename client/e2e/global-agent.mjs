@@ -2,7 +2,7 @@
  * 系统配置 → 智能体：切全局、实测、接入共享层，在真实 <App/> 里点一遍。
  *
  * 钉住的事：
- *   1. 本机五家都列出来，没装的不给「设为全局」，当前全局有标记
+ *   1. 本机与服务端分开列出，没装的不给「设为全局」，当前全局有标记
  *   2. 点「设为全局」后标记真的挪过去，页头「全局」跟着变，看图路线跟着变（能看图的直接自己看）
  *   3. 「实测」把文本和看图两段结果都写出来
  *   4. 共享层没接的能一键接上，状态当场变
@@ -44,7 +44,7 @@ async function run() {
     await send("Page.navigate", { url: ORIGIN + "/?r=/console" });
     await waitFor(send, `!!document.querySelector(".cc-input")`, "任务台加载", 20_000);
     await evaluate(send, `window.dispatchEvent(new CustomEvent("seller-os:open-settings", { detail: { section: "agents" } }))`);
-    await waitFor(send, `document.querySelectorAll(".agx-row").length === 5`, "五家智能体列出来", 20_000);
+    await waitFor(send, `document.querySelectorAll(".agx-row").length === 6`, "本机与服务端智能体列出来", 20_000);
 
     // 1
     assert.equal(await evaluate(send, `document.querySelectorAll(".agx-row.is-on").length`), 1);
@@ -59,6 +59,13 @@ async function run() {
     assert.ok((await text(send, row("hermes"))).includes("没装"));
     assert.ok((await text(send, row("codex"))).includes("codex login"), "没登录要说去哪登录");
     assert.ok((await text(send, ".agx-now")).includes("看图模型代看"));
+
+    assert.equal(await evaluate(send, `document.querySelector(${q(row("codex") + " [data-act='select']")}).disabled`), true);
+    assert.deepEqual(await evaluate(send, `[...document.querySelectorAll(${q(row("local-codex") + " select option")})].map(o => o.value)`),
+      ["", "example-alpha", "example-beta"]);
+    assert.ok((await text(send, row("local-codex"))).includes("当前 · Pro"));
+    assert.ok(!(await text(send, row("local-codex"))).includes("共享层"));
+    assert.equal(await evaluate(send, `getComputedStyle(document.querySelector(".agx-local select")).display !== "none"`), true);
 
     // 6（在切全局之前看：这时 SellerAgent 是全局）
     assert.ok((await text(send, row("ivyea"))).includes("共享层 · 内置"), "自带共享层的那家要显示内置");
@@ -109,6 +116,7 @@ async function run() {
       "在 ops 里给它指定的模型，模型位马上显示出来");
     assert.ok((await evaluate(send, `document.querySelector(".cc-chip-model").title`)).includes("Claude Code · opus-x"),
       "悬停提示写全「谁 · 模型」");
+    await evaluate(send, `document.querySelector(${q(row("ivyea"))}).scrollIntoView({block:"center",behavior:"instant"})`);
     await click(send, `${row("ivyea")} [data-act='select']`);
     await waitFor(send, `(document.querySelector(${q(chip)})?.innerText || "") === "deepseek-v4-pro"`, "切回 SellerAgent 后模型位马上变回");
     assert.equal(await evaluate(send, `!!document.querySelector(".cc-chip-model .cc-chip-chev")`), true,
