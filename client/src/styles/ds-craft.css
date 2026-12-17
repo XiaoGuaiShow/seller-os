@@ -2435,6 +2435,9 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .amx-chg.good { color: var(--x-good); }
 .amx-chg.bad { color: var(--x-bad); }
 .amx-chg.flat { color: var(--x-ink-3); }
+.amx .sales-basis, .cw-tbl .sales-basis {
+  display: block; font-size: 11px; color: var(--x-ink-3); font-weight: normal; line-height: 1.4;
+}
 .amx-rank small { display: block; max-width: 150px; margin-left: auto; font-size: 11px; color: var(--x-ink-3);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .amx-star { color: #e5a00d; margin-left: 2px; font-size: 12px; }

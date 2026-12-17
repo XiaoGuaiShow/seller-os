@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   listMarketWatch, addMarketWatch, deleteMarketWatch,
   fetchMarketSeries, recordMarketNow, backfillMarket, marketDailyBackfill,
-  type MarketWatchItem, type MarketSeries,
+  type MarketWatchItem, type MarketSeries, type SeriesPoint,
 } from "../../../api/home";
 import { TrendPair, familyColor, type TrendSeries } from "../../../components/TrendChart";
 import { dataSourceMeta, type DataSourceId } from "../../../lib/dataSource";
@@ -172,10 +172,20 @@ export default function MarketTraffic({ marketplace, dataSource }: { marketplace
   // 取决于随手选的比例尺，看起来同涨同跌其实可能只是轴刻度巧合。
   const baseTrend: TrendSeries[] = series && marketBaseline.length
     ? [{ name: "大盘（类目总销量）", fmt: fmtVol, color: familyColor("sales"), points: B(marketBaseline) }] : [];
-  const mineTrend: TrendSeries[] = series ? [
-    { name: "我的销量", fmt: fmtVol, area: false, points: B(series.own.map(p => ({ day: p.day, value: p.value }))) },
-    { name: "竞对销量", fmt: fmtVol, area: false, points: B(series.competitor.map(p => ({ day: p.day, value: p.value }))) },
-  ].filter(s => s.points.length > 0) : [];
+  function salesTrends(name: string, points: SeriesPoint[]): TrendSeries[] {
+    const groups = new Map<string, SeriesPoint[]>();
+    for (const point of points) {
+      const scope = point.sales_scope ?? "";
+      if (!groups.has(scope)) groups.set(scope, []);
+      groups.get(scope)!.push(point);
+    }
+    return Array.from(groups.values(), group => {
+      const basis = group[0].sales_basis;
+      return { name: basis ? name + "月销估算 · " + basis : name + "销量",
+        fmt: fmtVol, area: false, points: B(group) };
+    });
+  }
+  const mineTrend = series ? [...salesTrends("我的", series.own), ...salesTrends("竞对", series.competitor)] : [];
   const attrTrend = [...baseTrend, ...mineTrend];
 
   const addBox = (

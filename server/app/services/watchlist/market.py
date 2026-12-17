@@ -6,7 +6,7 @@ import json
 import logging
 import sqlite3
 import time
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 from app.core.errors import ServiceError
 from app.services import market_traffic_service, sellersprite_service
@@ -82,8 +82,7 @@ def delete_market_watch(mid: str) -> dict:
 def asin_daily_series(
     conn: sqlite3.Connection, asin_list: List[str], marketplace: str, data_source_: str = "sorftime",
 ) -> List[dict]:
-    """Daily series = average est_sales across the given ASINs, one point per
-    day (using each ASIN's last snapshot that day)."""
+    """Average the last observation for each ASIN within each day and sales scope."""
     if not asin_list:
         return []
     placeholders = ",".join("?" * len(asin_list))
@@ -92,8 +91,8 @@ def asin_daily_series(
         f"WHERE marketplace=? AND data_source=? AND asin IN ({placeholders}) ORDER BY ts ASC",
         (marketplace, data_source_, *asin_list),
     ).fetchall()
-    # day -> asin -> est_sales (last wins because rows are ts-ascending)
-    by_day: Dict[str, Dict[str, float]] = {}
+    # 同日同口径下每个 ASIN 取最后一笔。父体趋势与商品快照不能一起求均值。
+    by_day: dict[tuple[str, str], dict[str, float]] = {}
     for r in rows:
         try:
             m = json.loads(r["metrics"])
@@ -102,12 +101,13 @@ def asin_daily_series(
         es = m.get("est_sales")
         if not isinstance(es, (int, float)):
             continue
-        by_day.setdefault(store.day_of(r["ts"]), {})[r["asin"]] = float(es)
+        scope = m.get("sales_scope") if data_source_ == "sellersprite" else None
+        key = (store.day_of(r["ts"]), scope.strip() if isinstance(scope, str) else "")
+        by_day.setdefault(key, {})[r["asin"]] = float(es)
     out: List[dict] = []
-    for day in sorted(by_day):
-        vals = list(by_day[day].values())
-        if vals:
-            out.append({"day": day, "value": round(sum(vals) / len(vals), 1)})
+    for (day, scope), values in sorted(by_day.items()):
+        basis = sellersprite_service.sales_fields(scope) if data_source_ == "sellersprite" else {}
+        out.append({"day": day, "value": round(sum(values.values()) / len(values), 1), **basis})
     return out
 
 
@@ -298,13 +298,14 @@ async def backfill_history(query: str, marketplace: str, source_value: str = "so
                 "DELETE FROM home_snapshot WHERE asin=? AND marketplace=? AND data_source=? AND ts < ?",
                 (asin, marketplace, source, start_today),
             )
+            basis = sellersprite_service.sales_fields("parentSales") if source == "sellersprite" else {}
             for day, sales in series:
                 if day == today:
                     continue
                 conn.execute(
                     "INSERT INTO home_snapshot (asin,marketplace,data_source,ts,metrics) VALUES (?,?,?,?,?)",
                     (asin, marketplace, source, store.ts_for_day(day),
-                     json.dumps({"est_sales": sales}, ensure_ascii=False)),
+                     json.dumps({"est_sales": sales, **basis}, ensure_ascii=False)),
                 )
                 asin_points += 1
 

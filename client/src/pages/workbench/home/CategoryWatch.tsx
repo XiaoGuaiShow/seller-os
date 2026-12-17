@@ -127,7 +127,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
           <div className="cw-stats">
             <div><span>在榜产品</span><b className="dsx-num">{result.summary?.count ?? "—"}</b></div>
             <div><span>平均价</span><b className="dsx-num">{fmtPrice(result.summary?.avg_price)}</b></div>
-            <div><span>{result.summary_kind === "keyword_purchases" ? "关键词月购买" : "合计月销"}</span><b className="dsx-num">{fmtVol(result.summary?.total_sales)}</b></div>
+            <div><span>{result.summary_kind === "keyword_purchases" ? "关键词月购买" : result.data_source === "sellersprite" ? "样本月销估算合计" : "合计月销"}</span><b className="dsx-num">{fmtVol(result.summary?.total_sales)}</b></div>
             <div><span>节点</span><b className="dsx-num cw-node">{result.node_id || "—"}</b></div>
           </div>
 
@@ -185,7 +185,12 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
                       </td>
                       <td className="num">{fmtPrice(p.price)}</td>
                       <td className="num">{p.bsr != null ? "#" + fmtVol(p.bsr) : "—"}</td>
-                      <td className="num">{fmtVol(p.est_sales)}</td>
+                      <td className="num">
+                        {fmtVol(p.est_sales)}
+                        {p.est_sales != null && p.sales_basis && (
+                          <small className="sales-basis" title={p.sales_scope || undefined}>{p.sales_basis}</small>
+                        )}
+                      </td>
                       <td className="num">{p.rating != null ? p.rating.toFixed(1) : "—"}</td>
                       <td className="num">{fmtVol(p.review_count)}</td>
                     </tr>

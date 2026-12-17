@@ -1,3 +1,4 @@
+import type { SalesBasis } from "./home";
 // 2026-11 整改新增：我的店铺·利润/库存、ASIN 详情、收件箱。
 // 字段与 server/app/services/{store_insights_service,inbox_service}.py、routers/asin.py 一一对应。
 import { api } from "./client";
@@ -96,7 +97,7 @@ export async function fetchProfit(opts: { days?: number; force?: boolean } = {})
 
 // ── ASIN 详情 ────────────────────────────────────────────────────────────────
 
-export interface AsinHistoryPoint {
+export interface AsinHistoryPoint extends SalesBasis {
   ts: number;
   marketplace: string;
   data_source: string;

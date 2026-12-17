@@ -12,8 +12,12 @@ export interface WatchItem {
   ts: number;
 }
 
-export interface AsinPulse {
+export interface SalesBasis {
+  sales_scope?: string | null;  // Source identifier, retained even when unrecognized.
   sales_basis?: string | null;
+}
+
+export interface AsinPulse extends SalesBasis {
   asin: string;
   marketplace: string;
   error: string | null;
@@ -121,7 +125,7 @@ export async function fetchAlerts(dataSource: DataSourceId = "sorftime"): Promis
 
 // ── Category dashboard ────────────────────────────────────────────────────────
 
-export interface CategoryProduct {
+export interface CategoryProduct extends SalesBasis {
   rank: number;
   asin: string;
   title: string | null;
@@ -210,7 +214,7 @@ export interface MarketPoint {
   avg_price: number | null;
 }
 
-export interface SeriesPoint { day: string; value: number }
+export interface SeriesPoint extends SalesBasis { day: string; value: number }
 
 export interface MarketSeries {
   query: string;

@@ -73,12 +73,27 @@ def delete_watch(wid: str) -> dict:
 
 # ── Snapshots + delta ─────────────────────────────────────────────────────────
 
+def _read_metrics(metrics: dict, source: str) -> dict:
+    # 老版曾无条件写入“父体月销量估算”。仅在读取时纠正展示，原始快照不变。
+    if source == "sellersprite" and metrics and metrics.get("est_sales") is not None:
+        return {**metrics, **sellersprite_service.sales_fields(metrics.get("sales_scope"))}
+    return metrics
+
+
+def _comparable_sales(curr: dict, prev: dict) -> bool:
+    if not (curr.get("sales_basis") or prev.get("sales_basis")):
+        return True
+    return bool(curr.get("sales_scope")) and curr["sales_scope"] == prev.get("sales_scope")
+
+
 def compute_delta(curr: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Per-metric numeric delta (curr - prev). Missing/None on either side → None."""
     out: Dict[str, Any] = {}
     if not prev:
         return out
     for m in SNAPSHOT_METRICS:
+        if m == "est_sales" and not _comparable_sales(curr, prev):
+            continue
         c, p = curr.get(m), prev.get(m)
         if isinstance(c, (int, float)) and isinstance(p, (int, float)):
             out[m] = round(c - p, 4)
@@ -175,7 +190,7 @@ def watch_snapshots(source_value: str = "sorftime") -> List[dict]:
             out.append({
                 "id": w["id"], "asin": w["asin"], "marketplace": w["marketplace"],
                 "data_source": source, "kind": w["kind"], "label": w["label"],
-                "ts": ts, "metrics": metrics,
+                "ts": ts, "metrics": _read_metrics(metrics, source),
             })
     return out
 
@@ -216,7 +231,10 @@ def alerts(source_value: str = "sorftime") -> List[dict]:
                 prev = json.loads(rows[1]["metrics"])
             except Exception:
                 continue
+            curr, prev = _read_metrics(curr, source), _read_metrics(prev, source)
             for m in SNAPSHOT_METRICS:
+                if m == "est_sales" and not _comparable_sales(curr, prev):
+                    continue
                 c, p = curr.get(m), prev.get(m)
                 if not (isinstance(c, (int, float)) and isinstance(p, (int, float))):
                     continue
@@ -287,6 +305,9 @@ def asin_history(asin: str, marketplace: str = "") -> Dict[str, Any]:
         except Exception:
             m = {}
         point = {"ts": row["ts"], "marketplace": row["marketplace"], "data_source": row["data_source"]}
+        m = _read_metrics(m, row["data_source"])
+        if m.get("sales_basis"):
+            point.update(sales_scope=m.get("sales_scope"), sales_basis=m["sales_basis"])
         for k in SERIES_KEYS:
             point[k] = _num(m.get(k))
         history.append(point)
@@ -299,6 +320,8 @@ def asin_history(asin: str, marketplace: str = "") -> Dict[str, Any]:
         if prev["marketplace"] != cur["marketplace"]:
             continue
         for k in SERIES_KEYS:
+            if k == "est_sales" and (prev["data_source"] != cur["data_source"] or not _comparable_sales(cur, prev)):
+                continue
             a, b = prev.get(k), cur.get(k)
             if a is None or b is None or abs(b - a) < CHANGE_MIN[k]:
                 continue

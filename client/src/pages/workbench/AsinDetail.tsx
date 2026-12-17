@@ -49,7 +49,11 @@ function day(ts: number): string {
 /** 同一天多次快照只取最后一次，图上一天一个点。 */
 function dailySeries(history: AsinHistoryPoint[], key: Metric) {
   const byDay = new Map<string, number>();
+  // 月销量只比较最近一条记录相同来源、相同口径的快照。无依据的旧快照只显示末值。
+  const sales = key === "est_sales" ? history.filter(h => h.est_sales != null).at(-1) : undefined;
   for (const h of history) {
+    if (sales && (h.data_source !== sales.data_source || h.sales_scope !== sales.sales_scope)) continue;
+    if (sales?.data_source === "sellersprite" && !sales.sales_scope && h !== sales) continue;
     const v = h[key];
     if (v == null) continue;
     byDay.set(day(h.ts), v);
@@ -97,14 +101,17 @@ export default function AsinDetail() {
   const latest = data?.monitor.latest?.metrics || {};
   const mkt = marketplace || data?.monitor.latest?.marketplace || data?.monitor.watch[0]?.marketplace || "US";
   const watch = data?.monitor.watch.find((w) => w.marketplace === mkt) || data?.monitor.watch[0];
+  const hist = data ? data.monitor.history.filter((h) => h.marketplace === mkt) : [];
+  const salesBasis = hist.filter(h => h.est_sales != null).at(-1)?.sales_basis;
+  const salesLabel = salesBasis ? "预估月销 · " + salesBasis : METRIC_LABEL.est_sales;
   const series: TrendSeries[] = useMemo(() => {
     if (!data) return [];
     const pts = dailySeries(data.monitor.history.filter((h) => h.marketplace === mkt), metric);
     return pts.length ? [{
-      name: METRIC_LABEL[metric], points: pts, area: true, color: METRIC_COLOR[metric],
+      name: metric === "est_sales" ? salesLabel : METRIC_LABEL[metric], points: pts, area: true, color: METRIC_COLOR[metric],
       fmt: (n: number) => fmtMetric(metric, n),
     }] : [];
-  }, [data, metric, mkt]);
+  }, [data, metric, mkt, salesLabel]);
 
   const refresh = async () => {
     setBusy("refresh");
@@ -144,7 +151,6 @@ export default function AsinDetail() {
   const prof = data?.store?.profit || [];
 
   const title = String(latest.title || watch?.label || asin);
-  const hist = data ? data.monitor.history.filter((h) => h.marketplace === mkt) : [];
   // 区间涨跌：第一天对最后一天。排名数字变大是坏事，其余变大是好事（价格只说方向）。
   const metricItems: MetricItem[] = (["est_sales", "bsr", "price", "review_count"] as Metric[]).map((k) => {
     const pts = dailySeries(hist, k);
@@ -160,7 +166,7 @@ export default function AsinDetail() {
       };
     }
     return {
-      key: k, label: METRIC_LABEL[k], delta, plottable: pts.length > 0,
+      key: k, label: k === "est_sales" ? salesLabel : METRIC_LABEL[k], delta, plottable: pts.length > 0,
       color: METRIC_COLOR[k], spark: pts.length >= 3 ? pts.map((p) => p.value) : undefined,
       value: cur == null ? "—" : k === "bsr" ? `#${fmtNum(cur)}` : fmtMetric(k, cur),
       hint: k === "bsr" ? String(latest.bsr_category || "") : undefined,

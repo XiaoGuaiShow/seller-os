@@ -468,7 +468,10 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       brand: ["WOSODA", "WOSPORTS", "SPYPOINT", "MAXDONE", "GardePro", "Meidase", ""][i] || null,
       image: i % 2 === 0 ? "/selleros.svg" : null,
       price: [56.98, 19.19, 74.99, 51.29, 61.99, 46.99][i], bsr: [12, 55, 88, 140, 23, 61][i],
-      sales_basis: url.includes("data_source=sellersprite") ? "父体月销量估算" : null,
+      ...(url.includes("data_source=sellersprite") ? {
+        sales_scope: ["representative_variant", "parentSales", null][i % 3],
+        sales_basis: ["代表变体", "父体", "口径未确认"][i % 3],
+      } : {}),
       bsr_category: "Game & Trail Cameras", est_sales: [2047, 574, 3100, 2300, 1600, 436][i],
       rating: [4.3, 4.1, 4.0, 4.3, 4.0, 4.3][i], review_count: [2948, 3561, 2800, 997, 5000, 857][i],
       variations: [3, 0, 3, 4, 4, 2][i], coupon: i === 1 ? 1 : 0,
