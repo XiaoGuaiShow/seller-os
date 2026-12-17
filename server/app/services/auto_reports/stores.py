@@ -270,13 +270,17 @@ def _restock_scope(row: dict, stores: Dict[str, str], seen_ids: set, seen_listin
 
 
 async def _restock_rows(ctx) -> List[tuple]:
-    from app.services import lingxing_data as data, lingxing_service as gw, store_accounts
+    from app.services import lingxing_data as data, store_accounts
 
     # sid_list 不属于多账号网关的 sid/sids 拆分契约，不能向其它账号广播店铺编号。
     if store_accounts.is_multi():
         raise m.EngineError("多领星账号的补货范围待核，已暂停建议")
     ctx.progress("核对领星店铺")
     catalog = await data.fetch_dataset("sellers", {}, caller="restock", force=True)
+    return await restock_pages(ctx, restock_catalog(catalog))
+
+
+def restock_catalog(catalog: dict) -> dict:
     stores = {}
     _require_scope(isinstance(catalog, dict) and isinstance(catalog.get("rows"), list) and not catalog.get("cached"))
     for entry in catalog["rows"]:
@@ -284,6 +288,12 @@ async def _restock_rows(ctx) -> List[tuple]:
         sid = str(entry.get("sid"))
         _require_scope(sid.isdecimal() and int(sid) > 0 and sid not in stores)
         stores[sid] = f"{entry.get('name') or '店铺'} #{sid}"
+    return stores
+
+
+async def restock_pages(ctx, stores: dict, *, caller: str = "restock") -> list:
+    from app.services import lingxing_service as gw, store_accounts
+
     if not stores:
         return []
 
@@ -294,7 +304,9 @@ async def _restock_rows(ctx) -> List[tuple]:
     for page in range(max_pages):
         ctx.progress(f"读取领星补货建议，第 {page + 1} 页")
         params = {"sid_list": sorted(stores), "data_type": 2, "offset": len(rows), "length": page_size}
-        result = await gw.call_openapi_read(_RESTOCK_ROUTE, params, caller="restock")
+        if store_accounts.is_multi():
+            raise m.EngineError("多领星账号的补货范围待核，已暂停建议")
+        result = await gw.call_openapi_read(_RESTOCK_ROUTE, params, caller=caller)
         if (not isinstance(result, dict) or result.get("code") != 0 or result.get("_account_errors")
                 or not isinstance(result.get("data"), list) or type(result.get("total")) is not int):
             raise m.EngineError("领星补货列表返回异常，已暂停建议")
@@ -323,7 +335,8 @@ def _source_date(value: Any, fmt: str = "%Y-%m-%d") -> str:
     return ""
 
 
-def _restock_line(sku: str, scope: str, row: dict, items: list, supply: list, advice: list) -> tuple:
+def restock_values(row: dict) -> dict:
+    """库存页与补货报告共用同一个主行、四个方向和建议校验。"""
     from app.services.store_insights_service import _quantity, _f
 
     def section(key):
@@ -351,9 +364,6 @@ def _restock_line(sku: str, scope: str, row: dict, items: list, supply: list, ad
     risk_date = _source_date(sug.get("out_stock_date")) if risk == 1 else ""
     excluded = _quantity(section("ext_info").get("restock_status"))
 
-    def show(v):
-        return "待核" if v is None else str(v)
-
     issues = []
     if not sync or None in stock or None in quantities or risk not in (0, 1) or excluded not in (0, 1):
         issues.append("补货数据待核")
@@ -371,9 +381,45 @@ def _restock_line(sku: str, scope: str, row: dict, items: list, supply: list, ad
     if ordered:
         issues.append(f"采购待交付 {ordered} 件")
 
+    return {
+        "available": available,
+        "effective": effective,
+        "inbound": inbound,
+        "local": local,
+        "overseas": overseas,
+        "transit": transit,
+        "ordered": ordered,
+        "sales": sales,
+        "avg": avg,
+        "risk": risk,
+        "risk_date": risk_date,
+        "sync": sync,
+        "issues": issues,
+        "trusted": trusted,
+        "excluded": excluded,
+        "directions": [
+            {"label": label, "quantity": q if trusted and not excluded else None, "date": day}
+            for (label, _, _), q, day in zip(_DIRECTIONS, quantities, dates)
+        ],
+    }
+
+
+def _restock_line(sku: str, scope: str, row: dict, items: list, supply: list, advice: list) -> tuple:
+    v = restock_values(row)
+    basic = row["basic_info"]
+    available, inbound, local = v["available"], v["inbound"], v["local"]
+    overseas, transit, ordered = v["overseas"], v["transit"], v["ordered"]
+    stock = [available, v["effective"], inbound, local, overseas, transit, ordered]
+    sales, avg, risk, sync = v["sales"], v["avg"], v["risk"], v["sync"]
+    issues, trusted, excluded = v["issues"], v["trusted"], v["excluded"]
+
+    def show(v):
+        return "待核" if v is None else str(v)
+
     # 不完整时仅保留来源数量，不用 FBA 覆盖缺口顶替领星建议。
     directions, actions = [], []
-    for (label, _, _), q, day in zip(_DIRECTIONS, quantities, dates):
+    for direction in v["directions"]:
+        label, q, day = direction["label"], direction["quantity"], direction["date"]
         if not trusted:
             directions.append("待核")
         elif excluded:

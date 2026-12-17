@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -30,6 +30,18 @@ async def inventory(sids: str = "", target_days: int = 60, warn_days: int = 21,
                                     warn_days=warn_days, force=force)
     except (_gw.LingXingError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/inventory/supply")
+async def supply(part: Literal["stock", "transfers"] = "stock", force: bool = False) -> Dict[str, Any]:
+    """库存页专用的只读分仓、采购与补货依据。与 FBA 读取互不阻塞。"""
+    from app.services import inventory_supply
+    from app.services.auto_reports import EngineError
+
+    try:
+        return await inventory_supply.snapshot(part, force=force)
+    except (_gw.LingXingError, EngineError, ValueError) as exc:
+        raise HTTPException(400, "无法核对领星主连接及授权店铺，分仓和采购待核") from exc
 
 
 @router.get("/profit")
