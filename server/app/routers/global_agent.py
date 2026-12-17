@@ -14,7 +14,7 @@ import asyncio
 from typing import Any, Dict
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.services import global_agent as svc
 
@@ -27,6 +27,16 @@ class SelectBody(BaseModel):
 
 class ModelBody(BaseModel):
     model: str = ""
+
+
+class LocalTextBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=50000)
+    model: str = Field(default="", max_length=120)
+
+
+@router.post("/global-agent/{agent_id}/text")
+async def text(agent_id: str, body: LocalTextBody):
+    return await svc.local_text(agent_id, body.prompt, body.model)
 
 
 class ProbeBody(BaseModel):

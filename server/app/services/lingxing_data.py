@@ -539,6 +539,18 @@ def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], da
                 if not isinstance(query, str) or not query.strip():
                     raise ValueError("搜索词缺失")
                 identity += (query.strip(),)
+        if dataset in ("sp_adgroups", "sp_targets", "sp_negative_keywords"):
+            group = str(row.get("ad_group_id") or "")
+            if dataset == "sp_negative_keywords" and group in ("", "0"):
+                group = "0"  # 活动级否词
+            elif not group.isascii() or not group.isdecimal() or group.startswith("0"):
+                raise ValueError("广告组编号不明确")
+            identity += (group,)
+            if dataset != "sp_adgroups":
+                tid = str(row.get("target_id"))
+                if not tid.isascii() or not tid.isdecimal() or tid.startswith("0"):
+                    raise ValueError("投放编号缺失")
+                identity += (tid,)
         if identity in seen:
             raise ValueError("日报活动重复" if dataset == "sp_campaign_report" else "广告明细重复")
         seen.add(identity)
@@ -568,7 +580,7 @@ async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
 async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
                    force: bool, caller: str) -> dict:
     """整批核对广告数据。各报表、配置与单页浏览缓存分开，缺页不返回部分结果。"""
-    if dataset in ("sp_keywords", "sp_campaigns"):
+    if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords"):
         if day is not None:
             raise ValueError("广告配置不按日报读取")
     elif dataset not in ("sp_campaign_report", "sp_search_term_report", "sp_keyword_report") or not day:
@@ -579,11 +591,13 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
     scope = {k: store[k] for k in ("sid", "erp_account", "seller_id", "marketplace_id", "currency")}
     if day is not None:
         scope["report_date"] = day
-    if dataset == "sp_search_term_report":
+    if dataset in ("sp_search_term_report", "sp_negative_keywords"):
         scope["target_type"] = "keyword"  # 保持原接口默认的关键词投放范围。
     sid = scope["sid"]
     account_index, _ = store_accounts.split_sid(sid)
-    spec = READ_DATASETS[dataset]
+    # 否词查重仅供工单核验，沿用 v2 的整批读取，不增加浏览入口。
+    spec = ({"route": "/pb/openapi/newad/spNegativeTargetsOrKeywords", "method": "POST"}
+            if dataset == "sp_negative_keywords" else READ_DATASETS[dataset])
     key = _params_hash(cache_key, scope)
     prior = None
     rows: List[Dict[str, Any]] = []
@@ -680,7 +694,9 @@ async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = Tru
     batch = await sp_batch(store, dataset, None, ttl=300, force=force, caller=caller)
     if not batch["complete"]:
         raise _gw.LingXingError(batch["reason"])
-    field = "keyword_id" if dataset == "sp_keywords" else "campaign_id"
+    field = {"sp_keywords": "keyword_id", "sp_campaigns": "campaign_id",
+             "sp_adgroups": "ad_group_id", "sp_targets": "target_id",
+             "sp_negative_keywords": "target_id"}[dataset]
     result = {}
     for row in batch["rows"]:
         key = str(row[field])
@@ -690,9 +706,9 @@ async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = Tru
     return result
 
 
-async def campaign_stores(sids: Optional[List[int]], *, caller: str) -> tuple:
+async def campaign_stores(sids: Optional[List[int]], *, caller: str, force: bool = False) -> tuple:
     """返回 (可投广告的店铺, 被跳过的店铺及原因)。"""
-    sellers = await fetch_dataset("sellers", {}, caller=caller)
+    sellers = await fetch_dataset("sellers", {}, caller=caller, force=force)
     usable: Dict[int, Dict[str, Any]] = {}
     skipped: List[Dict[str, Any]] = []
     for row in (sellers.get("rows") or []):

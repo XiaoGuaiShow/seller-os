@@ -816,6 +816,12 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .lxt-list-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lxt-list-sub { font-size: 13px; color: var(--x-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lxt-detail { min-height: 360px; }
+.lxt-confirm-items {
+  margin: 10px 0; max-height: min(48dvh, 420px); overflow-y: auto; overscroll-behavior: contain;
+  text-align: left; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6;
+}
+.lxt-confirm-items > div { padding: 10px 0; border-top: 1px solid var(--x-line); }
+.lxt-confirm-items > div:last-child { border-bottom: 1px solid var(--x-line); }
 .lxt-d-hd { padding: 20px 24px 0; }
 .lxt-d-title h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
 .lxt-d-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; font-size: 13px; color: var(--x-ink-3); }
@@ -2725,3 +2731,20 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
   .mkx-src .dsx-pop-wrap > .dsx-picker { width: 100%; }
   .mkx-src .dsx-pop-wrap > .dsx-picker > .dsx-picker-label { flex: 1 1 auto; text-align: left; }
 }
+
+.hs-page .agx-source { font-size: var(--fs-12); color: var(--x-ink-2); line-height: 1.65; }
+.hs-page .agx-source b { margin-right: 10px; color: var(--x-ink); font-size: var(--fs-14); }
+.hs-page .agx-local { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 3px; }
+.hs-page .agx-local select.hs-input { min-width: 0; max-width: 100%; width: 240px; height: 33px; font-size: var(--fs-12); }
+.local-catalog { padding: 14px; color: var(--x-ink); font-size: var(--fs-13); line-height: 1.6; overflow-wrap: anywhere; }
+.local-catalog .lx-heading, .local-catalog .lx-chips, .lx-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.local-catalog .lx-heading { margin-bottom: 10px; }
+.local-catalog summary { cursor: pointer; padding-block: 6px; }
+.local-catalog code, .local-catalog select, .local-catalog textarea { background: var(--x-card); color: var(--x-ink); border: 1px solid var(--x-line); border-radius: 8px; padding: 6px 10px; max-width: 100%; min-width: 0; font: inherit; }
+.local-catalog textarea { width: 100%; margin-block: 10px; resize: vertical; box-sizing: border-box; }
+.local-catalog .lx-turn p { white-space: pre-wrap; }
+.local-catalog small { color: var(--x-ink-2); }
+.lx-nav { padding: 8px 12px; border-bottom: 1px solid var(--x-line); }
+.lx-nav button[aria-pressed=true] { color: var(--x-brand); background: var(--x-brand-soft); }
+.lx-base { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.lx-base > .local-catalog { overflow: auto; }

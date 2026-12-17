@@ -1,7 +1,7 @@
 import Icon from "./Icon";
 import { useState, useCallback, createContext, useContext } from "react";
 
-type ConfirmOptions = { title?: string; message: string; confirmText?: string; cancelText?: string; danger?: boolean; icon?: string };
+type ConfirmOptions = { title?: string; message: React.ReactNode; confirmText?: string; cancelText?: string; danger?: boolean; icon?: string };
 type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
 
 const ConfirmContext = createContext<ConfirmFn>(() => Promise.resolve(false));

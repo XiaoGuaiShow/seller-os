@@ -107,13 +107,15 @@ def resolve(pref: str) -> tuple[Optional[Resolved], str]:
         reasons: list[str] = []
         for cand in order:
             det = registry.detect(cand)
-            if det.ready:
+            if det.ready and not det.capabilities.local_text:
                 return _resolved(cand), ""
             reasons.append(f"{det.label}：{det.problem or '不可用'}")
         return None, "没有能用的智能体（" + "；".join(reasons) + "）"
     if key not in registry.ids():
         return None, f"不认识的执行器：{pref}"
     det = registry.detect(key)
+    if det.capabilities.local_text:
+        return None, "审计需要工具，本机文本模式不可用"
     if not det.ready:
         return None, f"{det.label} 现在用不了：{det.problem or '不可用'}" + (f"。{det.fix}" if det.fix else "")
     return _resolved(key), ""
@@ -144,9 +146,9 @@ def status() -> list[dict[str, Any]]:
         rows.append({
             "name": catalog.runner_of(det.id),
             "label": det.label,
-            "available": det.ready,
+            "available": det.ready and not det.capabilities.local_text,
             "path": det.path or None,
-            "reason": None if det.ready else (det.problem or "不可用"),
+            "reason": "审计需要工具" if det.capabilities.local_text else (None if det.ready else (det.problem or "不可用")),
             "data_source_ready": not det.notice,
             "data_source_hint": det.notice or None,
         })

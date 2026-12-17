@@ -10,8 +10,7 @@ equivalent of claudecodeui's openai-codex.js (which used the Node @openai/codex-
   turn.completed {usage}                              -> token budget, then complete
   turn.failed {error} / error {message}               -> error
 
-Resume continues a thread via `codex exec resume <thread_id>`. ChatGPT-account
-auth rejects some models (e.g. gpt-5.4); default to gpt-5.5.
+Resume continues a thread via `codex exec resume <thread_id>`. Omit -m to follow the CLI default.
 """
 from __future__ import annotations
 
@@ -32,7 +31,6 @@ logger = logging.getLogger("seller_os.agents.codex_driver")
 PROVIDER = "codex"
 _active_sessions: dict[str, dict] = {}
 _CONTEXT_WINDOW = 272000
-_DEFAULT_MODEL = "gpt-5.5"
 
 
 def read_history(jsonl_path: Optional[str], session_id: str) -> dict:
@@ -131,9 +129,8 @@ def _build_argv(command: str, options: dict) -> list[str]:
     if cwd and os.path.isdir(cwd):
         argv += ["-C", cwd]
     model = options.get("model")
-    if not model or str(model) in ("default", "auto"):
-        model = _DEFAULT_MODEL
-    argv += ["-m", str(model)]
+    if model and str(model) not in ("default", "auto"):
+        argv += ["-m", str(model)]
     tools = options.get("toolsSettings") or {}
     if tools.get("skipPermissions") or options.get("permissionMode") == "bypassPermissions":
         argv += ["--dangerously-bypass-approvals-and-sandbox"]

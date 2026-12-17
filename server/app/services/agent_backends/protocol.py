@@ -79,6 +79,7 @@ class Capabilities:
     native_knowledge: bool = False
     #: 自带多档看图链（主脑直读 / 旁路 / 本地 OCR），全局智能体不能看图时可以由它代看
     vision_chain: bool = False
+    local_text: bool = False  # Mac 宿主文本，无共享层、文件和命令
 
     def to_dict(self) -> dict[str, bool]:
         return asdict(self)
@@ -219,6 +220,7 @@ class Detection:
     last_call: Optional[dict] = None
     #: 能用，但有一件事值得提醒（比如「没有免审批的数据源，审计会写成推断版」）。
     notice: str = ""
+    models: list[str] = field(default_factory=list)
     capabilities: Capabilities = field(default_factory=Capabilities)
 
     def to_dict(self) -> dict[str, Any]:

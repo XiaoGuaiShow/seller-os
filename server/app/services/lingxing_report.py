@@ -61,6 +61,9 @@ async def _resolve_campaign_id(intent: Dict[str, Any]) -> Optional[str]:
         return str(intent.get("target_id"))
     if op["category"] == "add":
         return str(intent.get("campaign_id")) if intent.get("campaign_id") else None
+    reviewed = (intent.get("before") or {}).get("campaign_id")
+    if reviewed:
+        return str(reviewed)
     # bid ops: look up the entity to find its campaign_id
     ds = op.get("snapshot_dataset")
     if not ds:
@@ -172,6 +175,7 @@ def _change_desc(intent: Dict[str, Any], ccy: str) -> str:
     if op.get("category") == "add":
         return (f'新增「{_e(intent.get("keyword_text"))}」（{_e(intent.get("match_type"))}），'
                 f'活动 {_e(intent.get("campaign_id"))}'
+                + (f'，广告组 {_e(intent["ad_group_id"])}' if intent.get("ad_group_id") else "，活动级")
                 + (f'，竞价 {_m(intent.get("bid"), ccy)}' if intent.get("bid") is not None else ''))
     ch = intent.get("change") or {}
     bf = intent.get("before") or {}
@@ -191,7 +195,12 @@ async def build_report_html(tid: str) -> str:
         raise _gw.LingXingError("未找到工单")
     intent = t.get("intent") or {}
     sid = intent.get("sid")
-    ccy = await _store_ccy(int(sid)) if sid else ""
+    ccy = (intent.get("before") or {}).get("currency") or (await _store_ccy(int(sid)) if sid else "")
+    result = t.get("result") or {}
+    response = result.get("response")
+    request_id = response.get("request_id") if isinstance(response, dict) else None
+    original = (result.get("prev") or {}).get("response")
+    original_id = original.get("request_id") if isinstance(original, dict) else None
     cid = await _resolve_campaign_id(intent)
     trend, tot = ([], {})
     gap = ""
@@ -251,7 +260,7 @@ ul{{margin:6px 0;padding-left:20px}} li{{margin:3px 0}}
 @media print{{body{{margin:0}}}}
 </style></head><body>
 <h1>领星广告操作报告</h1>
-<div class="meta">工单 {_e(tid)} · 生成 {datetime.now().strftime('%Y-%m-%d %H:%M')} · 状态 <b>{_e(t.get('status'))}</b></div>
+<div class="meta">工单 {_e(tid)} · 生成 {datetime.now().strftime('%Y-%m-%d %H:%M')} · 状态 <b>{_e(t.get('status_label') or t.get('status'))}</b></div>
 <div class="box"><b>{_e(intent.get('op_label') or intent.get('op_type'))}</b> · 店铺 {_e(sid)} · 目标 {_e(intent.get('target_name') or intent.get('target_id') or intent.get('keyword_text'))}
 <br>操作内容：{_change_desc(intent, ccy)}</div>
 
@@ -266,11 +275,14 @@ ul{{margin:6px 0;padding-left:20px}} li{{margin:3px 0}}
 {opt_html}
 {''.join(why_bits) or '<p class="muted">无额外说明。</p>'}
 
-<h2>④ 三重独立复核</h2>
-{_reviews_html(t.get('reviews') or {})}
+<h2>④ 复核记录</h2>
+<p>{_e(t.get("review_label") or "复核记录不足")}</p>
+{_reviews_html(t['reviews']) if t.get('reviews') and t.get('review_label') != "复核记录不足" else ''}
 
 <h2>⑤ 确定性护栏</h2>
 {_guardrail_html(t.get('guardrail') or {})}
 
-<div class="muted" style="margin-top:24px">本报告由 SellerOS 领星模块自动生成；操作经 三重复核 + 护栏 + 人工确认后执行，执行前抓取回滚快照。</div>
+<div class="muted" style="margin-top:24px">处理人 {_e(t.get("decided_by") or "尚无记录")} · 回执编号 {_e(request_id or "未取得")}
+{(" · 原执行回执编号 " + _e(original_id)) if original_id else ""}
+<br>{_e(t.get("error"))}</div>
 </body></html>"""

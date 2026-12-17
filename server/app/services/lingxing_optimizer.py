@@ -103,24 +103,7 @@ async def search_terms(window: tuple, on_day=None) -> dict:
 async def _recent_touched(sid: int) -> set:
     """target_ids touched by executed/rolled_back tickets within the cooldown."""
     from app.services import lingxing_operate as _op
-    days = int(_cfg().get("lingxing_cooldown_days") or 7)
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    touched = set()
-    for t in _op.list_tickets(200):
-        if t.get("status") not in ("executed", "rolled_back"):
-            continue
-        intent = t.get("intent") or {}
-        if str(intent.get("sid")) != str(sid):
-            continue
-        try:
-            if datetime.fromisoformat(t.get("created_at")) < cutoff:
-                continue
-        except Exception:
-            logger.debug("if datetime.fromisoformat 失败（旁路，已忽略）", exc_info=True)
-        tid = intent.get("target_id") or intent.get("keyword_text")
-        if tid:
-            touched.add(str(tid))
-    return touched
+    return set(_op._recently_touched_sync(sid, _op._cool_days()))
 
 
 async def run_store(sid: int,
@@ -198,13 +181,14 @@ async def run_store(sid: int,
         m = _metrics(b["_b"])
         base = dict(sid=sid, campaign_id=cid, ad_group_id=group, target_name=q, metrics=m,
                     opt_target=target, opt_breakeven=breakeven)
-        if advice.zero_orders(m, neg_clicks) and q not in touched:
+        if advice.zero_orders(m, neg_clicks) and ("negate_keyword", cid, group, q.casefold(), "negativeexact") not in touched:
             why = f"{m['clicks']} 次点击，0 单，花费 {m['spend']}"
             cands.append(dict(base, lever="否词", op_type="negate_keyword",
                               rule=f"广告组 {group} 达到 {neg_clicks} 次点击门槛，建议组内精准否定",
                               significance=why, rationale=why,
                               payload=dict(op_type="negate_keyword", sid=sid, campaign_id=cid,
                                            ad_group_id=group, keyword_text=q, match_type="negativeExact",
+                                           profile_id=b["profile_id"],
                                            rationale=why)))
         elif (target and m["orders"] >= harvest_orders and m["clicks"] > 0 and m["sales"] > 0
               and m["spend"] >= 0 and m["acos"] <= target):
@@ -232,7 +216,7 @@ async def run_store(sid: int,
         pause(f"调价暂停，{exc}")
     tick("核对当前竞价")
     for (cid, group, kid), b in kr.items():
-        if not matches(cid, b) or kid in touched:
+        if not matches(cid, b) or ("keyword_bid", kid) in touched:
             continue
         row = bids.get(kid, {})
         cur = advice.number(row.get("bid"))
@@ -262,13 +246,13 @@ async def run_store(sid: int,
         cand = _bid_cand(lever, sid, kid, b["keyword_text"] or kid, cur, price, m, target, breakeven,
                          f"{reason}，单次调整不超过 {step:g}%", f"{reason}，{cur} → {price}")
         cand.update(campaign_id=cid, ad_group_id=group)
-        cand["payload"].update(campaign_id=cid, ad_group_id=group)
+        cand["payload"].update(campaign_id=cid, ad_group_id=group, cur_value=cur, profile_id=b["profile_id"])
         cands.append(cand)
 
     for cid, info in active.items():
         m = _metrics(cr[cid]["_b"])
         bud = advice.number(info.get("daily_budget"))
-        if not target or cid in touched:
+        if not target or ("campaign_budget", cid) in touched:
             continue
         if bud <= 0:
             pause("部分活动当前预算待核")
@@ -285,7 +269,7 @@ async def run_store(sid: int,
                               proposed={"daily_budget": new_bud}, change_pct=round((new_bud / bud - 1) * 100, 1),
                               rule=why, significance=f"预算利用率 {avg_daily / bud:.0%}", rationale=why,
                               payload=dict(op_type="campaign_budget", sid=sid, target_id=cid,
-                                           target_name=info.get("name") or cid, cur_value=bud,
+                                           target_name=info.get("name") or cid, cur_value=bud, profile_id=info["profile_id"],
                                            new_value=new_bud, rationale=why)))
 
     # carry the rule trail into each ticket payload (for review rubric + report)

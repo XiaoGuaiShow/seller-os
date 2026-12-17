@@ -1,0 +1,120 @@
+"""隔离测试。只使用临时 HOME 和假命令，不允许发送真实请求。"""
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+
+import pytest
+
+from app.core import security
+from app.core.errors import ServiceError
+from app.services import global_agent, ivyea_agent_service
+from app.services.agent_backends import host, host_link, registry
+from app.services.agent_backends.protocol import AgentError, Detection, TaskRequest
+from app.services.quota import local_worker as worker
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USER", "tester")
+    monkeypatch.setattr(worker, "HOME", tmp_path)
+    monkeypatch.setattr(worker, "BIN", tmp_path / "bin")
+    monkeypatch.setattr(host_link, "root", lambda: tmp_path)
+    monkeypatch.setattr(host, "agent_model", lambda k: "")
+    monkeypatch.setattr(host.audit, "record", lambda *a, **k: None)
+    monkeypatch.setitem(worker.BASE, "_account", lambda *a: {})
+    monkeypatch.setattr(worker, "query", lambda *a: pytest.fail("real CLI"))
+    token = security.current_user.set({"role": "admin"})
+    yield
+    security.current_user.reset(token)
+
+
+def test_registry_only_when_enabled(monkeypatch):
+    key = "local-codex"
+    assert key not in registry.ids()
+    host_link.snapshot().touch()
+    assert key in registry.ids()
+    assert not registry.get(key).detect().ready
+    monkeypatch.setattr(host_link, "read", lambda: {key: {"installed": True, "login": True, "models": ["test"]}})
+    assert registry.get(key).detect().ready
+    monkeypatch.setattr(host, "agent_model", lambda k: "old")
+    assert not registry.get(key).detect().ready
+    with pytest.raises(ServiceError):
+        global_agent.set_model(key, "other")
+
+
+def test_nonadmin_and_tools_blocked():
+    backend = host.BACKENDS["local-claude"]
+    with pytest.raises(AgentError):
+        asyncio.run(backend.run_task(TaskRequest("test", write=True)))
+    with pytest.raises(AgentError):
+        asyncio.run(backend.run_task(TaskRequest("test", skill="skill")))
+    security.current_user.set({"role": "employee"})
+    with pytest.raises(AgentError, match="管理员"):
+        asyncio.run(backend.complete("test", "", 2))
+
+
+def test_installed_not_logged_in_never_saved(monkeypatch):
+    monkeypatch.setattr(registry, "detect", lambda key, **kw: Detection(key, "CLI", installed=True))
+    with pytest.raises(AgentError, match="未就绪"):
+        registry.select("codex")
+
+
+@pytest.mark.parametrize("name", ["codex", "claude", "antigravity"])
+def test_worker_verifies_identity_and_choice_before_dispatch(monkeypatch, name):
+    state = ["one"]
+    monkeypatch.setattr(worker, "discover", lambda k, data:
+                        (dict(installed=True, login=True, models=["valid"]), tuple(state)))
+    calls = []
+    monkeypatch.setattr(worker, "execute", lambda *args: calls.append(args) or {"text": "ok"})
+    w = worker.Worker()
+    key = "local-" + name
+    item = w.handle({"action": "sync"}, None)["items"][key]
+    req = dict(agent=key, model="--unsafe", action="text", prompt="hello", system="", key=item["key"], timeout=5)
+    assert w.handle(req, None)["error"] == "changed"
+    req["model"] = "valid"
+    assert w.handle(req, None) == {"text": "ok"}
+    state[0] = "two"
+    assert w.handle(req, None)["error"] == "changed"
+    assert len(calls) == 1
+
+
+def test_fixed_command_and_stdin(tmp_path):
+    assert worker.valid(["x", "--x", "x", "a;echo", "ok[1m]", "hello world"]) == ["x", "ok[1m]"]
+    for name in worker.NAMES:
+        argv, env, data = worker.command(name, (worker.BASE["SYSTEM"],), "test", "user-content", str(tmp_path))
+        assert "user-content" not in repr(argv) and data == b"user-content"
+        assert not any(key.endswith("KEY") for key in env)
+        assert not any("bypass" in arg or "dangerously" in arg for arg in argv)
+    with pytest.raises(ValueError):
+        worker.codex_home("../../tmp")
+
+
+def test_cancel_terminates_process_group(monkeypatch):
+    before, control = os.pipe()
+    def command(*a):
+        return [sys.executable, "-c", "import time; time.sleep(8)"], {}, b""
+    monkeypatch.setattr(worker, "command", command)
+    import threading
+    t = threading.Timer(.1, lambda: os.write(control, b'x'))
+    t.start()
+    try:
+        assert worker.execute("mock", (), "", "hello", 3, before) == {"error": "cancelled"}
+    finally:
+        t.join()
+        os.close(control)
+        os.close(before)
+
+
+def test_primary_inventory_distinct_from_host(monkeypatch):
+    def get(method, path, **kw):
+        if path == "/health":
+            return {"model": {"provider": "source", "model": "actual", "other": "private"}}
+        return {"providers": [{"id": "source", "models": ["builtin"]}, {"id": "other", "models": []}]}
+    monkeypatch.setattr(ivyea_agent_service, "request_json", get)
+    d = ivyea_agent_service.model_providers()
+    assert d["providers"][0]["models"] == ["actual", "builtin"]
+    assert d["providers"][1]["models"] == []
+    assert "private" not in repr(d)

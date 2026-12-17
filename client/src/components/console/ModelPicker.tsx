@@ -12,6 +12,7 @@
  * 要滚十几屏。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onAgentChanged } from "../../lib/agentEvents";
 import Icon from "../Icon";
 import Pop from "../Pop";
 import {
@@ -151,6 +152,12 @@ export default function ModelPicker({
   useEffect(() => {
     if (open) void loadProviders(false);
   }, [open, loadProviders]);
+  useEffect(() => onAgentChanged(() => {
+    providerCache = null;
+    setLive({});
+    setProviders([]);
+    if (open) void loadProviders(true);
+  }), [open, loadProviders]);
 
   useEffect(() => {
     if (open) setTimeout(() => (inputRef.current || listRef.current)?.focus(), 30);
