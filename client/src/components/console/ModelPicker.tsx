@@ -12,7 +12,7 @@
  * 要滚十几屏。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { catalogNote, useModelCatalog } from "../../hooks/useModelCatalog";
+import { useModelCatalog } from "../../hooks/useModelCatalog";
 import Icon from "../Icon";
 import Pop from "../Pop";
 import {
@@ -81,7 +81,7 @@ export default function ModelPicker({
   lockedHint?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { allProviders: providers, textAgents, active: primary, loading, error: loadErr, refreshing, refreshed, load } = useModelCatalog(open || value.startsWith("text/"));
+  const { allProviders: providers, textAgents, active: primary, loading, error: loadErr, refreshing, load } = useModelCatalog(open || value.startsWith("text/"));
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -194,7 +194,7 @@ export default function ModelPicker({
         {switchable && <Icon name="chev-down" size={12} className="cc-chip-chev" />}
       </button>
 
-      <Pop anchor={wrapRef} open={open} onClose={close} align="end" width={340} maxHeight={440} label="选模型" title="这条会话用哪个模型"
+      <Pop anchor={wrapRef} open={open} onClose={close} align="end" width={340} maxHeight={440} label="选模型"
            className="pop-model" onKeyDown={onKeyDown}>
         {(flat.length > 7 || query || textAgents.length > 0) && (
           <div className="pop-search">
@@ -204,7 +204,7 @@ export default function ModelPicker({
         )}
         {textAgents.length > 0 && <div className="pop-foot" style={{ display: "flex", flexWrap: "wrap", gap: 5, paddingInline: 12 }}>
           {[{ id: "", label: "全部" }, ...textAgents].map(p =>
-            <button type="button" key={p.id} title={p.id ? "仅显示该直连智能体的模型" : "显示全部来源"} className={"dsx-btn sm" + (source === p.id ? " primary" : "")}
+            <button type="button" key={p.id} className={"dsx-btn sm" + (source === p.id ? " primary" : "")}
               aria-pressed={source === p.id} onClick={() => { setSource(p.id); setQuery(""); }}>
               {p.label}
             </button>)}
@@ -227,19 +227,15 @@ export default function ModelPicker({
             <div key={g.p.id} className="pop-group">
               <div className="pop-hd">
                 <span>{g.p.label || g.p.id}</span>
-                <button type="button" title="从当前连接获取实时清单" aria-label={`刷新 ${g.p.label || g.p.id} 模型清单`} disabled={!!refreshing}
+                <button type="button" aria-label={`刷新 ${g.p.label || g.p.id} 模型清单`} disabled={!!refreshing}
                         className={refreshing === g.p.id ? "spin" : ""} onClick={() => { setQuery(""); setActive(0); void load(g.p); }}>
                   <Icon name="regenerate" size={13} />
                   {refreshing === g.p.id ? "刷新中…" : "刷新"}
                 </button>
               </div>
-              {g.p.catalog_source || g.p.text_only ? (
-                <div className={"pop-note" + (g.p.catalog_warning ? " bad" : "")} role={g.p.catalog_warning ? "alert" : "status"}>
-                  {catalogNote(g.p)}
-                </div>
-              ) : refreshed === g.p.id ? (
-                <div className="pop-note" role="status">已刷新 · {g.p.models?.length} 个模型</div>
-              ) : !g.rows.length && !refreshing && <div className="pop-note">点击刷新获取模型清单</div>}
+              {g.p.catalog_warning ? (
+                <div className="pop-note bad" role="alert">{g.p.catalog_warning}</div>
+              ) : !g.rows.length && !refreshing && <div className="pop-note">暂无模型</div>}
               {g.rows.map((r) => {
                 const idx = flat.indexOf(r);
                 return (
