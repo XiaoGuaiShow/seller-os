@@ -11,13 +11,15 @@ import AccountsSection from "./AccountsSection";
 import ProviderCard from "./ProviderCard";
 import ProviderMark from "./ProviderMark";
 import QuotaGauge from "./QuotaGauge";
+import QuotaReadNotice from "./QuotaReadNotice";
 import { ago, clock, levelOf, resetIn, tightest } from "./format";
 import { useAccounts } from "./useAccounts";
 import { useQuota } from "./useQuota";
 import "../../styles/quota.css";
 
 export default function QuotaPanel() {
-  const { view, busy, err, refresh, save: saveRaw, reload, live } = useQuota();
+  const quota = useQuota();
+  const { view, busy, err, refresh, save: saveRaw, reload, live } = quota;
   const acc = useAccounts();
   // 切换账号后：后端在重读当前账号的额度（几秒），先后拉两次缓存
   const afterSwitch = (host = false) => {
@@ -69,6 +71,7 @@ export default function QuotaPanel() {
         </div>
       </div>
 
+      <QuotaReadNotice quota={quota} accounts={acc} />
       {err && <div className="qp-alert">{err}</div>}
 
       {!view ? <div className="qp-skel" /> : neverRead && !busy ? (
