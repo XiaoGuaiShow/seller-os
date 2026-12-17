@@ -55,6 +55,8 @@ def switch_host(body: HostSelection, _admin: str = Depends(require_admin)) -> di
     target = ""
     try:
         target = orca.switch_host(body.target)
+        from app.services.agent_backends import host_link
+        host_link.refresh()
         return orca.with_orca(quota.view())
     finally:
         audit.record("servmon", "host_codex_switch", target=target, outcome="ok" if target else "unconfirmed")

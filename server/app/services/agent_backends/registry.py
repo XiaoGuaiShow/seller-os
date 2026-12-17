@@ -22,6 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
+from . import host, host_link
 from .antigravity import AntigravityBackend
 from .claude import ClaudeBackend
 from .codex import CodexBackend
@@ -47,7 +48,15 @@ _detect_lock = threading.Lock()
 
 
 def ids() -> list[str]:
-    return list(_BACKENDS)
+    return [*_BACKENDS, *_local_ids()]
+
+
+def _local_ids() -> list[str]:
+    # 未启用的安装不显示额外选项。已选择的本机执行端离线时不自动改用别家。
+    if host.allowed() and host_link.snapshot().is_file():
+        return list(host.BACKENDS)
+    key = selected()
+    return [key] if key in host.BACKENDS else []
 
 
 def normalize(agent_id: str) -> str:
@@ -57,7 +66,7 @@ def normalize(agent_id: str) -> str:
 
 def get(agent_id: str) -> AgentBackend:
     key = normalize(agent_id)
-    backend = _BACKENDS.get(key)
+    backend = _BACKENDS.get(key) or host.BACKENDS.get(key)
     if backend is None:
         raise AgentError(key or "?", f"不认识的智能体：{agent_id}", kind="unavailable")
     return backend
@@ -65,14 +74,15 @@ def get(agent_id: str) -> AgentBackend:
 
 def current_id() -> str:
     key = normalize(selected())
-    if key not in _BACKENDS:
+    if key not in _BACKENDS and key not in host.BACKENDS:
         logger.warning("配置里的全局智能体 %r 不认识，按 %s 处理", key, DEFAULT_AGENT)
         return DEFAULT_AGENT
     return key
 
 
 def current() -> AgentBackend:
-    return _BACKENDS[current_id()]
+    key = current_id()
+    return _BACKENDS.get(key) or host.BACKENDS[key]
 
 
 def builtin() -> AgentBackend:
@@ -88,12 +98,22 @@ def knowledge_home() -> Optional[KnowledgeHome]:
 
 
 def detect_all(*, fresh: bool = False) -> list[Detection]:
-    """五家并行探测（每家都可能要跑一次 --version）。"""
+    result = _service_detections(fresh=fresh)
+    for key in _local_ids():
+        backend = host.BACKENDS[key]
+        if host.allowed():
+            result.append(backend.detect())
+        else:
+            result.append(Detection(key, backend.label, problem="本机文本仅限管理员", capabilities=backend.capabilities()))
+    return result
+
+
+def _service_detections(*, fresh: bool) -> list[Detection]:
     global _detect_cache
     with _detect_lock:
         stamp, cached = _detect_cache
         if not fresh and cached and time.monotonic() - stamp < _DETECT_TTL:
-            return cached
+            return list(cached)
 
     def one(backend: AgentBackend) -> Detection:
         try:
@@ -106,7 +126,7 @@ def detect_all(*, fresh: bool = False) -> list[Detection]:
     with ThreadPoolExecutor(max_workers=len(_BACKENDS), thread_name_prefix="agent-detect") as pool:
         result = list(pool.map(one, _BACKENDS.values()))
     with _detect_lock:
-        _detect_cache = (time.monotonic(), result)
+        _detect_cache = (time.monotonic(), list(result))
     return result
 
 
@@ -125,14 +145,15 @@ def invalidate() -> None:
 
 
 def select(agent_id: str) -> dict:
-    """把全局 Agent 换成 ``agent_id``。没装的不让选；装了但没登录的允许选（用户可能马上去登录），
-    返回里带上问题，界面照实显示。"""
+    """仅允许切换到已就绪的执行端。"""
     from app.core import hub_settings
     key = normalize(agent_id)
     backend = get(key)
     det = detect(key, fresh=True)
     if not det.installed:
         raise AgentError(key, f"{backend.label} 没装在这台机器上，装好后再选", kind="unavailable")
+    if not det.ready:
+        raise AgentError(key, f"{backend.label} 未就绪：{det.problem or '请检查登录和模型'}", kind="unavailable")
     hub_settings.save({"global_agent": key})
     from app.core import audit
     audit.record("agents", "global.select", target=key)

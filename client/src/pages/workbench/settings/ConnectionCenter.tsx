@@ -4,6 +4,7 @@ import type { HubSettings } from "../../../api/settings";
 import {
   checkConnection, checkSourceHealth, getConnections, getSourceHealth, type ConnItem, type SourceHealth,
 } from "../../../api/connections";
+import { ivyeaModelProviders, ivyeaProviderModels, type IvyeaProvider } from "../../../api/ivyeaAgentAdmin";
 import SubscriptionLogin from "../../../components/settings/SubscriptionLogin";
 import { errText } from "../../../lib/errText";
 import {
@@ -171,9 +172,39 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const info = PROVIDERS.find((p) => p.id === provider);
+  const [subscription, setSubscription] = useState<IvyeaProvider>();
+  const [apiForm, setApiForm] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (provider && !info && isAdmin) ivyeaModelProviders().then(d => {
+      if (alive) setSubscription(d.providers?.find(p => p.id === provider));
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [info, provider, isAdmin]);
+  const subscribed = !apiForm && provider && !info && subscription?.id === provider;
+  const reload = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const { catalog } = await ivyeaProviderModels(provider, true);
+      if (catalog?.source !== "live" || !catalog.models?.length) throw new Error("没有获取到实时清单，已保留原选项");
+      setSubscription(p => p && ({ ...p, models: catalog.models }));
+    } catch (e) { setMsg({ok: false, text: errText(e, "获取清单失败")}); }
+    finally { setBusy(false); }
+  };
 
   const connect = async () => {
     if (!provider) { setMsg({ ok: false, text: "先选一家模型厂商" }); return; }
+    if (subscribed) {
+      if (!model || !subscription?.models?.includes(model)) return;
+      setBusy(true); setMsg(null);
+      try {
+        await save(["ivyea_agent_model"], {ivyea_agent_model: model});
+        set("ivyea_agent_model", model);
+        setMsg({ok: true, text: "已保存 SellerAgent 模型"});
+      } catch (e) { setMsg({ok: false, text: errText(e, "保存失败")}); }
+      finally { setBusy(false); }
+      return;
+    }
     if (!apiKey.trim()) { setMsg({ ok: false, text: "先填 API Key" }); return; }
     if (provider === "custom" && !baseUrl.trim()) { setMsg({ ok: false, text: "自定义接口要填地址" }); return; }
     setBusy(true); setMsg(null);
@@ -201,7 +232,19 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
           主脑已经在 SellerAgent 里配好了{item.summary ? `（${item.summary}）` : ""}，不用再填。下面填了会换掉它。
         </div>
       )}
-      <div className="hs-row2">
+      {subscribed ? <div>
+        <Field label={`SellerAgent · ${subscription?.label || provider}`} hint="使用服务端订阅。切换本机账号不会改变此连接。">
+          <select className="hs-input" aria-label="SellerAgent 订阅模型" value={model}
+            onChange={e => { setModel(e.target.value); setMsg(null); }}>
+            {Array.from(new Set([vals.ivyea_agent_model, ...(subscription?.models || [])])).filter(Boolean)
+              .map(m => <option key={m}>{m}</option>)}
+          </select>
+        </Field>
+        <button type="button" className="dsx-btn sm" disabled={busy} onClick={() => void reload()}>刷新订阅模型</button>
+        <button type="button" className="dsx-btn sm" disabled={busy} onClick={() => {
+          setApiForm(true); setProvider(""); setModel(""); setApiKey(""); setBaseUrl(""); setMsg(null);
+        }}>配置其他接口</button>
+      </div> : <div className="hs-row2">
         <Field label={<><Tag kind="req">必填</Tag>模型厂商</>}>
           <ProviderPicker value={provider} onChange={(id, def) => { setProvider(id); setModel(def); if (id !== "custom") setBaseUrl(""); }} />
         </Field>
@@ -219,14 +262,11 @@ function AiPanel({ vals, set, save, item, isAdmin, onCheck }: {
             <TxtInput value={baseUrl} onChange={setBaseUrl} placeholder="https://api.example.com/v1" />
           </Field>
         )}
-      </div>
-      <div className="hs-hint">
-        任务台、市场调研、写文案、自动化都用它。它连不上时会直接告诉你哪里坏了，不会悄悄换成别的模型。
-        国内服务器推荐 DeepSeek 或硅基流动（直连、便宜）。
-      </div>
+      </div>}
+      <div className="hs-hint">此处配置 SellerAgent。其他智能体的账号和模型在「全局智能体」中单独管理。</div>
       <div className="cnx-actions">
-        <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy}>
-          {busy ? "连接中…（真让模型回一句话）" : "连接"}
+        <button className="dsx-btn sm primary" type="button" onClick={connect} disabled={busy || !!subscribed && (model === vals.ivyea_agent_model || !subscription?.models?.includes(model))}>
+          {subscribed ? "保存订阅模型" : busy ? "连接中…（真让模型回一句话）" : "连接"}
         </button>
         {msg && <span className={"hs-test-result " + (msg.ok ? "ok" : "err")}>{msg.text}</span>}
       </div>

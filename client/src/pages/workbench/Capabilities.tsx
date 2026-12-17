@@ -11,6 +11,7 @@
  * 而决定工作台里 Agent 能连哪些数据源的是 ~/.ivyea/mcp.json。
  * 这一页把两边都标明来源分区列出，不再让人以为只有一套。
  */
+import { LocalCatalog, useLocalAgents } from "../../components/LocalAgents";
 import Icon from "../../components/Icon";
 import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented, Skeleton } from "../../components/ds";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -583,6 +584,7 @@ function PresetsSection() {
 }
 
 function AgentsTab() {
+  const locals = useLocalAgents(useAuth().role === "admin");
   const [providers, setProviders] = useState<any[]>([]);
   const [active, setActive] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -599,8 +601,9 @@ function AgentsTab() {
   return (
     <>
       <PresetsSection />
+      <LocalCatalog rows={locals} />
       {loading ? <div className="skeleton line lg" /> : (
-      <Section title="主脑与可选 provider" sub={`${providers.length} 个 provider · 在「系统配置」里切换和填密钥`}>
+      <Section title="SellerAgent 与模型服务商" sub={`${providers.length} 个 provider · 在「系统配置」里切换和填密钥`}>
       {active && (
         <div className="cap-active">
           当前主脑：<b>{active.label || active.provider || "—"}</b>
@@ -628,9 +631,11 @@ function AgentsTab() {
                   ? shown.join(" · ") + (more > 0 ? ` … 等 ${models.length} 个` : "")
                   : "未列出模型"}
               </div>
+              {more > 0 && <details><summary>查看全部模型</summary>{models.join(" · ")}</details>}
               <div className="cap-card-foot">
                 <code>{p.id}</code>
-                {p.default_model && <span className="cap-tag">默认 {p.default_model}</span>}
+                {p.current_model ? <span className="cap-tag">当前 {p.current_model}</span> :
+                  p.default_model && <span className="cap-tag">内置默认 {p.default_model}</span>}
               </div>
             </div>
           );

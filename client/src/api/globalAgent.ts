@@ -25,7 +25,7 @@ export interface AgentCaps {
   /** 知识库住在它这儿 */
   native_knowledge: boolean;
   /** 自带视觉降级链（主脑不能看图时它自己旁路代看） */
-  vision_chain: boolean;
+  vision_chain: boolean; local_text?: boolean;
 }
 
 export interface AgentRow {
@@ -43,7 +43,7 @@ export interface AgentRow {
   fix: string;
   capabilities: AgentCaps;
   selected: boolean;
-  model_override: string;
+  model_override: string; models?: string[]; notice?: string;
   /** null = 要跑它的命令行才知道，单独查 */
   shared_layer: boolean | null;
 }
@@ -139,4 +139,9 @@ function rememberLabels(rows: { id: string; label: string }[]): void {
 export function agentLabel(id: string | undefined | null): string {
   if (!id) return "";
   return LABELS[id] || id;
+}
+
+export async function askLocal(agent: string, model: string, prompt: string, signal: AbortSignal) {
+  return (await api.post<{ text: string }>(`/global-agent/${encodeURIComponent(agent)}/text`,
+    { model, prompt }, { signal, timeout: 200_000 })).data.text;
 }

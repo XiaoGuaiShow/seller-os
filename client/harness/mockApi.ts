@@ -2248,6 +2248,8 @@ function GA_VIEW() {
   });
   const items = [
     row("ivyea", "SellerAgent", { version: "1.16.12", model: "deepseek-flash", capabilities: caps(true, true) }),
+    row("local-codex", "Codex · 本机", { account: "当前 · Pro", models: ["example-alpha", "example-beta"],
+      shared_layer: false, capabilities: { ...caps(false), local_text: true, tools: false } }),
     row("claude", "Claude Code", { version: "2.1.337", account: "Claude 账号" }),
     row("codex", "Codex", { version: "0.142.5", logged_in: false, ready: false,
                             problem: "装好了，还没登录", fix: "请管理员在运行 SellerOS 的环境中执行 codex login" }),
@@ -2521,7 +2523,7 @@ export function installMockApi(): void {
         : /^\/global-agent\/[a-z]+\/(connect|disconnect)$/.test(full) && post
         ? (() => { const [, , id, act] = full.split("/"); GA.shared[id] = act === "connect";
                    return { connected: GA.shared[id], builtin: false }; })()
-        : /^\/global-agent\/[a-z]+\/model$/.test(full) && post
+        : /^\/global-agent\/[a-z-]+\/model$/.test(full) && post
         ? (() => { const id = full.split("/")[2]; GA.models[id] = String(body.model || ""); return { agent: id, model: body.model }; })()
         : full.startsWith("/ivyea-agent/chat/inject")
         ? (() => {

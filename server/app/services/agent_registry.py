@@ -174,12 +174,10 @@ AGENT_DEFS: dict[str, AgentDef] = {
         id="codex",
         display_name="Codex",
         bin_candidates=["codex"],
-        default_model="gpt-5.5",
-        # gpt-5.5 is what `codex` ships with for ChatGPT-account users; the
-        # other listed names are forbidden in that mode but can be unlocked
-        # via api-key login.  Keep them visible so users on api-key auth
-        # still see the picker.
-        static_models=["gpt-5.5", "gpt-5", "gpt-5-codex", "o3", "o4-mini", "codex-mini"],
+        # 不强制历史型号。没有账号目录时使用命令行自己的默认。
+        default_model="default",
+        static_models=["default"],
+        live_models_complete=True,
         cli_args=[],  # `codex` alone enters interactive mode
         # `codex exec` is the non-interactive variant.
         chat_args=["exec", "{prompt}"],
@@ -329,7 +327,9 @@ _INTEGRATION_KEYS = {
 def _candidates_for(adef: "AgentDef") -> list[str]:
     """Prepend a hub_settings override (if set) to the static candidate list."""
     from app.core import hub_settings as _hs
-    extra: list[str] = []
+    from app.services.agent_backends import locate
+    located = locate.find(adef.id)
+    extra: list[str] = [located] if located else []
     key = _INTEGRATION_KEYS.get(adef.id)
     if key:
         v = (_hs.get(key) or "").strip()
@@ -450,10 +450,10 @@ def _read_codex_models() -> list[str]:
     """Return codex's configured default + the models codex actually offers
     (visibility=='list' in its models cache). Configured model goes first."""
     import json
-    home = os.path.expanduser("~")
+    home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
     default = ""
     try:
-        with open(os.path.join(home, ".codex", "config.toml"), encoding="utf-8") as f:
+        with open(os.path.join(home, "config.toml"), encoding="utf-8") as f:
             for line in f:
                 s = line.strip()
                 if "=" in s and s.split("=", 1)[0].strip() == "model":
@@ -465,7 +465,7 @@ def _read_codex_models() -> list[str]:
     if default:
         models.append(default)
     try:
-        with open(os.path.join(home, ".codex", "models_cache.json"), encoding="utf-8") as f:
+        with open(os.path.join(home, "models_cache.json"), encoding="utf-8") as f:
             for m in json.load(f).get("models", []):
                 if m.get("visibility") == "list":
                     slug = (m.get("slug") or "").strip()
@@ -549,6 +549,14 @@ def _merge_models(agent_id: str, live: list[str], static: list[str]) -> list[str
         if m not in merged:
             merged.append(m)
     return merged
+
+
+def service_models(agent_id: str, current: str = "") -> list[str]:
+    """服务端命令行的候选项，绝不混入宿主或主脑账号目录。"""
+    adef = AGENT_DEFS.get(agent_id)
+    live = _live_models_for(agent_id)
+    values = _merge_models(agent_id, live, list(adef.static_models) if adef else [])
+    return list(dict.fromkeys(v for v in [current, *values] if v and v != "default"))
 
 
 def list_agents() -> list[dict[str, Any]]:

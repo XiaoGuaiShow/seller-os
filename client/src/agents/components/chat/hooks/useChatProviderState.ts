@@ -13,7 +13,7 @@ import type {
 const FALLBACK_DEFAULT_MODEL: Record<LLMProvider, string> = {
   claude: 'opus',
   cursor: 'gpt-5.3-codex',
-  codex: 'gpt-5.4',
+  codex: 'default',
   gemini: 'gemini-3.1-pro-preview',
   opencode: 'anthropic/claude-sonnet-4-5',
   // Placeholder only — the real hermes default comes from /api/providers/hermes/models
