@@ -179,7 +179,9 @@ export default function LingXingOptimizer({ storeSid, onGoTickets }: {
 
         {data && (
           <div className="lxo-summary">
-            <span><b>{data.note}</b> · 候选 <b className="dsx-num">{data.count}</b> 条 · 窗口 {data.window_days} 天（已剔除最近 2 天）</span>
+            <span><b>{data.note}</b> · 候选 <b className="dsx-num">{data.count}</b> 条 · 窗口 {data.window_days} 天
+              {data.start_date && data.end_date && <> · {data.start_date} 至 {data.end_date}</>}
+              {data.excluded_days != null && <>（已剔除最近 {data.excluded_days} 天）</>}</span>
             {allBatchable.length > 0 && (
               <span className="lxo-summary-actions">
                 <label className="lxo-check">
@@ -194,7 +196,8 @@ export default function LingXingOptimizer({ storeSid, onGoTickets }: {
         )}
 
         {data && cands.length === 0 && (
-          <EmptyState compact icon="step-ok" title="窗口内没有达到阈值的候选" desc="数据不足，或者表现平稳，不需要动。" />
+          <EmptyState compact icon="info" title={data.gaps?.length || !data.target_acos ? "部分建议依据待核" : "窗口内没有达到阈值的候选"}
+            desc={data.gaps?.length || !data.target_acos ? "缺少依据的调整已暂停，请核对上方说明。" : "当前没有符合规则的调整建议。"} />
         )}
 
         {data && cands.length > 0 && (
@@ -219,7 +222,9 @@ export default function LingXingOptimizer({ storeSid, onGoTickets }: {
                   </div>
                   <div className="lxo-rule">{c.rule}</div>
                   <div className="lxo-metrics">
-                    <span>显著性 {c.significance}</span>
+                    {c.campaign_id && <span>活动 {c.campaign_id}</span>}
+                    {c.ad_group_id && <span>广告组 {c.ad_group_id}</span>}
+                    <span>依据 {c.significance}</span>
                     <span>花费 {fmtBudget(c.metrics?.spend, cur)}</span>
                     <span>销售 {fmtBudget(c.metrics?.sales, cur)}</span>
                     <span>ACOS {pct0(c.metrics?.acos)}</span>

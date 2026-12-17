@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any, Dict, List
 
 from app.services.auto_reports import model as m
 
 _FIX_STORE = "到领星检查这个应用授权了哪些店铺；主力店不在里面，这里就永远是空的"
-WASTE_CLICKS = 8
 
 
 def _param(ctx, key: str, default: int) -> int:
@@ -35,32 +34,24 @@ def _names(rows: List[Dict[str, Any]]) -> str:
 
 
 async def _waste_terms(sids: Dict[int, Dict[str, Any]], days: int, ctx, errors: List[str]) -> List[Dict[str, Any]]:
-    """近 N 天点击够多却 0 单的搜索词。按店 × 活动 × 词汇总，历史日期走缓存。"""
-    from app.services import lingxing_data as data
+    """复用优化器的日期、数据完整性、广告组和点击门槛。"""
+    from app.services import lingxing_optimizer as opt
     from app.services import lingxing_service as gw
     out = []
     for n, (sid, st) in enumerate(sids.items(), 1):
         ctx.progress(f"搜索词 {n}/{len(sids)}：{st['store']}")
-        agg: Dict[tuple, Dict[str, Any]] = {}
-        for d in range(1, days + 1):
-            day = (datetime.now(timezone.utc) - timedelta(days=d)).strftime("%Y-%m-%d")
-            try:
-                rep = await data.fetch_dataset("sp_search_term_report", {"sid": sid, "report_date": day, "length": 300},
-                                               ttl=6 * 3600 if d <= 3 else 7 * 86400, caller="automation")
-            except (gw.LingXingError, ValueError) as exc:
-                errors.append(f"{st['store']} 搜索词：{exc}")
-                break
-            for r in rep.get("rows") or []:
-                q = str(r.get("query") or "").strip()
-                if not q:
-                    continue
-                b = agg.setdefault((str(r.get("campaign_id")), q), {"clicks": 0.0, "cost": 0.0, "orders": 0.0})
-                b["clicks"] += m.num(r.get("clicks")) or 0
-                b["cost"] += m.num(r.get("cost")) or 0
-                b["orders"] += m.num(r.get("orders")) or 0
-        for (cid, q), b in agg.items():
-            if b["orders"] == 0 and b["clicks"] >= WASTE_CLICKS and b["cost"] > 0:
-                out.append({"sid": sid, "store": st["store"], "currency": st["currency"], "campaign_id": cid, "query": q, **b})
+        try:
+            result = await opt.run_store(sid, patrol_days=days)
+        except (gw.LingXingError, ValueError) as exc:
+            errors.append(f"{st['store']} 搜索词：{exc}")
+            continue
+        errors.extend(f"{st['store']} {gap}" for gap in result["gaps"])
+        for candidate in result["candidates"]:
+            metrics = candidate["metrics"]
+            out.append(dict(sid=sid, store=st["store"], currency=st["currency"],
+                            campaign_id=candidate["campaign_id"], ad_group_id=candidate["ad_group_id"],
+                            query=candidate["target_name"], clicks=metrics["clicks"], cost=metrics["spend"],
+                            intent=candidate["payload"], start=result["start_date"], end=result["end_date"]))
     return out
 
 
@@ -104,12 +95,11 @@ async def ad_patrol(ctx) -> Dict[str, Any]:
     terms = await _waste_terms(active, days, ctx, errors)
     terms.sort(key=lambda t: -t["cost"])
     for t in terms[:20]:
-        items.append(m.item(m.key_of("term", t["sid"], t["campaign_id"], t["query"]), f"搜索词「{t['query']}」{int(t['clicks'])} 次点击 0 单",
+        items.append(m.item(m.key_of("term", t["sid"], t["campaign_id"], t["ad_group_id"], t["query"]), f"搜索词「{t['query']}」{int(t['clicks'])} 次点击 0 单",
                             level="high" if t["clicks"] >= 20 else "mid", group=t["store"], sort=t["cost"],
-                            why=f"近 {days} 天花了 {m.money(t['cost'], t['currency'])}，没有成交",
-                            actions=[m.ticket("建否词工单", {"op_type": "negate_keyword", "sid": t["sid"], "campaign_id": t["campaign_id"],
-                                                        "keyword_text": t["query"], "match_type": "negativeExact",
-                                                        "rationale": f"近 {days} 天 {int(t['clicks'])} 次点击 0 单，花费 {t['cost']:.2f}"})]))
+                            why=f"活动 {t['campaign_id']} · 广告组 {t['ad_group_id']} · {t['start']} 至 {t['end']} "
+                                f"花费 {m.money(t['cost'], t['currency'])}，没有成交",
+                            actions=[m.ticket("建否词工单", t["intent"])]))
     # 花费分币种说，不相加
     spend: Dict[str, float] = {}
     for s in stores:
@@ -120,12 +110,17 @@ async def ad_patrol(ctx) -> Dict[str, Any]:
         waste[t["currency"]] = waste.get(t["currency"], 0) + t["cost"]
     hi = sum(1 for i in items if i["level"] == "high")
     head = (f"{len(items)} 处要处理，{hi} 处紧急" if hi else f"{len(items)} 处可以优化") if items else "各活动都在正常范围"
+    pending = [s["store"] for s in stores if not (s.get("target") or {}).get("target_acos")]
+    if not items and (errors or pending):
+        head = "部分建议依据待核" if errors else "目标待确认，暂停预算建议"
     if waste:
-        head += "；0 单搜索词烧掉 " + "、".join(m.money(v, c) for c, v in waste.items())
-    return m.report("act" if items else "ok", head, items=items, stats=[
+        head += "。零单搜索词花费 " + "、".join(m.money(v, c) for c, v in waste.items())
+    return m.report("act" if items else "nodata" if errors or pending else "ok", head, items=items, stats=[
         ("店铺", len(stores)), (f"近 {days} 天花费", "、".join(m.money(v, c) for c, v in spend.items()) or "0"),
         ("ACOS", m.pct(tot.get("acos"), frac=True) if len(spend) == 1 else "看各店"), ("0 单词", len(terms))],
-        notes=([f"有取数失败，结论不完整：{errors[0]}"] if errors else []) + ([f"没开广告：{_names(skipped)}"] if skipped else []),
+        notes=([f"依据不完整：{errors[0]}"] if errors else [])
+        + (["、".join(pending) + " 目标待确认，暂停预算建议"] if pending else [])
+        + ([f"没开广告：{_names(skipped)}"] if skipped else []),
         tables=[{"title": "各店", "columns": ["店铺", "花费", "销售额", "ACOS", "目标 ACOS", "订单"], "rows": [
             [s["store"], m.money(s.get("spend"), s.get("currency")), m.money(s.get("sales"), s.get("currency")), m.pct(s.get("acos"), frac=True),
              m.pct((s.get("target") or {}).get("target_acos"), frac=True), m.big(s.get("orders"))] for s in stores]}])
@@ -450,6 +445,8 @@ async def neg_candidates(ctx, sids: List[int]) -> Dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 —— 一家店失败不影响别家
             errors.append(f"店铺 {sid}：{exc}")
             continue
+        if res.get("gaps"):
+            errors.append(f"店铺 {sid}：{'。'.join(res['gaps'])}")
         for c in res.get("candidates") or []:
             (negs if c.get("lever") == "否词" and c.get("payload") else harvest if c.get("lever") == "收割" else []).append(c)
         ctx.progress(f"店铺 {n}/{len(sids)} 用时 {time.time() - t0:.0f} 秒")

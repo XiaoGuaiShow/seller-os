@@ -115,10 +115,10 @@ function CampaignRow({ c, onAdjust, onHourly }: {
         </td>
         <td className="ads-actions">
           <Button size="sm" kind="ghost" icon="report" onClick={() => onHourly(c)}>小时</Button>
-          <Button size="sm" onClick={() => onAdjust({
+          <Button size="sm" disabled={!c.daily_budget} onClick={() => onAdjust({
             op_type: "campaign_budget", sid: c.sid, target_id: c.campaign_id,
             target_name: c.name, cur_value: c.daily_budget,
-            new_value: Number((c.daily_budget * 0.85).toFixed(2)),
+            new_value: c.daily_budget,
             rationale: "驾驶舱手动调整",
           }, "调整日预算", "")}>调预算</Button>
         </td>
@@ -134,7 +134,7 @@ function CampaignRow({ c, onAdjust, onHourly }: {
                 <div><dt>CVR</dt><dd className="dsx-num">{pct(c.cvr, 1)}</dd></div>
                 <div><dt>ROAS</dt><dd className="dsx-num">{num(c.roas, 2)}</dd></div>
                 <div><dt>健康度</dt><dd><Pill tone={c.health === "good" ? "good" : over ? (c.health === "bad" ? "bad" : "warn") : "neutral"}>{HEALTH_TEXT[c.health]}</Pill></dd></div>
-                {c.breakeven_acos != null && <div><dt>盈亏平衡 ACOS</dt><dd className="dsx-num">{pct(c.breakeven_acos, 0)}</dd></div>}
+                {c.breakeven_acos != null && <div><dt>手动毛利率参考线</dt><dd className="dsx-num">{pct(c.breakeven_acos, 0)}</dd></div>}
               </dl>
               {c.anomalies.length > 0 && (
                 <div className="ads-detail-issues">

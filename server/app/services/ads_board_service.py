@@ -3,9 +3,7 @@
 后台给的是 ACOS 是多少；运营真正要判断的是**这个 ACOS 好不好、要不要动、动多少**。
 所以这个看板做四件后台不做的事：
 
-1. **目标 ACOS 由毛利率自动推**（盈亏平衡 = 毛利率，目标 = factor × 毛利率），
-   口径直接复用 :mod:`lingxing_optimizer` 的 ``_store_margin`` / ``_campaign_margins``
-   —— 同一个数在两个板块里不能有两套算法。
+1. 目标与归因等待期和优化器一致。展示全期事实，预算按钮另核对等待期外的数据。
 2. **今日预算消耗进度**：今天已花 / 日预算。后台要点进每个活动才看得到，
    而"下午三点就烧完预算"恰恰是最该当天处理的事。
 3. **异常自动标注**，每条异常直接带一个**可执行的调整意图**（op_type + 目标 +
@@ -30,6 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core import hub_settings as _hs
 from app.services import lingxing_data as _data
+from app.services import lingxing_advice as advice
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.ads_board")
@@ -53,7 +52,7 @@ def _cfg() -> Dict[str, Any]:
     keys = ("lingxing_target_acos_factor", "lingxing_target_acos_override",
             "lingxing_margin_override", "lingxing_bid_min_clicks",
             "lingxing_neg_min_clicks", "lingxing_bid_step_pct",
-            "lingxing_max_change_pct")
+            "lingxing_max_change_pct", "lingxing_opt_exclude_recent_days")
     return {k: _hs.get(k) for k in keys}
 
 
@@ -93,31 +92,6 @@ async def _stores(sids: Optional[List[int]]) -> tuple:
     return await _data.campaign_stores(sids, caller="ads_board")
 
 
-async def _campaign_config(sid: int, force: bool, errors: List[str]) -> Dict[str, Dict[str, Any]]:
-    """campaign_id → 配置快照（预算 / 状态 / 投放状态）。无日期参数即实时。"""
-    out: Dict[str, Dict[str, Any]] = {}
-    for offset in range(0, 900, 300):
-        try:
-            res = await _data.fetch_dataset(
-                "sp_campaigns", {"sid": sid, "length": 300, "offset": offset},
-                ttl=_TODAY_TTL_S, force=force, caller="ads_board")
-        except (_gw.LingXingError, ValueError) as exc:
-            errors.append(f"活动列表：{exc}")
-            break
-        rows = res.get("rows") or []
-        for c in rows:
-            out[str(c.get("campaign_id"))] = {
-                "name": c.get("name") or "",
-                "state": c.get("state") or "",
-                "serving_status": c.get("serving_status") or "",
-                "daily_budget": _f(c.get("daily_budget")),
-                "targeting_type": c.get("targeting_type") or "",
-            }
-        if len(rows) < 300:
-            break
-    return out
-
-
 async def _reports(store: dict, now: datetime, days: int, force: bool, paused: set) -> tuple:
     """同一站点按当地业务日取数。缺一日只停用它所在的窗口。"""
     today = _data.campaign_today(store, now)
@@ -154,49 +128,10 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
     return periods, gaps
 
 
-async def _targets_for(sid: int) -> Dict[str, Any]:
-    """目标 ACOS —— 口径与优化器共用一份实现，绝不另算。"""
-    from app.services import lingxing_optimizer as _opt
-
-    cfg = _cfg()
-    override_target = _f(cfg.get("lingxing_target_acos_override"))
-    override_margin = _f(cfg.get("lingxing_margin_override"))
-    factor = _f(cfg.get("lingxing_target_acos_factor")) or 0.7
-
-    if override_target > 0:
-        return {"margin": None, "breakeven_acos": None, "target_acos": override_target,
-                "per_campaign": {}, "note": "目标ACOS=手动设定"}
-    if override_margin > 0:
-        return {"margin": override_margin, "breakeven_acos": override_margin,
-                "target_acos": round(factor * override_margin, 4), "per_campaign": {},
-                "note": f"毛利率=手动 {override_margin:.0%}，目标ACOS={factor * override_margin:.0%}"}
-
-    margin = await _opt._store_margin(sid)
-    per_campaign: Dict[str, float] = {}
-    if margin:
-        try:
-            per_campaign = {cid: round(factor * m, 4)
-                            for cid, m in (await _opt._campaign_margins(sid)).items()}
-        except Exception:  # noqa: BLE001 — per-campaign 是加分项，拿不到不能拖垮看板
-            logger.debug("_campaign_margins 失败（旁路）", exc_info=True)
-    if not margin:
-        return {"margin": None, "breakeven_acos": None, "target_acos": None,
-                "per_campaign": {}, "note": "没有毛利数据，无法推目标ACOS（需要领星利润报表）"}
-    return {
-        "margin": round(margin, 4),
-        "breakeven_acos": round(margin, 4),
-        "target_acos": round(factor * margin, 4),
-        "per_campaign": per_campaign,
-        "note": (f"毛利率≈{margin:.0%}(店铺均值)，目标ACOS={factor * margin:.0%}"
-                 f"(={factor:g}×毛利)"
-                 + (f"；{len(per_campaign)} 个活动用各自产品毛利单独定目标" if per_campaign else "")),
-    }
-
-
 def _health(acos: Optional[float], target: Optional[float],
             breakeven: Optional[float], spend: float, sales: float) -> str:
-    if spend > 0 and sales <= 0:
-        return "bad"
+    if sales <= 0 or spend < 0:
+        return "unknown"
     if acos is None or target is None:
         return "unknown"
     if acos <= target:
@@ -207,34 +142,43 @@ def _health(acos: Optional[float], target: Optional[float],
 
 
 def _anomalies(camp: Dict[str, Any], cfg: Dict[str, Any],
-               yesterday: Optional[Dict[str, float]]) -> List[Dict[str, Any]]:
+               yesterday: Optional[Dict[str, float]], eligible: dict) -> List[Dict[str, Any]]:
     """确定性规则（不是 LLM）。每条带一个可以直接点的调整意图。
 
     只写**不需要历史基线**的规则 —— 需要跨天基线做差分的（活动被外部改预算、
     非预期暂停）由 agent 的巡检负责，它有基线快照，这里没有，硬做会误报。
     """
     out: List[Dict[str, Any]] = []
-    step = _f(cfg.get("lingxing_bid_step_pct")) or 15.0
+    step = advice.change_limit(cfg)
     min_clicks = int(_f(cfg.get("lingxing_bid_min_clicks")) or 15)
     budget = camp.get("daily_budget") or 0.0
     spend, sales = camp["spend"], camp["sales"]
     acos, target = camp.get("acos"), camp.get("target_acos")
     cid, sid = camp["campaign_id"], camp["sid"]
 
-    def budget_intent(direction: int, reason: str) -> Dict[str, Any]:
-        new = round(budget * (1 + direction * step / 100.0), 2)
+    # 使用未取整的比率作判断，且当前全期和已过等待期的数据必须同向。
+    mature_acos = eligible["spend"] / eligible["sales"] if eligible["sales"] > 0 else None
+    comparable = (target and mature_acos is not None and acos is not None
+                  and eligible["orders"] > 0 and camp["orders"] > 0
+                  and eligible["spend"] >= 0 and spend >= 0)
+    good = bool(comparable and max(acos, mature_acos) <= target)
+
+    def budget_intent(direction: int, reason: str) -> Optional[Dict[str, Any]]:
+        if not target or not advice.enabled(camp):
+            return None
+        new = advice.bounded_price(budget, 2 * budget if direction > 0 else 0, step)
+        if new is None:
+            return None
         return {"op_type": "campaign_budget", "sid": sid, "target_id": cid,
                 "target_name": camp.get("name") or cid,
                 "cur_value": budget, "new_value": new, "rationale": reason}
 
     if "OUT_OF_BUDGET" in (camp.get("serving_status") or "").upper():
-        good = acos is not None and target is not None and acos <= target
         out.append({
             "code": "ads.out_of_budget",
             "severity": "warn" if good else "info",
             "label": "预算已耗尽停投",
-            "detail": ("这个活动 ACOS 优于目标却因为预算花完停投了 —— 正在漏单。"
-                       if good else "预算已花完，今天不再出广告。ACOS 未达目标，先别急着加预算。"),
+            "detail": "预算已耗尽。符合目标且依据齐全时才提供调整建议。",
             "intent": budget_intent(+1, "预算耗尽且 ACOS 优于目标，小幅提预算继续拿量") if good else None,
         })
 
@@ -246,17 +190,17 @@ def _anomalies(camp: Dict[str, Any], cfg: Dict[str, Any],
                 "severity": "info",
                 "label": "今日预算见底",
                 "detail": f"今天已花掉日预算的 {used:.0%}，接近停投。",
-                "intent": budget_intent(+1, "今日预算见底，小幅提预算") if (
-                    acos is not None and target is not None and acos <= target) else None,
+                "intent": budget_intent(+1, "今日预算见底，小幅提预算") if good else None,
             })
 
-    if spend > 0 and sales <= 0 and camp["clicks"] >= min_clicks:
+    if spend > 0 and sales == 0 and camp["clicks"] >= min_clicks:
         out.append({
             "code": "ads.spend_no_sales",
             "severity": "crit",
             "label": "有花费零销售额",
-            "detail": f"{int(camp['clicks'])} 次点击、花了 {spend:.2f}，一单没出。",
-            "intent": budget_intent(-1, f"{int(camp['clicks'])} 次点击零转化，先降预算止血"),
+            "detail": f"{int(camp['clicks'])} 次点击，花费 {spend:.2f}，订单 {camp['orders']}，销售额为零。",
+            "intent": budget_intent(-1, f"等待期外 {int(eligible['clicks'])} 次点击零订单")
+            if camp["orders"] == 0 and advice.zero_orders(eligible, min_clicks) else None,
         })
 
     if acos is not None and target is not None and target > 0 and acos > target * 1.5 and spend > 0:
@@ -265,9 +209,10 @@ def _anomalies(camp: Dict[str, Any], cfg: Dict[str, Any],
             "severity": "crit" if (camp.get("breakeven_acos") and acos > camp["breakeven_acos"]) else "warn",
             "label": "ACOS 破位",
             "detail": (f"ACOS {acos:.0%} 已是目标 {target:.0%} 的 {acos / target:.1f} 倍"
-                       + ("，且高于盈亏平衡线 —— 每卖一单都在亏。"
+                       + ("，高于手动毛利率参考线。"
                           if camp.get("breakeven_acos") and acos > camp["breakeven_acos"] else "。")),
-            "intent": budget_intent(-1, f"ACOS {acos:.0%} 超目标 {target:.0%}，降预算止血"),
+            "intent": budget_intent(-1, f"等待期外 ACOS {mature_acos:.2%} 超目标 {target:.2%}")
+            if comparable and mature_acos > target * 1.5 else None,
         })
 
     if yesterday and camp["impressions"] == 0 and yesterday.get("impressions", 0) > 1000:
@@ -306,6 +251,8 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     totals, prev_totals = _bucket(), _bucket()
     by_store: Dict[int, Dict[str, float]] = {}
     by_campaign: Dict[str, Dict[str, Any]] = {}
+    eligible: Dict[str, dict] = {}
+    lag = advice.wait_days(cfg)
     prev_by_campaign: Dict[str, Dict[str, float]] = {}
     by_day: Dict[str, Dict[str, float]] = {}
     today_spend: Dict[str, float] = {}
@@ -338,14 +285,18 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
             continue
 
         limited = store["erp_account"] in paused
-        config = {} if limited else await _campaign_config(sid, force, problems)
-        campaigns_by_store[sid] = len(config)
         try:
-            targets_by_store[sid] = {} if limited else await _targets_for(sid)
-        except Exception as exc:  # noqa: BLE001
-            targets_by_store[sid] = {"margin": None, "breakeven_acos": None,
-                                     "target_acos": None, "per_campaign": {},
-                                     "note": f"目标ACOS 计算失败：{exc}"}
+            config = {} if limited else await _data.ad_config(store, "sp_campaigns", "ads_board", force=force)
+        except _gw.LingXingError as exc:
+            config = {}
+            problems.append(f"预算建议暂停，活动列表未核齐。{exc}")
+        campaigns_by_store[sid] = len(config)
+        cutoff = (_data.campaign_today(store, now) - timedelta(days=lag)).isoformat()
+        basis = advice.targets(cfg)
+        if lag:
+            basis["note"] += (f"。本期均在 {lag} 天归因等待期内，暂停预算建议" if days <= lag
+                              else f"。预算建议另核对 {cutoff} 之前的数据，剔除最近 {lag} 天")
+        targets_by_store[sid] = basis
         sb = by_store.setdefault(sid, _bucket())
         for rows in periods["today"].values():
             for row in rows:
@@ -365,12 +316,19 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 _add(sb, row)
                 _add(db, row)
                 conf = config.get(cid, {})
+                if str(conf.get("profile_id")) != str(row["profile_id"]):
+                    conf = {}
+                if not conf.get("state") or advice.number(conf.get("daily_budget")) <= 0:
+                    if not problems:
+                        problems.append("部分活动账号、状态或预算待核，暂停相关预算建议")
+                if day < cutoff:
+                    _add(eligible.setdefault(key, _bucket()), row)
                 entry = by_campaign.setdefault(key, {
                     "sid": sid, "store": store["name"], "marketplace": store["code"],
                     "currency": store["currency"], "campaign_id": cid,
                     "name": conf.get("name") or cid,
                     "state": conf.get("state", ""), "serving_status": conf.get("serving_status", ""),
-                    "daily_budget": conf.get("daily_budget", 0.0),
+                    "daily_budget": max(0, advice.number(conf.get("daily_budget"))),
                     "targeting_type": conf.get("targeting_type", ""),
                     **_bucket(),
                 })
@@ -386,8 +344,8 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         sid = raw["sid"]
         tgt = targets_by_store.get(sid, {})
         derived = _derive(raw)
-        target_acos = (tgt.get("per_campaign", {}) or {}).get(raw["campaign_id"]) \
-            or tgt.get("target_acos")
+        target_acos = tgt.get("target_acos")
+        ratio = raw["spend"] / raw["sales"] if raw["sales"] > 0 else None
         today_ok = sid not in missing["today"]
         camp = {
             **{k: raw[k] for k in ("sid", "store", "marketplace", "currency",
@@ -402,13 +360,14 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
         }
         camp["acos_vs_target"] = (round(camp["acos"] - target_acos, 4)
                                   if camp["acos"] is not None and target_acos else None)
-        camp["health"] = _health(camp["acos"], target_acos, tgt.get("breakeven_acos"),
+        camp["health"] = _health(ratio, target_acos, tgt.get("breakeven_acos"),
                                  raw["spend"], raw["sales"])
         prev = prev_by_campaign.get(key)
         prev_derived = _derive(prev) if prev else None
         camp["prev"] = prev_derived
         camp["spend_change_pct"] = _pct_change(raw["spend"], prev["spend"]) if prev else None
-        camp["anomalies"] = _anomalies(camp, cfg, prev_derived) if today_ok and tgt else []
+        camp["anomalies"] = _anomalies({**camp, "acos": ratio}, cfg, prev_derived,
+                                       eligible.get(key, _bucket())) if today_ok and tgt else []
         for a in camp["anomalies"]:
             all_anomalies.append({**a, "sid": sid, "store": raw["store"],
                                   "campaign_id": raw["campaign_id"], "name": raw["name"]})

@@ -265,10 +265,10 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
       </Card>
 
       {/* ④ optimization params */}
-      <Card title="⑤ 优化参数（保守默认；目标 ACOS 自动按毛利推）">
+      <Card title="⑤ 优化参数（优先使用手动目标，系数仅用于手动毛利率）">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
           {([
-            ["lingxing_target_acos_factor", "目标ACOS系数(×毛利)", 90],
+            ["lingxing_target_acos_factor", "目标 ACOS 系数", 90],
             ["lingxing_max_change_pct", "单步幅度上限%", 90],
             ["lingxing_bid_step_pct", "bid步长%", 80],
             ["lingxing_neg_min_clicks", "否词最小点击", 90],

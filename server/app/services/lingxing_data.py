@@ -507,17 +507,16 @@ async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *
 
 
 # 完整日报独立缓存。显式单页请求仍使用 fetch_dataset。
-_SP_DAY = "sp_campaign_report.complete"
-_SP_FAILURE = "sp_campaign_report.failed"
 _SP_PAGE = 300
 
 
-def _check_campaign_rows(rows: Any, scope: dict, seen: set, profile: Optional[str]) -> Optional[str]:
+def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], dataset: str) -> Optional[str]:
     """在同一店铺、日期内按广告账号和活动核对，重复行不能用来凑足总数。"""
     if not isinstance(rows, list):
         raise ValueError("日报明细格式异常")
+    daily = "report_date" in scope
     for row in rows:
-        if not isinstance(row, dict) or row.get("report_date") != scope["report_date"]:
+        if not isinstance(row, dict) or (daily and row.get("report_date") != scope["report_date"]):
             raise ValueError("日报业务日不符")
         for field in ("sid", "marketplace_id", "currency"):
             if field in row and str(row[field]) != str(scope[field]):
@@ -528,9 +527,25 @@ def _check_campaign_rows(rows: Any, scope: dict, seen: set, profile: Optional[st
         if profile and profile != pid:
             raise ValueError("广告账号发生变化")
         profile = pid
-        if (pid, cid) in seen:
-            raise ValueError("日报活动重复")
-        seen.add((pid, cid))
+        identity = (pid, cid)
+        if dataset in ("sp_keyword_report", "sp_search_term_report", "sp_keywords"):
+            group = str(row.get("ad_group_id"))
+            tid = str(row.get("target_id" if dataset == "sp_search_term_report" else "keyword_id"))
+            if not all(x.isascii() and x.isdecimal() and not x.startswith("0") for x in (group, tid)):
+                raise ValueError("广告组或投放编号缺失")
+            identity += (group, tid)
+            if dataset == "sp_search_term_report":
+                query = row.get("query")
+                if not isinstance(query, str) or not query.strip():
+                    raise ValueError("搜索词缺失")
+                identity += (query.strip(),)
+        if identity in seen:
+            raise ValueError("日报活动重复" if dataset == "sp_campaign_report" else "广告明细重复")
+        seen.add(identity)
+        if not daily:
+            continue
+        if row.get("attribution_complete", True) not in (True, 1, "1"):
+            raise ValueError("归因尚未结束")
         for name in ("cost", "sales", "clicks", "orders", "impressions"):
             value = row.get(name)
             if type(value) not in (float, int, str):
@@ -547,15 +562,29 @@ def _check_campaign_rows(rows: Any, scope: dict, seen: set, profile: Optional[st
 
 async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
                        caller: str = "ads_board") -> dict:
-    """仅将同一次读取、核齐总数的日报放入整日缓存。失败时旧数据仅供查阅。"""
+    return await sp_batch(store, "sp_campaign_report", day, ttl=ttl, force=force, caller=caller)
+
+
+async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
+                   force: bool, caller: str) -> dict:
+    """整批核对广告数据。各报表、配置与单页浏览缓存分开，缺页不返回部分结果。"""
+    if dataset in ("sp_keywords", "sp_campaigns"):
+        if day is not None:
+            raise ValueError("广告配置不按日报读取")
+    elif dataset not in ("sp_campaign_report", "sp_search_term_report", "sp_keyword_report") or not day:
+        raise ValueError("请指定有效的广告日报和日期")
+    cache_key, failure_key = dataset + ".complete", dataset + ".failed"
     from app.services import store_accounts
 
     scope = {k: store[k] for k in ("sid", "erp_account", "seller_id", "marketplace_id", "currency")}
-    scope["report_date"] = day
+    if day is not None:
+        scope["report_date"] = day
+    if dataset == "sp_search_term_report":
+        scope["target_type"] = "keyword"  # 保持原接口默认的关键词投放范围。
     sid = scope["sid"]
     account_index, _ = store_accounts.split_sid(sid)
-    spec = READ_DATASETS["sp_campaign_report"]
-    key = _params_hash(_SP_DAY, scope)
+    spec = READ_DATASETS[dataset]
+    key = _params_hash(cache_key, scope)
     prior = None
     rows: List[Dict[str, Any]] = []
     seen: set = set()
@@ -573,20 +602,20 @@ async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
 
     try:
         check_scope()
-        old = _cache_get(_SP_DAY, key, 365 * 86400)
+        old = _cache_get(cache_key, key, 365 * 86400)
         if old:
             try:
                 saved = old["payload"]
                 if (type(saved["total"]) is int and saved["total"] == len(saved["rows"])
                         and saved["scope"] == scope):
-                    _check_campaign_rows(saved["rows"], scope, set(), None)
+                    _check_sp_rows(saved["rows"], scope, set(), None, dataset)
                     ts = datetime.fromisoformat(old["synced_at"])
                     age = (datetime.now(timezone.utc) - ts).total_seconds()
                     if age >= 0:
                         prior = {**saved, "synced_at": old["synced_at"]}
                         if not force and age <= ttl:
                             # 同一份缓存一旦刷新失败，只作历史参考。新批次不会命中旧标记。
-                            failed = _cache_get(_SP_FAILURE, key, ttl)
+                            failed = _cache_get(failure_key, key, ttl)
                             if failed and failed["payload"] == old["synced_at"]:
                                 return {"complete": False, "rows": [], "pages": 0, "total": None,
                                         "received": 0, "reason": "上次刷新失败", "prior": prior}
@@ -596,7 +625,10 @@ async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
         while True:
             if pages >= 100:
                 raise ValueError("日报超过单日请求上限")
-            params = {"sid": sid, "report_date": day, "length": _SP_PAGE}
+            params = {"sid": sid, "length": _SP_PAGE}
+            for k in ("report_date", "target_type"):
+                if k in scope:
+                    params[k] = scope[k]
             if cursor is None:
                 params["offset"] = 0
             else:
@@ -607,13 +639,13 @@ async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
             check_scope()
             if (not isinstance(body, dict) or str(body.get("code")) not in ("0", "200")
                     or body.get("success") is False or body.get("_account_errors") or body.get("error_details")):
-                raise ValueError("活动日报返回异常")
+                raise ValueError("广告数据返回异常")
             count = body.get("total")
             if type(count) is not int or count < 0 or (total is not None and count != total):
                 raise ValueError("日报总数缺失或变化")
             total = count
             page = body.get("data")
-            profile = _check_campaign_rows(page, scope, seen, profile)
+            profile = _check_sp_rows(page, scope, seen, profile, dataset)
             if len(page) > _SP_PAGE or len(rows) + len(page) > total:
                 raise ValueError("日报超过声明行数")
             if not page and len(rows) < total:
@@ -631,17 +663,31 @@ async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
         if prior and prior["rows"] and profile and str(prior["rows"][0]["profile_id"]) != profile:
             raise ValueError("广告账号与历史批次不符")
         batch = {"scope": scope, "rows": rows, "pages": pages, "total": total}
-        ts = _cache_put(_SP_DAY, key, scope, batch)
+        ts = _cache_put(cache_key, key, scope, batch)
         return {**batch, "synced_at": ts, "complete": True, "cached": False}
     except (_gw.LingXingError, TimeoutError, ValueError) as exc:
         if prior:
-            _cache_put(_SP_FAILURE, key, scope, prior["synced_at"])
+            _cache_put(failure_key, key, scope, prior["synced_at"])
         limited = isinstance(exc, _gw.LingXingError) and any(
             x in str(exc).lower() for x in ("429", "限流", "频率", "too many requests", "rate limit"))
         reason = "日报请求失败" if isinstance(exc, (_gw.LingXingError, TimeoutError)) else str(exc)
         return {"complete": False, "rows": [], "pages": pages, "total": total,
                 "received": len(rows), "reason": "日报请求受限" if limited else reason,
                 "limited": limited, "prior": prior}
+
+
+async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = True) -> dict:
+    batch = await sp_batch(store, dataset, None, ttl=300, force=force, caller=caller)
+    if not batch["complete"]:
+        raise _gw.LingXingError(batch["reason"])
+    field = "keyword_id" if dataset == "sp_keywords" else "campaign_id"
+    result = {}
+    for row in batch["rows"]:
+        key = str(row[field])
+        if key in result:
+            raise _gw.LingXingError("当前广告对象归属冲突")
+        result[key] = row
+    return result
 
 
 async def campaign_stores(sids: Optional[List[int]], *, caller: str) -> tuple:

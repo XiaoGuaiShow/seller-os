@@ -220,18 +220,23 @@ def test_ad_patrol_lists_anomalies_and_wasted_terms_with_tickets(lx, monkeypatch
     _patch_board(monkeypatch, _board(by_store=[st], totals={"impressions": 9000, "spend": 90}, by_campaign=[{"sid": 1, "campaign_id": "C1", "currency": "GBP", "spend": 90}],
                                      anomalies=[{"code": "ads.acos_breach", "severity": "crit", "label": "ACOS 破位", "detail": "亏", "intent": intent,
                                                  "sid": 1, "store": "UK", "campaign_id": "C1", "name": "雨伞"}]))
-    from app.services import lingxing_data as data
+    from app.services import lingxing_optimizer as opt
 
-    async def fetch(ds, params, **kw):
-        return {"rows": [{"campaign_id": "C1", "query": "broken umbrella", "clicks": 3, "cost": 2, "orders": 0},
-                         {"campaign_id": "C1", "query": "good", "clicks": 30, "cost": 9, "orders": 4}]}
-    monkeypatch.setattr(data, "fetch_dataset", fetch)
+    async def terms(sid, *, patrol_days):
+        assert sid == 1 and patrol_days == 7
+        payload = dict(op_type="negate_keyword", campaign_id="C1", ad_group_id="G1", sid=1,
+                       keyword_text="broken umbrella", match_type="negativeExact")
+        return dict(gaps=[], start_date="2026-12-01", end_date="2026-12-05", candidates=[
+            dict(campaign_id="C1", ad_group_id="G1", target_name="broken umbrella",
+                 metrics=dict(clicks=21, spend=14), payload=payload)])
+
+    monkeypatch.setattr(opt, "run_store", terms)
     rep = run(ar.run("ad_patrol", ar.Ctx(params={"days": 7})))
     t = {i["title"]: i for i in rep["items"]}
     assert t["雨伞 · ACOS 破位"]["actions"][0]["intent"] == intent
     w = next(i for k, i in t.items() if "broken umbrella" in k)
     assert "21 次点击 0 单" in w["title"] and w["actions"][0]["intent"]["match_type"] == "negativeExact"
-    assert not any("good" in k for k in t) and "14.00 GBP" in rep["headline"]
+    assert w["actions"][0]["intent"]["ad_group_id"] == "G1" and "14.00 GBP" in rep["headline"]
 
 
 def _row(**kw):

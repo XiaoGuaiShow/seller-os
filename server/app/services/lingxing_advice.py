@@ -1,0 +1,62 @@
+"""广告建议共用判断。只计算，不读配置、历史工单或调用模型。"""
+from __future__ import annotations
+
+import math
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from typing import Any, Optional
+
+
+def number(v: Any) -> float:
+    if isinstance(v, bool):
+        return 0.0
+    try:
+        value = float(v)
+        return value if math.isfinite(value) else 0.0
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
+def targets(cfg: dict) -> dict:
+    """只允许已配置的依据。系数本身不是目标，手动目标也不能证明盈亏。"""
+    manual = number(cfg.get("lingxing_target_acos_override"))
+    margin = number(cfg.get("lingxing_margin_override"))
+    factor = number(cfg.get("lingxing_target_acos_factor", 0.7))
+    result = dict(margin=None, breakeven_acos=None, target_acos=None, per_campaign={},
+                  note="目标待确认，缺少明确的目标 ACOS 或有效手动毛利率")
+    if manual > 0:
+        result.update(target_acos=manual, note=f"手动目标 ACOS {manual:.2%}")
+    elif 0 < margin <= 1 and factor > 0 and math.isfinite(margin * factor):
+        estimate = float(Decimal(str(factor)) * Decimal(str(margin)))
+        result.update(margin=margin, breakeven_acos=margin, target_acos=estimate,
+                      note=f"手动毛利率 {margin:.2%} × {factor:g}，估算目标 ACOS {estimate:.2%}")
+    return result
+
+
+def wait_days(cfg: dict) -> int:
+    value = cfg.get("lingxing_opt_exclude_recent_days")
+    return max(0, int(value)) if value is not None else 2
+
+
+def change_limit(cfg: dict) -> float:
+    return min(number(cfg.get("lingxing_bid_step_pct", 15)), number(cfg.get("lingxing_max_change_pct", 20)))
+
+
+def bounded_price(current: float, desired: float, pct: float) -> Optional[float]:
+    """向区间内部取整。币种最小步长内没有合法价格时不调整。"""
+    if not (0 < current < 1e24 and 0 <= desired < 1e24 and 0 < pct <= 100):
+        return None
+    old, goal, delta = (Decimal(str(x)) for x in (current, desired, pct))
+    bound = old * delta / 100
+    if goal < old:
+        price = max(goal, old - bound).quantize(Decimal(".01"), rounding=ROUND_CEILING)
+        return float(price) if 0 < price < old else None
+    price = min(goal, old + bound).quantize(Decimal(".01"), rounding=ROUND_FLOOR)
+    return float(price) if price > old else None
+
+
+def enabled(row: dict) -> bool:
+    return str(row.get("state", "")).lower() == "enabled"
+
+
+def zero_orders(m: dict, threshold: int) -> bool:
+    return m["orders"] == 0 and m["sales"] == 0 and m["spend"] > 0 and m["clicks"] >= threshold

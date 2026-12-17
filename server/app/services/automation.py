@@ -784,17 +784,17 @@ async def _neg_engine(ctx: Any, muted: Dict[str, Any]) -> Dict[str, Any]:
     except m.EngineError as exc:
         return m.report("error", str(exc), fix=exc.fix, fix_link=exc.link)
     negs, errors = res["negs"], list(res["errors"])
-    if errors and len(errors) == len(sids):
-        return m.report("error", f"{len(sids)} 家店都没跑成：{errors[0]}", fix="到系统配置检查领星", fix_link="settings:conn:lingxing")
+    if errors and not negs and len(errors) == len(sids):
+        return m.report("error", f"{len(sids)} 家店依据未核齐：{errors[0]}", fix="到系统配置检查领星", fix_link="settings:conn:lingxing")
     per: Dict[int, int] = {}
     items, payloads = [], []
     for c in negs:
         sid = int(c["sid"])
         per[sid] = per.get(sid, 0) + 1
         mt = c.get("metrics") or {}
-        items.append(m.item(m.key_of("neg", sid, c["payload"]["campaign_id"], c["target_name"]), f"「{c['target_name']}」", group=names.get(sid) or f"店铺 {sid}",
+        items.append(m.item(m.key_of("neg", sid, c["payload"]["campaign_id"], c["payload"].get("ad_group_id"), c["target_name"]), f"「{c['target_name']}」", group=names.get(sid) or f"店铺 {sid}",
                             level="high" if (mt.get("clicks") or 0) >= 30 else "mid", why=c.get("significance") or "", sort=mt.get("spend") or 0,
-                            facts=[("点击", mt.get("clicks")), ("花费", m.money(mt.get("spend"))), ("活动", c["payload"]["campaign_id"])],
+                            facts=[("点击", mt.get("clicks")), ("花费", m.money(mt.get("spend"))), ("活动", c["payload"]["campaign_id"]), ("广告组", c["payload"].get("ad_group_id"))],
                             actions=[m.ticket("建否词工单", c["payload"])]))
         if scope and per[sid] <= MAX_NEG_PER_STORE:
             payloads.append(c["payload"])
@@ -809,7 +809,7 @@ async def _neg_engine(ctx: Any, muted: Dict[str, Any]) -> Dict[str, Any]:
             for a in i["actions"]:
                 if json.dumps(a["intent"], sort_keys=True, default=str) in made:
                     a["done_at"] = time.time()
-    head = f"{len(negs)} 个词点击够多却 0 单" if negs else "没有够格否定的词"
+    head = f"{len(negs)} 个词点击够多却 0 单" if negs else "部分店铺依据待核" if errors else "没有够格否定的词"
     if tickets:
         head += f"，建了 {len(tickets)} 张工单"
     harvest = [[names.get(int(c["sid"])) or str(c["sid"]), c["target_name"], str((c.get("metrics") or {}).get("orders") or ""),
