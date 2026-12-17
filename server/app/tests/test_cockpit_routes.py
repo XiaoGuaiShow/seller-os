@@ -88,6 +88,7 @@ def admin_client(app_mod, monkeypatch):
 
     async def _ads_board(sids=None, **kw):
         return {
+            "currency": kw["currency"], "exchange": {"months": [], "missing": {"current": [], "previous": []}},
             "generated_at": "2026-08-23T00:00:00+00:00", "source": "lingxing",
             "scope": {"sids": [1863], "days": 7, "store_count": 1,
                       "skipped": [{"sid": 1870, "name": "欧洲-TR", "reason": "该店未开通广告"}]},
@@ -134,6 +135,9 @@ def test_ads_contract(admin_client):
     assert r.status_code == 200
     body = r.json()
     assert body["totals"]["acos"] == 0.25
+    assert body["currency"] == "USD" and body["exchange"]["missing"]["current"] == []
+    assert admin_client.get("/api/cockpit/ads?currency=CNY").json()["currency"] == "CNY"
+    assert admin_client.get("/api/cockpit/ads?currency=EUR").status_code == 422
     # 未开广告的店必须以"跳过 + 原因"的形式出现，不是静默消失也不是报错
     assert body["scope"]["skipped"][0]["reason"] == "该店未开通广告"
 

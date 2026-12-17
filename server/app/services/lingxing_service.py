@@ -566,7 +566,8 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
 
 async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
                        method: str = "POST", caller: str = "service",
-                       allow_write: bool = False, cursor_v2: bool = False) -> Any:
+                       allow_write: bool = False, cursor_v2: bool = False,
+                       read_account: Optional[str] = None) -> Any:
     """Policy-enforced LingXing OpenAPI call (same gating model as the MCP path).
 
     Reads pass when the master switch is on; writes additionally require the
@@ -585,6 +586,14 @@ async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
             _audit(caller, route, kind, params, False, "blocked",
                    "write blocked (operate switch off / not authorised)")
             raise LingXingError(f"写操作被拦截：{route}（操作开关未开启或未授权）")
+    # 汇率表只有月份参数。直接合并各账号的同月汇率会丢失「我的汇率」归属。
+    if read_account is not None:
+        if kind != "read" or "sid" in params or "sids" in params:
+            raise LingXingError("指定领星账号仅限无店铺参数的只读查询")
+        account = _accts.by_id(read_account)
+        if not account or not account.enabled or not account.configured:
+            raise LingXingError("指定的领星账号未启用或未配置")
+        return await _call_one(route, params, method, caller, kind, account, cursor_v2=cursor_v2)
     if not _accts.is_multi():
         return await _call_one(route, params, method, caller, kind, _accts.primary(), cursor_v2=cursor_v2)
 
@@ -620,11 +629,12 @@ async def call_openapi(route: str, params: Optional[Dict[str, Any]] = None, *,
 
 
 async def call_openapi_read(route: str, params: Optional[Dict[str, Any]] = None, *,
-                            method: str = "POST", caller: str = "panel", cursor_v2: bool = False) -> Any:
+                            method: str = "POST", caller: str = "panel", cursor_v2: bool = False,
+                            read_account: Optional[str] = None) -> Any:
     if _openapi.classify_route(route) != "read":
         raise LingXingError(f"{route} 命中写标记，请走受控写通道")
     return await call_openapi(route, params, method=method, caller=caller, allow_write=False,
-                              cursor_v2=cursor_v2)
+                              cursor_v2=cursor_v2, read_account=read_account)
 
 
 async def openapi_verify(caller: str = "probe") -> Dict[str, Any]:

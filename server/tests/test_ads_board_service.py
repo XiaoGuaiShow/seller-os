@@ -239,3 +239,110 @@ def test_impression_zero_gives_no_one_click_fix(board_env):
         _report(111, cost=50, sales=200, clicks=80, impressions=5000, orders=8)]
     hit = [a for a in _run(ab.board(days=1))["anomalies"] if a["code"] == "ads.impression_zero"]
     assert hit and hit[0]["intent"] is None
+
+
+@pytest.fixture
+def fx_board(board_env, monkeypatch):
+    """账期跨月，两个店铺具有相同的活动编号，汇率使用账户设置值。"""
+    from datetime import date
+
+    board_env["sellers"] = [
+        dict(SELLERS[0], sid=1, name="US", country="美国", marketplace_id="ATVPDKIKX0DER"),
+        dict(SELLERS[0], sid=2, name="CA", country="加拿大", marketplace_id="A2EUQ1WTGCTBG2"),
+    ]
+    calls, rates = [], {"2026-11": "2", "2026-12": "4"}
+    monkeypatch.setattr(ab._data, "campaign_today", lambda *args: date(2026, 12, 2))
+    read = ab._gw.call_openapi_read
+
+    async def gateway(route, params, **kw):
+        if route.endswith("/currencyMonth"):
+            month = params["date"]
+            account = kw["read_account"]
+            calls.append((account, month))
+            cad = rates[month] if account == "main" else "6"
+            if isinstance(cad, Exception):
+                raise cad
+            rows = [{"date": month, "code": k, "rate_org": "9", "my_rate": v}
+                    for k, v in (("CNY", "1"), ("USD", "8"), ("CAD", cad))]
+            return {"code": 0, "total": len(rows), "data": rows}
+        if route.endswith("/spCampaignReports"):
+            us = params["sid"] == 1
+            item = _report(111, cost=10 if us else 16, sales=50 if us else 40,
+                           clicks=5, impressions=100, orders=1)
+            board_env["reports"][params["report_date"]] = [item]
+        return await read(route, params, **kw)
+
+    monkeypatch.setattr(ab._gw, "call_openapi_read", gateway)
+    return calls, rates
+
+
+def test_monthly_fx_rollup_and_ranking_preserve_native_detail(fx_board):
+    calls, _ = fx_board
+    b = _run(ab.board(days=1))
+    assert sorted(calls) == [("main", "2026-11"), ("main", "2026-12")]
+    assert b["currency"] == "USD"
+    assert b["totals"] == {"spend": 18, "sales": 70, "orders": 2, "clicks": 10, "impressions": 200,
+                           "acos": .2571, "roas": 3.89, "ctr": .05, "cvr": .2, "cpc": 1.8}
+    assert b["prev_totals"]["spend"] == 14 and b["prev_totals"]["sales"] == 60
+    assert b["delta"] == {"spend_pct": 28.6, "sales_pct": 16.7, "orders_pct": 0, "acos_delta": .0238}
+    assert b["trend"] == [dict(date="2026-12-01", **b["totals"])]
+    assert [(s["currency"], s["spend"]) for s in b["by_store"]] == [("USD", 10), ("CAD", 16)]
+    assert [(c["currency"], c["spend"]) for c in b["by_campaign"]] == [("USD", 10), ("CAD", 16)]
+    assert b["by_campaign"][1]["daily_budget"] == 20 and b["by_campaign"][1]["today_spend"] == 16
+    calls.clear()
+    cny = _run(ab.board(days=2, currency="CNY", top=1))
+    assert sorted(calls) == [("main", "2026-11"), ("main", "2026-12")]
+    assert cny["totals"]["spend"] == 256 and cny["totals"]["sales"] == 1040
+    assert [d["spend"] for d in cny["trend"]] == [112, 144]
+    assert cny["by_campaign"][0]["sid"] == 1
+    calls.clear()
+    single = _run(ab.board([2], days=1, currency="CNY"))
+    assert not calls and single["currency"] == "CAD" and single["totals"]["spend"] == 16
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "NaN", None, ab._gw.LingXingError("offline")])
+def test_fx_gap_never_uses_official_or_partial_money(fx_board, bad):
+    calls, rates = fx_board
+    rates["2026-12"] = bad
+    b = _run(ab.board(days=2))
+    assert len(calls) == 2 and b["exchange"]["missing"]["current"]
+    assert b["totals"]["orders"] == 4 and b["totals"]["clicks"] == 20
+    assert all(b["totals"][k] is None for k in ("spend", "sales", "acos", "roas", "cpc"))
+    assert b["delta"] == {"spend_pct": None, "sales_pct": None, "acos_delta": None, "orders_pct": 0}
+    assert [d["spend"] for d in b["trend"]] == [14, None]
+    assert b["by_store"][1]["spend"] == 32 and b["prev_totals"]["spend"] == 28
+
+
+def test_fx_previous_gap_does_not_hide_current(fx_board):
+    _, rates = fx_board
+    rates["2026-11"] = None
+    b = _run(ab.board(days=1))
+    assert b["totals"]["spend"] == 18 and b["prev_totals"]["spend"] is None
+    assert b["delta"]["orders_pct"] == 0 and b["delta"]["spend_pct"] is None
+    assert b["exchange"]["missing"]["previous"] and not b["exchange"]["missing"]["current"]
+
+
+def test_fx_tables_cache_per_account_and_month(fx_board, monkeypatch):
+    calls, rates = fx_board
+    cache = {}
+    monkeypatch.setattr(ab._data, "_cache_get", lambda ds, key, ttl: cache.get(key))
+    monkeypatch.setattr(ab._data, "_cache_put", lambda ds, key, scope, body: cache.update({key: {"payload": body}}))
+    for account, value in (("main", 4), ("second", 6), ("main", 4)):
+        assert _run(ab._load_rates(account, "2026-12", False))["CAD"] == value
+    assert calls == [("main", "2026-12"), ("second", "2026-12")]
+    _run(ab._load_rates("main", "2026-12", True))
+    assert len(calls) == 3
+    rates["2026-12"] = TimeoutError()
+    with pytest.raises(TimeoutError):
+        _run(ab._load_rates("main", "2026-12", True))
+    b = _run(ab.board(days=1))
+    assert b["totals"]["spend"] is None and b["totals"]["orders"] == 2
+
+
+def test_fx_rejects_wrong_month_and_duplicate_codes():
+    row = {"code": "USD", "my_rate": "7", "date": "2026-12"}
+    assert not ab._month_rates({"code": 0, "total": 2, "data": [row, row]}, "2026-12")
+    with pytest.raises(ValueError):
+        ab._month_rates({"code": 0, "total": 1, "data": [row]}, "2026-11")
+    with pytest.raises(ValueError):
+        ab._month_rates({"code": 0, "total": 2, "data": [row]}, "2026-12")

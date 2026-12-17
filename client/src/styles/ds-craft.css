@@ -822,6 +822,14 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .dsx-tab-badge.soft { color: var(--x-ink-2); background: color-mix(in srgb, var(--x-ink) 10%, transparent); }
 .ads-board { min-width: 0; }
 .ads-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ads-currency { display: inline-flex; align-items: center; gap: 6px; }
+.ads-fx-month { display: block; margin-top: 6px; font-variant-numeric: tabular-nums; }
+/* 六列时给两个金额和 ACOS 的环比留出空间，小屏沿用统计组的三列或两列布局。 */
+@container stats (min-width: 888px) {
+  .ads-board .dsx-stat { flex-basis: 13%; padding-inline: clamp(12px, 1.1cqi, 20px); }
+  .ads-board .dsx-stat:nth-child(-n+2) { flex-basis: 20%; }
+  .ads-board .dsx-stat:nth-child(4) { flex-basis: 18%; }
+}
 .ads-asof { font-size: 13px; color: var(--x-ink-3); }
 .ads-stale { opacity: .55; transition: opacity .2s; }
 .ads-note-line { margin-top: 4px; }

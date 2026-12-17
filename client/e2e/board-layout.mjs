@@ -44,13 +44,13 @@ try {
       return [cells.length, cells.filter(c => c.offsetTop === cells[0].offsetTop).length, clipped.map(c => c.innerText)];
     });
     assert.deepEqual(values, [6, cols, []]);
-    const notices = await read(() => [...document.querySelectorAll(".dsx-stat-notice")].map(note => {
-      const cell = note.closest(".dsx-stat");
-      const box = cell.getBoundingClientRect(), r = note.getBoundingClientRect();
-      return [cell.querySelector(".dsx-metric-label").textContent, note.textContent,
-        r.height > 0 && r.left >= box.left && r.right <= box.right && r.bottom <= cell.querySelector(".dsx-metric-value").getBoundingClientRect().top];
-    }));
-    assert.deepEqual(notices, ["广告花费", "广告销售额", "CPC"].map(label => [label, "跨币种仅看趋势", true]));
+    const overview = await read(() => {
+      const panel = document.querySelector(".ads-board");
+      return [panel.querySelector(".ads-currency .dsx-picker").innerText,
+        panel.querySelectorAll(".dsx-stat-notice, .dsx-notice.warn").length,
+        [...panel.querySelectorAll(".dsx-stat .dsx-metric-value")].map(el => el.innerText)];
+    });
+    assert.deepEqual(overview, ["美元 USD", 0, ["$1,162.57", "$4,393.64", "173", "26.5%", "$0.48", "2,416"]]);
     await noOverflow();
   };
 
@@ -78,6 +78,20 @@ try {
   await checkAdsStats(2);
   assert.equal(await statSize(), "20px", "主题不能覆盖窄卡片字号");
   assert.equal(await actionsPinned(), false, "窄表给数据列留出空间");
+
+  await read(() => document.querySelector(".ads-currency .dsx-picker").click());
+  await waitFor(send, '!!document.querySelector(".ads-currency .dsx-menu-item")', "显示汇总币种");
+  await read(() => document.querySelectorAll(".ads-currency .dsx-menu-item")[1].click());
+  await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "¥8,138.02"', "人民币汇总");
+  assert.ok(await read(() => document.querySelector(".ads-tbl").innerText.includes("£412.6")), "活动仍按本币");
+  await noOverflow();
+  await read(() => document.querySelector(".ads-store-link").click());
+  await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "£902.1"', "单店本币");
+  assert.equal(await read(() => !!document.querySelector(".ads-currency")), false);
+  await open("/store&tab=ads&fxgap=1", ".ads-board .dsx-notice.warn");
+  assert.deepEqual(await read(() => [...document.querySelectorAll(".dsx-stat .dsx-metric-value")].map(el => el.innerText)),
+    ["—", "—", "173", "—", "—", "2,416"]);
+  await noOverflow();
 
   await open("/store&tab=inventory", ".inv-board .inv-summary");
   const tileColors = await read(() => [...document.querySelectorAll(".dsx-ftile-value")].map(e => getComputedStyle(e).color));
