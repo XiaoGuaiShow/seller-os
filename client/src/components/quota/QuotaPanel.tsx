@@ -40,9 +40,7 @@ export default function QuotaPanel() {
 
   const providers = view?.providers || [];
   const synced = useMemo(() => providers.filter((p) => p.id.startsWith("orca:")), [providers]);
-  // 当前账号即使暂时读不到也保留位置，避免把其他账号的数字当作当前读数。
-  const current = synced.find((p) => p.id.endsWith(":current"));
-  const focus = live.find((p) => p.id === pick) ?? current ?? live[0];
+  const focus = live.find((p) => p.id === pick) ?? quota.defaultProvider;
   const fw = focus?.status === "ok" ? tightest(focus.windows) : null;
   const thr = view?.thresholds || [20, 10, 5];
   const hasSynced = synced.length > 0;
@@ -108,7 +106,7 @@ export default function QuotaPanel() {
           <div className="qp-list">
             {providers.map((p) => (
               <ProviderCard key={p.id} p={p} thresholds={thr} selected={focus?.id === p.id}
-                            onSelect={() => { if (p.status === "ok" || p === current) setPick(p.id); }} />
+                            onSelect={() => { if (p.status === "ok" || p === quota.defaultProvider) setPick(p.id); }} />
             ))}
           </div>
         </div>

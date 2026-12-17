@@ -1,5 +1,5 @@
 /**
- * 悬浮球上方的 AI 额度小标：平时显示最紧的那一家「5 小时 / 本周」各用了多少（和官方一样看已用），
+ * 悬浮球上方的 AI 额度小标：优先显示当前账号「5 小时 / 本周」各用了多少，
  * 点开是一张小卡 —— 每家一块：标志 + 名字，下面每个窗口一条（已用 % + 斜纹进度条 + 多久后重置），
  * 底下「刷新」和「看详情」。数据和AI 用量与账号那块是同一份（useQuota）。
  * 存了多个账号时（管理员）：那家的标题旁写当前是哪个号；快用完了直接给一个「切到 xx」，点一下就切。
@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import type { QuotaWindow } from "../../api/quota";
 import Icon from "../Icon";
 import { ago, levelOf, resetIn, sessionWindow, tightest, usedText, weeklyWindow } from "./format";
 import ProviderMark from "./ProviderMark";
@@ -72,27 +73,32 @@ export default function QuotaFab() {
 
   // 接口不通（比如不是管理员、或后端没这个接口）就不露面：小标不该变成一个报错按钮
   if (!q.view && (q.readError || q.err)) return null;
-  const worst = q.live[0] || null;
-  const ww = worst ? tightest(worst.windows) : null;
+  const provider = q.defaultProvider;
+  const windows = provider?.status === "ok" ? provider.windows : [];
+  const ww = tightest(windows);
   const level = levelOf(ww?.left_pct, q.thresholds);
   const providers = q.view?.providers || [];
   // 小标上的两个数：这一家的 5 小时、本周；某一档没有就只显示另一档，都没有就显示最紧的那档
-  const sw = worst ? sessionWindow(worst.windows) : null;
-  const wk = worst ? weeklyWindow(worst.windows) : null;
-  const chips = [sw && { k: "5h", w: sw }, wk && { k: "周", w: wk }].filter(Boolean) as { k: string; w: typeof ww }[];
+  const sw = sessionWindow(windows);
+  const wk = weeklyWindow(windows);
+  const chips: { k: string; w: QuotaWindow }[] = [];
+  if (sw) chips.push({ k: "5h", w: sw });
+  if (wk) chips.push({ k: "周", w: wk });
   if (!chips.length && ww) chips.push({ k: "AI", w: ww });
+  const summary = chips.map(({ w }) => `${w.label} ${usedText(w)}`).join("，");
+  const empty = provider?.status === "no_quota" ? "无订阅额度" : "等待更新";
 
   return (
     <>
       <button ref={btn} type="button" className={`qfab lv-${level}${open ? " on" : ""}`}
               onClick={() => setOpen((o) => !o)} aria-expanded={open}
-              title={worst ? `AI 额度（已用）：${worst.label} ` + chips.map((c) => `${c.w!.label} ${usedText(c.w!)}`).join("，") : "AI 额度"}>
-        {worst ? <ProviderMark id={worst.id} label={worst.label} size={18} /> : <i className="qfab-dot" />}
+              title={provider ? `AI 额度（已用）：${provider.label} ${summary || empty}` : "AI 额度"}>
+        {provider ? <ProviderMark id={provider.id} label={provider.label} size={18} /> : <i className="qfab-dot" />}
         {chips.length ? chips.map((c, i) => (
-          <span key={c.k} className={"qfab-chip lv-" + levelOf(c.w!.left_pct, q.thresholds)}>
-            {i > 0 && <i className="qfab-sep" />}<span className="qfab-k">{c.k}</span><b>{usedText(c.w!)}</b>
+          <span key={c.k} className={"qfab-chip lv-" + levelOf(c.w.left_pct, q.thresholds)}>
+            {i > 0 && <i className="qfab-sep" />}<span className="qfab-k">{c.k}</span><b>{usedText(c.w)}</b>
           </span>
-        )) : <><span className="qfab-k">AI</span><b>—</b></>}
+        )) : <><span className="qfab-k">{provider ? "当前" : "AI"}</span><b>—</b></>}
       </button>
       {/* 单独挂到 body：小标的容器带 transform，fixed 子元素会相对它定位，弹出卡就跑偏了 */}
       {open && createPortal(
