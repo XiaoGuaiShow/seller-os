@@ -12,6 +12,7 @@ import { ago, levelOf, resetIn, sessionWindow, tightest, usedText, weeklyWindow 
 import ProviderMark from "./ProviderMark";
 import { useAccounts } from "./useAccounts";
 import { useQuota } from "./useQuota";
+import QuotaReadNotice from "./QuotaReadNotice";
 import { useFabPos } from "../../lib/fabPosition";
 import "../../styles/quota.css";
 
@@ -63,7 +64,7 @@ export default function QuotaFab() {
   }, [open]);
 
   // 接口不通（比如不是管理员、或后端没这个接口）就不露面：小标不该变成一个报错按钮
-  if (!q.view && q.err) return null;
+  if (!q.view && (q.readError || q.err)) return null;
   const worst = q.live[0] || null;
   const ww = worst ? tightest(worst.windows) : null;
   const level = levelOf(ww?.left_pct, q.thresholds);
@@ -93,6 +94,7 @@ export default function QuotaFab() {
             <b>AI 额度</b>
             <span>{q.view?.refreshed_at ? `${ago(q.view.refreshed_at)}更新` : "还没读过"}</span>
           </div>
+          <QuotaReadNotice quota={q} accounts={acc} />
           {q.err && <div className="qp-alert">{q.err}</div>}
           {acc.err && !acc.hidden && <div className="qp-alert">{acc.err}</div>}
           {switched && <div className="acx-done"><span>{switched}</span></div>}
