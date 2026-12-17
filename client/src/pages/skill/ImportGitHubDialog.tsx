@@ -99,8 +99,8 @@ export default function ImportGitHubDialog({ onClose }: ImportGitHubDialogProps)
         </div>
       </div>
 
-      <div className="sks-form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <div>
+      <div className="sks-form-pair">
+        <div className="sks-form-row">
           <label>分支</label>
           <input
             className="sks-input"
@@ -110,7 +110,7 @@ export default function ImportGitHubDialog({ onClose }: ImportGitHubDialogProps)
             disabled={submitting}
           />
         </div>
-        <div>
+        <div className="sks-form-row">
           <label>目标名（可选）</label>
           <input
             className="sks-input"

@@ -79,7 +79,7 @@ export default function ProjectRail({ projects, activeId, onSelect, onCreate, on
             onKeyDown={(e) => { if (e.key === "Enter") void handleCreate(); }}
             placeholder="输入 ASIN 新建…"
           />
-          <SheetSelect value={marketplace} onChange={setMarketplace} className="xsel-compact" flags title="选择站点"
+          <SheetSelect value={marketplace} onChange={setMarketplace} className="dsx-input xsel-compact" flags title="选择站点"
             options={marketplaceOptions(["US", "UK", "DE", "JP", "FR", "IT", "ES", "CA", "AU"])} />
           <button className="lst-btn primary" onClick={() => void handleCreate()} disabled={creating || !asin.trim()}>
             {creating ? <Loader2 size={12} className="spin" /> : <Plus size={12} />} 新建
@@ -115,7 +115,8 @@ export default function ProjectRail({ projects, activeId, onSelect, onCreate, on
                   <span>·</span>
                   <span>{relativeTime(p.updated_at)}</span>
                   <button
-                    className="lst-project-del"
+                    className="ac-icon lst-project-del"
+                    type="button" aria-label={`删除项目 ${p.asin}`}
                     title="删除项目"
                     onClick={async (e) => {
                       e.stopPropagation();
@@ -123,7 +124,7 @@ export default function ProjectRail({ projects, activeId, onSelect, onCreate, on
                         await onDelete(p.id);
                       }
                     }}>
-                    <Trash2 size={11} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               </div>

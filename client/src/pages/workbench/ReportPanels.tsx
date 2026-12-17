@@ -187,7 +187,7 @@ export function reportHistoryItems<T extends ReportEntry>({
         <span className={"market-history-mode " + mode}>{mode === "keyword" ? "词" : "ASIN"}</span>
         <span className="market-history-item-query" title={query}>{query}</span>
         {remove && (
-          <button className="market-history-item-del" disabled={locked} title="删除" aria-label="删除"
+          <button type="button" className="ac-icon market-history-item-del" disabled={locked} title="删除" aria-label="删除"
                   onClick={(e) => { e.stopPropagation(); remove(); }}>
             <Icon name="x" size={13} />
           </button>

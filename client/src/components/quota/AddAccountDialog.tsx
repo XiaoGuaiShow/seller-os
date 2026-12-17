@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import AppDialog from "../AppDialog";
 import Icon from "../Icon";
+import { Button } from "../ds";
 import { cancelLogin, finishLogin, pollLogin, startLogin, type AccountsView, type LoginStart } from "../../api/accounts";
 import { errText } from "../../lib/errText";
 
@@ -107,7 +108,7 @@ export default function AddAccountDialog({ provider, label, relogin, onDone, onC
             {step === "starting" ? <p>正在服务器上准备登录链接…</p> : login ? (
               <>
                 <p>先在浏览器里<strong>退出当前登录的 {label} 账号</strong>（或开一个无痕窗口），再用{who}登录。</p>
-                <a className="qp-btn primary acx-open" href={login.url} target="_blank" rel="noreferrer noopener">
+                <a className="dsx-btn primary acx-open" href={login.url} target="_blank" rel="noreferrer noopener">
                   打开登录页<Icon name="external" size={13} />
                 </a>
               </>
@@ -145,15 +146,15 @@ export default function AddAccountDialog({ provider, label, relogin, onDone, onC
         </p>
 
         <div className="acx-foot">
-          <button type="button" className="qp-btn" onClick={onClose}>取消</button>
+          <Button onClick={onClose}>取消</Button>
           {step === "failed" ? (
-            <button type="button" className="qp-btn primary" onClick={() => void begin()}>
+            <Button kind="primary" onClick={() => void begin()}>
               <Icon name="regenerate" size={13} />重新获取登录链接
-            </button>
+            </Button>
           ) : !device && (
-            <button type="button" className="qp-btn primary" disabled={step !== "code" || !code.trim()} onClick={() => void submit()}>
+            <Button kind="primary" disabled={step !== "code" || !code.trim()} onClick={() => void submit()}>
               {step === "submitting" ? <><Icon name="regenerate" size={13} className="qp-spin" />正在登录…</> : "完成"}
-            </button>
+            </Button>
           )}
         </div>
       </div>

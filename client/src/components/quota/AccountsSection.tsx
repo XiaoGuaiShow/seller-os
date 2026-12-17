@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import Icon from "../Icon";
+import { Button } from "../ds";
 import { useConfirm } from "../ConfirmDialog";
 import AddAccountDialog from "./AddAccountDialog";
 import ProviderMark from "./ProviderMark";
@@ -116,10 +117,10 @@ function SyncedAccounts({ items, onSwitched }: { items: QuotaProvider[]; onSwitc
                   <small>{[q.plan, q.account, detail].filter(Boolean).join(" · ")}</small>
                 </span>
                 {q.host_switch ? (
-                  <button type="button" className="qp-btn" disabled={!!pending} onClick={() => void choose(q)}
+                  <Button size="sm" disabled={!!pending} onClick={() => void choose(q)}
                           aria-label={`切换到 ${q.label} ${q.plan || ""}`}>
                     <Icon name="swap" size={13} />{pending === q.id ? "切换中…" : "切换"}
-                  </button>
+                  </Button>
                 ) : current && enabled ? <span className="acx-badge">当前</span> : (
                   <span className="acx-hint">只读</span>
                 )}
@@ -181,11 +182,11 @@ function ProviderAccounts({ p, acc, synced, onHostSwitched, thresholds, onAdd, o
                     <button type="button" className="qp-link muted" onClick={() => setThrEdit(null)}>取消</button>
                   </span>
                 )}
-                <button type="button" className="qp-btn" onClick={() => void acc.refresh()} disabled={!!acc.busy}
+                <Button onClick={() => void acc.refresh()} disabled={!!acc.busy}
                         title="把每个账号的额度都重读一遍（不花额度）">
                   <Icon name="regenerate" size={14} className={acc.busy === "refresh" ? "qp-spin" : ""} />
                   {acc.busy === "refresh" ? "正在读…" : "刷新账号"}
-                </button>
+                </Button>
               </>
             )}
             {p.terminal_hook !== null && view.resume && (
@@ -195,7 +196,7 @@ function ProviderAccounts({ p, acc, synced, onHostSwitched, thresholds, onAdd, o
                 终端会话也续 {p.terminal_hook ? "开" : "关"}
               </button>
             )}
-            <button type="button" className="qp-btn primary" onClick={onAdd}><Icon name="plus" size={14} />{synced.length ? "添加服务端账号" : "添加账号"}</button>
+            <Button kind="primary" onClick={onAdd}><Icon name="plus" size={14} />{synced.length ? "添加服务端账号" : "添加账号"}</Button>
           </div>
         )}
       </div>
@@ -213,9 +214,9 @@ function ProviderAccounts({ p, acc, synced, onHostSwitched, thresholds, onAdd, o
           {suggest && active && (
             <div className="acx-suggest">
               <span>{active.label} 剩 {Math.round(active.usable_left ?? 0)}%，{suggest.label} 还剩 {Math.round(suggest.usable_left ?? 0)}%</span>
-              <button type="button" className="qp-btn primary" disabled={!!acc.busy} onClick={() => void doSwitch(suggest)}>
+              <Button kind="primary" disabled={!!acc.busy} onClick={() => void doSwitch(suggest)}>
                 <Icon name="swap" size={13} />切到 {suggest.label}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -295,10 +296,10 @@ function AccountCard({ p, a, acc, thresholds, suggested, onSwitch, onRelogin }: 
           </span>
         )}
         {a.active ? <span className="acx-badge">当前在用</span> : (
-          <button type="button" className={"qp-btn" + (suggested ? " primary" : "")} disabled={!!acc.busy || needLogin}
+          <Button size="sm" kind={suggested ? "primary" : "secondary"} disabled={!!acc.busy || needLogin}
                   onClick={onSwitch} title={needLogin ? "这个账号的登录失效了，先重新登录" : `切到 ${a.label}`}>
             {switching ? <><Icon name="regenerate" size={13} className="qp-spin" />切换中…</> : <><Icon name="swap" size={13} />切换</>}
-          </button>
+          </Button>
         )}
       </div>
 

@@ -12,7 +12,7 @@ import { fmtMoney } from "../lingxingCurrency";
 import LingXingGate from "./LingXingGate";
 import TrendChart from "../../../components/TrendChart";
 import {
-  Button, Card, Delta as DsDelta, EmptyState, InfoTip, InsightCard, Meter, Notice, Pill, Segmented, Select, Skeleton, StatGroup, TableScroll,
+  Button, Card, RowToggle, Delta as DsDelta, EmptyState, InfoTip, InsightCard, Meter, Notice, Pill, Segmented, Select, Skeleton, StatGroup, TableScroll,
   type InsightTone, type MetricItem,
 } from "../../../components/ds";
 import Flag from "../../../components/Flag";
@@ -94,10 +94,8 @@ function CampaignRow({ c, showTools, cached, onAdjust, onHourly }: {
       <tr className={"ads-row" + (open ? " open" : "")}>
         <td>
           <div className="ads-camp">
-            <button className={"ads-toggle" + (open ? " open" : "")} onClick={() => setOpen(o => !o)}
-                    aria-label={open ? "收起" : "展开"} aria-expanded={open}>
-              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            </button>
+            <RowToggle className="ads-toggle" expanded={open} onClick={() => setOpen(o => !o)}
+                       aria-label={open ? "收起" : "展开"} />
             <div className="ads-camp-text">
               <span className="ads-camp-name" title={c.name}>{c.name}</span>
               <span className="ads-camp-sub">

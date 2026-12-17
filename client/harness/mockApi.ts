@@ -1438,6 +1438,17 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     { path: "amazon/policy/vat.md", name: "VAT 税务", category: "policy", size: 4096, mtime: 1755320000, summary: "欧洲站 VAT 申报" },
     { path: "amazon/policy/eu-vat-jct-registration-and-filing-checklist.md", name: "欧盟 VAT / 日本 JCT 注册与申报核对清单", category: "policy", size: 6144, mtime: 1755321000, summary: "跨站点税务注册与申报" },
   ] }],
+  // 页面会自动打开列表第一项。详情需要回传 path，企业知识的筛选器需要 items 和 history。
+  ["/brain/file?", (url) => {
+    const path = new URL(url, location.origin).searchParams.get("path") ?? "";
+    const content = "# 验证台知识卡\n\n查看适用站点与操作记录。";
+    return { path, content, size: new TextEncoder().encode(content).length };
+  }],
+  ["/brain/company", {
+    configured: false, repo: "", history: [],
+    items: [{ number: "DEMO-01", title: "验证台库存看板使用说明", category: "库存", scope: "模拟店铺",
+      revision: 1, url: "", commit: "demo", path: "company.demo-01", time: "2026-01-01T00:00:00Z" }],
+  }],
   ["/brain/uploads", { uploads: [] }],
   // 与 brain_chat_service.chat_model_status 同形：home = 由知识库的家答，label 给人看
   ["/brain/chat/status", { configured: true, home: true, label: "SellerAgent 内置知识库", provider: "ivyea-agent",
