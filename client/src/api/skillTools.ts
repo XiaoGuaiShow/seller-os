@@ -1,8 +1,11 @@
 /* Skill Tools API client */
 import { api } from "./client";
-import type { SseEvent } from "./deepAnalysis";
-export type { SseEvent } from "./deepAnalysis";
-import { consumeSSE } from "./deepAnalysis";
+import { consumeSSE, type SseEvent as BaseEvent } from "./deepAnalysis";
+
+// Agent 在 done 时返回完整正文，纯文本技能仍使用逐段输出。
+export type SseEvent =
+  | Exclude<BaseEvent, { type: "done" }>
+  | (Extract<BaseEvent, { type: "done" }> & { text?: string; run_id?: string | null });
 
 export interface SkillToolMeta {
   name: string;

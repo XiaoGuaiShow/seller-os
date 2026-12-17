@@ -7,9 +7,10 @@ Endpoints:
 from __future__ import annotations
 
 import asyncio
-import logging
 import contextlib
+import logging
 import re
+import threading
 import time
 from typing import Any, AsyncGenerator
 from pydantic import BaseModel, Field
@@ -304,55 +305,52 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
         await asyncio.to_thread(_prepare_marketing_task, payload, skill_name, skill_body, str(params.get("task") or ""))
 
     loop = asyncio.get_running_loop()
-    queue: "asyncio.Queue[tuple[str, str] | None]" = asyncio.Queue()
+    queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+    stopped = threading.Event()
+
+    def send(kind: str, text: str) -> None:
+        if not stopped.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, (kind, text))
 
     def _pump() -> None:
         """在线程里消费阻塞式 SSE，把事件搬进 asyncio 队列。"""
         try:
             for event, data in agent_svc.chat_stream_events(payload):
+                if stopped.is_set():
+                    return
+                data = data or {}
                 if event == "token":
-                    text = str((data or {}).get("text") or "")
+                    text = str(data.get("text") or "")
                     if text:
-                        loop.call_soon_threadsafe(queue.put_nowait, ("ivyea-agent", text))
-                elif event == "error":
-                    detail = str((data or {}).get("detail") or (data or {}).get("error") or "执行失败")
-                    loop.call_soon_threadsafe(queue.put_nowait, ("error", detail))
-                    break
+                        send("ivyea-agent", text)
+                elif event == "cancelled" or (event == "final" and data.get("cancelled")):
+                    send("error", "技能执行已取消，未生成完整结果")
+                    return
+                elif event == "error" or (event == "final" and data.get("ok", True) is not True):
+                    send("error", str(data.get("detail") or data.get("error") or "执行失败"))
+                    return
                 elif event == "final":
-                    # final.text 是规范化后的完整答案。流式已经把正文吐过一遍，
-                    # 这里只在一个字都没吐出来时兜底（例如引证门把正文压到了收尾）。
-                    loop.call_soon_threadsafe(queue.put_nowait, ("__final__", str((data or {}).get("text") or "")))
+                    # token 可能跨多轮工具调用。最终正文含收尾时补齐的知识引用。
+                    text = data.get("text")
+                    if isinstance(text, str) and text.strip():
+                        send("__final__", text)
+                    else:
+                        send("error", "技能未返回有效的最终答案")
+                    return
+            send("error", "技能执行中断，未收到最终答案")
         except Exception as exc:  # noqa: BLE001
-            loop.call_soon_threadsafe(queue.put_nowait, ("error", f"SellerAgent 执行失败：{exc}"))
-        finally:
-            loop.call_soon_threadsafe(queue.put_nowait, None)
+            send("error", f"SellerAgent 执行失败：{exc}")
 
     task = loop.run_in_executor(None, _pump)
-    streamed = False
-    final_text = ""
     try:
         while True:
             item = await queue.get()
-            if item is None:
-                break
-            kind, text = item
-            if kind == "__final__":
-                final_text = text
-                continue
-            if kind == "error":
-                yield ("error", text)
+            yield item
+            if item[0] in ("__final__", "error"):
                 return
-            streamed = True
-            yield (kind, text)
     finally:
-        with contextlib.suppress(Exception):
-            await task
-
-    if not streamed:
-        if final_text.strip():
-            yield ("ivyea-agent", final_text)
-        else:
-            yield ("error", "技能执行无输出（模型未产出内容，可稍后重试）")
+        stopped.set()
+        task.cancel()
 
 
 def _fill_params(body: str, params: dict) -> str:
@@ -573,6 +571,7 @@ def run_events(skill_name: str, params: dict, user: str) -> AsyncGenerator[dict,
     async def events() -> AsyncGenerator[dict, None]:
         start = time.time()
         chunks: list[str] = []
+        final_text: str | None = None
         provider_used = ""
         err: str | None = None
         yield {"type": "phase", "phase": "executing"}
@@ -583,44 +582,45 @@ def run_events(skill_name: str, params: dict, user: str) -> AsyncGenerator[dict,
                 gen = _run_skill_agent(detail.name, params, detail.content_body,
                                        agent_skills.skill_dir(detail.name))
 
-            async for prov, chunk in gen:
-                if prov == "error":
-                    err = chunk
-                    yield {"type": "error", "detail": chunk}
-                    break
-                provider_used = prov
-                chunks.append(chunk)
-                yield {"type": "token", "text": chunk, "provider": prov}
-
-            elapsed = round(time.time() - start, 1)
-            output = "".join(chunks)
-            status = "error" if err else ("done" if output.strip() else "empty")
-
-            run_id = None
-            try:
-                rec = skill_runs.record_run(
-                    skill_name=detail.name, user=user, params=params,
-                    output=output, provider=provider_used or (runtime or "ivyea-agent"),
-                    runtime=runtime or "mcp", status=status,
-                    started_at=start, elapsed_s=elapsed, error=err,
-                )
-                run_id = rec["id"]
-            except Exception:
-                logger.debug("skill_runs.record_run 失败（旁路，已忽略）", exc_info=True)
-
-            if not err:
-                yield {"type": "done", "provider": provider_used or "ivyea-agent", "elapsed_s": elapsed, "run_id": run_id}
+            async with contextlib.aclosing(gen):
+                async for prov, chunk in gen:
+                    if prov == "error":
+                        err = chunk or "执行失败"
+                        break
+                    if runtime != "llm-only" and prov == "__final__":
+                        final_text = chunk
+                        break
+                    provider_used = prov
+                    if runtime == "llm-only":
+                        chunks.append(chunk)
+                    yield {"type": "token", "text": chunk, "provider": prov}
         except Exception as exc:
-            yield {"type": "error", "detail": str(exc)}
-            try:
-                skill_runs.record_run(
-                    skill_name=detail.name, user=user, params=params,
-                    output="".join(chunks), provider=provider_used or (runtime or "ivyea-agent"),
-                    runtime=runtime or "mcp", status="error",
-                    started_at=start, elapsed_s=round(time.time() - start, 1),
-                    error=str(exc),
-                )
-            except Exception:
-                logger.debug("skill_runs.record_run 失败（旁路，已忽略）", exc_info=True)
+            err = str(exc) or "执行失败"
+
+        # 纯文本技能只有增量。Agent 的增量只用于预览，页面和历史共用同一份最终正文。
+        if runtime != "llm-only" and final_text is None and not err:
+            err = "技能执行中断，未收到最终答案"
+        output = "".join(chunks) if runtime == "llm-only" else (final_text or "")
+        elapsed = round(time.time() - start, 1)
+        status = "error" if err else ("done" if output.strip() else "empty")
+        run_id = None
+        try:
+            rec = skill_runs.record_run(
+                skill_name=detail.name, user=user, params=params,
+                output=output, provider=provider_used or (runtime or "ivyea-agent"),
+                runtime=runtime or "mcp", status=status,
+                started_at=start, elapsed_s=elapsed, error=err,
+            )
+            run_id = rec["id"]
+        except Exception:
+            logger.debug("skill_runs.record_run 失败（旁路，已忽略）", exc_info=True)
+
+        if err:
+            yield {"type": "error", "detail": err}
+            return
+        done = {"type": "done", "provider": provider_used or "ivyea-agent", "elapsed_s": elapsed, "run_id": run_id}
+        if final_text is not None:
+            done["text"] = final_text
+        yield done
 
     return events()
