@@ -247,9 +247,8 @@ export default function Market() {
       ? { ...x, status: j.status, verdict: j.verdict, spent: j.spent, finished_at: j.finished_at, steps: j.steps } : x)));
   };
 
-  // Save when a report finishes
   useEffect(() => {
-    if (phase !== "done" || !report) return;
+    if (!stream.shouldSave) return;
     const ts = Date.now();
     const apiEntry: HistoryEntry = {
       id: ts.toString(),
@@ -260,7 +259,7 @@ export default function Market() {
     saveHistoryEntry(apiEntry).catch(() => {});
     setHistory((prev) => [toLocal(apiEntry), ...prev].slice(0, 60));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [stream.shouldSave]);
 
   const handleLoadHistory = (entry: LocalHistoryEntry) => {
     setJobId(null);
