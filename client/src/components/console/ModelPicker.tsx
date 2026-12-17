@@ -12,16 +12,13 @@
  * 要滚十几屏。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { onAgentChanged } from "../../lib/agentEvents";
+import { catalogNote, useModelCatalog } from "../../hooks/useModelCatalog";
 import Icon from "../Icon";
 import Pop from "../Pop";
 import {
-  ivyeaModelProviders,
-  ivyeaProviderModels,
   providerKeyReady,
   type IvyeaProvider,
 } from "../../api/ivyeaAgentAdmin";
-import { errText } from "../../lib/errText";
 
 /** `provider:model`。agent 的 models.by_id 认这个形态。 */
 export function modelId(provider: string, model: string): string {
@@ -42,17 +39,6 @@ type Row = {
   ready: boolean;
   keyEnv: string;
 };
-
-/**
- * provider 清单每次开面板都拉一遍太浪费（23 家 + 能力矩阵），进程内存一份。
- *
- * 但**不能一直用**：用户在这个面板里看到"未配置密钥"，点过去填好 key 再回来，
- * 缓存还说没配 —— 那是个死胡同。所以带一分钟保质期，过期就在后台重取（列表照旧
- * 先用旧的渲染，不闪一下空白）。
- */
-let providerCache: IvyeaProvider[] | null = null;
-let providerCacheAt = 0;
-const PROVIDER_TTL_MS = 60_000;
 
 function keyEnvOf(row: IvyeaProvider): string {
   const s = String(row.key_status || "");
@@ -92,13 +78,7 @@ export default function ModelPicker({
   lockedHint?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [providers, setProviders] = useState<IvyeaProvider[]>(providerCache || []);
-  const [loading, setLoading] = useState(false);
-  const [loadErr, setLoadErr] = useState("");
-  /** 某家 provider 现拉到的实时清单，覆盖内置那份。 */
-  const [live, setLive] = useState<Record<string, string[]>>({});
-  const [refreshing, setRefreshing] = useState("");
-  const [refreshError, setRefreshError] = useState<{ pid: string; message: string } | null>(null);
+  const { providers, loading, error: loadErr, refreshing, refreshed, load } = useModelCatalog(open);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   /** 「设为默认」的二次确认：全局的事不该点一下就生效。 */
@@ -109,81 +89,15 @@ export default function ModelPicker({
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-
   // `/model` 命令：外部信号打开面板。
   useEffect(() => {
     if (openSignal > 0) setOpen(true);
   }, [openSignal]);
 
-  // ── provider 清单 ────────────────────────────────────────────────────────
-  /*
-   * **别把 loading 放进 effect 的依赖里，也别用 alive 标志守回调。**
-   * 曾经这么写过，结果是面板永远停在"正在取模型清单…"：
-   *   effect 里 setLoading(true) → 依赖变了 → React 先跑 cleanup（alive=false）
-   *   → 请求回来时 setProviders / setLoading(false) 全被那个标志挡掉。
-   * 假后端在微任务里就 resolve，抢在重渲染前面，所以验证台一路绿灯；真实网络
-   * 有几十毫秒延迟，顺序反过来就死锁。取数据放事件驱动的函数里，用 ref 防重入。
-   */
-  const fetchingRef = useRef(false);
-
-  const loadProviders = useCallback(async (force: boolean) => {
-    if (fetchingRef.current) return;
-    const fresh = !!providerCache && Date.now() - providerCacheAt < PROVIDER_TTL_MS;
-    if (!force && fresh) return;
-    fetchingRef.current = true;
-    setLoading(true);
-    setLoadErr("");
-    try {
-      const d = await ivyeaModelProviders();
-      const rows = d?.providers || [];
-      providerCache = rows;
-      providerCacheAt = Date.now();
-      setProviders(rows);
-    } catch (e: any) {
-      // 已经有一份（哪怕过期）就别把错误摆出来：列表照常能用，
-      // 弹一句"取模型清单失败"只会让人以为面板坏了。
-      if (!providerCache?.length) setLoadErr(errText(e, "取模型清单失败"));
-    } finally {
-      fetchingRef.current = false;
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (open) void loadProviders(false);
-  }, [open, loadProviders]);
-  useEffect(() => onAgentChanged(() => {
-    providerCache = null;
-    setLive({});
-    setProviders([]);
-    if (open) void loadProviders(true);
-  }), [open, loadProviders]);
-
   useEffect(() => {
     if (open) setTimeout(() => (inputRef.current || listRef.current)?.focus(), 30);
     else { setQuery(""); setActive(0); setConfirmDefault(""); }
   }, [open]);
-
-  const refreshProvider = async (pid: string) => {
-    if (refreshing) return;
-    setRefreshing(pid);
-    setRefreshError(null);
-    try {
-      const { ok, catalog } = await ivyeaProviderModels(pid, true);
-      // 旧版 agent 取不到实时数据也会把内置或缓存清单标成 ok。
-      if (!ok || !catalog?.ok || catalog.source !== "live" || !catalog.models?.length) {
-        setRefreshError({ pid, message: "未获取到实时模型清单" });
-        return;
-      }
-      setLive((m) => ({ ...m, [pid]: catalog.models }));
-      setQuery("");
-      setActive(0);
-    } catch (e) {
-      setRefreshError({ pid, message: errText(e, "刷新失败") });
-    } finally {
-      setRefreshing("");
-    }
-  };
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -196,7 +110,7 @@ export default function ModelPicker({
         if (!q || plabel.toLowerCase().includes(q) || p.id.includes(q)) notReady.push(p);
         continue;
       }
-      const models = live[p.id] || p.models || [];
+      const models = p.models || [];
       const rows: Row[] = models
         .map((m) => ({
           id: modelId(p.id, m), provider: p.id, providerLabel: plabel,
@@ -206,7 +120,7 @@ export default function ModelPicker({
       if (rows.length || (!q && models.length === 0)) ready.push({ p, rows });
     }
     return { ready, notReady };
-  }, [providers, live, query]);
+  }, [providers, query]);
 
   /** 扁平化后的可选行，供上下键走位。 */
   const flat = useMemo(() => groups.ready.flatMap((g) => g.rows), [groups]);
@@ -283,21 +197,23 @@ export default function ModelPicker({
             </button>
           )}
           {loading && providers.length === 0 && <div className="pop-note">正在取模型清单…</div>}
-          {!loading && loadErr && <div className="pop-note bad">{loadErr}</div>}
+          {!loading && loadErr && <div className="pop-note bad" role="alert">{loadErr} <button type="button" onClick={() => void load()}>重试</button></div>}
           {groups.ready.map((g) => (
             <div key={g.p.id} className="pop-group">
               <div className="pop-hd">
                 <span>{g.p.label || g.p.id}</span>
                 <button type="button" title="从当前连接获取实时清单" aria-label={`刷新 ${g.p.label || g.p.id} 模型清单`} disabled={!!refreshing}
-                        className={refreshing === g.p.id ? "spin" : ""} onClick={() => void refreshProvider(g.p.id)}>
+                        className={refreshing === g.p.id ? "spin" : ""} onClick={() => { setQuery(""); setActive(0); void load(g.p); }}>
                   <Icon name="regenerate" size={13} />
                   {refreshing === g.p.id ? "刷新中…" : "刷新"}
                 </button>
               </div>
-              {refreshError?.pid === g.p.id ? (
-                <div className="pop-note bad" role="alert">{refreshError.message}，已保留原清单</div>
-              ) : refreshing !== g.p.id && live[g.p.id] ? (
-                <div className="pop-note" role="status">已刷新 · {live[g.p.id].length} 个模型</div>
+              {g.p.catalog_source ? (
+                <div className={"pop-note" + (g.p.catalog_warning ? " bad" : "")} role={g.p.catalog_warning ? "alert" : "status"}>
+                  {catalogNote(g.p)}
+                </div>
+              ) : refreshed === g.p.id ? (
+                <div className="pop-note" role="status">已刷新 · {g.p.models?.length} 个模型</div>
               ) : !g.rows.length && !refreshing && <div className="pop-note">点击刷新获取模型清单</div>}
               {g.rows.map((r) => {
                 const idx = flat.indexOf(r);
@@ -320,7 +236,8 @@ export default function ModelPicker({
           </button>
           {value && onSetDefault && (
             <button type="button" className={"pop-act" + (confirmDefault === value ? " sure" : "")} onClick={() => void doSetDefault()}
-                    disabled={savingDefault || !!(chosenProvider && !providerKeyReady(String(chosenProvider.key_status || "")))}
+                    disabled={savingDefault || !chosenProvider || !providerKeyReady(String(chosenProvider.key_status || ""))
+                      || !!(chosenProvider.catalog_source && !chosenProvider.models?.includes(chosen?.model || ""))}
                     title="把它设成主脑：对所有人和定时任务生效">
               {savingDefault ? "保存中…" : confirmDefault === value ? "确定？全局生效" : "设为主脑"}
             </button>

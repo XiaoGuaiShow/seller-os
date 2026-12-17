@@ -621,8 +621,8 @@ def agent_mcp_delete(name: str, _admin: str = Depends(require_admin)) -> dict[st
 
 
 @router.get("/model/providers")
-def model_providers() -> dict[str, Any]:
-    return _call(svc.model_providers)
+def model_providers(refresh: str = "") -> dict[str, Any]:
+    return _call(svc.model_providers, refresh) if refresh else _call(svc.model_providers)
 
 
 @router.get("/model/providers/{provider_id}/models")

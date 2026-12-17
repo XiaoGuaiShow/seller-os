@@ -10,8 +10,9 @@ import re
 import shutil
 import socket
 import subprocess
-import tempfile
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -573,19 +574,119 @@ def skills_search(query: str, limit: int = 8) -> dict[str, Any]:
     return request_json("GET", f"/v1/skills/search?q={safe_q}&limit={safe_limit}")
 
 
-def model_providers() -> dict[str, Any]:
+_CODEX_ID = "openai-codex"
+_CATALOG_TTL = 15 * 60
+_CATALOG_LOCK = threading.Lock()
+
+
+class _CatalogLoginError(IvyeaAgentError):
+    """授权不可确认时不能沿用上次清单。"""
+
+
+def _catalog_scope() -> str:
+    """登录文件版本只取文件元数据，不读登录内容。换号、续期或更改服务地址都会失效。"""
+    if not is_loopback():
+        return ""
+    try:
+        from ivyea_agent import config, oauth_auth
+        data_dir = request_json("GET", "/health", timeout=2.0).get("data_dir")
+        if not data_dir or Path(data_dir).resolve() != Path(config.IVYEA_DIR).resolve():
+            return ""
+        st = oauth_auth.auth_path().stat()
+        generation = (base_url(), data_dir, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns)
+        return hashlib.sha256(repr(generation).encode()).hexdigest()
+    except (ImportError, AttributeError, OSError, IvyeaAgentError):
+        return ""
+
+
+def _catalog_path() -> Path:
+    return Path(ops_settings.data_dir) / "cache" / "seller-agent-codex-models.json"
+
+
+def _last_catalog(scope: str) -> tuple[list[str], float]:
+    if scope:
+        try:
+            data = json.loads(_catalog_path().read_bytes())
+            models = data["models"]
+            age = time.time() - float(data["at"])
+            if (data["scope"] == scope and 0 <= age and isinstance(models, list)
+                    and all(isinstance(m, str) and m for m in models)):
+                return models, age
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
+    return [], 0
+
+
+def _save_catalog(scope: str, models: list[str]) -> None:
+    dest = _catalog_path()
+    dest.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, mode="w", delete=False) as f:
+        json.dump({"scope": scope, "at": time.time(), "models": models}, f)
+    try:
+        os.replace(f.name, dest)
+    finally:
+        Path(f.name).unlink(missing_ok=True)
+
+
+def _subscription_models(force: bool) -> tuple[list[str], str, str]:
+    # 三个入口共用，避免并发打开时重复查询。响应里的内置候选绝不写入缓存。
+    with _CATALOG_LOCK:
+        scope = _catalog_scope()
+        previous, age = _last_catalog(scope)
+        if previous and age < _CATALOG_TTL and not force and _catalog_scope() == scope:
+            return previous, "cache", ""
+        try:
+            result = provider_models(_CODEX_ID, refresh=True)
+            catalog = result.get("catalog") or {}
+            models = catalog.get("models")
+            if (not result.get("ok") or not catalog.get("ok") or catalog.get("source") != "live"
+                    or not isinstance(models, list) or not models
+                    or not all(isinstance(m, str) and m for m in models)):
+                raise IvyeaAgentError("没有取得实时目录")
+        except _CatalogLoginError:
+            try:
+                _catalog_path().unlink(missing_ok=True)
+            except OSError:
+                pass
+            return [], "unavailable", "无法确认订阅授权，请检查服务端登录。"
+        except IvyeaAgentError:
+            if previous and _catalog_scope() == scope:
+                return previous, "stale", "刷新失败，正在显示当前登录上次获取的模型。"
+            return [], "unavailable", "暂时无法获取订阅模型，请检查连接后刷新。"
+        if scope != _catalog_scope():
+            return [], "unavailable", "登录状态已变化，请刷新模型列表。"
+        models = list(dict.fromkeys(models))
+        if scope:
+            try:
+                _save_catalog(scope, models)
+            except OSError:
+                return models, "live", "已获取实时模型，但未能保存缓存。"
+        return models, "live", ""
+
+
+def model_providers(refresh: str = "") -> dict[str, Any]:
     result = request_json("GET", "/v1/model/providers")
     try:
         active = request_json("GET", "/health", timeout=2.0).get("model") or {}
     except IvyeaAgentError:
-        return result
+        active = {}
     current = str(active.get("model") or "")
     for row in result.get("providers") or []:
+        managed = row.get("id") == _CODEX_ID
+        if managed:
+            if row.get("key_status") in {"authenticated", "authenticated+refresh", "expired+refresh", "valid"}:
+                names, source, warning = _subscription_models(force=refresh == _CODEX_ID)
+            else:
+                names, source, warning = [], "unavailable", "请先登录服务端订阅。"
+            row.update(models=names, model_count=len(names), catalog_source=source, catalog_warning=warning)
+            if row.get("default_model") not in names:
+                row["default_model"] = ""
         if current and row.get("id") == active.get("provider"):
             result["active"] = {"provider": row["id"], "label": row.get("label"), "model": current}
-            row["models"] = list(dict.fromkeys([current, *(row.get("models") or [])]))
-            row["model_count"] = len(row["models"])
             row["current_model"] = current
+            if not managed:
+                row["models"] = list(dict.fromkeys([current, *(row.get("models") or [])]))
+                row["model_count"] = len(row["models"])
     return result
 
 
@@ -614,10 +715,10 @@ def _live_codex_models() -> list[str]:
 
         data_dir = request_json("GET", "/health", timeout=2.0).get("data_dir")
         if not data_dir or Path(data_dir).resolve() != Path(config.IVYEA_DIR).resolve():
-            raise IvyeaAgentError("无法确认工作台的 Codex 登录目录")
+            raise _CatalogLoginError("无法确认工作台的 Codex 登录目录")
         token = oauth_auth.get_token("openai-codex")
         if not token:
-            raise IvyeaAgentError("请先在工作台登录 OpenAI Codex OAuth")
+            raise _CatalogLoginError("请先在工作台登录 OpenAI Codex OAuth")
         provider = CodexProvider(token, "", "https://chatgpt.com/backend-api/codex")
         # Codex 的 models 端点按客户端协议版本返回清单。固定官方地址，不跟随重定向。
         response = httpx.get(
@@ -626,7 +727,7 @@ def _live_codex_models() -> list[str]:
             follow_redirects=False, timeout=8.0,
         )
         if response.status_code in (401, 403):
-            raise IvyeaAgentError("Codex 拒绝访问，请检查工作台登录状态和账号权限")
+            raise _CatalogLoginError("Codex 拒绝访问，请检查工作台登录状态和账号权限")
         if response.status_code != 200:
             raise IvyeaAgentError(f"Codex 清单请求失败（HTTP {response.status_code}）")
         models = _codex_models(response.json())
