@@ -319,6 +319,15 @@ const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx",
 // ?bi=cny 模拟保存过人民币的旧安装。切换设置不会改写已入仓的样本。
 const sampleCurrency = new URLSearchParams(location.search).get("bi") === "cny" ? "CNY" : "USD";
 let biCurrency = sampleCurrency;
+// ?bi=progress&done=4 模拟后台从最近一天起逐店入库。改地址参数即可推进批次，无需重载页面。
+function biBatch() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("bi") !== "progress") return null;
+  const done = Number(params.get("done") || 0);
+  const failed = params.has("failed") ? [[102, new Date(now - 86400000).toISOString().slice(0, 10)]] : [];
+  return { running: done < 60, done, total: 60, started_at: now / 1000 - 120,
+    finished_at: done === 60 ? now / 1000 - failed.length : 0, trigger: "scheduled", failed, last_error: failed.length ? "超时" : "" };
+}
 function missingCurrency() {
   return { available: 0, total: 1, complete: 0, comparable: false, previous_gaps: [],
     days: [{ sid: 101, state: "other_currency", currency: sampleCurrency }],
@@ -1988,7 +1997,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
             hint: "AppId / AppSecret 不对或已在领星后台被重置：到领星开放平台核对后，在「领星工具 → 配置」重新填写。" }
         : { ok: true, error: "", checked_at: now / 1000, hint: "" },
       currency: biCurrency, backfill_days: 90,
-      progress: { running: false, done: 0, total: 0, started_at: 0, finished_at: 0, last_error: "", trigger: "" },
+      progress: biBatch() ?? { running: false, done: 0, total: 0, started_at: 0, finished_at: 0, last_error: "", trigger: "" },
       coverage: empty ? { stores: [], rows: 0, currency: biCurrency, last_error: null } : {
         stores: [{ sid: 101, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 },
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
@@ -2029,6 +2038,26 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     });
     const prevSeries = Array.from({ length: 30 }, (_, i) => ({ ...mk(8200 + Math.cos(i / 5) * 900), day: day(60 - i), complete: true, synced_stores: 2 }));
     const sum = (arr: any[]) => mk(arr.reduce((s, d) => s + d.amount, 0));
+    const batch = biBatch();
+    if (batch) {
+      if (new URLSearchParams(location.search).has("interrupted")) {
+        throw Object.assign(new Error("Network Error"), { isAxiosError: true, code: "ERR_NETWORK" });
+      }
+      const days = series.flatMap((d, i) => [101, 102].map((sid, j) => {
+        const failed = batch.failed.some(([s, date]) => sid === s && d.day === date);
+        const state = failed ? "failed" : (29 - i) * 2 + j < batch.done ? "complete" : "missing";
+        return { sid, day: d.day, state, currency: biCurrency };
+      }));
+      const daily = series.map((d) => {
+        const n = days.filter((r) => r.day === d.day && r.state === "complete").length;
+        return { ...mk(d.amount * n / 2), day: d.day, complete: n === 2, synced_stores: n };
+      });
+      const complete = days.filter((r) => r.state === "complete").length;
+      return { start: day(30), end: day(1), currency: biCurrency, totals: sum(daily), series: daily, stores: [],
+        complete_days: daily.filter((d) => d.complete).length, days: 30,
+        coverage: { days, total: days.length, complete, available: complete, comparable: false,
+          previous_gaps: [], reason: complete < days.length ? "仅展示已同步数据" : "" } };
+    }
     const store = (sid: number, name: string, share: number, prevShare: number) => ({
       ...mk(series.reduce((s, d) => s + d.amount, 0) * share), sid, store: name, country: "",
       amount_prev: prevSeries.reduce((s, d) => s + d.amount, 0) * prevShare,
