@@ -16,6 +16,7 @@ import "./styles/selection.css";
 import "./styles/insight.css";
 import "./styles/refine.css";
 import "./styles/browser-tabs.css";
+import "./styles/dialogs.css";
 import "./widgets";
 
 document.title = BRAND.title;

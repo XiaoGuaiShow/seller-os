@@ -1,3 +1,4 @@
+import { useConfirm } from "../../../components/ConfirmDialog";
 import { useCallback, useEffect, useState } from "react";
 import {
   listDataSources, saveDataSource, deleteDataSource, probeDataSource, testDataSource,
@@ -136,6 +137,7 @@ function detail(e: unknown, fallback = "操作失败"): string {
 }
 
 export default function CustomDataSources() {
+  const confirm = useConfirm();
   const [sources, setSources] = useState<CustomDataSource[]>([]);
   const [draft, setDraft] = useState<CustomDataSource | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,7 +156,7 @@ export default function CustomDataSources() {
   useEffect(() => { void refresh(); }, []);
 
   const remove = async (id: string) => {
-    if (!window.confirm(`删除数据源「${id}」？已经用它记录的历史数据不会被删除，但会失去来源。`)) return;
+    if (!await confirm({ title: "删除数据源", message: `删除数据源「${id}」？已经用它记录的历史数据不会被删除，但会失去来源。`, confirmText: "删除", danger: true })) return;
     setBusy(true);
     try { await deleteDataSource(id); await refresh(); if (draft?.id === id) setDraft(null); }
     finally { setBusy(false); }
@@ -228,6 +230,7 @@ function Editor({ value, onChange, onSaved, onCancel }: {
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const confirm = useConfirm();
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [report, setReport] = useState<AutoReport | null>(null);
   const [autoBusy, setAutoBusy] = useState(false);
@@ -337,7 +340,7 @@ function Editor({ value, onChange, onSaved, onCancel }: {
   };
 
   const logout = async () => {
-    if (!window.confirm("退出登录？之后用到这个数据源的板块会取不到数，重新登录即可恢复。")) return;
+    if (!await confirm({ title: "退出登录", message: "退出登录？之后用到这个数据源的板块会取不到数，重新登录即可恢复。", confirmText: "退出", danger: true })) return;
     await oauthLogout(value.url.trim());
     await loadOauth();
   };

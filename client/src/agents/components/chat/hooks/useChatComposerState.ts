@@ -1,3 +1,4 @@
+import { useConfirm } from '../../../../lib/dialogs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ChangeEvent,
@@ -202,6 +203,7 @@ export function useChatComposerState({
   setIsUserScrolledUp,
   setPendingPermissionRequests,
 }: UseChatComposerStateArgs) {
+  const confirm = useConfirm();
   const [input, setInput] = useState(() => {
     if (typeof window !== 'undefined' && selectedProject) {
       // Draft inputs are keyed by the DB projectId so per-project drafts
@@ -297,9 +299,10 @@ export function useChatComposerState({
     const { content, hasBashCommands } = result;
 
     if (hasBashCommands) {
-      const confirmed = window.confirm(
-        'This command contains bash commands that will be executed. Do you want to proceed?',
-      );
+      const confirmed = await confirm({
+        title: '确认执行命令', danger: true,
+        message: 'This command contains bash commands that will be executed. Do you want to proceed?',
+      });
       if (!confirmed) {
         addMessage({
           type: 'assistant',
@@ -320,7 +323,7 @@ export function useChatComposerState({
         handleSubmitRef.current(createFakeSubmitEvent());
       }
     }, 0);
-  }, [addMessage]);
+  }, [addMessage, confirm]);
 
   const executeCommand = useCallback(
     async (command: SlashCommand, rawInput?: string) => {

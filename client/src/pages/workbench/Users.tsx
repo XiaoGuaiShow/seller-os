@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import AppDialog from "../../components/AppDialog";
+import { useDialogs } from "../../components/ConfirmDialog";
 import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill } from "../../components/ds";
 import { useEffect, useState } from "react";
 import SheetSelect from "../../components/SheetSelect";
@@ -17,6 +20,7 @@ const STATUS_LABEL: Record<string, string> = {
  * 独立的 /users 路由保留给老链接。
  */
 export default function Users({ embedded = false }: { embedded?: boolean } = {}) {
+  const { confirm, prompt, notify } = useDialogs();
   const { role } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,13 +55,13 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
     load();
   };
   const resetPw = async (u: ManagedUser) => {
-    const pw = window.prompt(`为 ${u.email} 设置新密码（至少 8 位）`);
+    const pw = await prompt({ title: "重置密码", message: `为 ${u.email} 设置新密码（至少 8 位）`, password: true });
     if (!pw) return;
-    try { await adminResetUserPassword(u.id, pw); alert("已重置"); }
-    catch (e: any) { alert(errText(e, "重置失败")); }
+    try { await adminResetUserPassword(u.id, pw); notify("已重置"); }
+    catch (e: any) { notify(errText(e, "重置失败")); }
   };
   const del = async (u: ManagedUser) => {
-    if (!window.confirm(`删除用户 ${u.email}？其数据也将无法访问。`)) return;
+    if (!await confirm({ title: "删除用户", message: `删除用户 ${u.email}？其数据也将无法访问。`, confirmText: "删除", danger: true })) return;
     await adminDeleteUser(u.id).catch(() => {});
     load();
   };
@@ -82,7 +86,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
       setEditing(null);
       load();
     } catch (e: any) {
-      alert(errText(e, "保存失败"));
+      notify(errText(e, "保存失败"));
     } finally {
       setSaving(false);
     }
@@ -157,16 +161,9 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
         </section>
       )}
 
-      {editing && catalog && (
-        <div
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 1000, display: "grid", placeItems: "center" }}
-          onClick={() => !saving && setEditing(null)}
-        >
-          <div
-            style={{ background: "var(--bg, #fff)", border: "1px solid var(--b, #ddd)", borderRadius: 8, padding: 24, width: 460, maxWidth: "92vw", maxHeight: "86vh", overflow: "auto" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ fontWeight: 700, fontSize: "var(--fs-15)", marginBottom: 4 }}>授权板块</div>
+      {editing && catalog && createPortal(
+        <AppDialog title="授权板块" width={500} dismissible={!saving} onClose={() => setEditing(null)}>
+          <div className="permission-body">
             <div style={{ fontSize: "var(--fs-12)", color: "var(--t3)", marginBottom: 16 }}>{editing.email}</div>
 
             <div style={{ marginBottom: 14 }}>
@@ -180,7 +177,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
             </div>
 
             <div style={{ fontSize: "var(--fs-12)", color: "var(--t2)", marginBottom: 8 }}>可访问板块（基础板块默认全员可用，这里只授权更高权限板块）</div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 18 }}>
+            <div className="permission-grid">
               {catalog.modules.map((m) => (
                 <label key={m.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer", padding: "6px 8px", border: "1px solid var(--b, #eee)", borderRadius: 4 }}>
                   <input type="checkbox" checked={editPerms.includes(m.key)} onChange={() => togglePerm(m.key)} />
@@ -190,12 +187,12 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
               ))}
             </div>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <div className="dialog-actions">
               <button className="tbtn" disabled={saving} onClick={() => setEditing(null)}>取消</button>
               <button className="tbtn tbtn-acc" disabled={saving} onClick={savePerms}>{saving ? "保存中…" : "保存授权"}</button>
             </div>
           </div>
-        </div>
+        </AppDialog>, document.body,
       )}
     </div>
   );

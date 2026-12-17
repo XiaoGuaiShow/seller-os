@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import AppDialog from "../../components/AppDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
 import Icon from "../../components/Icon";
 import { MetaItem, PageHeader, Switch } from "../../components/ds";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -73,16 +76,10 @@ function AutodetectPanel({ onApply }: {
         {loading ? "扫描中…" : "自动检测路径"}
       </button>
       {err && <div className="hs-autodetect-err">{err}</div>}
-      {open && (
-        <div className="hs-autodetect-modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="hs-autodetect-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="hs-autodetect-modal-hd">
-              <div>
-                <div className="hs-section-title">扫描到 {entries.length} 项</div>
-                <div className="hs-section-desc">勾选项点「应用」后写入对应字段（只填当前为空的字段）。</div>
-              </div>
-              <button className="hs-test-btn" onClick={() => setOpen(false)} type="button">取消</button>
-            </div>
+      {open && createPortal(
+        <AppDialog title={`扫描到 ${entries.length} 项`} width={680} onClose={() => setOpen(false)}>
+          <div className="hs-autodetect-modal">
+            <div className="hs-section-desc">勾选项点「应用」后写入对应字段（只填当前为空的字段）。</div>
             {entries.length === 0 ? (
               <div style={{ padding: 20, textAlign: "center", color: "var(--t3)", fontSize: "var(--fs-11)" }}>没有可建议的项。</div>
             ) : (
@@ -99,14 +96,14 @@ function AutodetectPanel({ onApply }: {
                 <div className="hs-autodetect-modal-ft">
                   <button className="hs-test-btn" onClick={() => setSelected(new Set(entries.map(([k]) => k)))} type="button">全选</button>
                   <button className="hs-test-btn" onClick={() => setSelected(new Set())} type="button">清空</button>
-                  <button className="hs-save-btn" onClick={apply} disabled={selected.size === 0} type="button" style={{ marginLeft: "auto" }}>
+                  <button className="hs-save-btn primary" onClick={apply} disabled={selected.size === 0} type="button" style={{ marginLeft: "auto" }}>
                     应用 {selected.size} 项 →
                   </button>
                 </div>
               </>
             )}
           </div>
-        </div>
+        </AppDialog>, document.body,
       )}
     </div>
   );
@@ -542,6 +539,7 @@ function NotifySection({
  *  管理员专属。非管理员拿到 403，这一整块就不渲染 —— 与其给他一个点了报错的
  *  面板，不如干脆不出现。 */
 function McpSection() {
+  const confirm = useConfirm();
   const [tokens, setTokens] = useState<McpToken[] | null>(null);
   const [denied, setDenied] = useState(false);
   const [endpoint, setEndpoint] = useState("");
@@ -575,7 +573,7 @@ function McpSection() {
   };
 
   const revoke = async (t: McpToken) => {
-    if (!window.confirm(`撤销「${t.name}」？用它连着的客户端会立刻断开，且无法恢复。`)) return;
+    if (!await confirm({ title: "撤销令牌", message: `撤销「${t.name}」？用它连着的客户端会立刻断开，且无法恢复。`, confirmText: "撤销", danger: true })) return;
     await revokeMcpToken(t.id);
     if (fresh?.id === t.id) setFresh(null);
     await reload();

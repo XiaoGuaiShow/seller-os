@@ -11,7 +11,7 @@ import type { TourStep } from "../lib/tours";
 export default function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => void }) {
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const [tipPos, setTipPos] = useState<{ left: number; top: number; place: "below" | "above" | "center" }>({ left: 0, top: 0, place: "center" });
+  const [tipPos, setTipPos] = useState({ left: 0, top: 0 });
   const tipRef = useRef<HTMLDivElement>(null);
   const step = steps[i];
 
@@ -20,7 +20,8 @@ export default function Tour({ steps, onClose }: { steps: TourStep[]; onClose: (
     if (!step) return;
     const measure = () => {
       const el = step.sel ? (document.querySelector(step.sel) as HTMLElement | null) : null;
-      setRect(el ? el.getBoundingClientRect() : null);
+      const box = el?.getBoundingClientRect();
+      setRect(box?.width && box.height ? box : null);
     };
     const el = step.sel ? (document.querySelector(step.sel) as HTMLElement | null) : null;
     if (el) el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
@@ -32,22 +33,33 @@ export default function Tour({ steps, onClose }: { steps: TourStep[]; onClose: (
     return () => { clearTimeout(t); window.removeEventListener("resize", onMove, true); window.removeEventListener("scroll", onMove, true); };
   }, [i, step]);
 
-  // Position the tooltip relative to the target (or center if none).
+  // Centered steps also need to move when the viewport or text size changes.
   useLayoutEffect(() => {
     const tip = tipRef.current;
     if (!tip) return;
-    const tw = tip.offsetWidth, th = tip.offsetHeight;
-    const vw = window.innerWidth, vh = window.innerHeight, m = 12;
-    if (!rect) { setTipPos({ left: (vw - tw) / 2, top: (vh - th) / 2, place: "center" }); return; }
-    const below = rect.bottom + m + th <= vh;
-    const top = below ? rect.bottom + m : Math.max(m, rect.top - m - th);
-    let left = rect.left + rect.width / 2 - tw / 2;
-    left = Math.min(Math.max(m, left), vw - tw - m);
-    setTipPos({ left, top, place: below ? "below" : "above" });
+    const position = () => {
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      const vw = window.innerWidth, vh = window.innerHeight, m = 12;
+      const clamp = (value: number, limit: number) => Math.max(m, Math.min(value, limit - m));
+      if (!rect || !rect.width || !rect.height) {
+        setTipPos({ left: (vw - tw) / 2, top: (vh - th) / 2 });
+        return;
+      }
+      const above = rect.top, below = vh - rect.bottom;
+      const top = below >= th + m || below >= above ? rect.bottom + m : rect.top - m - th;
+      setTipPos({ left: clamp(rect.left + (rect.width - tw) / 2, vw - tw), top: clamp(top, vh - th) });
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(tip);
+    window.addEventListener("resize", position);
+    return () => { observer.disconnect(); window.removeEventListener("resize", position); };
   }, [rect, i]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.key === "Enter" && e.target instanceof HTMLButtonElement) return;
       if (e.key === "Escape") onClose();
       else if (e.key === "ArrowRight" || e.key === "Enter") next();
       else if (e.key === "ArrowLeft") setI((p) => Math.max(0, p - 1));
@@ -60,53 +72,27 @@ export default function Tour({ steps, onClose }: { steps: TourStep[]; onClose: (
   if (!step) return null;
 
   const pad = step.pad ?? 6;
-  const spot = rect
-    ? {
-        position: "fixed" as const,
-        left: rect.left - pad, top: rect.top - pad,
-        width: rect.width + pad * 2, height: rect.height + pad * 2,
-        borderRadius: 8,
-        boxShadow: "0 0 0 3px var(--acc), 0 0 0 100vmax rgba(0,0,0,.62)",
-        zIndex: 100000, pointerEvents: "none" as const, transition: "all .22s cubic-bezier(.4,0,.2,1)",
-      }
-    : null;
-
   return (
     <>
-      {/* Backdrop: only when there's no target (otherwise the box-shadow dims). */}
-      {!rect && <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.62)", zIndex: 100000 }} />}
-      {spot && <div style={spot} />}
-      <div
-        ref={tipRef}
-        style={{
-          position: "fixed", left: tipPos.left, top: tipPos.top, width: 320, maxWidth: "calc(100vw - 24px)",
-          zIndex: 100001, background: "var(--bg1)", border: "1px solid var(--b2)", borderRadius: 10,
-          boxShadow: "0 12px 40px rgba(0,0,0,.45)", padding: "14px 15px", fontFamily: "var(--sans)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-          <div style={{ fontSize: "var(--fs-135)", fontWeight: 700, color: "var(--t)" }}>{step.title}</div>
-          <span style={{ fontSize: "var(--fs-11)", color: "var(--t3)" }}>{i + 1} / {steps.length}</span>
+      {rect ? (
+        <div className="tour-spot" style={{
+          left: rect.left - pad, top: rect.top - pad,
+          width: rect.width + pad * 2, height: rect.height + pad * 2,
+        }} />
+      ) : <div className="tour-backdrop" onClick={onClose} />}
+      <div ref={tipRef} className="tour-card" style={tipPos} role="dialog"
+        aria-labelledby="tour-title" aria-describedby="tour-body">
+        <div className="tour-head">
+          <div id="tour-title" className="tour-title">{step.title}</div>
+          <span className="tour-count" aria-live="polite">{i + 1} / {steps.length}</span>
         </div>
-        <div style={{ fontSize: "var(--fs-125)", lineHeight: 1.7, color: "var(--t2)", whiteSpace: "pre-line" }}>{step.body}</div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 13 }}>
-          <button onClick={onClose} style={btn("ghost")}>跳过</button>
-          <div style={{ display: "flex", gap: 8 }}>
-            {i > 0 && <button onClick={() => setI((p) => p - 1)} style={btn("ghost")}>上一步</button>}
-            <button onClick={next} style={btn("primary")}>{i >= steps.length - 1 ? "完成" : "下一步"}</button>
-          </div>
+        <div id="tour-body" className="tour-body" key={i}>{step.body}</div>
+        <div className="tour-foot">
+          <button className="dialog-btn tour-skip" onClick={onClose}>跳过</button>
+          {i > 0 && <button className="dialog-btn" onClick={() => setI(p => p - 1)}>上一步</button>}
+          <button className="dialog-btn primary" onClick={next}>{i >= steps.length - 1 ? "完成" : "下一步"}</button>
         </div>
       </div>
     </>
   );
-}
-
-function btn(kind: "primary" | "ghost"): React.CSSProperties {
-  const base: React.CSSProperties = {
-    fontFamily: "var(--sans)", fontSize: "var(--fs-12)", padding: "5px 12px", borderRadius: 5, cursor: "pointer",
-    border: "1px solid var(--b2)", transition: "all .12s",
-  };
-  return kind === "primary"
-    ? { ...base, background: "var(--acc)", color: "#06140c", borderColor: "var(--acc)", fontWeight: 600 }
-    : { ...base, background: "transparent", color: "var(--t2)" };
 }

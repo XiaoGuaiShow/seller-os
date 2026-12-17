@@ -37,9 +37,7 @@
 html[data-family="ivy"] { --r: var(--r-md); }
 
 /* 大面：浮层、模态、抽屉 */
-html[data-family="ivy"] .tv-panel,
-html[data-family="ivy"] .modal-card,
-html[data-family="ivy"] .confirm-card { border-radius: var(--r-lg) !important; }
+html[data-family="ivy"] .tv-panel { border-radius: var(--r-lg) !important; }
 /* 输入器是整屏视觉重心，半径最大（会话态 22 / 首屏 26，后者见 ④） */
 html[data-family="ivy"] .cc-composer { border-radius: var(--r-xl) !important; }
 /* 中面：菜单、气泡、卡片 */
@@ -85,8 +83,6 @@ html[data-family="ivy"] .tv-kbd    { border-radius: var(--r-xs) !important; }
 /* 2.1 regular —— 菜单 / 浮层 / 模态 / ⌘K / 快捷弹层 */
 html[data-family="ivy"] .sb-menu,
 html[data-family="ivy"] .tv-panel,
-html[data-family="ivy"] .modal-card,
-html[data-family="ivy"] .confirm-card,
 html[data-family="ivy"] .cmdk-modal,
 html[data-family="ivy"] .qs-popover {
   background: var(--lc-mat-regular) !important;
@@ -96,8 +92,6 @@ html[data-family="ivy"] .qs-popover {
   box-shadow: var(--e3), var(--lc-mat-edge) !important;
 }
 /* 模态是全屏级的打断，比浮层再高一档 */
-html[data-family="ivy"] .modal-card,
-html[data-family="ivy"] .confirm-card,
 html[data-family="ivy"] .cmdk-modal {
   box-shadow: var(--e4), var(--lc-mat-edge) !important;
 }
@@ -124,8 +118,6 @@ html[data-family="ivy"] .wb-toast {
 /* 2.4 遮罩。原值是 rgba(0,0,0,.55)+blur(2~4px)：在浅色主题下那是一块纯黑幕布，
    把整页压成夜里。玻璃语汇里遮罩应该是**把底下洗淡**，不是盖黑 —— 用页面底色
    的半透明 + 更大的模糊，深色主题下它自然还是深的（--lc-c-canvas 本来就近黑）。 */
-html[data-family="ivy"] .modal-bd,
-html[data-family="ivy"] .confirm-bd,
 html[data-family="ivy"] .cmdk-backdrop,
 html[data-family="ivy"] .onb-backdrop,
 html[data-family="ivy"] .mcp-backdrop {
@@ -276,8 +268,6 @@ html[data-family="ivy"] .skill-card:focus-visible {
 }
 html[data-family="ivy"] .sb-menu,
 html[data-family="ivy"] .qs-popover,
-html[data-family="ivy"] .modal-card,
-html[data-family="ivy"] .confirm-card,
 html[data-family="ivy"] .cmdk-modal {
   animation: lc-pop var(--d-base) var(--ease-spring) both;
 }
@@ -326,8 +316,7 @@ html[data-family="ivy"] .cc-answer,
 html[data-family="ivy"] .md-p,
 html[data-family="ivy"] .md-li,
 html[data-family="ivy"] .agent-msg.assistant,
-html[data-family="ivy"] .tbl td,
-html[data-family="ivy"] .confirm-msg {
+html[data-family="ivy"] .tbl td {
   color: var(--t) !important;
 }
 /* 段落再松一档。16px 的中文正文按 1.8 排，行距 28.8px —— 苹果的正文行距
@@ -401,8 +390,7 @@ html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--fs-1
 /* 卡片/分组的小标题：不靠字号，靠字重和墨色站住（尺寸留给大标题）。 */
 html[data-family="ivy"] .hs-section-title,
 html[data-family="ivy"] .m-title,
-html[data-family="ivy"] .qs-title,
-html[data-family="ivy"] .confirm-title {
+html[data-family="ivy"] .qs-title {
   font-weight: 600 !important;
   letter-spacing: normal !important;
   color: var(--t) !important;

@@ -21,9 +21,9 @@ export default function OverwriteConfirmModal({
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onCancel} />
+      <div className="fixed inset-0 agent-scrim" onClick={onCancel} />
 
-      <div className="relative w-full max-w-md rounded-lg border border-gray-200 bg-white shadow-xl">
+      <div className="agent-dialog relative w-full max-w-md rounded-lg border border-gray-200 bg-white shadow-xl">
         <div className="p-6">
           <div className="mb-4 flex items-center">
             <div className="mr-3 rounded-full bg-yellow-100 p-2">
@@ -36,7 +36,7 @@ export default function OverwriteConfirmModal({
             A PRD named "{fileName}" already exists. Do you want to overwrite it?
           </p>
 
-          <div className="flex justify-end gap-3">
+          <div className="agent-actions flex justify-end gap-2">
             <button
               onClick={onCancel}
               disabled={saving}
