@@ -5,7 +5,8 @@ import { getSettings, patchSettings, type HubSettings } from "../../api/settings
 import SheetSelect from "../../components/SheetSelect";
 import LingXingHelp from "./LingXingHelp";
 import { errText } from "../../lib/errText";
-import { fetchCockpitStatus, syncNow, type CockpitStatus } from "../../api/cockpit";
+import { fetchCockpitStatus, type CockpitStatus } from "../../api/cockpit";
+import { runStep } from "../../api/automation";
 // 按钮用板块共享的那一个 —— 这里本来另抄了一份实心亮绿的 primary，并进驾驶舱之后
 // 它和旁边的 .cp-btn 并排出现，看着就是两个界面拼在一起。
 import { Btn } from "./lingxingUi";
@@ -90,11 +91,16 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
   async function loadCockpit() {
     try { setCockpit(await fetchCockpitStatus()); } catch { setCockpit(null); }
   }
+  useEffect(() => {
+    if (!cockpit?.sync.running) return;
+    const timer = window.setTimeout(() => { void loadCockpit(); }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [cockpit]);
   async function runSync() {
     setSyncing(true); setMsg("");
     try {
-      const r = await syncNow();
-      setMsg(r.ok ? `预热完成，用时 ${r.seconds}s` : `预热失败：${r.error || "未知错误"}`);
+      await runStep("cockpit_sync");
+      setMsg("已提交后台预热，完成后可在自动化中查看结果。");
     } catch (e: any) { setMsg(humanErr(e)); }
     finally { setSyncing(false); await loadCockpit(); }
   }
@@ -233,25 +239,25 @@ export default function LingXingConfig({ embedded = false }: { embedded?: boolea
             title="后台预热"
             style={{ ...inputStyle, width: 180 }}
             options={[
-              { value: "off", label: "关闭（默认）", sub: "页面每次现拉，较慢" },
+              { value: "off", label: "关闭（默认）", sub: "看板读已有缓存，可手动刷新" },
               { value: "on", label: "开启", sub: "后台周期取数，页面读缓存" },
             ]}
           />
           <Field label="间隔(分钟)">
             <input value={s.cockpit_sync_minutes ?? ""} onChange={(e) => setN("cockpit_sync_minutes", e.target.value)} style={{ ...inputStyle, width: 90 }} /></Field>
-          <Field label="预热天数">
+          <Field label="优先同步天数">
             <input value={s.cockpit_sync_days ?? ""} onChange={(e) => setN("cockpit_sync_days", e.target.value)} style={{ ...inputStyle, width: 90 }} /></Field>
           <Btn primary onClick={() => patch({
             cockpit_sync_minutes: Math.max(5, Number(s.cockpit_sync_minutes) || 30),
-            cockpit_sync_days: Number(s.cockpit_sync_days) || 7,
+            cockpit_sync_days: Math.min(30, Math.max(1, Math.trunc(Number(s.cockpit_sync_days) || 7))),
           }, "预热参数已保存")} disabled={busy}>保存</Btn>
-          <Btn onClick={runSync} disabled={syncing || !st?.master_enabled}>
-            {syncing ? "预热中…（首次可能几分钟）" : "立即预热一次"}</Btn>
+          <Btn onClick={runSync} disabled={syncing || cockpit?.sync.running || !st?.master_enabled}>
+            {syncing || cockpit?.sync.running ? "后台预热中…" : "立即预热一次"}</Btn>
         </div>
         <div style={{ fontSize: "var(--fs-10)", color: "var(--t3)", marginTop: 6, lineHeight: 1.6 }}>
-          广告报表要向领星逐店逐天取，且接口限流（约 340ms/次）—— 实测 9 个店 × 1 天冷启动约 25 秒，
-          7 天窗口是分钟级。开启预热后由后台提前取好，页面永远读缓存。
-          <b>默认关</b>：预热会持续消耗领星接口配额，装上不动它就什么都不会发生。
+          后台先同步优先时段和环比期，再补齐近 60 天的 SP、SB、SD 日报。今天和昨天每 30 分钟更新，
+          前 2–7 天每 2 小时、前 8–14 天每 6 小时、更早的每天更新。汇率每小时更新。
+          每轮只取缺失或到期的数据，实际更新取决于检查间隔。首次同步较慢并会消耗领星接口配额。
           {cockpit && (
             <>
               <br />

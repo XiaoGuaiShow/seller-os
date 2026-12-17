@@ -1,7 +1,7 @@
 """商品推广活动日报，真实读取入口 + 隔离缓存，远程请求全部替换。"""
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -9,6 +9,7 @@ import pytest
 from app.core import marketplaces
 from app.core.errors import ServiceError
 from app.services import ads_board_service as ads
+from app.services import cockpit_sync, promotions_service
 from app.services import lingxing_automation as advisory
 from app.services import lingxing_console as console
 from app.services import lingxing_data as data
@@ -443,3 +444,150 @@ def test_failed_cache_does_not_request_a_continuation(multi_ads, monkeypatch):
     monkeypatch.setattr(data, "_cache_put", lambda *args: None)
     with pytest.raises(gw.LingXingError, match="未能缓存"):
         asyncio.run(ads.board([10], days=1, ad_type="sb", deadline=1))
+
+
+def test_preview_then_recheck_full_period_and_prior_with_fresh_ttl(multi_ads, monkeypatch):
+    calls, replies = multi_ads
+    # 固定站点日界，保留真实的缓存写入时钟。
+    monkeypatch.setattr(data, "campaign_today", lambda *_: datetime(2026, 12, 17).date())
+    opts = dict(sids=[10], days=7, ad_type="all")
+    with pytest.raises(ads.CacheMiss):
+        asyncio.run(ads.board(**opts, preview=True))
+    assert not calls
+    before = asyncio.run(ads.board(**opts))
+    calls.clear()
+    for kind, day, cost, sales in (("sp", "2026-12-10", 2, 61.84), ("sp", DAY, 11.36, 40),
+                                    ("hsa", "2026-12-09", 6, 60), ("sd", "2026-12-03", 3, 0)):
+        replies[kind, day] = page([row(report_date=day, cost=cost, sales=sales)])
+    preview = asyncio.run(ads.board(**opts, preview=True))
+    assert not calls and preview["totals"] == before["totals"]
+    assert preview["data_from"] == before["data_from"] <= before["data_to"] == preview["data_to"]
+    started = datetime.now(timezone.utc)
+    for _ in range(3):
+        with pytest.raises(ads.BoardWarming):
+            asyncio.run(ads.board(**opts, since=started, deadline=1))
+    b = asyncio.run(ads.board(**opts, since=started))
+    assert len(set(calls)) == len(calls) == 14 * 3 + 1 + 3
+    assert b["totals"]["spend"] == round(before["totals"]["spend"] + 1.36, 2)
+    assert b["totals"]["sales"] == round(before["totals"]["sales"] + 21.84, 2)
+    assert b["prev_totals"]["spend"] == before["prev_totals"]["spend"] + 5
+    assert b["prev_totals"]["sales"] == before["prev_totals"]["sales"] + 20
+    assert started.isoformat() <= b["data_from"] <= b["data_to"]
+    calls.clear()
+    assert asyncio.run(ads.board(**opts, preview=True))["totals"] == b["totals"]
+    assert not calls
+
+
+def test_verification_never_silently_reuses_failed_day(multi_ads, monkeypatch):
+    calls, replies = multi_ads
+    monkeypatch.setattr(data, "campaign_today", lambda *_: datetime(2026, 12, 16).date())
+    opts = dict(sids=[10], days=1, ad_type="all")
+    asyncio.run(ads.board(**opts))
+    replies["hsa", DAY] = page([], 1)
+    calls.clear()
+    with pytest.raises(gw.LingXingError, match="SB.*未完成"):
+        asyncio.run(ads.board(**opts, since=datetime.now(timezone.utc)))
+    assert calls.count(("hsa", DAY)) == 1
+    calls.clear()
+    old = asyncio.run(ads.board(**opts, preview=True))
+    assert old["cache_stale"] and old["totals"]["spend"] == 35
+    assert not calls
+
+
+@pytest.fixture
+def warm_board(multi_ads, monkeypatch, tmp_path):
+    calls, replies = multi_ads
+    rates, clock = [], [datetime(2026, 12, 17, 17, tzinfo=timezone.utc)]
+    original = gw.call_openapi_read
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0].astimezone(tz)
+
+    async def fetch(route, params, **kwargs):
+        if route.endswith("/currencyMonth"):
+            rates.append(params["date"])
+            return page([dict(code=code, date=params["date"], my_rate=n)
+                         for code, n in (("CNY", 1), ("USD", 7))])
+        return await original(route, params, **kwargs)
+
+    async def promo(**kwargs):
+        return {"items": []}
+
+    async def stores(*args, **kwargs):
+        return {10: STORE}, []
+
+    monkeypatch.setattr(data, "datetime", Clock)
+    monkeypatch.setattr(ads, "datetime", Clock)
+    monkeypatch.setattr(data, "campaign_today", lambda *_: datetime(2026, 12, 17).date())
+    monkeypatch.setattr(ads, "_stores", stores)
+    monkeypatch.setattr(gw, "call_openapi_read", fetch)
+    monkeypatch.setattr(promotions_service, "board", promo)
+    monkeypatch.setattr(cockpit_sync, "_state_path", lambda: tmp_path / "sync.json")
+    monkeypatch.setattr(cockpit_sync._hs, "get", lambda key: {"cockpit_sync_days": 7, "cockpit_sync_enabled": True}.get(key))
+    return calls, replies, rates, clock
+
+
+def test_preheat_phases_reuse_complete_batches_and_read_local_filters(warm_board):
+    calls, _, rates, clock = warm_board
+    sync = asyncio.run(cockpit_sync.sync_once())
+    assert sync["ok"], sync
+    assert [s.get("days") for s in sync["steps"]] == [None, 7, 30]
+    assert cockpit_sync.status()["ads_ready_days"] == 30
+    reports = [(kind, day) for kind, day in calls if day]
+    assert len(set(reports)) == len(reports) == 61 * 3
+    assert all(day >= "2026-12-03" for _, day in reports[:15 * 3])
+    assert sorted(rates) == ["2026-10", "2026-11", "2026-12"]
+    calls.clear()
+    rates.clear()
+    for days in (1, 7, 14, 30):
+        for kind in ("all", "sp", "sb", "sd"):
+            b = asyncio.run(ads.board(days=days, preview=True, ad_type=kind))
+            assert b["totals"] and b["prev_totals"] and not b["cache_stale"]
+    assert not calls and not rates
+    assert asyncio.run(cockpit_sync.sync_once())["ok"]
+    assert not calls and not rates
+    for minutes, ages, months in [(31, 2, 0), (62, 2, 3), (121, 8, 0), (361, 15, 3), (1441, 61, 3)]:
+        clock[0] = datetime(2026, 12, 17, 17, tzinfo=timezone.utc) + timedelta(minutes=minutes)
+        calls.clear()
+        rates.clear()
+        assert asyncio.run(cockpit_sync.sync_once())["ok"]
+        assert len([day for _, day in calls if day]) == ages * 3
+        assert len(rates) == months
+
+
+def test_automation_does_not_mark_partial_reports_as_synced(warm_board):
+    calls, replies, _, clock = warm_board
+    assert asyncio.run(cockpit_sync.sync_once())["ok"]
+    prior = cockpit_sync.status()["ads_ready_at"]
+    clock[0] += timedelta(hours=3)
+    replies["hsa", DAY] = page([], 1)
+    failed = asyncio.run(cockpit_sync.sync_once())
+    assert not failed["ok"] and "SB" in failed["error"] and DAY in failed["error"]
+    assert cockpit_sync.status()["ads_ready_at"] == prior and not cockpit_sync.status()["running"]
+    calls.clear()
+    b = asyncio.run(ads.board(days=7, ad_type="all", preview=True))
+    assert b["cache_stale"] and b["totals"] and not calls
+    replies.clear()
+    assert asyncio.run(cockpit_sync.sync_once())["ok"]
+    assert not asyncio.run(ads.board(days=7, ad_type="all", preview=True))["cache_stale"]
+
+
+def test_automation_reports_missing_fx(warm_board, monkeypatch):
+    read = gw.call_openapi_read
+
+    async def missing(route, params, **kwargs):
+        if route.endswith("/currencyMonth"):
+            return page([dict(date=params["date"], code="CNY", my_rate=1)])
+        return await read(route, params, **kwargs)
+
+    monkeypatch.setattr(gw, "call_openapi_read", missing)
+    result = asyncio.run(cockpit_sync.sync_once())
+    assert not result["ok"] and "缺少领星汇率 USD" in result["error"]
+
+
+def test_automation_reports_cache_write_failure(warm_board, monkeypatch):
+    monkeypatch.setattr(data, "_cache_put", lambda *args: None)
+    result = asyncio.run(cockpit_sync.sync_once())
+    assert not result["ok"] and "缓存" in result["error"]
