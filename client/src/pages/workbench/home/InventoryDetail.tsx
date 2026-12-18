@@ -10,7 +10,7 @@ import type { InventoryRow } from "../../../api/insights";
 import type { Supply, Transfers } from "../../../api/inventorySupply";
 import { alerts, remaining, sameAvailable, stageLabel, type Transit } from "./inventoryTransit";
 import type { BoardRow } from "./inventoryRows";
-import { salesGap, trialDays, type Panel, type Plan, type View } from "./inventoryView";
+import { coverLabel, salesGap, trialDays, type Panel, type Plan, type View } from "./inventoryView";
 
 const panels = [
   ["fba", "FBA 分站", Layers3], ["stock", "仓库与调拨", Warehouse],
@@ -28,7 +28,7 @@ function Trial({ units, sold }: { units: number; sold: number }) {
 }
 
 type DetailProps = {
-  g: BoardRow; store: string; view: View; plan: Plan; tone: string;
+  g: BoardRow; store: string; targetDays: number; view: View; plan: Plan; tone: string;
   saved: boolean; follow?: () => void; showList: () => void;
   transfers?: Transfers; transferError: string; transit: Transit; supply?: Supply;
 };
@@ -128,8 +128,8 @@ export default function InventoryDetail(props: DetailProps) {
           : <div className="inv-caption">{g.sales30 == null ? "暂无可靠的销量数据。" :
             !g.sales30 ? "近 30 天无销量，不推算可售天数。" :
             view.available === 0 ? "当前无可售，在途和预留不计入可售天数。" :
-            view.sites.length === 1 && view.f?.cover_days != null ? "FBA 预计可售 " + fmtNum(view.f.cover_days, 1) + " 天，按库存报告口径估算。" :
-            "可售天数按分站查看，库存报告与近 30 天日均口径可能不同。"}</div>}
+            view.sites.length === 1 && view.f ? <Coverage row={view.f} target={props.targetDays} /> :
+            "共享库存请查看 FBA 分站明细，各站按本站销量估算。"}</div>}
       </div>
     </div>
     <div className="inv-links">{panels.map(([key, label, Icon]) =>
@@ -142,7 +142,7 @@ export default function InventoryDetail(props: DetailProps) {
       <div className="inv-origin"><span>{g.sku && <>本地 SKU {g.sku}　</>}{g.product && <>商品编号 {g.product}　</>}{g.scope}</span>
         <button type="button" onClick={() => setSelected(undefined)}>收起依据 <ChevronUp size={14} /></button>
       </div>
-      {panel === "fba" && <Stations g={g} />}
+      {panel === "fba" && <Stations g={g} target={props.targetDays} />}
       {panel === "stock" && <Warehouses {...props} />}
       {panel === "po" && <Orders g={g} />}
       {panel === "report" && <Suggestions {...props} />}
@@ -166,13 +166,13 @@ function actionZh(a: string): string {
   return a;
 }
 
-function pendingReason(r: InventoryRow): string {
-  if (r.dormant) return "—";
-  if (r.fulfillable == null) return "可售待核";
-  if (r.inbound) return "到货时间待核";
-  if (r.reserved && !r.fulfillable) return "预留释放待核";
-  if (r.inbound == null || r.reserved == null || r.unsellable == null) return "库存待核";
-  return r.daily_sales == null ? "日均待核" : "数据待核";
+function Coverage({ row, target }: { row: InventoryRow; target: number }) {
+  if (row.fulfillable === 0) return <>当前无可售库存</>;
+  if (row.fulfillable != null && row.daily_sales === 0) return <>近 30 天无销量，不推算可售天数</>;
+  if (row.cover_days == null) return <>{row.fulfillable == null ? "可售数量待核" : "近 30 天销量待核"}，暂不估算</>;
+  return <>FBA 预计可售 {coverLabel(row.cover_days)} · {row.restock == null
+    ? (row.inbound ? "在途上架时间待核" : "库存明细待核") + "，暂不估算缺口"
+    : row.restock ? "覆盖 " + target + " 天还差 " + fmtNum(row.restock) + " 件" : "已覆盖 " + target + " 天"}</>;
 }
 
 function Numbers({values}: {values: [string, number | null | undefined][]}) {
@@ -180,9 +180,9 @@ function Numbers({values}: {values: [string, number | null | undefined][]}) {
     <div key={label}><dt>{label}</dt><dd>{fmtNum(value, 2)}</dd></div>)}</dl>;
 }
 
-function Stations({ g }: { g: BoardRow }) {
+function Stations({ g, target }: { g: BoardRow; target: number }) {
   return <section className="inv-stations">
-    <h4>FBA 分站明细 <small>订单占用、调仓和在途不计入可售。预留与下方明细不累加。</small></h4>
+    <h4>FBA 分站明细 <small>按本站近 30 天日均销量估算。预留和在途不计入可售，FBA 缺口不等于采购量。</small></h4>
     {g.evidence.map(({f: x, link, sales30, sales90, alternatives}) =>
       <div className="inv-station" key={x.sid}>
         <div className="inv-station-line">
@@ -197,8 +197,8 @@ function Stations({ g }: { g: BoardRow }) {
           {!!(x.customer_orders || x.transferring || x.processing || x.researching) &&
             <small>买家订单 {fmtNum(x.customer_orders)} · 调仓 {fmtNum(x.transferring)} · 处理中 {fmtNum(x.processing)} · 调查中 {fmtNum(x.researching)}</small>}
           {x.inbound !== 0 && <small>准备中 {fmtNum(x.inbound_parts?.working)} · 已发出 {fmtNum(x.inbound_parts?.shipped)} · 接收中 {fmtNum(x.inbound_parts?.receiving)}</small>}
-          <small>估算日均 {fmtNum(x.daily_sales, 2)} · 可售天数 {fmtNum(x.cover_days, 2)} · 覆盖缺口 {x.restock == null ? pendingReason(x) : fmtNum(x.restock)}
-            {x.restock != null && x.recommended_action && <> · {actionZh(x.recommended_action)}</>}</small>
+          <small>近 30 天日均 {fmtNum(x.daily_sales, 2)} · <Coverage row={x} target={target} />
+            {x.restock != null && x.recommended_action && <> · 亚马逊提示「{actionZh(x.recommended_action)}」</>}</small>
         </div>
         {alternatives.map(a => <small className="inv-action" key={a.msku}>同店另有 {a.msku} 可售 {fmtNum(a.available)} 件 · {a.condition == null || link?.condition == null ? "成色待核" : "成色相同"}，未合并库存</small>)}
       </div>)}

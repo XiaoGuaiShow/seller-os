@@ -39,11 +39,11 @@ def _stock(**kw):
     return base
 
 
-def test_restock_estimate_from_days_of_supply():
+def test_restock_estimate_from_station_sales():
     # 可售 100、可售天数 20 → 日均 5。在途 50 未提供可售日期，不给确定件数。
     row = store._inventory_row(_stock(afn_fulfillable_quantity=100, afn_inbound_shipped_quantity=50,
-                                      historical_days_of_supply="20.00"),
-                               _STORE, target_days=60, warn_days=21)
+                                      historical_days_of_supply="320.00"),
+                               _STORE, target_days=60, warn_days=21, sales30=150)
     assert row["daily_sales"] == 5
     assert row["cover_days"] == 20
     assert row["restock"] is None
@@ -51,8 +51,8 @@ def test_restock_estimate_from_days_of_supply():
 
 
 def test_low_stock_flag_and_out_of_stock():
-    low = store._inventory_row(_stock(afn_fulfillable_quantity=30, historical_days_of_supply="10"),
-                               _STORE, target_days=60, warn_days=21)
+    low = store._inventory_row(_stock(afn_fulfillable_quantity=30, historical_days_of_supply="200"),
+                               _STORE, target_days=60, warn_days=21, sales30=90)
     assert low["status"] == "low" and low["cover_days"] == 10
     out = store._inventory_row(_stock(), _STORE, target_days=60, warn_days=21)
     assert out["status"] == "out"
@@ -60,8 +60,17 @@ def test_low_stock_flag_and_out_of_stock():
     assert out["dormant"] is True
 
 
-def test_no_restock_guess_without_days_of_supply():
-    row = store._inventory_row(_stock(afn_fulfillable_quantity=40), _STORE, target_days=60, warn_days=21)
+def test_historical_supply_is_not_a_forecast():
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=7, historical_days_of_supply=53),
+                               _STORE, target_days=60, warn_days=21, sales30=42)
+    assert row["days_of_supply"] == 53 and row["cover_days"] == 5 and row["daily_sales"] == 1.4
+    assert row["status"] == "low" and row["restock"] == 77
+
+
+@pytest.mark.parametrize("sold", [None, "", -1, 0.5, False, "NaN"])
+def test_no_restock_guess_without_verified_sales(sold):
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=40, historical_days_of_supply=8),
+                               _STORE, target_days=60, warn_days=21, sales30=sold)
     assert row["daily_sales"] is None and row["restock"] is None
 
 
@@ -83,21 +92,36 @@ def test_missing_inventory_is_not_silent_zero(bad):
     assert row["status"] == "unknown" and row["restock"] is None
 
 
-@pytest.mark.parametrize("days,status,need", [("20.99", "low", 13), ("21", "ok", 13), ("30", "ok", 0)])
-def test_warning_uses_unrounded_cover_and_only_sellable_units(days, status, need):
-    row = store._inventory_row(_stock(afn_fulfillable_quantity=30, historical_days_of_supply=days,
+def test_confirmed_zero_sales_and_recent_seller_out_of_stock():
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=3, historical_days_of_supply=5),
+                               _STORE, target_days=60, warn_days=21, sales30=0)
+    assert row["daily_sales"] == 0 and row["cover_days"] is None and row["restock"] is None
+    assert row["status"] == "unknown"
+    out = store._inventory_row(_stock(), _STORE, target_days=60, warn_days=21, sales30=9)
+    assert out["status"] == "out" and not out["dormant"]
+    assert out["cover_days"] is None and out["restock"] is None
+
+
+@pytest.mark.parametrize("stock,sold,status,need", [(2099, 3000, "low", 901), (21, 30, "ok", 9), (30, 30, "ok", 0)])
+def test_warning_uses_unrounded_cover_and_only_sellable_units(stock, sold, status, need):
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=stock, historical_days_of_supply=None,
                                       afn_reserved_quantity=40, afn_unsellable_quantity=12),
-                               _STORE, target_days=30, warn_days=21)
+                               _STORE, target_days=30, warn_days=21, sales30=sold)
     assert row["status"] == status and row["restock"] == need
-    assert row["cover_days"] == float(days)
+    assert row["cover_days"] == stock * 30 / sold
+
+
+def test_unrounded_daily_sales_and_ceiling():
+    row = store._inventory_row(_stock(afn_fulfillable_quantity=1), _STORE, target_days=61, warn_days=21, sales30=1)
+    assert row["daily_sales"] == 0.03 and row["cover_days"] == 30 and row["restock"] == 2
 
 
 @pytest.mark.parametrize("field", ["afn_inbound_working_quantity", "afn_reserved_quantity",
-                                   "afn_unsellable_quantity", "historical_days_of_supply"])
+                                   "afn_unsellable_quantity"])
 def test_missing_stock_input_blocks_estimate(field):
     src = _stock(afn_fulfillable_quantity=100, historical_days_of_supply=30)
     del src[field]
-    row = store._inventory_row(src, _STORE, target_days=60, warn_days=21)
+    row = store._inventory_row(src, _STORE, target_days=60, warn_days=21, sales30=100)
     assert row["restock"] is None and row["status"] == "unknown"
 
 
@@ -113,7 +137,7 @@ def test_incomplete_inventory_only_pauses_affected_store(monkeypatch, failure):
             return {"rows": [{"sid": sid, "name": f"Store-{sid}", "marketplace_id": "ATVPDKIKX0DER"}
                              for sid in (7, 8)]}
         assert dataset == "fba_stock"
-        rows = [_stock(msku=k, afn_fulfillable_quantity=80, historical_days_of_supply=30)
+        rows = [_stock(sid=int(params["sid"]), msku=k, fnsku="F", fulfillment_channel_name="FBA", afn_fulfillable_quantity=80, historical_days_of_supply=30)
                 for k in ("A", "B")]
         if params["sid"] == "8":
             return {"rows": rows[:1], "synced_at": stamp}
@@ -129,6 +153,10 @@ def test_incomplete_inventory_only_pauses_affected_store(monkeypatch, failure):
                 return {"rows": [dict(rows[0], sid=8)], "synced_at": stamp}
         return {"rows": rows, "synced_at": stamp}
 
+    async def sales(*args):
+        return {(sid, sku, "B0TEST0001", "F"): 80 for sid in (7, 8) for sku in ("A", "B")}
+
+    monkeypatch.setattr(store, "_listing_sales", sales)
     monkeypatch.setattr(lxd, "fetch_dataset", fetch)
     res = asyncio.run(store.inventory())
     affected = [r for r in res["rows"] if r["sid"] == 7]
@@ -390,7 +418,7 @@ def test_falls_back_to_cache_and_says_why(monkeypatch):
     res = asyncio.run(store.inventory())
     assert "2001013" in res["stale"]
     assert res["synced_at"].startswith("2026-09-04")
-    assert res["rows"] and res["rows"][0]["status"] == "low"
+    assert res["rows"] and res["rows"][0]["status"] == "unknown"
     assert res["rows"][0]["restock"] is None and not res["summary"]["restock_skus"]
 
 

@@ -153,3 +153,23 @@ for (const descending of [true,false]) {
 assert.notEqual(followKey(moved, "other"), followKey(moved, "s"));
 assert.notEqual(followKey(moved, "s"), followKey({...moved,msku:"other"}, "s"));
 console.log("库存试算、停售提醒、分站排序、单据合计和清单隔离通过");
+
+const short = { ...fba, fulfillable: 7, inbound: 0, reserved: 0, unsellable: 0, dormant: false,
+  status: "low", days_of_supply: 53, daily_sales: 1.4, cover_days: 5, restock: 77 };
+const sales = { ...link, available: 7, status: 1, sales30: 42 };
+const coverage = focus({ items: [short], links: [sales] });
+const warning = stationView(coverage, "");
+assert.equal(warning.low.cover_days, 5);
+assert.match(planFor(coverage, warning, true, false).title, /预计可售 5 天/);
+for (const variant of [{ stale: true }, { scope: "switched" }, { incomplete: true },
+  { links: [{ ...sales, sales30: 45 }] }, { links: [{ ...sales, fnsku: "different" }] }]) {
+  const uncertain = focus({ items: [short], links: [sales], ...variant });
+  assert.equal(uncertain.fba[0].restock, null);
+  assert.equal(stationView(uncertain, "").low, undefined);
+  assert.equal(uncertain.pending, true);
+}
+const quiet = focus({ report: { ...single, available: 7 }, items: [{ ...short, daily_sales: 0, cover_days: null, restock: null, status: "unknown" }],
+  links: [{ ...sales, sales30: 0 }] });
+assert.match(planFor(quiet, stationView(quiet, ""), true, false).title, /无销量/);
+assert.equal(quiet.pending, false);
+console.log("按分站近 30 天销量预警，来源变化、销量不同步与零销量降级通过");

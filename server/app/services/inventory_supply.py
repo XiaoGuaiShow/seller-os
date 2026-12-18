@@ -3,118 +3,23 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from datetime import datetime, timedelta, timezone
-from weakref import WeakValueDictionary
 
-from app.services import lingxing_data as data, lingxing_service as gw, store_accounts
+from app.services import inventory_data, lingxing_data as data
 from app.services.auto_reports import Ctx, EngineError, stores
-from app.services.store_insights_service import _quantity as qty
+from app.services.inventory_data import (
+    _AWD, _AWD_PLANS, _CALLER, _FBA_SHIPMENTS, _OWS, _PERFORMANCE,
+    _pages, _quantity as qty, _require, _text,
+)
 
 _WAREHOUSES = "/erp/sc/data/local_inventory/warehouse"
 _STOCK = "/erp/sc/routing/data/local_inventory/inventoryDetails"
-_AWD = "/basicOpen/openapi/storage/awdWarehouseDetail"
 _PO = "/erp/sc/routing/data/local_inventory/purchaseOrderList"
-_OWS = "/erp/sc/routing/owms/inbound/listInbound"
-_FBA_SHIPMENTS = "/erp/sc/data/fba_report/shipmentList"
-_AWD_PLANS = "/amzStaServer/openapi/awd/inbound-plan/page"
-_LISTING = "/erp/sc/data/mws/listing"
-_PERFORMANCE = data.READ_DATASETS["product_performance"]["route"]
-_CALLER = "inventory_supply"
-_TTL = 1800
-# 同一路由只允许一个在途请求。按事件循环隔离，最后一个等待者退出后不保留锁。
-_route_locks = WeakValueDictionary()
-
-
-def _text(value):
-    return value.strip() if isinstance(value, str) else ""
-
-
-def _require(ok):
-    if not ok:
-        raise ValueError("身份或页数校验失败")
 
 
 def _connection():
     stores._need_lingxing()
-    account = store_accounts.primary()
-    _require(not store_accounts.is_multi() and account.enabled and account.configured)
-    # 同一主账号槽位换绑后，不得沿用原连接的缓存。
-    return hashlib.sha256(f"{account.host}|{account.appid}".encode()).hexdigest()
-
-
-async def _pages(route, params, key, size=200):
-    """整批核齐再使用。AWD 的总数在 data 内，备货单页码从 1 开始。"""
-    result, seen, total = [], set(), None
-    for index in range(40):
-        _require(not store_accounts.is_multi())
-        paging = {"page": index + 1, "page_size": size} if route == _OWS else {"offset": len(result), "length": size}
-        if route == _AWD_PLANS:
-            paging = {"page": index + 1, "length": size}
-        lock = _route_locks.setdefault((asyncio.get_running_loop(), route), asyncio.Lock())
-        async with lock:
-            _require(not store_accounts.is_multi())
-            body = await gw.call_openapi_read(route, {**params, **paging}, caller=_CALLER)
-            if route in (_PERFORMANCE, _LISTING, _FBA_SHIPMENTS, _AWD_PLANS):
-                # 令牌桶容量为 1。并发浏览器也须按同一接口串行，避免耗尽令牌桶。
-                await asyncio.sleep(1.2)
-        _require(
-            isinstance(body, dict)
-            and body.get("code") == 0
-            and not body.get("_account_errors")
-            and not body.get("error_details")
-            and body.get("success") is not False
-        )
-        nested = route in (_AWD, _PERFORMANCE)
-        envelope = body.get("data") if nested else body
-        _require(isinstance(envelope, dict))
-        rows, count = envelope.get("list" if nested else "data"), envelope.get("total")
-        if route == _FBA_SHIPMENTS:
-            # 货件条数在外层 total，商品明细在 data.list[].item_list。
-            _require(isinstance(rows, dict))
-            rows = rows.get("list")
-        if route == _AWD_PLANS:
-            _require(isinstance(rows, dict) and rows.get("current") == index + 1)
-            rows, count = rows.get("records"), rows.get("total")
-        _require(type(count) is int and 0 <= count <= size * 40)
-        if total is None:
-            total = count
-        _require(count == total and isinstance(rows, list) and len(rows) == min(size, total - len(result)))
-        for row in rows:
-            _require(isinstance(row, dict))
-            identity = key(row)
-            _require(identity and identity not in seen)
-            seen.add(identity)
-            result.append(row)
-        if len(result) == total:
-            return result
-    raise ValueError("超过读取上限")
-
-
-async def _listings(catalog):
-    """用 Listing 的滚动销量。停售可能是缺货的结果，故保留停售行。"""
-    result = []
-    for sid in catalog:
-        rows = await _pages(_LISTING, {"sid": sid, "is_delete": 0}, lambda r: _text(r.get("seller_sku")), 1000)
-        for r in rows:
-            _require(str(r.get("sid")) == sid and qty(r.get("is_delete")) == 0)
-            channel = _text(r.get("fulfillment_channel_type")).upper()
-            if channel == "FBM":
-                continue
-            result.append(
-                {
-                    "sid": int(sid),
-                    "msku": r["seller_sku"],
-                    "asin": _text(r.get("asin")),
-                    "fnsku": _text(r.get("fnsku")),
-                    "channel": channel,
-                    "status": qty(r.get("status")),
-                    "condition": qty(r.get("item_condition")),
-                    "available": qty(r.get("afn_fulfillable_quantity")),
-                    "sales30": qty(r.get("thirty_volume")),
-                }
-            )
-    return result
+    return inventory_data.connection()
 
 
 async def _history(catalog, today):
@@ -149,6 +54,13 @@ async def _history(catalog, today):
 
 
 async def _restock(catalog):
+    try:
+        return await _restock_items(catalog)
+    except EngineError as exc:
+        raise ValueError("补货建议读取不完整") from exc
+
+
+async def _restock_items(catalog):
     rows = await stores.restock_pages(Ctx(), catalog, caller=_CALLER)
     out = []
     for sku, scope, main in rows:
@@ -459,7 +371,7 @@ async def snapshot(part="stock", *, force=False):
         "orders": ("采购明细", lambda c: _orders(c, today)),
     }
     if part == "demand":
-        readers = {"listings": ("Listing 销量", _listings), "history": ("90 天销量", lambda c: _history(c, today))}
+        readers = {"listings": ("Listing 销量", inventory_data.listing_source), "history": ("90 天销量", lambda c: _history(c, today))}
         result["through"] = str(today - timedelta(days=1))
     elif part == "transfers":
         readers = {
@@ -475,23 +387,13 @@ async def snapshot(part="stock", *, force=False):
             if name in ("orders", "shipments", "awd_shipments") or part == "demand"
             else scope
         )
-        key = data._params_hash(dataset, params)
-        hit = None if force else data._cache_get(dataset, key, _TTL)
-        stale = False
-        if hit is None:
-            try:
-                rows = await asyncio.wait_for(loader(catalog), timeout=120)
-                _require(connection == _connection())
-                hit = {"payload": rows, "synced_at": data._cache_put(dataset, key, params, rows)}
-            except (ValueError, TypeError, EngineError, gw.LingXingError, TimeoutError):
-                hit = data._cache_get(dataset, key, 86400)
-                stale = True
-                result["warnings"].append(title + ("读取不全，仅供查看旧记录" if hit else "读取不全，待核"))
-        result["sources"][name] = {
-            "rows": hit["payload"] if hit else [],
-            "synced_at": hit["synced_at"] if hit else "",
-            "stale": stale,
-        }
+        if name == "listings":
+            source = await loader(connection, catalog, today, force=force)
+        else:
+            source = await inventory_data.read_source(dataset, params, loader, catalog, connection, force)
+        if source["stale"]:
+            result["warnings"].append(title + ("读取不全，仅供查看旧记录" if source["synced_at"] else "读取不全，待核"))
+        result["sources"][name] = source
 
     try:
         await asyncio.gather(*(read(k, title, loader) for k, (title, loader) in readers.items()))

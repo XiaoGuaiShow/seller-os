@@ -1,0 +1,164 @@
+"""库存页和预警共用的领星只读分页、缓存与分站近 30 天销量。"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import math
+from typing import Any, Optional
+from weakref import WeakValueDictionary
+
+from app.services import lingxing_data as data, lingxing_service as gw, store_accounts
+
+_AWD = "/basicOpen/openapi/storage/awdWarehouseDetail"
+_OWS = "/erp/sc/routing/owms/inbound/listInbound"
+_FBA_SHIPMENTS = "/erp/sc/data/fba_report/shipmentList"
+_AWD_PLANS = "/amzStaServer/openapi/awd/inbound-plan/page"
+_LISTING = "/erp/sc/data/mws/listing"
+_PERFORMANCE = data.READ_DATASETS["product_performance"]["route"]
+_CALLER = "inventory_supply"
+_TTL = 1800
+# 同一路由只允许一个在途请求。按事件循环隔离，最后一个等待者退出后不保留锁。
+_route_locks = WeakValueDictionary()
+
+
+def _f(v: Any) -> Optional[float]:
+    """领星的数字常以字符串出现（"0.00"）；空串 / None / 非数字 → None。"""
+    if v is None or v == "":
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _quantity(value: Any) -> Optional[int]:
+    """件数缺失或无效时保留未知，不能把空值当成库存为零。"""
+    n = _f(value)
+    return int(n) if n is not None and n >= 0 and n.is_integer() and not isinstance(value, bool) else None
+
+
+def _text(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _require(ok):
+    if not ok:
+        raise ValueError("身份或页数校验失败")
+
+
+def connection():
+    _require(gw.is_master_enabled())
+    account = store_accounts.primary()
+    _require(not store_accounts.is_multi() and account.enabled and account.configured)
+    # 同一主账号槽位换绑后，不得沿用原连接的缓存。
+    return hashlib.sha256(f"{account.host}|{account.appid}".encode()).hexdigest()
+
+
+async def _pages(route, params, key, size=200):
+    """整批核齐再使用。AWD 的总数在 data 内，备货单页码从 1 开始。"""
+    result, seen, total = [], set(), None
+    for index in range(40):
+        _require(not store_accounts.is_multi())
+        paging = {"page": index + 1, "page_size": size} if route == _OWS else {"offset": len(result), "length": size}
+        if route == _AWD_PLANS:
+            paging = {"page": index + 1, "length": size}
+        lock = _route_locks.setdefault((asyncio.get_running_loop(), route), asyncio.Lock())
+        async with lock:
+            _require(not store_accounts.is_multi())
+            body = await gw.call_openapi_read(route, {**params, **paging}, caller=_CALLER)
+            if route in (_PERFORMANCE, _LISTING, _FBA_SHIPMENTS, _AWD_PLANS):
+                # 令牌桶容量为 1。并发浏览器也须按同一接口串行，避免耗尽令牌桶。
+                await asyncio.sleep(1.2)
+        _require(
+            isinstance(body, dict)
+            and body.get("code") == 0
+            and not body.get("_account_errors")
+            and not body.get("error_details")
+            and body.get("success") is not False
+        )
+        nested = route in (_AWD, _PERFORMANCE)
+        envelope = body.get("data") if nested else body
+        _require(isinstance(envelope, dict))
+        rows, count = envelope.get("list" if nested else "data"), envelope.get("total")
+        if route == _FBA_SHIPMENTS:
+            # 货件条数在外层 total，商品明细在 data.list[].item_list。
+            _require(isinstance(rows, dict))
+            rows = rows.get("list")
+        if route == _AWD_PLANS:
+            _require(isinstance(rows, dict) and rows.get("current") == index + 1)
+            rows, count = rows.get("records"), rows.get("total")
+        _require(type(count) is int and 0 <= count <= size * 40)
+        if total is None:
+            total = count
+        _require(count == total and isinstance(rows, list) and len(rows) == min(size, total - len(result)))
+        for row in rows:
+            _require(isinstance(row, dict))
+            identity = key(row)
+            _require(identity and identity not in seen)
+            seen.add(identity)
+            result.append(row)
+        if len(result) == total:
+            return result
+    raise ValueError("超过读取上限")
+
+
+async def _listings(catalog):
+    """用 Listing 的滚动销量。停售可能是缺货的结果，故保留停售行。"""
+    result = []
+    for sid in catalog:
+        rows = await _pages(_LISTING, {"sid": sid, "is_delete": 0}, lambda r: _text(r.get("seller_sku")), 1000)
+        for r in rows:
+            _require(str(r.get("sid")) == sid and _quantity(r.get("is_delete")) == 0)
+            channel = _text(r.get("fulfillment_channel_type")).upper()
+            if channel == "FBM":
+                continue
+            result.append(
+                {
+                    "sid": int(sid),
+                    "msku": r["seller_sku"],
+                    "asin": _text(r.get("asin")),
+                    "fnsku": _text(r.get("fnsku")),
+                    "channel": channel,
+                    "status": _quantity(r.get("status")),
+                    "condition": _quantity(r.get("item_condition")),
+                    "available": _quantity(r.get("afn_fulfillable_quantity")),
+                    "sales30": _quantity(r.get("thirty_volume")),
+                }
+            )
+    return result
+
+
+async def read_source(dataset, params, loader, catalog, account, force):
+    key = data._params_hash(dataset, params)
+    hit = None if force else data._cache_get(dataset, key, _TTL)
+    stale = False
+    if hit is None:
+        try:
+            rows = await asyncio.wait_for(loader(catalog), timeout=120)
+            _require(account == connection())
+            hit = {"payload": rows, "synced_at": data._cache_put(dataset, key, params, rows)}
+        except (ValueError, TypeError, gw.LingXingError, TimeoutError):
+            hit = data._cache_get(dataset, key, 86400)
+            stale = True
+    return {
+        "rows": hit["payload"] if hit else [],
+        "synced_at": hit["synced_at"] if hit else "",
+        "stale": stale,
+    }
+
+
+# 库存和销量接口并发打开时，共用本次 Listing 分页。仅合并同一事件循环、连接、店铺和日期的请求。
+_listing_reads = WeakValueDictionary()
+
+
+async def listing_source(connection, catalog, today, *, force):
+    dataset = "inventory_board_listings"
+    params = {"connection": connection, "stores": sorted(catalog.items()), "day": str(today)}
+    key = (asyncio.get_running_loop(), data._params_hash(dataset, params), force)
+    task = _listing_reads.get(key)
+    if task is None or task.done():
+        task = asyncio.create_task(read_source(dataset, params, _listings, catalog, connection, force))
+        _listing_reads[key] = task
+    return await asyncio.shield(task)

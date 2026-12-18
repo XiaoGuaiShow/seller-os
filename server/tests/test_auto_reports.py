@@ -269,7 +269,7 @@ def test_stock_alert(lx, monkeypatch):
     assert ok["verdict"] == "nodata" and any("缓存" in n for n in ok["notes"])      # 用旧数据要照实说
 
 
-def _stock_source(monkeypatch, available, days, *, inbound=0, reserved=0):
+def _stock_source(monkeypatch, available, sold, *, inbound=0, reserved=0):
     from datetime import datetime, timezone
     from app.services import store_insights_service as si
 
@@ -277,33 +277,50 @@ def _stock_source(monkeypatch, available, days, *, inbound=0, reserved=0):
         if dataset == "sellers":
             return {"rows": [{"sid": 1, "name": "Demo-US", "marketplace_id": "ATVPDKIKX0DER"}]}
         assert dataset == "fba_stock"
-        return {"rows": [{"msku": "TEST", "afn_fulfillable_quantity": available,
+        return {"rows": [{"sid": 1, "msku": "TEST", "asin": "AS", "fnsku": "F", "fulfillment_channel_name": "FBA",
+                          "afn_fulfillable_quantity": available,
                           "afn_inbound_shipped_quantity": inbound, "afn_inbound_receiving_quantity": 0,
                           "afn_inbound_working_quantity": 0, "afn_reserved_quantity": reserved,
-                          "afn_unsellable_quantity": 0, "historical_days_of_supply": days}],
+                          "afn_unsellable_quantity": 0, "historical_days_of_supply": 365}],
                 "synced_at": datetime.now(timezone.utc).isoformat()}
 
+    async def sales(*args):
+        return {(1, "TEST", "AS", "F"): sold}
+
+    monkeypatch.setattr(si, "_listing_sales", sales)
     monkeypatch.setattr(si._data, "fetch_dataset", fetch)
     monkeypatch.setattr(si, "_recently_failed", lambda: False)
     return si
 
 
-@pytest.mark.parametrize("available,days,lead,expected", [(100, 20, 30, 350), (80, 30, 30, 160), (80, 30, 45, 200)])
-def test_fba_coverage_reference_at_same_horizon(lx, monkeypatch, available, days, lead, expected):
-    si = _stock_source(monkeypatch, available, days)
+@pytest.mark.parametrize("available,sold,lead,expected", [(100, 150, 30, 350), (80, 80, 30, 160), (80, 80, 45, 200)])
+def test_fba_coverage_reference_at_same_horizon(lx, monkeypatch, available, sold, lead, expected):
+    si = _stock_source(monkeypatch, available, sold)
     row = run(si.inventory(target_days=60 + lead))["rows"][0]
     assert row["restock"] == expected
 
 
-@pytest.mark.parametrize("available,days,inbound,reserved,reason", [
-    (0, 0, 15, 0, "到货时间"), (0, 0, 0, 3, "预留"), (20, 5, 100, 0, "到货时间"),
-    (40, 0, 0, 0, "推不出日均"), (None, 0, 0, 0, "可售数量"),
+@pytest.mark.parametrize("available,sold,inbound,reserved,reason", [
+    (0, 0, 15, 0, "到货时间"), (0, 0, 0, 3, "预留"), (20, 120, 100, 0, "到货时间"),
+    (40, None, 0, 0, "近 30 天分站销量待核"), (None, 0, 0, 0, "可售数量"),
 ])
-def test_uncertain_stock_never_promises_quantity_or_date(lx, monkeypatch, available, days, inbound, reserved, reason):
-    _stock_source(monkeypatch, available, days, inbound=inbound, reserved=reserved)
+def test_uncertain_stock_never_promises_quantity_or_date(lx, monkeypatch, available, sold, inbound, reserved, reason):
+    _stock_source(monkeypatch, available, sold, inbound=inbound, reserved=reserved)
     alert = run(ar.run("stock_alert", ar.Ctx()))
     assert alert["verdict"] == "act" and reason in alert["items"][0]["why"]
     assert "健康" not in alert["headline"] and "没有在途" not in str(alert)
+
+
+def test_stock_report_separates_no_sales_from_missing_and_aged(lx, monkeypatch):
+    _stock_source(monkeypatch, 40, 0)
+    alert = run(ar.run("stock_alert", ar.Ctx()))
+    assert not alert["items"] and "无销量" in alert["headline"] and "待核" not in alert["headline"]
+    _inv(monkeypatch, [_row(msku=sku, status="unknown", cover_days=None, daily_sales=0, restock=None,
+                            inbound=0, reserved=0, unsellable=0, age_181_365=age)
+                       for sku, age in (("HOLD", 0), ("OLD", 25))])
+    alert = run(ar.run("stock_alert", ar.Ctx()))
+    assert len(alert["items"]) == 1 and "OLD" in alert["items"][0]["title"]
+    assert any("1 个" in note and "无销量" in note for note in alert["notes"])
 
 
 def _advice(sku="A", sid="1", node=3):
