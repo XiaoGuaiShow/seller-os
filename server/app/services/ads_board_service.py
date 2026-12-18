@@ -22,8 +22,11 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import sqlite3
 import time
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
@@ -251,13 +254,16 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
                    types: tuple[str, ...] = ("sp",), deadline: Optional[float] = None, *,
                    preview: bool = False, since: Optional[datetime] = None,
                    stamps: Optional[list[str]] = None, warming: bool = False,
-                   stale: Optional[set] = None) -> tuple:
+                   stale: Optional[set] = None, reader: Optional[sqlite3.Connection] = None) -> tuple:
     """同一站点各类型均完整才纳入当天。今日数据仅用于 SP 预算进度。"""
     today = _data.campaign_today(store, now)
     periods = {"today": {}, "current": {}, "previous": {}}
     gaps: List[dict] = []
     profile = None
     for age in range(2 * days + 1):
+        if age and (warming or preview):
+            # 命中缓存的协程不会主动让出事件循环。历史窗口也要让页面请求和取消信号及时执行。
+            await asyncio.sleep(0)
         day = (today - timedelta(days=age)).isoformat()
         period = "today" if not age else "current" if age <= days else "previous"
         daily = []
@@ -273,7 +279,7 @@ async def _reports(store: dict, now: datetime, days: int, force: bool, paused: s
             try:
                 result = await _data.campaign_day(store, day, ttl=ttl, force=force and age <= 1, ad_type=kind,
                                                   caller="cockpit_sync" if warming else "ads_board",
-                                                  cache_only=preview, since=since)
+                                                  cache_only=preview, since=since, reader=reader)
             except CacheMiss:
                 if age:
                     raise
@@ -463,9 +469,9 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     store_spend: dict[int, Decimal] = {}
     by_store: Dict[int, Dict[str, float]] = {}
     by_campaign: Dict[CampaignKey, Dict[str, Any]] = {}
-    eligible: Dict[CampaignKey, dict] = {}
+    eligible: Dict[CampaignKey, dict] = defaultdict(_bucket)
     lag = advice.wait_days(cfg)
-    prev_by_campaign: Dict[CampaignKey, Dict[str, float]] = {}
+    prev_by_campaign: Dict[CampaignKey, Dict[str, float]] = defaultdict(_bucket)
     by_day: Dict[str, dict] = {}
     missing_fx_days: set[str] = set()
     today_spend: Dict[CampaignKey, float] = {}
@@ -479,8 +485,10 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
     for sid, store in stores.items():
         problems: List[str] = []
         until = None if any(missing.values()) or paused else deadline
-        periods, gaps = await _reports(store, now, days, force, paused, types, until,
-                                       preview=preview, since=since, stamps=stamps, warming=warming, stale=stale)
+        with _data.campaign_cache_reader(warming or preview) as reader:
+            periods, gaps = await _reports(store, now, days, force, paused, types, until,
+                                           preview=preview, since=since, stamps=stamps, warming=warming,
+                                           stale=stale, reader=reader)
         for gap in gaps:
             missing[gap["period"]].add(sid)
         coverage.append({"sid": sid, "store": store["name"], "marketplace": store["code"],
@@ -533,7 +541,9 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 for row in rows:
                     _add_summary(prev_totals, row, factor)
                     key = (sid, row["ad_type"], str(row["campaign_id"]))
-                    _add(prev_by_campaign.setdefault(key, _bucket()), row)
+                    _add(prev_by_campaign[key], row)
+                if warming or preview:
+                    await asyncio.sleep(0)
         for day, rows in periods["current"].items():
             db = by_day.setdefault(day, _summary_bucket())
             factor = await fx.factor(store, day, "current", rows, paused)
@@ -547,24 +557,29 @@ async def board(sids: Optional[List[int]] = None, *, days: int = 7,
                 store_spend[sid] += cost
                 campaign_spend[key] = campaign_spend.get(key, Decimal(0)) + cost
                 _add(store_metrics, row)
-                conf = configs.get(kind, {}).get(cid, {})
-                if str(conf.get("profile_id")) != str(row["profile_id"]):
-                    conf = {}
-                if kind == "sp":
-                    if not problems and (not conf.get("state") or advice.number(conf.get("daily_budget")) <= 0):
+                if kind == "sp" and day < cutoff:
+                    _add(eligible[key], row)
+                # _reports 已核对同店跨日账号，一项活动的配置只需匹配一次。
+                entry = by_campaign.get(key)
+                if entry is None:
+                    conf = configs.get(kind, {}).get(cid, {})
+                    if str(conf.get("profile_id")) != str(row["profile_id"]):
+                        conf = {}
+                    budget = advice.number(conf.get("daily_budget")) if kind == "sp" else 0
+                    if kind == "sp" and not problems and (not conf.get("state") or budget <= 0):
                         problems.append("部分活动账号、状态或预算待核，暂停相关预算建议")
-                    if day < cutoff:
-                        _add(eligible.setdefault(key, _bucket()), row)
-                entry = by_campaign.setdefault(key, {
-                    "sid": sid, "store": store["name"], "marketplace": store["code"],
-                    "currency": store["currency"], "campaign_id": cid, "ad_type": kind,
-                    "name": conf.get("name") or cid,
-                    "state": conf.get("state", ""), "serving_status": conf.get("serving_status", ""),
-                    "daily_budget": max(0, advice.number(conf.get("daily_budget"))) if kind == "sp" else 0,
-                    "targeting_type": conf.get("targeting_type", ""),
-                    **_bucket(),
-                })
+                    by_campaign[key] = entry = {
+                        "sid": sid, "store": store["name"], "marketplace": store["code"],
+                        "currency": store["currency"], "campaign_id": cid, "ad_type": kind,
+                        "name": conf.get("name") or cid,
+                        "state": conf.get("state", ""), "serving_status": conf.get("serving_status", ""),
+                        "daily_budget": max(0, budget),
+                        "targeting_type": conf.get("targeting_type", ""),
+                        **_bucket(),
+                    }
                 _add(entry, row)
+            if warming or preview:
+                await asyncio.sleep(0)
 
         if problems:
             # 取不到和没花钱是两回事：这家店的数字不完整，要说出来
