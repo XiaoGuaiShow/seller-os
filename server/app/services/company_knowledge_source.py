@@ -21,9 +21,37 @@ from app.core.errors import ServiceError
 PREFIX = "company."
 TOPICS = {"operations": "运营", "inventory": "库存"}
 SECTIONS = {"rules": "规则", "sop": "SOP"}
+BASE_DIRS = tuple(f"{s}/{t}/" for s in SECTIONS for t in TOPICS)
+LINKED_DIRS = {
+    "rules/product-images/": ("商品图片", "a-plus-content"),
+    "sop/product-images/": ("商品图片", "listing-audit"),
+    "rules/systems/": ("产品版本", "product-onboarding"),
+}
+# SHA-256 of the approved UTF-8 relative paths, never the contents. Keep private
+# filenames out of this repository. New skill links alone cannot widen the scope.
+LINKED_PATHS = {
+    "0859ae6bc17edd08b73e8d82233c4e9b735e84c9bd2104929ddfda9ae39ac544",
+    "3ddf7cd07101900535d48e5ecbe81747d68af783b06a6e31b21b929633f13d65",
+    "d9dd8c34983c45ff2693d062b08477f1fd467b993296d4d01b7b3fb578042f3e",
+    "b8f9e67d75530bf855a2bb5e5258361ba9e026f6ada5c1237fe7713f61dba5a7",
+    "b357c07fad437a902e2db52989b8aa80d1257fac3122cdab3776d90cc7edee44",
+    "1c2eeba2bf17005071b2e81fb7974ed24bc1eeb0109a83b87faa1bd12b6a7d26",
+    "a013ac5de7a391cede2228695599a3bd8a18ff1b051f05893ad1fb7a51ea9a21",
+    "674df92e2cd1d81d66797ca665f9673cfc6bd7e29e16a335007717dbb8261f6e",
+    "f1dad9ea83209b8d6f0113b065e6ca65012fbab71784e83c998ded1b3d2e0059",
+    "c75464232f340eef9f7a095a67df2dfda9ebe022c18530bb4370d7686b63b5ef",
+    "6096175b5daa097ea88051799b8fab7900f0a5bea1e9ef92eb33857050e5cf64",
+}
 REPO = re.compile(r"[\w-]+/[\w.-]+", re.ASCII)
 NUMBER = re.compile(r"[a-zA-Z0-9_-]{1,120}")
 SHA = re.compile(r"[a-f0-9]{40}")
+
+
+def _selected(path: str) -> bool:
+    return path.endswith(".md") and (
+        path.startswith(BASE_DIRS) or
+        (path.startswith(tuple(LINKED_DIRS)) and hashlib.sha256(path.encode()).hexdigest() in LINKED_PATHS)
+    )
 
 
 def ensure_editable(*ids: str | None):
@@ -108,9 +136,9 @@ class GitHub:
 
     def catalog(self, commit: str) -> dict[str, dict]:
         files = self._files(commit)
-        prefixes = tuple(f"{s}/{t}/" for s in SECTIONS for t in TOPICS)
-        expected = {p for p in files if p.startswith(prefixes) and p.endswith(".md")}
-        _check(0 < len(expected) <= 1000, "未找到有效的运营或库存知识清单，已停止同步。")
+        expected = {p for p in files if _selected(p)}
+        _check(len(expected) <= 1000 and any(p.startswith(BASE_DIRS) for p in expected),
+               "未找到有效的运营或库存知识清单，已停止同步。")
         _check(files["index.jsonl"]["size"] <= 8_000_000)
         index = self.blob(files["index.jsonl"]["sha"])
         rows, seen, replaced, corrections = {}, set(), set(), set()
@@ -128,7 +156,14 @@ class GitHub:
                 values = x.get(key, [])
                 _check(isinstance(values, list) and all(isinstance(v, str) for v in values))
                 refs.update(values)
-            if section not in SECTIONS or topic not in TOPICS:
+            prefix = f"{section}/{topic}/"
+            if prefix in BASE_DIRS:
+                category = TOPICS[topic]
+            elif prefix in LINKED_DIRS and x["path"] in expected:
+                category, skill = LINKED_DIRS[prefix]
+                _check(x["path"] == f"{prefix}{number}.md" and isinstance(x.get("skills"), list)
+                       and skill in x["skills"], "关联知识的编号或技能已变更，请先核对同步范围。")
+            else:
                 continue
             path = x["path"]
             _check(NUMBER.fullmatch(number) and path.startswith(f"{section}/{topic}/")
@@ -141,13 +176,13 @@ class GitHub:
             _check(type(x["revision"]) is int and x["revision"] > 0 and x["title"].strip())
             rows[number] = {
                 "number": number, "title": x["title"].strip(), "revision": x["revision"],
-                "category": TOPICS[topic] + SECTIONS[section], "path": path,
+                "category": category + SECTIONS[section], "path": path,
                 "scope": (x.get("scope") or "").strip(), "blob": file["sha"],
             }
         _check(not expected, "正式目录与知识索引不一致，已保留原有知识。")
         for number in replaced:
             rows.pop(number, None)
-        _check(rows, "没有有效知识，已保留原有知识。")
+        _check(any(r["path"].startswith(BASE_DIRS) for r in rows.values()), "没有有效运营或库存知识，已保留原有知识。")
         _check(not corrections.intersection(rows), "发现未明确替代的纠偏记录，请先核对知识库中的适用范围。")
         return rows
 
@@ -204,11 +239,11 @@ class GitHubSSH(GitHub):
         return sha
 
     def _files(self, commit: str) -> dict[str, dict]:
-        prefixes = tuple(f"{s}/{t}/" for s in SECTIONS for t in TOPICS)
+        prefixes = (*BASE_DIRS, *LINKED_DIRS)
         files = {}
         for entry in self._git("ls-tree", "-rz", commit, "--", "index.jsonl", *prefixes).decode().split("\0"):
             meta, _, path = entry.partition("\t")
-            if path != "index.jsonl" and not path.endswith(".md"):
+            if path != "index.jsonl" and not _selected(path):
                 continue
             mode, kind, sha = meta.split()
             _check(kind == "blob" and mode in {"100644", "100755"} and SHA.fullmatch(sha))

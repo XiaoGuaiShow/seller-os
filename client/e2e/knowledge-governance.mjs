@@ -38,10 +38,13 @@ const governance = {
   },
   reviews: { summary: { pending: 0 }, changes: [] },
   coverage: {
-    summary: { requirements: 41, covered: 41, gaps: 0, coverage_rate: 1, primary_current_rate: 0.976 },
+    summary: { requirements: 41, covered: 41, gaps: 0, coverage_rate: 1, primary_current: 40, primary_current_rate: 0.976 },
     requirements: [{
       domain: "tax_compliance", marketplace: "GLOBAL", status: "strong", covered: true,
       primary_current: true, card_ids: ["tax.tax_reports_and_liability"], source_urls: [],
+    }, {
+      domain: "traffic_governance", marketplace: "GLOBAL", status: "governed", covered: true,
+      primary_current: false, card_ids: ["example.method"], source_urls: [],
     }],
     policy: "GLOBAL applies to cross-market reporting and advertising domains.",
   },
@@ -50,7 +53,7 @@ const governance = {
       cards: 71,
       card_freshness: { current: 70, reviewed: 1, stale_needs_review: 0 },
       monitor_sources: 47,
-      monitor_status: { current: 47, unseen: 0, overdue: 0, error: 0 },
+      monitor_status: { current: 0, unseen: 47, overdue: 0, error: 0 },
     },
     cards_requiring_review: [],
     sources: [],
@@ -59,12 +62,27 @@ const governance = {
 };
 
 let evidenceApplied = false;
+const sourceWrites = [];
 function apiPayload(url, method) {
   const pathname = new URL(url).pathname;
+  if (method === "POST" && (pathname.startsWith("/api/brain/company/") || pathname.endsWith("/knowledge/sync"))) {
+    sourceWrites.push(pathname);
+  }
+  if (pathname === "/api/brain/company") {
+    return { configured: true, repo: "example/test", history: [], time: "2026-01-01T00:00:00Z", commit: "a".repeat(40),
+      items: [{ number: "EX1", title: "测试库存", category: "库存规则", scope: "模拟库存", revision: 1, url: "", commit: "a", path: "test.md" }] };
+  }
+  if (pathname === "/api/brain/company/preview") {
+    return { commit: "b".repeat(40), preview_id: "c".repeat(64), counts: { add: 1, same: 1, update: 0, retire: 0 },
+      changes: [{ number: "EX2", title: "模块检查", category: "商品图片规则", revision: 1, action: "add", url: "" }] };
+  }
   if (pathname === "/api/auth/me") return { username: "e2e-admin", role: "admin", permissions: [] };
   if (pathname === "/api/setup/status") return { needs_setup: false, setup_done: true, checks: {} };
   if (pathname === "/api/health") return { ok: true, version: "e2e" };
   if (pathname === "/api/skill-tools/pinned") return [];
+  if (pathname === "/api/monitor/quota") return { providers: [] };
+  if (pathname === "/api/brain/overview") return { counts: {}, ready: { db_ready: true, embed_ready: true, actions: [] } };
+  if (pathname === "/api/brain/chat/status") return { configured: true, home: true, mode: "native" };
   if (pathname === "/api/autofix/status") return { enabled: false, job: null };
   if (pathname === "/api/ivyea-agent/knowledge/governance") return governance;
   if (pathname === "/api/ivyea-agent/knowledge/changes") {
@@ -199,6 +217,21 @@ async function run() {
     await waitFor(send, `!!document.body`, "文档就绪", 20_000);
     await waitFor(send, `!!document.querySelector('[data-testid="knowledge-view-overview"][aria-selected="true"]')`, "governance center", 20_000);
     assert.equal(await evaluate(send, `document.body.innerText.includes("41/41")`), true);
+    assert.equal(await evaluate(send, `document.body.innerText.includes("有当前一手来源 40/41")`), true);
+    assert.equal(await evaluate(send, `document.querySelector(".kg-list button").innerText.includes("流量治理")`), true);
+    await waitFor(send, `document.body.innerText.includes("库存规则 1")`, "local company inventory");
+    assert.equal(await evaluate(send, `document.querySelector(".kg-metric strong").innerText`), "待完善");
+    assert.equal(await evaluate(send, `document.body.innerText.includes("待首次检查 47")`), true);
+    await evaluate(send, `document.querySelector('[data-testid="knowledge-monitors"] button').click()`);
+    await waitFor(send, `document.body.innerText.includes("来源未初始化")`, "first source check");
+    await evaluate(send, `document.querySelector('[data-testid="knowledge-view-overview"]').click()`);
+    governance.freshness.summary.monitor_status = { current: 46, unseen: 0, overdue: 1, error: 0 };
+    await evaluate(send, `document.querySelector(".kgx-actions button").click()`);
+    await waitFor(send, `document.querySelector(".kg-metric strong")?.innerText === "需处理"`, "overdue");
+    governance.freshness.summary.monitor_status = { current: 47, unseen: 0, overdue: 0, error: 0 };
+    await waitFor(send, `!document.querySelector(".kgx-actions button").disabled`, "refresh enabled");
+    await evaluate(send, `document.querySelector(".kgx-actions button").click()`);
+    await waitFor(send, `document.querySelector(".kg-metric strong")?.innerText === "健康"`, "all sources current");
 
     await evaluate(send, `document.querySelector('[data-testid="knowledge-view-evidence"]').click()`);
     await waitFor(send, `!!document.querySelector('[data-testid="knowledge-evidence-view"]')`, "evidence view", 20_000);
@@ -217,6 +250,15 @@ async function run() {
     await waitFor(send, `!!document.querySelector('.confirm-ok-normal')`, "confirmation dialog", 20_000);
     await evaluate(send, `document.querySelector('.confirm-ok-normal').click()`);
     await waitFor(send, `document.body.innerText.includes("user.evidence.settlement.e2e")`, "applied evidence row", 20_000);
+    await evaluate(send, `document.querySelector('[data-testid="knowledge-view-overview"]').click()`);
+    await evaluate(send, `document.querySelector('[data-testid="knowledge-company"] button').click()`);
+    await waitFor(send, `!!document.querySelector(".brx-company-bar button:enabled")`, "company preview enabled");
+    assert.deepEqual(sourceWrites, []);
+    await evaluate(send, `document.querySelector(".brx-company-bar button").click()`);
+    await waitFor(send, `document.body.innerText.includes("商品图片规则 1")`, "linked preview");
+    await evaluate(send, `[...document.querySelectorAll(".brx-company button")].find(b => b.innerText === "取消").click()`);
+    await waitFor(send, `document.body.innerText.includes("测试库存") && !document.body.innerText.includes("确认同步")`, "preview cancelled");
+    assert.deepEqual(sourceWrites, ["/api/brain/company/preview"]);
     assert.deepEqual(updateRequests, [], "网页不应调用软件更新接口");
     assert.deepEqual(browserErrors, []);
     process.stdout.write("knowledge governance browser E2E passed\n");

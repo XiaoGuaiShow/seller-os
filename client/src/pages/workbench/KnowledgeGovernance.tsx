@@ -17,6 +17,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuth } from "../../App";
+import { brainCompany, type CompanyStatus } from "../../api/client";
+import { categoryCounts } from "./CompanyKnowledge";
 import { useConfirm } from "../../components/ConfirmDialog";
 import {
   ivyeaKnowledgeChangeApply,
@@ -130,12 +132,13 @@ function MetricCard({
   );
 }
 
-export default function KnowledgeGovernancePanel() {
+export default function KnowledgeGovernancePanel({ onCompany }: { onCompany: () => void }) {
   const confirm = useConfirm();
   const { role, username } = useAuth();
   const isAdmin = role === "admin";
   const [view, setView] = useState<View>("overview");
   const [governance, setGovernance] = useState<KnowledgeGovernance | null>(null);
+  const [company, setCompany] = useState<CompanyStatus | null>();
   const [changes, setChanges] = useState<KnowledgeChange[]>([]);
   const [changeSummary, setChangeSummary] = useState<Record<string, number>>({});
   const [statusFilter, setStatusFilter] = useState<"" | KnowledgeReviewStatus>("");
@@ -176,7 +179,9 @@ export default function KnowledgeGovernancePanel() {
     setLoading(true);
     setError("");
     try {
-      await Promise.all([loadGovernance(), loadChanges()]);
+      await Promise.all([loadGovernance(), loadChanges(),
+        brainCompany().then(data => setCompany(Array.isArray(data?.items) ? data : null)).catch(() => setCompany(null)),
+      ]);
     } catch (error: any) {
       setError(errorMessage(error, "知识治理服务加载失败"));
     } finally {
@@ -435,7 +440,20 @@ export default function KnowledgeGovernancePanel() {
 
   const summary = governance.summary;
   const cover = governance.coverage.summary;
+  const secondary = governance.coverage.requirements
+    .filter(row => !row.primary_current)
+    .sort((a, b) => Number(a.covered) - Number(b.covered));
   const qualitySummary = quality?.quality.summary;
+  const { monitor_sources: total, monitor_status: monitors } = governance.freshness.summary;
+  const unseen = monitors.unseen || 0;
+  const overdue = monitors.overdue ?? summary.monitor_overdue;
+  const errors = monitors.error ?? summary.monitor_errors;
+  const current = monitors.current ?? 0;
+  const issue = !governance.healthy || errors || overdue || summary.stale_cards || summary.conflicts ||
+    summary.pending_reviews || summary.approved_not_published || cover.gaps || quality?.quality.ok === false;
+  const incomplete = unseen || !total || current < total || !cover.requirements || !company || !!company.reason ||
+    secondary.some(row => row.status === "review_due" || row.status === "synthesis_only");
+  const status = issue ? "需处理" : incomplete ? "待完善" : "健康";
 
   return (
     <div className="kg-root">
@@ -463,25 +481,48 @@ export default function KnowledgeGovernancePanel() {
       {view === "overview" && (
         <div className="kg-section-stack">
           <div className="kg-metrics">
-            <MetricCard label="治理状态" value={governance.healthy ? "健康" : "需处理"} hint="综合审核、覆盖、时效与冲突" tone={governance.healthy ? "good" : "warn"} />
+            <MetricCard label="治理状态" value={status} hint={unseen ? `${unseen} 个来源待首次检查` : "审核、覆盖、时效与冲突"} tone={issue || incomplete ? "warn" : "good"} />
             <MetricCard label="待审核" value={summary.pending_reviews} hint="官方来源变更" tone={summary.pending_reviews ? "warn" : "good"} onClick={() => setView("changes")} />
             <MetricCard label="已批准未发布" value={summary.approved_not_published} hint="等待知识草案" tone={summary.approved_not_published ? "info" : "neutral"} onClick={() => setView("changes")} />
-            <MetricCard label="关键覆盖" value={`${cover.covered}/${cover.requirements}`} hint={`覆盖率 ${pct(cover.coverage_rate)}`} tone={cover.gaps ? "warn" : "good"} onClick={() => setView("coverage")} />
+            <MetricCard label="内置覆盖" value={`${cover.covered}/${cover.requirements}`} hint="按知识域和站点统计" tone={cover.gaps || !cover.requirements ? "warn" : "good"} onClick={() => setView("coverage")} />
             <MetricCard label="过期知识" value={summary.stale_cards} hint={`监控错误 ${summary.monitor_errors}`} tone={summary.stale_cards || summary.monitor_errors ? "bad" : "good"} onClick={() => setView("freshness")} />
             <MetricCard label="冲突风险" value={summary.conflicts} hint="算法/绝对数值/来源边界" tone={summary.conflicts ? "bad" : "good"} onClick={() => setView("conflicts")} />
           </div>
           <div className="kg-grid-2">
+            <section className="kg-card" data-testid="knowledge-company">
+              <div className="kg-card-head">
+                <h3><Database size={15} />企业知识{company && !company.reason && ` · ${company.items.length} 条`}</h3>
+                <Button size="sm" onClick={onCompany}>查看企业知识</Button>
+              </div>
+              {company && !company.reason ? <>
+                <div className="kg-empty-note">{categoryCounts(company.items) || "本机暂无已同步的企业知识。"}</div>
+                {company.time && <div className="kg-policy">上次同步　{new Date(company.time).toLocaleString()} · {company.commit?.slice(0, 8)}</div>}
+                <div className="kg-policy">{company.configured ? "仅统计本机清单。前往企业知识预览仓库变更。" : "尚未配置同步连接。"}</div>
+              </> : <div className="kg-empty-note">{company === undefined ? "正在读取本机清单…" : company?.reason || "企业知识读取失败，请刷新重试。"}</div>}
+            </section>
+            <section className="kg-card" data-testid="knowledge-monitors">
+              <div className="kg-card-head">
+                <h3><Clock3 size={15} />官方来源监控</h3>
+                <Button size="sm" onClick={() => setView("freshness")}>查看时效</Button>
+              </div>
+              <div className="kg-empty-note">正常 {current}/{total} · 待首次检查 {unseen} · 已逾期 {overdue} · 错误 {errors}</div>
+              <div className="kg-policy">{!total ? "暂无监控来源。" : unseen ? "首次检查后才能对比来源变化。请由管理员在时效监控中检查。" : "时效按每个来源的检查周期统计。"}</div>
+            </section>
+          </div>
+          <div className="kg-grid-2">
             <section className="kg-card">
-              <h3><AlertTriangle size={15} />优先补齐的覆盖缺口</h3>
-              {/* 没缺口时这里原来是一张空卡片，看不出是「全覆盖了」还是「没加载出来」。 */}
-              {governance.coverage.requirements.every((row) => row.status !== "gap") && (
-                <div className="kg-empty-note">关键知识域都已覆盖，没有缺口。</div>
-              )}
+              <h3><AlertTriangle size={15} />内置知识覆盖</h3>
+              <div className="kg-empty-note">
+                {cover.requirements ? <>覆盖率 {pct(cover.coverage_rate)}
+                  {cover.primary_current != null && <> · 有当前一手来源 {cover.primary_current}/{cover.requirements}</>}
+                  <div className="kg-policy">企业知识和业务问答需单独验证。内部治理规则只说明核对方法。</div>
+                </> : "尚无内置覆盖数据。"}
+              </div>
               <div className="kg-list">
-                {governance.coverage.requirements.filter((row) => row.status === "gap").slice(0, 10).map((row) => (
+                {secondary.slice(0, 10).map((row) => (
                   <button key={`${row.domain}:${row.marketplace}`} onClick={() => setView("coverage")}>
-                    <Badge status="gap" />
-                    <span>{row.domain}</span>
+                    <Badge status={row.status} />
+                    <span title={row.domain}>{row.domain === "traffic_governance" ? "流量治理" : row.domain}</span>
                     <b>{row.marketplace}</b>
                   </button>
                 ))}
@@ -600,7 +641,7 @@ export default function KnowledgeGovernancePanel() {
 
       {view === "coverage" && (
         <section className="kg-card">
-          <div className="kg-card-head"><h3><Grid3X3 size={15} />关键知识域 × Marketplace</h3><span>{cover.covered}/{cover.requirements} · {pct(cover.coverage_rate)}</span></div>
+          <div className="kg-card-head"><h3><Grid3X3 size={15} />内置知识域 × 站点</h3><span>{cover.covered}/{cover.requirements} · {pct(cover.coverage_rate)}</span></div>
           <p className="kg-policy">{governance.coverage.policy}</p>
           <div className="kg-matrix-wrap"><table className="kg-matrix"><thead><tr><th>知识域</th>{coverageMatrix.markets.map((market) => <th key={market}>{market}</th>)}</tr></thead><tbody>
             {coverageMatrix.domains.map((domain) => <tr key={domain}><th>{domain}</th>{coverageMatrix.markets.map((market) => {
@@ -616,7 +657,7 @@ export default function KnowledgeGovernancePanel() {
           <div className="kg-card-head"><h3><Clock3 size={15} />知识卡与官方来源时效</h3>{isAdmin && <button className="tbtn" onClick={syncSources} disabled={busy === "sync"}>{busy === "sync" ? <Loader2 className="spin" size={13} /> : <RefreshCw size={13} />}检查到期来源</button>}</div>
           <div className="kg-metrics kg-metrics-small">
             {Object.entries(governance.freshness.summary.card_freshness).map(([key, value]) => <MetricCard key={key} label={STATUS_LABEL[key] || key} value={value} hint="知识卡" tone={key.includes("stale") ? "bad" : key.includes("aging") || key === "undated" ? "warn" : "good"} />)}
-            {Object.entries(governance.freshness.summary.monitor_status).map(([key, value]) => <MetricCard key={`source-${key}`} label={`来源${STATUS_LABEL[key] || key}`} value={value} hint="监控源" tone={key === "error" ? "bad" : key === "overdue" ? "warn" : "neutral"} />)}
+            {Object.entries(monitors).map(([key, value]) => <MetricCard key={`source-${key}`} label={`来源${STATUS_LABEL[key] || key}`} value={value} hint="监控源" tone={value && key === "error" ? "bad" : value && ["overdue", "unseen"].includes(key) ? "warn" : "neutral"} />)}
           </div>
           <section className="kg-card"><div className="kg-table-wrap"><table className="kg-table"><thead><tr><th>官方来源</th><th>状态</th><th>周期</th><th>最近检查</th><th>最近变化</th></tr></thead><tbody>
             {governance.freshness.sources.map((source) => <tr key={source.id}><td>{source.id}{source.last_error && <small>{source.last_error}</small>}</td><td><Badge status={source.status} /></td><td>{source.cadence_hours}h</td><td>{source.last_checked || "-"}</td><td>{source.last_change || "-"}</td></tr>)}
@@ -626,7 +667,8 @@ export default function KnowledgeGovernancePanel() {
 
       {view === "quality" && (
         <section className="kg-card">
-          <div className="kg-card-head"><h3><FlaskConical size={15} />持续质量评测</h3><button className="tbtn" onClick={async () => { setBusy("quality"); try { setQuality(await ivyeaKnowledgeQuality()); } catch (error: any) { setError(errorMessage(error)); } finally { setBusy(""); } }} disabled={busy === "quality"}>{busy === "quality" ? <Loader2 className="spin" size={13} /> : <RefreshCw size={13} />}重新运行</button></div>
+          <div className="kg-card-head"><h3><FlaskConical size={15} />内置知识质量评测</h3><button className="tbtn" onClick={async () => { setBusy("quality"); try { setQuality(await ivyeaKnowledgeQuality()); } catch (error: any) { setError(errorMessage(error)); } finally { setBusy(""); } }} disabled={busy === "quality"}>{busy === "quality" ? <Loader2 className="spin" size={13} /> : <RefreshCw size={13} />}重新运行</button></div>
+          <div className="kg-policy">只验证下列用例的检索结果。企业知识的业务问法、最终答复和业务执行需另行核对。</div>
           {qualitySummary ? <>
             <div className="kg-quality-hero"><div className={quality?.quality.ok ? "pass" : "fail"}>{quality?.quality.ok ? "PASS" : "FAIL"}</div><strong>{qualitySummary.passed}/{qualitySummary.cases}</strong><span>通过率 {pct(qualitySummary.pass_rate)}</span></div>
             <div className="kg-table-wrap"><table className="kg-table"><thead><tr><th>用例</th><th>知识域</th><th>风险</th><th>命中排名</th><th>结果</th></tr></thead><tbody>

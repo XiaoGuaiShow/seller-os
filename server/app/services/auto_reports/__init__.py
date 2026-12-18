@@ -1,8 +1,10 @@
 """自动化报告引擎：环节 → 取数、计算、（必要时）判断 → 统一结构的结论。见 model.py。"""
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Awaitable, Callable, Dict, Optional
 
+from app.services import company_evidence
 from app.services.auto_reports import market, model, stores
 from app.services.auto_reports.model import EngineError
 
@@ -38,6 +40,13 @@ PARAMS: Dict[str, Dict[str, tuple]] = {
 }
 
 
+_REVIEW = {
+    "ad_patrol": ((("广告指标", "归因窗口"), ("搜索词", "广告组")), "调整前请分广告组核对搜索词和归因窗口。"),
+    "stock_alert": ((("跨仓去重", "可售量"), ("库龄", "周转")), "请核对跨仓重复和库龄。60 天缺口仅为本报告的估算。"),
+    "restock": ((("需求窗口", "交期"), ("补货测算", "采购交接")), "请核对需求窗口和交期。领星建议量仍需采购确认。"),
+}
+
+
 async def run(step_id: str, ctx: Ctx, muted: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """跑一个环节。EngineError 变成 error 结论；别的异常照抛（调用方记失败）。"""
     fn = ENGINES.get(step_id) or LIVE.get(step_id)
@@ -47,4 +56,10 @@ async def run(step_id: str, ctx: Ctx, muted: Optional[Dict[str, Any]] = None) ->
         rep = await fn(ctx)
     except EngineError as exc:
         rep = model.report("error", str(exc), fix=exc.fix, fix_link=exc.link)
-    return model.finish(rep, ctx.prev, muted or {})
+    result = model.finish(rep, ctx.prev, muted or {})
+    if step_id in _REVIEW and result["verdict"] in {"ok", "act"}:
+        topics, hint = _REVIEW[step_id]
+        refs = await asyncio.to_thread(company_evidence.report_references, topics)
+        if refs:
+            result["notes"].append(hint + " 企业知识参考 " + "、".join(refs))
+    return result

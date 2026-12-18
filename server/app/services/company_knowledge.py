@@ -95,9 +95,9 @@ def status(history: bool = False):
     return result
 
 
-def _signature(repo, commit, cards):
+def _signature(repo, commit, cards, rows):
     versions = {num: c["current_version_id"] for num, c in cards.items()}
-    payload = json.dumps(["company-v1", repo, commit, versions], sort_keys=True)
+    payload = json.dumps(["company-v2", repo, commit, versions, rows], sort_keys=True)
     return hmac.digest(settings.secret_key.encode(), payload.encode(), "sha256").hex()
 
 
@@ -120,7 +120,7 @@ def _plan(gh, commit, cards):
     # Review retirements first, even when a large batch adds many new cards.
     changes.sort(key=lambda x: ("retire", "update", "add").index(x["action"]))
     return rows, {"repo": gh.repo, "commit": commit, "changes": changes, "counts": counts,
-                  "preview_id": _signature(gh.repo, commit, cards)}
+                  "preview_id": _signature(gh.repo, commit, cards, rows)}
 
 
 def preview():
@@ -139,9 +139,9 @@ def apply(body: Confirmation, actor: str):
     _, _, cards = _registry(k)
     with source.connect() as gh:
         commit = gh.head()
-        if not hmac.compare_digest(body.preview_id, _signature(gh.repo, commit, cards)):
-            raise ServiceError(409, STALE)
         rows, plan = _plan(gh, commit, cards)
+        if not hmac.compare_digest(body.preview_id, plan["preview_id"]):
+            raise ServiceError(409, STALE)
         if not plan["changes"]:
             return status(history=True)
         bodies = gh.bodies([rows[x["number"]] for x in plan["changes"] if x["action"] != "retire"])
@@ -150,7 +150,7 @@ def apply(body: Confirmation, actor: str):
     _check_agent(k)
     with k.locking.exclusive_file_lock(k._mutation_lock_file(), timeout=15):
         original, others, cards = _registry(k)
-        if not hmac.compare_digest(body.preview_id, _signature(plan["repo"], commit, cards)):
+        if not hmac.compare_digest(body.preview_id, _signature(plan["repo"], commit, cards, rows)):
             raise ServiceError(409, STALE)
         _publish(k, original, others, cards, plan, rows, bodies, actor)
     return status(history=True)
