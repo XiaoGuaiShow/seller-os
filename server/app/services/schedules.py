@@ -529,9 +529,7 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
 
     # 模板任务走引擎（数据由代码算）。用户自己改过提示词的，原样交给 Agent。
     step_id = automation.engine_for(task)
-    is_briefing = (task.get("name") == briefing.NAME and task.get("prompt") == briefing.PROMPT
-                   and task.get("role") == "admin" and task.get("principal") == settings.admin_user
-                   and not task.get("workspace") and not task.get("skill"))
+    is_briefing = briefing.matches(task)
     if is_briefing:
         step_id = f"task:{task['id']}"
     if step_id:

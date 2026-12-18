@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.services import ivyea_agent_service, schedules
+from app.services import automation, ivyea_agent_service, schedules
 from app.services.auto_reports import Ctx, briefing as b, model
 
 
@@ -37,17 +37,22 @@ def test_history_time_budget_and_technical_noise():
     assert skipped == [old.url] and dropped == 2 and len(chosen) == b.MAX_PAGES
     assert sum(len(x["节选"]) for x in b._excerpts(chosen)) <= b.TEXT_BUDGET
     sp = b._index(b.SP, "## 2026-12-16\nFirst\n## 2026-12-17\nNext")
-    selected, _, _ = b._select(sp, [{"published_ids": [b._key(sp[0])]}], now)
-    assert [s.known for s in selected] == [False, True]
+    selected, skipped, _ = b._select(sp, [{"published_ids": [b._key(sp[0])]}], now)
+    assert selected == [sp[1]] and skipped == [sp[0].url]
+    old_sp = {"body": f"[更新]({sp[0].url})", "at": sp[0].date.timestamp()}
+    selected, _, _ = b._select(sp, [old_sp, model.report("ok", "其他")], now)
+    assert selected == [sp[1]]
 
 
-def test_manual_report_no_tools_and_legacy_followup(tmp_path, monkeypatch):
+def test_scheduled_news_no_actions_and_no_repeat(tmp_path, monkeypatch):
     monkeypatch.setattr(schedules, "_db_path", lambda: tmp_path / "schedules.sqlite3")
     schedules.init_db()
     task = schedules.create_task(name=b.NAME, cron="0 8 * * *", enabled=False, prompt=b.PROMPT,
                                  principal=schedules.settings.admin_user, role="admin")
     story = b.Story(b.FORUM, "https://sellercentral.amazon.com/news", "Test", datetime.now(b.CN), "Fact " * 80)
-    old = model.report("ok", "上期", body=f"[原文]({story.url})")
+    old = model.report("act", "1 项待复核 · 上期", items=[model.item("old", "上期")],
+                       body="### 上期\n\n原始内容\n\n建议核查：旧建议\n\n[原文](https://sellercentral.amazon.com/old)")
+    old["published_ids"] = ["old"]
     rid = schedules._start_run(task["id"], "manual")
     schedules._finish_run(rid, task["id"], status="done", report=old)
 
@@ -61,6 +66,7 @@ def test_manual_report_no_tools_and_legacy_followup(tmp_path, monkeypatch):
         assert payload["plan_mode"] and payload["approval"] == "none" and payload["max_steps"] == 1
         assert not any(payload[k] for k in ("use_tools", "auto_skill", "inject_retrieval"))
         assert story.url not in payload["message"]
+        assert "只写资讯" in payload["message"] and '"review"' not in payload["message"]
         entry = {"ids": [0], "title": "变更", "why": "费用变化", "check": "人工核对", "review": True}
         yield "final", {"session_id": "one", "ok": True, "text": json.dumps([entry])}
 
@@ -68,25 +74,49 @@ def test_manual_report_no_tools_and_legacy_followup(tmp_path, monkeypatch):
     monkeypatch.setattr(b, "_get", read)
     monkeypatch.setattr(b, "_index", lambda *args: [story])
     monkeypatch.setattr(ivyea_agent_service, "chat_stream_events", edit)
-    run = schedules.run_task_now(task)
+    from app.services import notify
+    monkeypatch.setattr(notify, "send_sync", lambda *a, **kw: pytest.fail("unexpected push"))
+    overview, = automation._custom_views({"tasks": [task]}, task["id"])
+    assert overview["desc"] == b.DESCRIPTION
+    assert overview["last"]["verdict"] == overview["runs"][0]["verdict"] == "ok"
+    prev = automation.run_detail(rid)["report"]
+    assert "原始内容" in prev["body"] and "旧建议" not in prev["body"]
+    assert prev["items"] == [] and prev["verdict"] == "ok"
+    assert schedules.get_run(rid)["report"] == old
+    run = schedules.run_task_now(task, trigger="scheduled")
     assert run["status"] == "done" and len(calls) == 1 and run["session_id"] == "one"
     rep = run["report"]
-    assert rep["verdict"] == "act" and rep["new_count"] == 0
-    item, = rep["items"]
-    assert item["streak"] == 2 and not item["is_new"]
-    assert item["actions"] == [model.link(b.FORUM + "原文", story.url)]
+    assert rep["verdict"] == "ok" and not (rep["items"] or rep["gone"] or rep["new_count"])
+    assert "1 条资讯" in rep["headline"] and "人工核对" not in rep["body"]
+    assert story.url in rep["body"] and "费用变化" in rep["body"] and str(story.date.date()) in rep["body"]
+    assert len(rep["tables"][0]["rows"]) == 1
+    assert not automation.run_detail(run["id"])["report"]["tables"]
     assert not schedules.get_task(task["id"])["enabled"]
+    again = schedules.run_task_now(task, trigger="scheduled")["report"]
+    assert len(calls) == 1 and again["verdict"] == "ok" and "暂无新增资讯" in again["headline"]
+    assert again["evidence"]["skipped"] == [story.url]
     assert schedules.get_run(rid)["report"] == old
+
+
+def test_template_scope_and_unrelated_task(monkeypatch):
+    task = dict(id="custom", name=b.NAME, prompt=b.PROMPT, principal=schedules.settings.admin_user, role="admin")
+    for change in ({"name": "另一个任务"}, {"prompt": "自定义"}, {"role": "member"}, {"principal": "other"},
+                   {"workspace": "work"}, {"skill": "test"}):
+        assert not b.matches({**task, **change})
+    old = model.report("act", "待处理", items=[model.item("other", "其他")])
+    monkeypatch.setattr(automation, "_runs", lambda *args: [dict(status="done", report=old)])
+    view, = automation._custom_views({"tasks": [dict(task, prompt="自定义")]})
+    assert view["last"]["verdict"] == "act" and view["desc"] == "自定义"
 
 
 def test_bad_citations_and_non_official_advice():
     story = b.Story("Seller Labs", "https://www.sellerlabs.com/story", "Example", datetime.now(b.CN))
     entry = {"ids": [0], "title": "变更", "why": "示例", "check": "核对", "review": True}
-    rep = b._render([entry], [story], None, {}, [])
+    rep = b._render([entry], [story], [])
     assert rep["verdict"] == "ok" and rep["tables"] and not rep["items"]
     for invalid in (dict(entry, ids=[-1]), dict(entry, ids=[True]), dict(entry, why="https://fake.example")):
         with pytest.raises(model.EngineError):
-            b._render([invalid], [story], None, {}, [])
+            b._render([invalid], [story], [])
 
 
 def test_missing_index_never_means_ok(monkeypatch):
@@ -101,10 +131,27 @@ def test_missing_index_never_means_ok(monkeypatch):
 @pytest.mark.parametrize("length", [150, 450])
 def test_do_not_cut_fee_conditions(length):
     story = b.Story(b.FORUM, "https://sellercentral.amazon.com/news", "Example", datetime.now(b.CN))
-    check = "运营核对适用条件。" + "甲" * length + "。符合条件才减免，门槛为5%。"
-    entry = {"ids": [0], "title": "费用", "why": "费用有变化。", "check": check, "review": True}
-    rep = b._render([entry], [story], None, {}, [])
-    assert check in rep["body"]
-    card = rep["items"][0]["why"]
-    assert len(card) <= 400 and card.endswith("。")
-    assert ("展开全文" if length > 400 else "门槛为5%") in card
+    why = "费用有变化。" + "甲" * length + "。符合条件才减免，门槛为5%。"
+    entry = {"ids": [0], "title": "费用", "why": why}
+    rep = b._render([entry], [story], [])
+    assert why in rep["body"] and "建议核查" not in rep["body"] and not rep["items"]
+    with pytest.raises(model.EngineError):
+        b._render([entry, entry], [story], [])
+
+
+def test_partial_sources_are_disclosed_without_review(monkeypatch):
+    story = b.Story(b.FORUM, "https://sellercentral.amazon.com/news", "Example", datetime.now(b.CN), "text")
+
+    async def read(client, url):
+        if url == "missing":
+            raise ValueError("missing")
+        return "sample"
+
+    monkeypatch.setattr(b, "SOURCES", {b.FORUM: "available", "Other": "missing"})
+    monkeypatch.setattr(b, "_get", read)
+    monkeypatch.setattr(b, "_index", lambda *args: [story])
+    monkeypatch.setattr(b, "_edit", lambda data: ([dict(ids=[0], title="变化", why="公开资料")], "one"))
+    rep = asyncio.run(b.generate(Ctx(), {}, []))
+    assert rep["verdict"] == "ok" and "部分覆盖" in rep["headline"]
+    assert "公开资料" in rep["body"] and not rep["items"]
+    assert any("未读到" in n and "Other" in n for n in rep["notes"])
