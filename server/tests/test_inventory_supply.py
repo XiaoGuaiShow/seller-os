@@ -86,6 +86,34 @@ def sources(monkeypatch):
     po = [order, dict(order, status=9, order_sn="OLD"), dict(order, status=-1, order_sn="VOID")]
     fixtures = {
         inv._PO: po,
+        inv._FBA_SHIPMENTS: [
+            {
+                "sid": 10,
+                "shipment_id": "FBA1",
+                "shipment_status": "CLOSED",
+                "is_awd": 1,
+                "is_closed": 0,
+                "ship_to_address": "private",
+                "item_list": [dict(**product, msku="A", asin="AS", quantity_shipped="40", quantity_received=20)],
+            }
+        ],
+        inv._AWD_PLANS: [
+            {
+                "sid": 10,
+                "orderId": "PLAN",
+                "status": "CONFIRMED",
+                "awdShipmentVOS": [
+                    {
+                        "sid": 10,
+                        "orderId": "PLAN",
+                        "stockOrderId": "OWS1",
+                        "stockOrderIdList": ["OWS1"],
+                        "shipmentId": "STAR1",
+                        "status": "CREATED",
+                    }
+                ],
+            }
+        ],
         inv._AWD: [awd],
         stores._RESTOCK_ROUTE: [line],
         inv._OWS: [
@@ -109,6 +137,14 @@ def sources(monkeypatch):
             rows = [dict(stock, wid=int(params["wid"]))]
         else:
             rows = fixtures[route]
+        if route == inv._FBA_SHIPMENTS:
+            assert params["sid"] == "10" and params["length"] == 100
+            return {"code": 0, "total": len(rows), "data": {"list": rows}}
+        if route == inv._AWD_PLANS:
+            assert params["sidList"] == [10] and params["dateType"] == 2
+            if calls.count(route) % 4 != 1:
+                rows = []
+            return {"code": 0, "data": {"current": params["page"], "total": len(rows), "records": rows}}
         if route == inv._AWD:
             assert params["wids"] == "6"
             return {"code": 0, "total": 0, "data": {"total": len(rows), "list": rows}}
@@ -133,7 +169,26 @@ def test_separate_sources_and_direction(sources):
     (main,) = src["restock"]["rows"]
     assert main["ordered"] == 60 and not main["trusted"]
     assert all(x["quantity"] is None for x in main["directions"])
-    assert run(inv.snapshot("transfers"))["sources"]["transfers"]["rows"][0]["order"] == "OWS1"
+    batch = run(inv.snapshot("transfers"))
+    assert not batch["warnings"]
+    (transfer,) = batch["sources"]["transfers"]["rows"]
+    assert (transfer["order"], transfer["shipment"], transfer["status"]) == ("OWS1", "STAR1", "CREATED")
+    (ship,) = batch["sources"]["shipments"]["rows"]
+    assert ship == {
+        "sid": 10,
+        "msku": "A",
+        "asin": "AS",
+        "fnsku": "F",
+        "sku": "local",
+        "sent": 40,
+        "received": 20,
+        "shipment": "FBA1",
+        "status": "CLOSED",
+        "from_awd": True,
+    }
+    sources.calls.clear()
+    assert run(inv.snapshot("transfers")) == batch
+    assert not sources.calls
 
 
 def test_cache_and_account_boundary(sources, monkeypatch):
@@ -334,3 +389,75 @@ def test_demand_by_seller_msku_and_cache(sources, monkeypatch):
     mixed = run(inv.snapshot("demand", force=True))["sources"]
     assert mixed["history"]["stale"] and not mixed["listings"]["stale"]
     assert mixed["listings"]["rows"][0]["sales30"] is None
+
+
+@pytest.mark.parametrize("fault", ["duplicate", "scope", "bad_total", "unavailable", "missing_status", "bad_awd"])
+def test_shipment_sources_fail_independently(sources, monkeypatch, fault):
+    original = inv.gw.call_openapi_read
+
+    async def fast(_):
+        pass
+
+    async def read(route, params, **kw):
+        body = await original(route, params, **kw)
+        if route == inv._FBA_SHIPMENTS and fault == "bad_total":
+            body["total"] += 1
+        if route == inv._AWD_PLANS and fault == "unavailable":
+            raise inv.gw.LingXingError("offline")
+        return body
+
+    monkeypatch.setattr(inv.asyncio, "sleep", fast)
+    monkeypatch.setattr(inv.gw, "call_openapi_read", read)
+    shipment = sources.fixtures[inv._FBA_SHIPMENTS][0]
+    leg = sources.fixtures[inv._AWD_PLANS][0]["awdShipmentVOS"][0]
+    if fault == "duplicate":
+        shipment["item_list"] *= 2
+    if fault == "scope":
+        shipment["sid"] = 999
+    if fault == "missing_status":
+        leg.pop("status")
+    if fault == "bad_awd":
+        leg["sid"] = 999
+    result = run(inv.snapshot("transfers"))
+    fba, awd = (result["sources"][k] for k in ("shipments", "transfers"))
+    assert fba["stale"] == (fault in ("duplicate", "scope", "bad_total"))
+    assert bool(fba["rows"]) != fba["stale"]
+    assert awd["status_stale"] == (fault in ("unavailable", "bad_awd"))
+    assert awd["rows"][0]["sent"] == 120
+    if fault in ("missing_status", "bad_awd", "unavailable"):
+        assert not awd["rows"][0].get("status")
+
+
+def test_cancelled_shipments_without_lines_do_not_block_other_shipments(sources, monkeypatch):
+    async def fast(_):
+        pass
+
+    monkeypatch.setattr(inv.asyncio, "sleep", fast)
+    rows = sources.fixtures[inv._FBA_SHIPMENTS]
+    rows.append({"shipment_id": "FBA2", "sid": rows[0]["sid"], "shipment_status": "CANCELLED"})
+    fba = run(inv.snapshot("transfers"))["sources"]["shipments"]
+    assert not fba["stale"]
+    assert [r["shipment"] for r in fba["rows"]] == ["FBA1"]
+
+
+def test_ambiguous_awd_links_and_failed_refresh_do_not_reuse_old_confirmation(sources, monkeypatch):
+    async def fast(_):
+        pass
+
+    monkeypatch.setattr(inv.asyncio, "sleep", fast)
+    legs = sources.fixtures[inv._AWD_PLANS][0]["awdShipmentVOS"]
+    legs[0]["status"] = "CLOSED"
+    first = run(inv.snapshot("transfers"))
+    assert first["sources"]["transfers"]["rows"][0]["status"] == "CLOSED"
+    legs.append(dict(legs[0], shipmentId="STAR2"))
+    second = run(inv.snapshot("transfers", force=True))
+    assert not second["sources"]["transfers"]["rows"][0].get("status")
+    legs.pop()
+    legs[0]["stockOrderIdList"].append("OWS2")
+    assert not run(inv.snapshot("transfers", force=True))["sources"]["transfers"]["rows"][0].get("status")
+    legs[0]["stockOrderIdList"].pop()
+    run(inv.snapshot("transfers", force=True))
+    legs[0]["sid"] = 11
+    result = run(inv.snapshot("transfers", force=True))
+    assert result["warnings"] and result["sources"]["transfers"]["status_stale"]
+    assert not result["sources"]["transfers"]["rows"][0].get("status")
