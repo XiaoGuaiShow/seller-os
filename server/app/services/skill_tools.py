@@ -236,14 +236,19 @@ def _marketing_context(name: str, task: str) -> tuple[list[str], list[tuple[str,
         if re.search(r"差评|客诉|质量问题|投诉", task):
             topics.append(("客诉", "质量问题"))
     elif name == _APLUS:
-        if re.search(r"模块|版位|尺寸|布局|品牌故事|module|brand story", task, re.I):
+        if re.search(r"模块|版位|尺寸|布局|品牌故事|module|brand story|premium\s*full\s*image", task, re.I):
             files.append("skills/a-plus-content/references/module-catalog.md")
         if re.search(r"换图|批量上传|续办|断点", task):
             topics.append(("换图", "批量上传", "断点续办"))
+        if re.search(r"版位|尺寸|布局|像素|分辨率|展示要求", task):
+            topics.append(("主图", "版位", "展示要求"))
     elif name in (_ONBOARD, _OPTIMIZE, _COPY_AUDIT):
         topics.append(("型号", "规格证据"))
         if name == _ONBOARD:
             files.append("templates/product-context.template.md")
+            topics.append(("产品版本", "资料分工"))
+        if name == _COPY_AUDIT and re.search(r"图文|主图|副图|图片|整页|整批", task):
+            topics.append(("图文事实", "审核"))
         if name == _OPTIMIZE:
             full = re.search(r"完整.{0,5}listing|全套文案|整套文案|full listing", task, re.I)
             sections = {
@@ -294,6 +299,8 @@ def _prepare_marketing_task(payload: dict, name: str, body: str, task: str) -> N
                     "模板示例不代表商品事实或平台规定。未取得企业正文时说明缺口，不声称已核对公司依据。")
     if name == _APLUS:
         material.append("批量换图流程不能证明图片规范、尺寸或发布资格。缺少适用的图片规则或官方依据时，列明待核项。")
+    if name == _COPY_AUDIT:
+        material.append("图文审核 SOP 仅用于说明核对步骤。当前只审核文字，不能声称已看图、已逐页取证或已完成整批审核。")
     if name == _COMPETITORS:
         material.append("竞品标识和页面声明只用于竞品观察，不据此匹配自有型号或证明自有商品参数。")
     payload.update(system="\n\n".join(material), approval="none")

@@ -33,6 +33,12 @@ function Counts({ counts: c }: { counts: CompanyPreview["counts"] }) {
   return <span className="dsx-num">新增 {c.add}　更新 {c.update}　停用 {c.retire}　未变 {c.same}</span>;
 }
 
+export function categoryCounts(items: Pick<CompanyItem, "category">[]) {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(item.category, (counts.get(item.category) || 0) + 1);
+  return Array.from(counts, ([name, n]) => name + " " + n).join(" · ");
+}
+
 export default function CompanyKnowledge({ open, synced }: {
   open: (path: string) => void; synced: () => void;
 }) {
@@ -85,12 +91,12 @@ export default function CompanyKnowledge({ open, synced }: {
         <strong>企业知识 · {data?.items.length ?? "…"} 条</strong>
         {data?.repo && <span className="brx-dim">{data.repo} / main</span>}
         {!plan && <Button kind="primary" icon="regenerate" disabled={!!busy || !data?.configured}
-          onClick={() => sync()}>{busy || "同步企业知识"}</Button>}
+          onClick={() => sync()}>{busy || "预览同步"}</Button>}
       </div>
       {data && !data.configured && <Notice tone="warn">{data.reason || "服务器尚未配置知识仓库和只读凭据。"}</Notice>}
-      {data?.time && data.counts
-        ? <div className="brx-dim">上次同步　{new Date(data.time).toLocaleString()}　{data.commit?.slice(0, 8)}　<Counts counts={data.counts} /></div>
-        : <div className="brx-dim">仅同步运营、库存的正式规则和 SOP。先查看变化，确认后才会写入本地知识库。</div>}
+      <div className="brx-dim">同步范围包括运营、库存的正式规则和 SOP，以及指定的 A+ 图片规则、图文审核 SOP 和产品版本规则。预览后需确认才会写入。</div>
+      {data?.time && data.counts &&
+        <div className="brx-dim">上次同步　{new Date(data.time).toLocaleString()}　{data.commit?.slice(0, 8)}　<Counts counts={data.counts} /></div>}
     </section>
 
     {plan ? <section className="dsx-card brx-company-box">
@@ -98,6 +104,7 @@ export default function CompanyKnowledge({ open, synced }: {
         <strong>变更预览 · {plan.commit.slice(0, 8)}</strong>
         <Counts counts={plan.counts} />
       </div>
+      {!!plan.changes.length && <div className="brx-dim">涉及分类　{categoryCounts(plan.changes)}</div>}
       {plan.counts.retire > 0 && <Notice tone="warn">停用后将从搜索中移除，旧版原文仍可追溯。</Notice>}
       {!plan.changes.length
         ? <Notice tone="good">已是最新版本，无需写入。</Notice>

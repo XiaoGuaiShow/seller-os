@@ -108,6 +108,38 @@ def test_invalid_sources_are_rejected(repo, problem):
         gh.catalog(gh.head())
 
 
+@pytest.mark.parametrize("section,topic,skill,category", [
+    ("rules", "product-images", "a-plus-content", "商品图片规则"),
+    ("sop", "product-images", "listing-audit", "商品图片SOP"),
+    ("rules", "systems", "product-onboarding", "产品版本规则"),
+])
+def test_only_approved_linked_paths_enter_a_new_preview(repo, agent, monkeypatch, section, topic, skill, category):
+    path = f"{section}/{topic}/EX1.md"
+    other = f"{section}/{topic}/EX2.md"
+    for number, name in (("EX1", path), ("EX2", other)):
+        repo.rows.append(row(number, section=section, topic=topic, skills=[skill], path=name))
+        repo.files[name] = "linked only"
+    apply()
+    old = kb.preview()
+    monkeypatch.setattr(source, "LINKED_PATHS", {hashlib.sha256(path.encode()).hexdigest()})
+    with pytest.raises(ServiceError, match="预览"):
+        apply(old)
+    plan = kb.preview()
+    assert plan["counts"] == {"add": 1, "same": 2, "retire": 0, "update": 0}
+    assert plan["changes"][0]["category"] == category
+    assert path not in repo.fetches
+    apply(plan)
+    assert path in repo.fetches and other not in repo.fetches
+    assert kb.preview()["counts"]["same"] == 3
+    repo.rows[-2]["skills"] = [skill + "-different"]
+    with pytest.raises(ServiceError, match="技能"):
+        kb.preview()
+    assert len(kb.status()["items"]) == 3
+    repo.rows[-2]["skills"] = [skill]
+    repo.rows.append(row("REPLACEMENT", topic="other", replaces=["EX1"]))
+    assert kb.preview()["changes"][0]["action"] == "retire"
+
+
 def test_confirm_and_stale_preview(repo, agent):
     plan = kb.preview()
     assert not agent._sources_file().exists()
@@ -277,7 +309,9 @@ def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(source, "configuration", lambda: (REPO, ""))
     for name in ["id_ed25519", "known_hosts"]:
         (tmp_path / name).touch()
-    paths = {"index.jsonl": json.dumps(row()), row()["path"]: "sample"}
+    extra = row("X", topic="systems", path="rules/systems/X.md", skills=["product-onboarding"])
+    monkeypatch.setattr(source, "LINKED_PATHS", {hashlib.sha256(extra["path"].encode()).hexdigest()})
+    paths = {"index.jsonl": "\n".join(map(json.dumps, (row(), extra))), row()["path"]: "sample", extra["path"]: "extra"}
     files = {}
     for path, text in paths.items():
         data = text.encode()
@@ -298,8 +332,10 @@ def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
             return SimpleNamespace(stdout=b"b" * 40 + b"\trefs/heads/main\n")
         if "ls-tree" in args:
             assert set(args[args.index("--") + 1:]) == {
-                "index.jsonl", "sop/inventory/", "rules/inventory/", "sop/operations/", "rules/operations/"}
-            return SimpleNamespace(stdout="".join(
+                "index.jsonl", "sop/inventory/", "rules/inventory/", "sop/operations/", "rules/operations/",
+                "rules/product-images/", "sop/product-images/", "rules/systems/"}
+            unrelated = f"100644 blob {'f' * 40}\trules/systems/OTHER.md\0".encode()
+            return SimpleNamespace(stdout=unrelated + "".join(
                 f"100644 blob {sha}\t{path}\0" for sha, (path, _) in files.items()).encode())
         if "fetch" in args:
             assert set(input.decode().splitlines()) == set(files)
@@ -313,7 +349,7 @@ def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(source.proc, "run", run)
     with source.connect() as gh:
         rows = gh.catalog(gh.head())
-        assert gh.bodies(list(rows.values())) == {"N01": ("sample\n", "测试")}
+        assert gh.bodies(list(rows.values())) == {"N01": ("sample\n", "测试"), "X": ("extra\n", "测试")}
         assert gh.head() == "b" * 40
         directory = Path(gh.cwd)
     assert not directory.exists()
@@ -580,12 +616,15 @@ def test_retired_and_personal_cards_never_become_company_evidence(repo, evidence
         assert "未取得" in prompt and "github.com/" not in prompt and "60 天" not in prompt
 
 
+@pytest.mark.parametrize("trigger", ["manual", "scheduled"])
 @pytest.mark.parametrize(("q", "number"), [
     ("同一个词两个组都出了单，要一起否吗", "K093"),
     ("按 REF-OPS-02 说明补货流程", "REF-OPS-02"),
 ])
-def test_manual_background_reads_question_without_task_template(evidence_library, tmp_path, monkeypatch, q, number):
-    from app.services import automation_steps, schedules
+def test_background_reads_question_without_task_template(evidence_library, tmp_path, monkeypatch, q, number, trigger):
+    from app.services import automation_steps, product_evidence, schedules
+    if trigger == "scheduled":
+        monkeypatch.setattr(product_evidence, "attach", lambda *_: pytest.fail("unexpected product lookup"))
     monkeypatch.setattr(schedules, "_db_path", lambda: tmp_path / "schedules.db")
     schedules.init_db()
     task = schedules.create_task(name="test", cron="0 0 1 1 *", prompt=q, principal="tester", role="user", enabled=False)
@@ -597,12 +636,58 @@ def test_manual_background_reads_question_without_task_template(evidence_library
         return iter([b'event: final\ndata: {"text":"ok"}\n\n'])
 
     monkeypatch.setattr(kb.ia, "chat_stream", stream)
-    assert schedules.run_task_now(task, "manual")["status"] == "done"
+    assert schedules.run_task_now(task, trigger)["status"] == "done"
     payload, = seen
     assert payload["approval"] == "none" and payload["plan_mode"] is True
     assert payload["message"] == q + automation_steps.TASK_FORMAT
     assert number in payload["system"] and "K071" not in payload["system"]
     assert not schedules.get_task(task["id"])["enabled"]
+
+
+@pytest.mark.parametrize("step,titles", [
+    ("ad_patrol", ["广告指标和归因窗口", "搜索词和广告组"]),
+    ("stock_alert", ["跨仓去重与可售量", "库龄与周转"]),
+    ("restock", ["需求窗口和交期", "补货测算与采购交接"]),
+])
+def test_report_only_appends_verified_references(repo, agent, monkeypatch, step, titles):
+    import asyncio
+    from app.services import auto_reports as ar
+    from app.services.auto_reports import model
+
+    repo.rows = [row(f"R{i}", title=title, revision=7) for i, title in enumerate(titles)]
+    repo.files = {r["path"]: "测试私有原文" for r in repo.rows}
+    apply()
+
+    async def engine(ctx):
+        return {**model.report("ok", "原结论", notes=["原说明"], stats=[("数量", 15)]), "at": 12345}
+
+    monkeypatch.setitem(ar.ENGINES, step, engine)
+    result = asyncio.run(ar.run(step, ar.Ctx()))
+    note = result["notes"].pop()
+    assert "R0（修订 7）" in note and "R1（修订 7）" in note
+    assert "github.com" not in note and "私有原文" not in note
+    def unavailable(_):
+        raise ServiceError(409, "unavailable")
+
+    monkeypatch.setattr(kb, "_check_agent", unavailable)
+    assert result == asyncio.run(ar.run(step, ar.Ctx()))
+    assert result["notes"] == ["原说明"]
+
+
+def test_report_drops_unverified_and_mixed_versions(evidence_library, monkeypatch):
+    from app.services import company_evidence as ce
+    topics = (("需求窗口", "交期"), ("搜索词", "广告组"))
+    k = evidence_library
+    original = k.get_card
+    monkeypatch.setattr(k, "get_card", lambda cid: {**original(cid), "body": "被修改"})
+    assert ce.report_references(topics) == []
+
+    def changed(cid):
+        with k._sources_file().open("a") as f:
+            f.write("\n")
+        return original(cid)
+    monkeypatch.setattr(k, "get_card", changed)
+    assert ce.report_references(topics) == []
 
 
 @pytest.mark.parametrize(("skill", "task", "titles"), [
@@ -611,13 +696,14 @@ def test_manual_background_reads_question_without_task_template(evidence_library
     ("listing-audit", "帮我审核标题", ["型号与规格证据"]),
     ("listing-audit", "帮我审核标题中的 UL Listed", ["型号与规格证据", "认证范围与市场准入"]),
     ("listing-audit", "核对单一型号缺少的证明", ["型号与规格证据"]),
+    ("listing-audit", "审核副图和件数冲突", ["型号与规格证据", "图文事实审核流程"]),
 ])
 def test_marketing_skill_delivers_current_sources(repo, agent, tmp_path, monkeypatch, skill, task, titles):
     import asyncio
     from app.services import skill_repo, skill_tools as st
 
     repo.rows = [row(f"K08{i}", title=t) for i, t in enumerate(
-        ["搜索词与内容相关性", "型号与规格证据", "认证范围与市场准入"])]
+        ["搜索词与内容相关性", "型号与规格证据", "认证范围与市场准入", "图文事实审核流程"])]
     repo.rows.append(row("REF-OPS-02", title="样例流程"))
     repo.files = {r["path"]: r["title"] + "\n\n" + "已校验的正文。" * 12 for r in repo.rows}
     apply()
@@ -657,13 +743,15 @@ def test_marketing_skill_delivers_current_sources(repo, agent, tmp_path, monkeyp
 
 
 @pytest.mark.parametrize(("skill", "task", "files", "expected"), [
-    ("a-plus-content", "换图断点续办，核对模块尺寸", ["skills/a-plus-content/references/module-catalog.md"], ["R1"]),
+    ("a-plus-content", "换图断点续办，核对模块尺寸", ["skills/a-plus-content/references/module-catalog.md"], ["R1", "R7"]),
+    ("a-plus-content", "A+ 模块如何批量换图", ["skills/a-plus-content/references/module-catalog.md"], ["R1"]),
+    ("a-plus-content", "premium full image 多大", ["skills/a-plus-content/references/module-catalog.md"], ["R9"]),
     ("listing-optimizer", "优化变体标题并核对认证", [
         "skills/listing-optimizer/references/title.md",
         "skills/listing-optimizer/references/variation-children.md",
     ], ["R2", "R3", "R4"]),
     ("competitor-analysis", "看竞品 EX-123 的差评和规格", [], ["R5", "R6"]),
-    ("product-onboarding", "给本商品准备建档草稿", ["templates/product-context.template.md"], ["R2"]),
+    ("product-onboarding", "给本商品准备建档草稿", ["templates/product-context.template.md"], ["R2", "R8"]),
 ])
 def test_read_only_marketing_skills_keep_permissions_and_select_material(
         repo, agent, tmp_path, monkeypatch, skill, task, files, expected):
@@ -671,6 +759,7 @@ def test_read_only_marketing_skills_keep_permissions_and_select_material(
     from app.services import skill_tools as st, skill_repo, product_evidence
 
     titles = ["多模块换图与批量上传", "型号与规格证据", "父子变体与父体", "认证范围与市场准入", "竞品可比性", "客诉与质量问题"]
+    titles += ["主图版位与展示要求", "产品版本与资料分工", "Premium Full Image 电脑图和手机图"]
     repo.rows = [row(f"R{i}", title=t) for i, t in enumerate(titles, 1)]
     repo.files = {r["path"]: r["title"] for r in repo.rows}
     apply()

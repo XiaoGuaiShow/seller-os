@@ -1445,9 +1445,16 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     return { path, content, size: new TextEncoder().encode(content).length };
   }],
   ["/brain/company", {
-    configured: false, repo: "", history: [],
-    items: [{ number: "DEMO-01", title: "验证台库存看板使用说明", category: "库存", scope: "模拟店铺",
+    configured: true, repo: "example/knowledge", history: [], commit: "decafbad", time: "2026-01-01T00:00:00Z",
+    counts: { add: 1, update: 0, retire: 0, same: 0 },
+    items: [{ number: "DEMO-01", title: "验证台库存看板使用说明", category: "库存规则", scope: "模拟店铺",
       revision: 1, url: "", commit: "demo", path: "company.demo-01", time: "2026-01-01T00:00:00Z" }],
+  }],
+  ["/brain/company/preview", {
+    repo: "example/knowledge", commit: "1234abcd", preview_id: "demo",
+    counts: { add: 1, update: 0, retire: 0, same: 1 },
+    changes: [{ number: "DEMO-02", title: "验证台图片版位检查", category: "商品图片规则", scope: "模拟商品",
+      revision: 1, url: "", action: "add", path: "rules/product-images/DEMO-02.md", previous: null }],
   }],
   ["/brain/uploads", { uploads: [] }],
   // 与 brain_chat_service.chat_model_status 同形：home = 由知识库的家答，label 给人看
@@ -2200,9 +2207,12 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     summary: { pending_reviews: 3, approved_not_published: 1, coverage_gaps: 0, stale_cards: 0,
                monitor_errors: 0, monitor_overdue: 0, conflicts: 1 },
     reviews: { summary: { pending: 3 }, changes: [] },
-    coverage: { summary: { requirements: 53, covered: 53, gaps: 0, coverage_rate: 1 }, requirements: [] },
+    coverage: { summary: { requirements: 53, covered: 53, gaps: 0, primary_current: 52, coverage_rate: 1 }, requirements: [
+      { domain: "traffic_governance", marketplace: "GLOBAL", status: "governed", covered: true,
+        primary_current: false, card_ids: ["example.traffic"], source_urls: [] },
+    ] },
     freshness: { summary: { cards: 149, card_freshness: { fresh: 149 }, monitor_sources: 12,
-                            monitor_status: { ok: 12 } }, cards_requiring_review: [], sources: [] },
+                            monitor_status: { current: 8, unseen: 4, overdue: 0, error: 0 } }, cards_requiring_review: [], sources: [] },
     conflicts: [],
   }],
   ["/help/docs", { docs: [

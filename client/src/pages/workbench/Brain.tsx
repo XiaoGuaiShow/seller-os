@@ -394,7 +394,7 @@ export default function Brain() {
         loadOverview();
       }} />}
 
-      {tab === "governance" && <KnowledgeGovernancePanel />}
+      {tab === "governance" && <KnowledgeGovernancePanel onCompany={() => setTab("company")} />}
 
       {tab === "memory" && <MemoryPanel />}
 

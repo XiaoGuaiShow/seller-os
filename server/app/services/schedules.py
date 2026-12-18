@@ -595,9 +595,9 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
                 "version": 2,
             }
 
-        if trigger == "manual":
-            from app.services import company_evidence
-            company_evidence.attach(payload, task["prompt"])
+        from app.services import company_evidence
+        # 定时触发只查本机已同步的知识，不因识别到型号而发起新的产品库查询。
+        company_evidence.attach(payload, task["prompt"], product_lookup=trigger == "manual")
         res = _agent_turn(svc, payload, slot)
         if slot["stopped"]:
             _finish_run(run_id, task["id"], status="stopped", error="你停掉了这次运行",
