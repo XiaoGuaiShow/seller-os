@@ -318,9 +318,9 @@ def attach(payload: dict, question: str) -> str:
     short = _SHORT.fullmatch(text)
     if re.fullmatch(r"b\d+", text) or (short and re.fullmatch(r"k\d+", short["id"])) or text.startswith("kbr_"):
         return ""
-    sales_field = product_sales.has_field(text)
-    has_code = sales_field or re.search(r"\d|[a-z]+-[a-z]+", text)
-    if not (sales_field or _INTENT.search(text) or _MODEL.search(text) or (short and has_code)
+    sales_hint = product_sales.has_sales_hint(text)
+    has_code = sales_hint or re.search(r"\d|[a-z]+-[a-z]+", text)
+    if not (sales_hint or _INTENT.search(text) or _MODEL.search(text) or (short and has_code)
             or (_SALES_QUESTION.search(text) and product_sales.has_code(text))):
         return ""
     if not has_code:

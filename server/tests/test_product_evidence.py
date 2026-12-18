@@ -183,7 +183,7 @@ def test_opt_out_and_non_product_tasks_never_open_repo(docs, monkeypatch):
     monkeypatch.setattr(pe._Products, "head", lambda *a: pytest.fail("unexpected GitHub call"))
     company_evidence.attach({"inject_retrieval": False}, "EX-123 的产品资料")
     for text in ("你好", "写个 Python 脚本", "调整 gpt-5.5 参数", "看下今年的销售额", "按 ASIN 汇总最近 7 天销售额",
-                 "过去 7 天店铺卖了多少件？", "调整 gpt-5.5 的参数"):
+                 "过去 7 天店铺卖了多少件？", "调整 gpt-5.5 的参数", "report 2026-12-17", "统计过去 30 天的订单"):
         payload = {}
         company_evidence.attach(payload, text)
         assert not payload
@@ -338,6 +338,61 @@ def test_sales_alias_matches_only_with_exact_table_record(sales):
         files[key] = files[key].replace(b"TEST-20-BL1", b"EXAMPLE")
     assert len(_ask("MSKU EXAMPLE")["部件资料"]) == 2
     assert "待确认" in _ask("MSKU EXAMPL")
+
+
+@pytest.fixture
+def spaced_sales(sales):
+    files, paths, other = sales
+    for path in (pe._INDEX, CARD, other):
+        files[path] = (files[path].replace(b"TEST-20-BL10", b"DEMO 12-50XR-KIT")
+                       .replace(b"TEST-20-BL1", b"DEMO 12-30XR-KIT"))
+    return paths
+
+
+@pytest.mark.parametrize(("q", "sites"), [
+    ("DEMO 12-30XR-KIT", ["US", "CA"]),
+    ("请查一下 demo   12-30xr-kit 的资料", ["US", "CA"]),
+    ("MSKU：ＤＥＭＯ　１２－３０ＸＲ－ＫＩＴ，ASIN B0TEST0001", ["US", "CA"]),
+    ("SID 123 MSKU DEMO 12-30XR-KIT ASIN B0TEST0001", ["US"]),
+    ("乙店-CA DEMO 12-30XR-KIT 是什么产品", ["CA"]),
+    ("ASIN B0TEST0001，加拿大 DEMO 12-30XR-KIT", ["CA"]),
+])
+def test_spaced_msku_keeps_complete_record_and_scope(spaced_sales, q, sites):
+    result = _ask(q)
+    assert [(r["MSKU"], r["站点"]) for r in result["销售关联"]] == [("DEMO 12-30XR-KIT", s) for s in sites]
+    assert {part["型号"] for part in result["部件资料"]} == {"EX-123", "EX-456"}
+
+
+@pytest.mark.parametrize("q", [
+    "SID 123 DEMO 12-50XR-KIT ASIN B0TEST0001 的资料",
+    "B0TEST0010 DEMO 12-30XR-KIT",
+    "SID 123 DEMO 12-99XR-KIT ASIN B0TEST0001 的资料",
+    "DEMO 12-30XR-KIT-CA ASIN B0TEST0001",
+    "MSKU DEMO 12-30XR-KIT ASIN B0TEST0010",
+    "SID 456 MSKU DEMO 12-50XR-KIT",
+    "ASIN DEMO 12-30XR-KIT",
+    "MSKU DEMO_12-30XR-KIT",
+    "DEMO_12-50XR-KIT ASIN B0TEST0001",
+    "MSKU DEMO12-30XR-KIT",
+    "DEMO 12-30XR-KIT.2 ASIN B0TEST0001",
+    "MSKU DEMO 12-30XR-KIT 和 DEMO 12-50XR-KIT",
+])
+def test_spaced_msku_cannot_be_ignored_or_rewritten(spaced_sales, q):
+    result = _ask(q)
+    assert "待确认" in result and "销售关联" not in result and "示例规格" not in str(result)
+
+
+def test_spaced_msku_in_console_respects_retrieval_switch(spaced_sales, monkeypatch):
+    monkeypatch.setattr(company_evidence, "_snapshot", lambda: (None, None, {}))
+    for enabled in (False, True):
+        message = "DEMO 12-30XR-KIT"
+        payload = {"message": message, "inject_retrieval": enabled, "use_tools": False}
+        company_evidence.attach(payload, message)
+        assert payload["message"] == message and not payload["use_tools"]
+        if enabled:
+            assert len(json.loads(payload["system"].splitlines()[-1])["销售关联"]) == 2
+        else:
+            assert not spaced_sales and "system" not in payload
 
 
 @pytest.fixture
