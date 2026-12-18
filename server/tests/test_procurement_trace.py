@@ -161,3 +161,75 @@ def test_unsafe_endpoint_is_rejected(bridge, monkeypatch):
     monkeypatch.setenv("SELLER_OS_SUITE_MCP_URL", "http://suite.example/api/enterprise-assistant/mcp?token=x")
     assert client.post(PATH, json=BODY).status_code == 503
     assert not ctx["calls"]
+
+
+@pytest.fixture()
+def market(bridge, monkeypatch):
+    from app.core import security
+    from app.routers import ivyea_agent
+
+    app, client, ctx = bridge
+    app.include_router(ivyea_agent.router, prefix="/api/ivyea-agent")
+    monkeypatch.setattr(ivyea_agent.agent_mcp, "list_servers", lambda: [{"name": "sellersprite"}])
+    monkeypatch.setattr(ivyea_agent.agent_mcp, "claude_servers", lambda: [])
+
+    def sign_in(role):
+        app.dependency_overrides[security._session_cookie] = lambda: "test"
+        monkeypatch.setattr(security, "_resolve_session_principal",
+                            lambda session: {"email": "test", "role": role})
+
+    return client, ctx, sign_in
+
+
+SERVERS = "/api/ivyea-agent/mcp/servers"
+CHECK = "/api/ivyea-agent/mcp/suite/check"
+
+
+def test_market_only_admin_can_see_and_check_suite(market, monkeypatch):
+    client, ctx, sign_in = market
+    assert client.post(CHECK).status_code == 401
+    sign_in("user")
+    assert client.get(SERVERS).json()["suite_managed"] is False
+    assert client.post(CHECK).status_code == 403
+    sign_in("admin")
+    data = client.get(SERVERS).json()
+    assert data["suite_managed"] is True
+    assert data["servers"] == [{"name": "sellersprite"}] and data["claude_servers"] == []
+    assert "suite.example" not in str(data) and "ats_mcp_" not in str(data)
+    assert not ctx["calls"]
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("a connection check must not read business data")
+
+    monkeypatch.setattr(trace.lingxing_data, "fetch_dataset", forbidden)
+    monkeypatch.setattr(trace.mcp, "call_tool", forbidden)
+    assert client.post(CHECK).json() == {"status": "connected"}
+    assert ctx["calls"] == ["connect"]
+
+
+def test_market_no_or_partial_config(market, monkeypatch):
+    client, ctx, sign_in = market
+    sign_in("admin")
+    monkeypatch.setitem(trace.secret_env._STORE, "SELLER_OS_SUITE_MCP_TOKEN", "")
+    assert client.get(SERVERS).json()["suite_managed"] is True
+    assert client.post(CHECK).json() == {"status": "invalid"}
+    monkeypatch.delenv("SELLER_OS_SUITE_MCP_URL")
+    assert client.get(SERVERS).json()["suite_managed"] is False
+    assert not ctx["calls"]
+
+
+def test_market_rejects_wrong_tools_and_redacts_errors(market, monkeypatch):
+    client, ctx, sign_in = market
+    sign_in("admin")
+    ctx["tools"].append({"name": "other"})
+    assert client.post(CHECK).json() == {"status": "invalid"}
+    ctx["tools"].pop()
+    ctx["tools"][0]["annotations"]["readOnlyHint"] = False
+    assert client.post(CHECK).json() == {"status": "invalid"}
+
+    async def failure(state):
+        raise TimeoutError("private upstream response")
+
+    monkeypatch.setattr(trace.mcp, "list_tools", failure)
+    assert client.post(CHECK).json() == {"status": "unavailable"}
+    assert ctx["calls"] == ["connect"] * 3

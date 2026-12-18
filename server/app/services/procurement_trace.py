@@ -92,24 +92,50 @@ async def _current_store(body: TraceRequest) -> tuple[str, dict]:
         raise StoreChanged from None
 
 
-async def lookup(body: TraceRequest) -> dict:
+def has_settings() -> bool:
+    """Show partial configuration to admins so it can be diagnosed."""
+    return bool(os.getenv("SELLER_OS_SUITE_MCP_URL") or secret_env.get("SELLER_OS_SUITE_MCP_TOKEN"))
+
+
+def _config() -> dict:
     url = os.getenv("SELLER_OS_SUITE_MCP_URL", "")
     token = secret_env.get("SELLER_OS_SUITE_MCP_TOKEN")
     if not _ENDPOINT.fullmatch(url) or not re.fullmatch(r"ats_mcp_[a-f0-9]{32}\.[A-Za-z0-9_-]{43}", token):
         raise TraceUnavailable("请管理员检查 Suite 专用 MCP 地址与凭据")
-    scope, args = await _current_store(body)
-    config = {
+    return {
         "url": url, "auth": {"mode": "bearer", "value": token},
         "strict_handshake": True, "timeout": 15,
     }
 
+
+async def _verify_tools(state: dict) -> None:
+    tools = await mcp.list_tools(state)
+    if len(tools) != 1 or tools[0].get("name") != _TOOL or (
+        tools[0].get("annotations", {}).get("readOnlyHint") is not True
+    ):
+        raise TraceUnavailable("请核对 Suite 专用凭据、工具范围及店铺授权")
+
+
+async def connection_status() -> Literal["connected", "invalid", "unavailable"]:
+    """Check only the authenticated tool list. Never fetch orders or expose upstream errors."""
+    try:
+        async with asyncio.timeout(10):
+            async with mcp.session(_config()) as state:
+                await _verify_tools(state)
+        return "connected"
+    except TraceUnavailable:
+        return "invalid"
+    except Exception:
+        return "unavailable"
+
+
+async def lookup(body: TraceRequest) -> dict:
+    config = _config()
+    scope, args = await _current_store(body)
+
     async def read():
         async with mcp.session(config) as state:
-            tools = await mcp.list_tools(state)
-            if len(tools) != 1 or tools[0].get("name") != _TOOL or (
-                tools[0].get("annotations", {}).get("readOnlyHint") is not True
-            ):
-                raise TraceUnavailable("请核对 Suite 专用凭据、工具范围及店铺授权")
+            await _verify_tools(state)
             return await mcp.call_tool(state, _TOOL, args)
 
     try:

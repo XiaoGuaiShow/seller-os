@@ -257,10 +257,18 @@ export async function ivyeaMcpServers() {
   const { data } = await api.get<{
     ok: boolean;
     servers: AgentMcpServer[];
+    suite_managed?: boolean;
     claude_servers: { name: string; transport: string; spec: Record<string, any> }[];
     managed: string[];
   }>("/ivyea-agent/mcp/servers");
   return data;
+}
+
+export type SuiteMcpStatus = "connected" | "invalid" | "unavailable";
+
+export async function checkSuiteMcp() {
+  const { data } = await api.post<{ status: SuiteMcpStatus }>("/ivyea-agent/mcp/suite/check");
+  return data.status;
 }
 
 export async function ivyeaMcpUpsert(payload: {
