@@ -1432,6 +1432,17 @@ a.dsx-prod-title:hover { color: var(--x-brand); text-decoration: underline; text
 .capx-tcard { background: var(--x-card); border: 1px solid var(--x-line) !important; border-radius: var(--x-r-card); box-shadow: var(--x-shadow); overflow: hidden; }
 .capx-tcard > thead > tr > th:first-child { border-top-left-radius: var(--x-r-card); }
 .capx-tcard > thead > tr > th { border-top: 0; }
+.cap-suite-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+@media (max-width: 1040px) {
+  .cap-mcp-table, .cap-mcp-table tbody { display: block; }
+  .cap-mcp-table thead { display: none; }
+  .cap-mcp-table tbody tr { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px; }
+  .cap-mcp-table tbody tr + tr { border-top: 1px solid var(--x-line); }
+  .cap-mcp-table tbody tr td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .cap-mcp-table td:first-child { flex-basis: 100%; }
+  .cap-mcp-table td:nth-child(3) { flex: 1 1 65%; max-width: none; white-space: normal; }
+  .cap-mcp-table td:last-child { margin-left: auto; }
+}
 
 /* 卡片：内置技能 / provider（cap-card）、社区技能（mk-card）、技能商店（skx-card）统一一个样子 */
 :root .content :is(.cap-grid, .mk-grid, .skx-grid) { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important; gap: 14px !important; }

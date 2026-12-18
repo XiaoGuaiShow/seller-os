@@ -1378,6 +1378,21 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
                      "zai-org/GLM-5.2", "Tongyi-MAI/Z-Image-Turbo"] } }
   )],
   ["/ivyea-agent/skills", { ok: true, skills: [] }],
+  ["/ivyea-agent/mcp/servers", () => {
+    const mode = new URLSearchParams(location.search).get("suite");
+    return {
+      ok: true, suite_managed: mode !== "off",
+      servers: mode === "only" ? [] : [{
+        name: "sellersprite", transport: "http", trusted: true, managed: true,
+        has_data_source: false, spec: { url: "https://mcp.example.com/v2/mcp" },
+      }],
+      claude_servers: [], managed: ["sellersprite"],
+    };
+  }],
+  ["/ivyea-agent/mcp/suite/check", () => {
+    const mode = new URLSearchParams(location.search).get("suite");
+    return { status: mode === "invalid" || mode === "unavailable" ? mode : "connected" };
+  }],
   ["/ivyea-agent/ops-tools", { ok: true, tools: [] }],
   ["/skill-tools/pinned", []],
   // ── Listing 工作台 ──────────────────────────────────────────────────────

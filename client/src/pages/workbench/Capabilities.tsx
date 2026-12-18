@@ -8,8 +8,8 @@
  * 「Skill 中心」的技能库在工作台数据目录下（`{data_dir}/skills`，早年在
  * ~/.hermes/skills，已迁走），而 agent 跑一轮时能加载的是 ~/.ivyea/skills；
  * 同理 ops 原有的 MCP 管理面板管的是 Claude Code 的 ~/.claude.json，
- * 而决定工作台里 Agent 能连哪些数据源的是 ~/.ivyea/mcp.json。
- * 这一页把两边都标明来源分区列出，不再让人以为只有一套。
+ * Agent 直连的 MCP 来自 ~/.ivyea/mcp.json。任务台专用的 Suite 连接由
+ * SellerOS 服务端管理，只在列表中展示，不写入任何 Agent 注册表。
  */
 import { catalogNote, useModelCatalog } from "../../hooks/useModelCatalog";
 import Icon from "../../components/Icon";
@@ -29,6 +29,7 @@ import {
   type ConsolePreset,
 } from "../../api/consoleSessions";
 import {
+  checkSuiteMcp,
   ivyeaMcpDelete,
   ivyeaMcpServers,
   ivyeaMcpUpsert,
@@ -36,6 +37,7 @@ import {
   providerKeyReady,
   providerModelId,
   type AgentMcpServer,
+  type SuiteMcpStatus,
   type IvyeaSkillInfo,
 } from "../../api/ivyeaAgentAdmin";
 import { agentSyncRun, agentSyncStatus, type AgentSyncStatus } from "../../api/skill";
@@ -304,10 +306,51 @@ const BLANK_FORM = {
   url: "", command: "", args: "", trusted: false,
 };
 
+function SuiteMcpRow() {
+  const [status, setStatus] = useState<SuiteMcpStatus | "checking">("checking");
+  const check = async () => {
+    setStatus("checking");
+    try {
+      setStatus(await checkSuiteMcp());
+    } catch {
+      setStatus("unavailable");
+    }
+  };
+  useEffect(() => {
+    const timer = window.setTimeout(() => void check(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <tr>
+      <td>
+        <div className="cap-suite-name">
+          <b>Amazon Tools Suite</b>
+          <span role="status">
+            {status === "checking" ? <Pill dot>检测中</Pill>
+              : status === "connected" ? <Pill tone="good" dot title="已核对 Suite 只读工具，未查询业务数据">已连接</Pill>
+              : status === "invalid" ? <Pill tone="warn" dot>请检查配置</Pill>
+              : <Pill tone="bad" dot>连接失败</Pill>}
+          </span>
+        </div>
+      </td>
+      <td>https</td>
+      <td>任务台 · 采购单、发货与物流</td>
+      <td><Pill>只读</Pill></td>
+      <td><Pill tone="info">系统同步</Pill></td>
+      <td style={{ textAlign: "right" }}>
+        <button className="cs-btn" disabled={status === "checking"} onClick={() => void check()}>重新检测</button>
+      </td>
+    </tr>
+  );
+}
+
 function McpTab({ isAdmin }: { isAdmin: boolean }) {
   const notify = useToast();
   const confirm = useConfirm();
   const [rows, setRows] = useState<AgentMcpServer[]>([]);
+  const [suiteManaged, setSuiteManaged] = useState(false);
+  const showSuite = isAdmin && suiteManaged;
   const [claude, setClaude] = useState<{ name: string; transport: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ ...BLANK_FORM });
@@ -318,6 +361,7 @@ function McpTab({ isAdmin }: { isAdmin: boolean }) {
     try {
       const d = await ivyeaMcpServers();
       setRows(d.servers || []);
+      setSuiteManaged(d.suite_managed === true);
       setClaude(d.claude_servers || []);
     } catch (e: any) {
       notify("error", errText(e, "读取 MCP 配置失败"));
@@ -374,16 +418,17 @@ function McpTab({ isAdmin }: { isAdmin: boolean }) {
     <>
       <Section
         title="Agent 的 MCP"
-        sub="~/.ivyea/mcp.json · 决定工作台里的 Agent 能连哪些工具和数据"
+        sub={showSuite ? "Suite 由 SellerOS 管理，其他连接来自 ~/.ivyea/mcp.json" : "~/.ivyea/mcp.json · 工作台里的 Agent 可直接连接的工具和数据"}
       >
-        {loading ? <div className="skeleton line lg" /> : rows.length === 0 ? (
+        {loading ? <div className="skeleton line lg" /> : !showSuite && rows.length === 0 ? (
           <Empty>还没有配置 MCP 服务器。在「系统配置 → 数据源」填好密钥会自动同步进来，也可以在这里手动加。</Empty>
         ) : (
-          <table className="dsx-table capx-tcard">
+          <table className="dsx-table capx-tcard cap-mcp-table">
             <thead>
-              <tr><th>名称</th><th>传输</th><th>地址 / 命令</th><th>免审批</th><th>来源</th><th /></tr>
+              <tr><th>名称</th><th>传输</th><th>连接信息</th><th>权限</th><th>来源</th><th /></tr>
             </thead>
             <tbody>
+              {showSuite && <SuiteMcpRow />}
               {rows.map((r) => (
                 <tr key={r.name}>
                   <td><b>{r.name}</b>{r.has_data_source && <span className="cap-tag">数据源映射</span>}</td>

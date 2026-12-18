@@ -13,6 +13,7 @@ from app.core.security import current_user, require_user, require_user_info, req
 from app.services import agent_mcp
 from app.services import console_sessions
 from app.services import ivyea_agent_service as svc
+from app.services import procurement_trace
 from app.services import seller_os_tools
 from app.services.agent_console import (
     _host_capabilities,
@@ -509,19 +510,20 @@ async def vision_describe(body: VisionDescribeBody,
 
 
 @router.get("/mcp/servers")
-def agent_mcp_servers() -> dict[str, Any]:
-    """agent 的 MCP 注册表 + Claude Code 的（只读）。
-
-    两套注册表长期被混为一谈：ops 原有的 /api/mcp/servers 管的是 Claude 的
-    ~/.claude.json，管不到 agent —— 而真正决定「工作台里的 Agent 能连哪些数据源」
-    的是 ~/.ivyea/mcp.json。这里一次把两边都摆出来，分区展示。
-    """
+def agent_mcp_servers(user: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    """Suite 由任务台服务端管理，独立于可增删的 Agent 和 Claude Code 注册表。"""
     return {
         "ok": True,
         "servers": agent_mcp.list_servers(),
         "claude_servers": agent_mcp.claude_servers(),
         "managed": sorted(agent_mcp.MANAGED_SERVERS),
+        "suite_managed": user.get("role") == "admin" and procurement_trace.has_settings(),
     }
+
+
+@router.post("/mcp/suite/check")
+async def check_suite_mcp(_admin: str = Depends(require_admin)) -> dict[str, str]:
+    return {"status": await procurement_trace.connection_status()}
 
 
 @router.get("/memory/list")
