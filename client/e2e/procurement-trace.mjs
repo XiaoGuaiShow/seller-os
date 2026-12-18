@@ -1,13 +1,19 @@
-// Run with the existing Vite harness. All API calls use its inventory fixtures.
+// Start a dedicated Vite harness. All API calls use its inventory fixtures.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WsCDP, chromeArgs, click, evaluate, waitFor } from "./cdp.mjs";
 
+import { ORIGIN, startHarness } from "./harnessServer.mjs";
+
 const profile = await mkdtemp(join(tmpdir(), "procurement-trace-"));
-const { chrome, cdp } = await WsCDP.launch(chromeArgs(profile));
+let vite, chrome;
 try {
+  vite = await startHarness();
+  const browser = await WsCDP.launch(chromeArgs(profile));
+  chrome = browser.chrome;
+  const { cdp } = browser;
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params = {}) => cdp.send(method, params, sessionId);
@@ -17,7 +23,7 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 970, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: (process.env.HARNESS_URL || "http://127.0.0.1:5199") + "/?r=/store&tab=inventory" });
+  await send("Page.navigate", { url: ORIGIN + "/?r=/store&tab=inventory" });
   try {
     await waitFor(send, '!!document.querySelector(".inv-trace-toggle")', "inventory trace button", 20000);
   } catch (e) {
@@ -64,7 +70,8 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS inventory trace, multi-shipment, scope switch, missing association");
 } finally {
-  chrome.kill();
-  await new Promise(resolve => { chrome.once("exit", resolve); setTimeout(resolve, 2000); });
+  vite?.kill();
+  chrome?.kill();
+  if (chrome) await new Promise(resolve => { chrome.once("exit", resolve); setTimeout(resolve, 2000); });
   await rm(profile, { recursive: true, force: true, maxRetries: 4 });
 }

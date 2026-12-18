@@ -19,6 +19,10 @@ _TERM = re.compile(r"同词|同一?个?词|同一?个?搜索词|一个词|相同
 _GROUP = re.compile(r"广告组|跨组|(?:两|多|几|不同|[2-9])个?组")
 _BUSINESS = re.compile(r"公司|企业|内部规定|操作流程|SOP", re.I)
 _OBJECT = re.compile(r"库存池|在途|交期|断货|否词|归因窗口|搜索词|广告组|可售量|广告归因|安全库存|备货|补货")
+# 追踪已有货件与创建、续办货件共用采购单号。仅选择依据，不据此执行工具。
+_PO = re.compile(r"采购(?:订)?单|采购追踪|(?<![A-Za-z0-9])PO(?![a-z])", re.I)
+_TRACE = re.compile(r"追踪|跟踪|查.{0,40}货件|发货|发了|发没|发出|已发|物流|轨迹|货代|在途|到哪|几票|多票|哪票|每票|几批|拆.{0,4}票")
+_CREATE = re.compile(r"创建|建.{0,5}货件|续办|新建")
 # 同义说法只用来找候选。每行的各组词须同时出现，并且现行标题或范围能支持目标主题。
 _PHRASES = (
     # 核销与平台短少索赔分别取证。流程与计算规则可能同时需要。
@@ -116,6 +120,12 @@ _GUIDE = (
 
 def _topics(question: str) -> list[tuple[str, ...]]:
     topics = [terms for terms, patterns in _INTENTS if all(p.search(question) for p in patterns)]
+    if _PO.search(question) and _TRACE.search(question) and not _CREATE.search(question):
+        topics = [t for t in topics if "续办" not in t]
+        topics.extend([("采购单", "合同", "分批出货"), ("采购单", "货件编号", "多票"),
+                       ("运营查询规则", "发货", "物流异常")])
+        if re.search(r"在途|到港|签收|入仓|可售|预计", question):
+            topics.append(("在途可靠性", "预计可售日"))
     if _REPLENISH.search(question) and not re.search(r"采购交接|补货流程|补货测算|补货SOP", question, re.I):
         topics.append(("补货", "需求窗口", "安全天数", "交期"))
     if _TERM.search(question) and _GROUP.search(question):
