@@ -4,7 +4,7 @@ import {
 import * as lx from "../../../api/lingxing";
 import { patchSettings } from "../../../api/settings";
 import { errText } from "../../../lib/errText";
-import type { Dataset, LingXingStatus } from "../lingxingTypes";
+import type { LingXingStatus } from "../lingxingTypes";
 
 /**
  * 经营侧（原「领星 ERP」板块）的共享状态。
@@ -19,7 +19,7 @@ import type { Dataset, LingXingStatus } from "../lingxingTypes";
  * 后端 —— 而领星 OpenAPI 是有限流的（约 340ms/次），这种叠加会挤掉真正要用配额的
  * 那些读操作。
  *
- * 所以 status / sellers / datasets 收在这里**只跑一份**，谁要谁用。
+ * 状态统一轮询。单店选择器和数据浏览按需共用店铺列表，数据集目录由浏览窗口读取。
  *
  * **provider 只包经营侧**：非管理员看不到那几个 tab，也就永远不该有人替他们去打
  * 这些管理员专属接口（后端会 403，前端不该主动撞上去）。
@@ -31,11 +31,11 @@ type Ctx = {
   loading: boolean;
   /** 首次加载失败的原因；空串表示没出错。 */
   error: string;
-  datasets: Dataset[];
+  sellersPending: boolean;
   sellers: any[];
   storeSid: string;
   setStoreSid: (sid: string) => void;
-  /** 重新拉一遍 status + datasets + sellers。 */
+  /** 刷新状态和已使用的店铺列表。 */
   reload: () => Promise<void>;
   /** 打开数据总开关（只读态），成功后自动 reload。 */
   enableMaster: () => Promise<void>;
@@ -54,12 +54,12 @@ export function useLingXing(): Ctx {
   return ctx;
 }
 
-export function LingXingProvider({ children }: { children: ReactNode }) {
+export function LingXingProvider({ children, needsSellers }: { children: ReactNode; needsSellers: boolean }) {
   const [status, setStatus] = useState<LingXingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [datasets, setDatasets] = useState<Dataset[]>([]);
-  const [sellers, setSellers] = useState<any[]>([]);
+  const [sellers, setSellers] = useState<any[] | null>(null);
+  const [sellerRefresh, setSellerRefresh] = useState(0);
   const [storeSid, setStoreSidRaw] = useState<string>(() => readLS().storeSid || "");
   // 店铺选择要记住 —— 每次进来都从第一家店重新选，等于每天手动选一遍。
   const setStoreSid = useCallback((sid: string) => {
@@ -80,29 +80,39 @@ export function LingXingProvider({ children }: { children: ReactNode }) {
     return () => { alive.current = false; };
   }, []);
 
-  const loadSellers = useCallback(async () => {
-    try {
-      const list = await lx.listSellers();
-      if (!alive.current) return;
+  const enabled = !!status?.master_enabled;
+  const sellersPending = needsSellers && enabled && sellers === null;
+  // 取到过列表后，同一页内切换标签共用它。手动刷新和总开关变化仍会重新核对。
+  const loadSellers = needsSellers || !!sellers?.length;
+  useEffect(() => {
+    if (!enabled) {
+      setSellers(null);
+      return;
+    }
+    if (!loadSellers) return;
+    let active = true;
+    lx.listSellers().then((list) => {
+      if (!active) return;
       setSellers(list);
       // 记住的那家店可能已经不在授权范围里了 —— 回落到第一家，而不是把选择器留空。
       setStoreSidRaw((cur) => {
         if (cur && list.some((s: any) => String(s.sid) === cur)) return cur;
-        return list.length ? String(list[0].sid) : cur;
+        return list.length ? String(list[0].sid) : "";
       });
-    } catch { /* 总开关没开时这里必然失败，不是错误 */ }
-  }, []);
+    }).catch(() => {
+      // 首次获取失败时不能拿上一次登录保存的店铺发请求。
+      if (active) setSellers(prev => prev ?? []);
+    });
+    return () => { active = false; };
+  }, [enabled, loadSellers, sellerRefresh]);
 
   const reload = useCallback(async () => {
     try {
-      const [st, dl] = await Promise.all([
-        lx.getStatus<LingXingStatus>(), lx.listDatasets<Dataset>(),
-      ]);
+      const st = await lx.getStatus<LingXingStatus>();
       if (!alive.current) return;
       setStatus(st);
-      setDatasets(dl);
       setError("");
-      if (st.master_enabled) void loadSellers();
+      setSellerRefresh(n => n + 1);
     } catch (e: any) {
       // 走 errText 而不是直接读 detail：FastAPI 的 422 里 detail 是**对象数组**，
       // 直接塞进 JSX 会让整页崩成"渲染失败"，而真正的原因一个字都不会露出来。
@@ -111,7 +121,7 @@ export function LingXingProvider({ children }: { children: ReactNode }) {
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, [loadSellers]);
+  }, []);
 
   const enableMaster = useCallback(async () => {
     await patchSettings({ lingxing_enabled: true });
@@ -120,7 +130,7 @@ export function LingXingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void reload();
-    // 只刷 status：徽标和开关状态要新鲜，datasets/sellers 不会自己变。
+    // 定时只刷新徽标和开关状态。
     const t = setInterval(async () => {
       try {
         const st = await lx.getStatus<LingXingStatus>();
@@ -132,7 +142,8 @@ export function LingXingProvider({ children }: { children: ReactNode }) {
 
   return (
     <LingXingCtx.Provider value={{
-      status, loading, error, datasets, sellers, storeSid, setStoreSid, reload, enableMaster,
+      status, loading, error, sellersPending, sellers: sellers ?? [],
+      storeSid: sellers?.length ? storeSid : "", setStoreSid, reload, enableMaster,
     }}>
       {children}
     </LingXingCtx.Provider>

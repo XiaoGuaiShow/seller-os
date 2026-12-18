@@ -30,11 +30,12 @@ export function isRequestInterrupted(error: unknown): boolean {
   return error.code === "ERR_NETWORK" || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
 }
 
-// If a request returns 401, redirect to login.
+// 会话探测由 RequireAuth 和登录页处理。这里再改 location 会让未登录访问重载整个网页。
+const SESSION_URL = "/auth/me";
 api.interceptors.response.use(
   (resp) => resp,
   (err) => {
-    if (err.response && err.response.status === 401) {
+    if (err.response?.status === 401 && err.config?.url !== SESSION_URL) {
       if (!window.location.pathname.startsWith("/login")) {
         window.location.href = "/login";
       }
@@ -76,7 +77,7 @@ export async function logout() {
 }
 
 export async function me() {
-  const { data } = await api.get<AuthUser>("/auth/me");
+  const { data } = await api.get<AuthUser>(SESSION_URL);
   return data;
 }
 
