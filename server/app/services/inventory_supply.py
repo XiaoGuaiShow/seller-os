@@ -425,6 +425,10 @@ async def _transfers(catalog):
     return out
 
 
+def scope_key(connection, catalog):
+    return data._params_hash("inventory_scope", {"connection": connection, "stores": sorted(catalog.items())})
+
+
 async def snapshot(part="stock", *, force=False):
     connection = _connection()
     sellers = await data.fetch_dataset("sellers", {}, caller=_CALLER, force=True)
@@ -432,7 +436,7 @@ async def snapshot(part="stock", *, force=False):
     _require(catalog and connection == _connection())
     today = datetime.now(timezone(timedelta(hours=8))).date()
     scope = {"connection": connection, "stores": sorted(catalog.items())}
-    result = {"stores": catalog, "sources": {}, "warnings": [], "scope": data._params_hash("inventory_scope", scope)}
+    result = {"stores": catalog, "sources": {}, "warnings": [], "scope": scope_key(connection, catalog)}
     # 两路 AWD 读取按需共用同一次仓库目录，全部命中缓存时不请求仓库。
     awd_directory = None
 

@@ -488,6 +488,19 @@ def test_document_budget_keeps_complete_bodies(repo, agent):
     assert "K103" in prompt and "篇幅" in prompt
 
 
+def test_purchase_trace_uses_read_only_guidance_and_keeps_creation_separate(repo, agent):
+    titles = ["采购单、合同与分批出货资料 SOP", "货件编号，一个采购单拆成多票怎样对应",
+              "运营查询规则，发货与物流异常只读", "在途可靠性与预计可售日", "从采购单创建或续办 FBA 货件"]
+    repo.rows = [row(f"R{i}", title=t) for i, t in enumerate(titles)]
+    repo.files = {r["path"]: r["title"] for r in repo.rows}
+    apply()
+    assert _numbers(_ask("查店铺 SID 101 的采购单 PO-DEMO，列出每票货件和最近轨迹")) == ["R0", "R1", "R2"]
+    assert _numbers(_ask("PO-100 的 FBA 发了几票，哪票还在途？")) == ["R0", "R1", "R2", "R3"]
+    assert _numbers(_ask("给采购单创建 FBA 货件，分几票")) == ["R4"]
+    assert "github.com/" not in _ask("POST 物流接口开发")
+    assert _ask("采购单发货追踪", inject_retrieval=False) == "保留原有设定"
+
+
 def test_mixed_business_questions_use_distinct_sources(repo, agent):
     titles = ["销量下降看流量还是转化", "多模块换图与批量上传", "库存周转与库龄风险",
               "补货需求窗口与交期", "站点费用与费率版本"]

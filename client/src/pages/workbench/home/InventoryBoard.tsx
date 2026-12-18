@@ -8,6 +8,7 @@ import { fetchDemand, fetchSupply, fetchTransfers, type Demand, type Supply, typ
 import { FOCUS, focusRows, inventoryRows, type BoardRow, type Focus } from "./inventoryRows";
 import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, BookmarkCheck, Boxes, ChevronDown,
   ChevronUp, ClipboardList, History, ListChecks, Search, SlidersHorizontal, TimerReset, Trash2, TriangleAlert, Truck, X } from "lucide-react";
+import ProcurementTrace from "./ProcurementTrace";
 import InventoryDetail from "./InventoryDetail";
 import { columns, followKey, planFor, purchaseSummary, salesGap, sortedRows, stationView, type Sort } from "./inventoryView";
 import { alerts, alertKeys, sameAvailable, transitChecks, type Alert, type Transit } from "./inventoryTransit";
@@ -59,6 +60,7 @@ export default function InventoryBoard() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [traceOpen, setTraceOpen] = useState(false);
   const [store, setStore] = useState<string>("");
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
   const [showDormant, setShowDormant] = useState(false);
@@ -298,6 +300,8 @@ export default function InventoryBoard() {
         </div>
         <div className="dsx-toolbar-end">
           {data?.synced_at && !data.stale && <span className="ads-asof">FBA 更新于 {fmtWhen(data.synced_at)}</span>}
+          {supply?.procurement_trace_enabled && <Button aria-expanded={traceOpen} className="inv-trace-toggle"
+            onClick={() => setTraceOpen(!traceOpen)}><Truck size={16} /> 采购追踪</Button>}
           <Button aria-expanded={listOpen} onClick={() => listOpen ? setListOpen(false) : openList()}>
             <ListChecks size={16} /> 跟进清单 {savedHere.length}
           </Button>
@@ -305,6 +309,8 @@ export default function InventoryBoard() {
         </div>
       </div>
 
+      {traceOpen && supply?.procurement_trace_enabled && <ProcurementTrace
+        key={supply.scope + "/" + store} supply={supply} store={store} close={() => setTraceOpen(false)} />}
       {data?.stale && (
         <Notice tone="warn">
           库存不完整或使用了缓存，相关店铺暂停估算。{data.synced_at && <>数据时间 {fmtWhen(data.synced_at)}。</>}
