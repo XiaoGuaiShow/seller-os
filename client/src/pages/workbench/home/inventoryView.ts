@@ -1,10 +1,11 @@
 import type { InventoryRow } from "../../../api/insights";
+import type { Alert, Transit } from "./inventoryTransit";
 import type { BoardRow } from "./inventoryRows";
 
 export type Panel = "fba" | "stock" | "po" | "report";
 export const columns = ["30 天销量", "FBA 可售", "FBA 在途", "AWD 可用", "工厂可用", "采购未交"];
 export type Sort = { column: number; descending: boolean };
-export type Task = [Panel, string, string];
+export type Task = [Panel | "shipment", string, string];
 export type Plan = { title: string; body: string; tasks: Task[]; trial?: number };
 
 // FBA 与销量跟随店铺选择，仓库与单据始终保留原组范围。不同站的共享量不能相加。
@@ -60,7 +61,7 @@ const source: Task = ["stock", "核实可调货源", "查 AWD、工厂和本地�
 const check: Task = ["report", "核对补货依据", "查看领星汇总、建议数量和数据差异。"];
 const listing: Task = ["fba", "核对链接状态", "确认商品是否仍在经营，是否需要恢复销售。"];
 
-export function planFor(g: BoardRow, v: View, ready: boolean, purchaseMode: boolean): Plan {
+export function planFor(g: BoardRow, v: View, ready: boolean, purchaseMode: boolean, audit?: Transit, selected?: Alert | ""): Plan {
   const { sites, po, low, stopped, f, available } = v;
   const orders: Task = ["po", po ? `追踪未交的 ${po} 件` : "核对采购单", "查看订单未交数量和约定日期，避免重复下单。"];
   const buy: Task = g.buy ? ["report", `复核领星建议采购的 ${g.buy} 件`, "先查现货和交期，建议量不计入采购未交。"] : orders;
@@ -81,6 +82,22 @@ export function planFor(g: BoardRow, v: View, ready: boolean, purchaseMode: bool
   if (stopped && (g.focus === "need" || g.focus === "arriving")) {
     return plan("链接显示停售，先确认是否恢复销售", `近 30 天售出 ${g.sales30} 件。先核实经营计划，再决定是否追加采购。`, listing, transit);
   }
+  const issue = audit?.issues.find(i => i.kind === selected) ?? audit?.issues[0];
+  if (issue && g.focus !== "need" && (selected || issue.kind !== "summary")) {
+    const actions: Record<Alert, [string, string, Task]> = {
+      closed: ["货件已关闭，先核对收货差额", "关闭后仍未收齐的数量不计入后续来货。",
+        ["shipment", "核对签收凭据和差额", "展开货件，按单号查签收及差异处理记录。"]],
+      dispatch: ["货件已创建，先确认是否交运", "未见运输或接收状态，暂不能按这批货安排上架。",
+        ["shipment", "向仓配确认发运进度", "展开货件，按单号核实承运和揽收时间。"]],
+      transfer: ["转仓记录待核，先查 FBA 接收", "同一批货可能同时出现在 AWD 转仓和 FBA 在途，不能重复相加。", source],
+      shared: ["多站显示同量，先核实本站来货", "确认货件目的站，避免把同一批库存重复计算。", station],
+      summary: ["分站库存和汇总不同", "先核对补货同步时间和共享范围，再决定补货数量。", check],
+      mismatch: ["在途数量待核，先查货件进度", "对照发出和接收数量，暂不推算上架时间。",
+        ["shipment", "核对货件与在途记录", "查看未收量和对应货件状态。"]],
+    };
+    const [title, body, task] = actions[issue.kind];
+    return plan(title, body, task, task === station ? source : station);
+  }
   if (g.focus === "need") {
     const moving = sites.find(e => e.f.transferring)?.f;
     if (moving?.transferring) {
@@ -96,6 +113,11 @@ export function planFor(g: BoardRow, v: View, ready: boolean, purchaseMode: bool
       : plan("当前无可售，先核对补货来源", g.reason, sites.some(x => x.f.processing || x.f.researching) ? station : source, buy);
   }
   if (g.focus === "arriving") {
+    if (audit?.evidence.some(e => e.note)) {
+      return plan("来货数量待核，先查货件进度",
+        "在途记录不能保证按时上架，请对照下方单据和承运回执。",
+        ["stock", "核对货件和转仓记录", "确认已交运数量，已关闭的未收差额单独追查。"], station);
+    }
     if (inbound) return plan(`${inbound.store} 在途 ${inbound.inbound} 件，跟进上架时间`,
       g.awd.some(a => a.to_fba) ? "AWD 转 FBA 与在途可能重合，不要重复安排发货。" : "在途尚不可售，请确认接收进度。", transit, source);
     if (g.awdQty) return plan(`AWD 可用 ${g.awdQty} 件，核实能否转入 FBA`, "核对目标站及已调拨数量，避免重复安排。", source, station);

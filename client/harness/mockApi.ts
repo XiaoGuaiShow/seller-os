@@ -1932,7 +1932,16 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       } };
     }
     if (url.includes("part=transfers")) return { stores, scope: "demo", warnings: [], sources: {
-      transfers: source([{ ...product, order: "OWS-DEMO", sent: 80, received: 10, due: "" }]),
+      transfers: source([{ ...product, order: "OWS-DEMO", sent: 80, received: 10, due: "",
+        shipment: "STAR-DEMO", status: "CLOSED" }]),
+      shipments: source([
+        { ...product, msku: "IV-LAMP-1", asin: "B0DEMO0001", shipment: "FBA-DEMO-1",
+          status: "RECEIVING", sent: 20, received: 5, from_awd: true },
+        { sid: 101, msku: "IV-LAMP-3", asin: "B0DEMO0003", fnsku: "FN-3", sku: "SKU-3",
+          shipment: "FBA-DEMO-3", status: "IN_TRANSIT", sent: 200, received: 0, from_awd: false },
+        { sid: 102, msku: "IV-LAMP-5", asin: "B0DEMO0005", fnsku: "FN-5", sku: "SKU-5",
+          shipment: "FBA-DEMO-5", status: "CREATED", sent: 30, received: 0, from_awd: false },
+      ]),
     } };
     return { stores, scope: "demo", warnings: [], sources: {
       restock: source([1, 2, 3, 4, 5, 6, 7, 8].map(i => ({

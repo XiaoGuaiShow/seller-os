@@ -20,7 +20,14 @@ export interface Purchase extends Product {
   order: string; line: number; name: string; ordered: Qty; received: Qty; pending: Qty;
   returned: Qty; exchanged: Qty; due: string;
 }
-export interface Transfer extends Product { order: string; sent: Qty; received: Qty; due: string }
+export interface Transfer extends Product {
+  order: string; sent: Qty; received: Qty; due: string;
+  shipment?: string; status?: string;
+}
+export interface FbaShipment extends Listing {
+  msku: string; sku: string; shipment: string; status: string;
+  sent: Qty; received: Qty; from_awd: boolean | null;
+}
 interface Source<T> { rows: T[]; synced_at: string; stale: boolean }
 interface Batch<T> { scope: string; stores: Record<string, string>; warnings: string[]; sources: T }
 export type Supply = Batch<{
@@ -38,7 +45,7 @@ export type Demand = Batch<{
 export async function fetchDemand(force: boolean) {
   return (await api.get<Demand>("/store/inventory/supply", { params: { part: "demand", force: force ? 1 : 0 }, timeout: 155000 })).data;
 }
-export type Transfers = Batch<{ transfers: Source<Transfer> }>;
+export type Transfers = Batch<{ transfers: Source<Transfer> & { status_stale?: boolean; status_synced_at?: string }; shipments?: Source<FbaShipment> }>;
 
 export async function fetchSupply(force: boolean) {
   return (await api.get<Supply>("/store/inventory/supply", { params: { force: force ? 1 : 0 }, timeout: 190000 })).data;

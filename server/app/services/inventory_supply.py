@@ -16,6 +16,8 @@ _STOCK = "/erp/sc/routing/data/local_inventory/inventoryDetails"
 _AWD = "/basicOpen/openapi/storage/awdWarehouseDetail"
 _PO = "/erp/sc/routing/data/local_inventory/purchaseOrderList"
 _OWS = "/erp/sc/routing/owms/inbound/listInbound"
+_FBA_SHIPMENTS = "/erp/sc/data/fba_report/shipmentList"
+_AWD_PLANS = "/amzStaServer/openapi/awd/inbound-plan/page"
 _LISTING = "/erp/sc/data/mws/listing"
 _PERFORMANCE = data.READ_DATASETS["product_performance"]["route"]
 _CALLER = "inventory_supply"
@@ -47,12 +49,14 @@ async def _pages(route, params, key, size=200):
     for index in range(40):
         _require(not store_accounts.is_multi())
         paging = {"page": index + 1, "page_size": size} if route == _OWS else {"offset": len(result), "length": size}
+        if route == _AWD_PLANS:
+            paging = {"page": index + 1, "length": size}
         lock = _route_locks.setdefault((asyncio.get_running_loop(), route), asyncio.Lock())
         async with lock:
             _require(not store_accounts.is_multi())
             body = await gw.call_openapi_read(route, {**params, **paging}, caller=_CALLER)
-            if route in (_PERFORMANCE, _LISTING):
-                # 单店查询。并发浏览器也须按同一接口串行，避免耗尽令牌桶。
+            if route in (_PERFORMANCE, _LISTING, _FBA_SHIPMENTS, _AWD_PLANS):
+                # 令牌桶容量为 1。并发浏览器也须按同一接口串行，避免耗尽令牌桶。
                 await asyncio.sleep(1.2)
         _require(
             isinstance(body, dict)
@@ -65,6 +69,13 @@ async def _pages(route, params, key, size=200):
         envelope = body.get("data") if nested else body
         _require(isinstance(envelope, dict))
         rows, count = envelope.get("list" if nested else "data"), envelope.get("total")
+        if route == _FBA_SHIPMENTS:
+            # 货件条数在外层 total，商品明细在 data.list[].item_list。
+            _require(isinstance(rows, dict))
+            rows = rows.get("list")
+        if route == _AWD_PLANS:
+            _require(isinstance(rows, dict) and rows.get("current") == index + 1)
+            rows, count = rows.get("records"), rows.get("total")
         _require(type(count) is int and 0 <= count <= size * 40)
         if total is None:
             total = count
@@ -289,6 +300,100 @@ async def _orders(catalog, today):
     return out
 
 
+async def _shipments(catalog, today):
+    """只保留核对货件所需字段。is_closed 是 ERP 标记，不能替代亚马逊货件状态。"""
+    params = {
+        "sid": ",".join(sorted(catalog)),
+        "start_date": str(today - timedelta(days=179)),
+        "end_date": str(today),
+    }
+
+    def identity(row):
+        sid, shipment = qty(row.get("sid")), _text(row.get("shipment_id"))
+        _require(str(sid) in catalog and shipment)
+        return sid, shipment
+
+    rows = await _pages(_FBA_SHIPMENTS, params, identity, size=100)
+    out = []
+    for row in rows:
+        sid, shipment = identity(row)
+        status = _text(row.get("shipment_status")).upper()
+        flag = qty(row.get("is_awd"))
+        if status in ("DELETED", "CANCELLED"):
+            continue
+        items = row.get("item_list")
+        _require(isinstance(items, list) and items)
+        seen = set()
+        for item in items:
+            _require(isinstance(item, dict))
+            # 同一货件重复返回某商品时无法分辨多个批次与重复行，整批降级。
+            msku, fnsku, asin = (_text(item.get(k)) for k in ("msku", "fnsku", "asin"))
+            _require(msku and (msku, fnsku, asin) not in seen)
+            seen.add((msku, fnsku, asin))
+            out.append(
+                {
+                    "sid": sid,
+                    "shipment": shipment,
+                    "status": status,
+                    "from_awd": bool(flag) if flag in (0, 1) else None,
+                    "msku": msku,
+                    "fnsku": fnsku,
+                    "asin": asin,
+                    "sku": _text(item.get("sku")),
+                    "sent": qty(item.get("quantity_shipped")),
+                    "received": qty(item.get("quantity_received")),
+                }
+            )
+    return out
+
+
+async def _awd_shipments(catalog, today):
+    """按备货单和店铺关联实际货件。多对多关系不拆分数量，保留待核。"""
+    result = {}
+    seen = set()
+    for days in range(0, 360, 90):
+        end = today - timedelta(days=days)
+        rows = await _pages(
+            _AWD_PLANS,
+            {
+                "sidList": sorted(map(int, catalog)),
+                "dateType": 2,
+                "startDateTime": str(end - timedelta(days=89)),
+                "endDateTime": str(end),
+            },
+            lambda r: (qty(r.get("sid")), _text(r.get("orderId"))),
+            size=20,
+        )
+        for plan in rows:
+            sid = qty(plan.get("sid"))
+            plan_id = _text(plan.get("orderId"))
+            _require(str(sid) in catalog and plan_id and (sid, plan_id) not in seen)
+            seen.add((sid, plan_id))
+            shipments = plan.get("awdShipmentVOS")
+            if shipments is None:
+                continue
+            _require(isinstance(shipments, list))
+            for item in shipments:
+                _require(isinstance(item, dict) and qty(item.get("sid")) == sid)
+                _require(_text(item.get("orderId")) == plan_id)
+                number = _text(item.get("shipmentId"))
+                orders = item.get("stockOrderIdList") or []
+                _require(isinstance(orders, list))
+                order_ids = {_text(v) for v in orders} | {_text(item.get("stockOrderId"))}
+                order_ids.discard("")
+                for order in order_ids:
+                    link = (sid, order)
+                    if not number or len(order_ids) != 1 or link in result:
+                        result[link] = None
+                    else:
+                        result[link] = (number, _text(item.get("status")).upper())
+    return [
+        {"sid": sid, "order": order, "shipment": pair[0], "status": pair[1]}
+        for (sid, order), pair in result.items()
+        if pair
+    ]
+
+
 async def _transfers(catalog):
     names = await _directory(6)
     if not names:
@@ -353,11 +458,19 @@ async def snapshot(part="stock", *, force=False):
         readers = {"listings": ("Listing 销量", _listings), "history": ("90 天销量", lambda c: _history(c, today))}
         result["through"] = str(today - timedelta(days=1))
     elif part == "transfers":
-        readers = {"transfers": ("AWD 备货单", _transfers)}
+        readers = {
+            "transfers": ("AWD 备货单", _transfers),
+            "shipments": ("FBA 货件", lambda c: _shipments(c, today)),
+            "awd_shipments": ("AWD 货件", lambda c: _awd_shipments(c, today)),
+        }
 
     async def read(name, title, loader):
         dataset = "inventory_board_" + name
-        params = {**scope, "day": str(today)} if name == "orders" or part == "demand" else scope
+        params = (
+            {**scope, "day": str(today)}
+            if name in ("orders", "shipments", "awd_shipments") or part == "demand"
+            else scope
+        )
         key = data._params_hash(dataset, params)
         hit = None if force else data._cache_get(dataset, key, _TTL)
         stale = False
@@ -383,4 +496,14 @@ async def snapshot(part="stock", *, force=False):
             awd_directory.cancel()
             await asyncio.gather(awd_directory, return_exceptions=True)
     _require(connection == _connection())
+    if part == "transfers":
+        sources = result["sources"]
+        links = sources.pop("awd_shipments")
+        orders = sources["transfers"]
+        by_order = {(r["sid"], r["order"]): r for r in links["rows"]}
+        # 不改写备货单缓存。旧状态不参与本次核对，备货单本身仍可查看。
+        orders["status_synced_at"] = links["synced_at"]
+        orders["status_stale"] = links["stale"]
+        if not links["stale"] and not orders["stale"]:
+            orders["rows"] = [{**r, **by_order.get((r["sid"], r["order"]), {})} for r in orders["rows"]]
     return result
