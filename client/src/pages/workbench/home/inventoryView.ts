@@ -15,7 +15,8 @@ export function stationView(g: BoardRow, store: string) {
   const split = (key: "fulfillable" | "inbound") => sites.some(x => x.f[key] !== f?.[key]);
   const available = split("fulfillable") ? "分站" : f?.fulfillable;
   const inbound = split("inbound") ? "分站" : f?.inbound;
-  const low = sites.find(x => x.f.status === "low")?.f;
+  const low = sites.filter(x => x.f.status === "low")
+    .sort((a, b) => (a.f.cover_days ?? Infinity) - (b.f.cover_days ?? Infinity))[0]?.f;
   const stopped = sites.length > 0 && sites.every(e => e.link?.status === 0);
   const po = g.open ?? g.ordered;
   return { sites, f, available, inbound, low, stopped, po,
@@ -43,6 +44,14 @@ export function purchaseSummary(rows: BoardRow[], needle: string) {
   if (!lines.length) return;
   const total = lines.every(o => o.pending != null) ? lines.reduce((n, o) => n + o.pending!, 0) : null;
   return { count: lines.length, total };
+}
+
+// 接近预警线时避免四舍五入成“可售 21 天”却触发低于 21 天预警。
+export function coverLabel(days: number) {
+  if (days < 1) return "不足 1 天";
+  const whole = Math.floor(days);
+  if (days > whole + 0.99) return "不足 " + (whole + 1) + " 天";
+  return Number(days.toFixed(2)) + " 天";
 }
 
 export function trialDays(units: number, sold: number) {
@@ -128,9 +137,10 @@ export function planFor(g: BoardRow, v: View, ready: boolean, purchaseMode: bool
   if (g.focus === "older") return plan("近期无销量，先确认是否持续断货",
     `近 90 天售出 ${g.sales90} 件，近 30 天无销量。仅凭销量无法确定断货时长。`, listing, transit);
   if (g.focus === "quiet") return plan("近 90 天无销量，先查链接状态", "当前无可售，确认需求后再安排补货。", listing, transit);
-  if (low) return plan(`${low.store} ${low.cover_days == null ? "快断货" : "预计可售 " + low.cover_days + " 天"}`,
-    "按分站覆盖预警核对到货时间，再决定是否加急。", station, transit);
+  if (low) return plan(`${low.store} ${low.cover_days == null ? "快断货" : "预计可售 " + coverLabel(low.cover_days)}`,
+    low.inbound ? "在途尚未转为可售，请核对上架时间能否赶在断货前。" : "按本站近 30 天销量估算，请核对下一批货的上架时间。", station, transit);
   if (available == null || available === "分站") return plan("各站可售数量待核", "按分站查看库存及销售数据。", station, source);
   if (sites.some(e => e.f.status === "excess")) return plan("库存偏多，复核后续补货", "核对库龄及未交采购，确认是否需要调整计划。", station, orders);
+  if (g.sales30 === 0) return plan("近 30 天无销量，暂不估算可售天数", "先核对链接和销售情况，确认是否有库存积压。", listing, station);
   return plan("核对可售天数与下批到货", "对照分站销量和在途进度确认补货时间。", station, po ? orders : source);
 }

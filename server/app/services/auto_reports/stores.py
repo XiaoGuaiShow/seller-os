@@ -159,7 +159,7 @@ def _daily_label(r: Dict[str, Any]) -> str:
     value = r["daily_sales"]
     if value is None:
         return "—"
-    return f"{value:.2f}" if value else "<0.01"
+    return f"{value:.2f}"
 
 
 def _stock_risk(r: Dict[str, Any]) -> str:
@@ -169,8 +169,12 @@ def _stock_risk(r: Dict[str, Any]) -> str:
         return f"在途 {r['inbound']} 件，到货时间待核"
     if r.get("reserved") and not r["fulfillable"]:
         return f"预留 {r['reserved']} 件，释放时间待核"
-    if not r["cover_days"]:
-        return "推不出日均销量"
+    if r["fulfillable"] == 0:
+        return "可售为零"
+    if r["daily_sales"] == 0:
+        return "近 30 天无销量"
+    if r["daily_sales"] is None:
+        return "近 30 天分站销量待核"
     return "库存数据待核"
 
 
@@ -180,23 +184,37 @@ async def stock_alert(ctx) -> Dict[str, Any]:
     live = [r for r in d["rows"] if not r["dormant"]]
     if not live:
         return _empty_stock(d)
+    notes = _stock_notes(d)
+    quiet = 0
     items = []
+    n = dict.fromkeys(("out", "low", "excess", "unknown"), 0)
     for r in live:
+        status = r["status"]
+        if status == "unknown" and r["daily_sales"] == 0 and r["fulfillable"] and all(
+            r.get(k) is not None for k in ("inbound", "reserved", "unsellable")
+        ):
+            # 销量明确为零且库存完整时，仅汇总说明。库龄异常仍需逐行提示。
+            if not (r["age_181_365"] or r["age_365_plus"] or r["excess"]):
+                quiet += 1
+                continue
+            status = "excess"
+        if status in n:
+            n[status] += 1
         name = r["name"] or r["msku"]
         base = [("可售", r["fulfillable"]), ("预留", r.get("reserved")), ("在途", r["inbound"]),
-                ("不可售", r.get("unsellable")), ("估算日均", _daily_label(r)), ("ASIN", r["asin"])]
+                ("不可售", r.get("unsellable")), ("近 30 天日均", _daily_label(r)), ("ASIN", r["asin"])]
         to = m.link("看库存", f"/store?tab=inventory&q={r['msku']}")
-        if r["status"] == "out":
+        if status == "out":
             items.append(m.item(m.key_of("out", r["sid"], r["msku"]), f"{r['msku']} 当前无可售库存", level="mid",
                                 why=f"{name}　{_stock_risk(r)}，暂不估算覆盖缺口",
                                 group=r["store"], facts=base, actions=[to], image=r["image"], sort=1e6))
-        elif r["status"] == "low":
+        elif status == "low":
             cd = r["cover_days"] or 0
             items.append(m.item(m.key_of("low", r["sid"], r["msku"]), f"{r['msku']} 可售预计撑 {cd:g} 天", level="high" if cd <= warn / 2 else "mid",
                                 why=name + (f"　从今天起覆盖 60 天，估算缺口 {r['restock']} 件" if r["restock"] is not None
                                             else f"　{_stock_risk(r)}，暂不估算覆盖缺口"), group=r["store"], facts=base,
                                 actions=[to], image=r["image"], sort=1e5 - cd))
-        elif r["status"] == "unknown":
+        elif status == "unknown":
             items.append(m.item(m.key_of("unknown", r["sid"], r["msku"]), f"{r['msku']} 库存待核",
                                 why=_stock_risk(r), group=r["store"], facts=base, actions=[to], image=r["image"]))
         elif r["age_365_plus"] or r["age_181_365"] or r["excess"]:
@@ -206,13 +224,17 @@ async def stock_alert(ctx) -> Dict[str, Any]:
                                 why=name + (f"　下月仓储费 {m.money(r['storage_next_month'], r['currency'])}" if r["storage_next_month"] else "")
                                 + (f"　亚马逊建议：{r['recommended_action']}" if r["recommended_action"] else ""),
                                 facts=[*base, ("365 天以上", r["age_365_plus"] or "")], sort=r["storage_next_month"] or 0))
-    n = {k: sum(1 for r in live if r["status"] == k) for k in ("out", "low", "excess", "unknown")}
+    if quiet:
+        note = f"{quiet} 个 SKU 近 30 天无销量，未估算可售天数"
+        if quiet == len(live):
+            return m.report("nodata", note, notes=notes, stats=[("库存 SKU", len(live))])
+        notes.append(note)
     parts = [f"{n[k]} 个{label}" for k, label in (("low", "快断货"), ("out", "无可售库存"),
                                                 ("excess", "压货"), ("unknown", "待核")) if n[k]]
     if d.get("stale") or d["_bad"]:
         parts.append("部分库存待核")
-    head = "，".join(parts) or ("有长库龄库存需复核" if items else f"{len(live)} 个 SKU 未发现库存预警")
-    return m.report("act" if items else "nodata" if parts else "ok", head, items=items, notes=_stock_notes(d),
+    head = "，".join(parts) or ("有长库龄库存需复核" if items else f"{len(live) - quiet} 个 SKU 未发现库存预警")
+    return m.report("act" if items else "nodata" if parts else "ok", head, items=items, notes=notes,
                     stats=[("库存 SKU", len(live)), (f"不足 {warn} 天", n["low"]), ("无可售", n["out"]), ("压货", n["excess"])])
 
 

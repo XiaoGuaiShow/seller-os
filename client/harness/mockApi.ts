@@ -1932,7 +1932,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       const listings = [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({
         sid: i === 5 ? 102 : 101, msku: "IV-LAMP-" + i, asin: "B0DEMO000" + i, fnsku: "FN-" + i,
         status: i === 8 ? 0 : 1, channel: "FBA", available: [0,0,42,120,900,60,0,0,0][i],
-        sales30: i === 8 ? 0 : 24,
+        sales30: [0, 24, 210, 120, 90, 120, 24, 24, 0][i],
       }));
       return { stores, scope: "demo", warnings: [], through: "2026-11-27", sources: {
         listings: source(listings), history: source(listings.map(x => ({...x, sales90: 48}))),
@@ -1981,7 +1981,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     return {
       rows: [
         mk(1, { fulfillable: 0, inbound: 15, status: "out", daily_sales: null }),
-        mk(2, { fulfillable: 42, inbound: 0, days_of_supply: 6, daily_sales: 7, cover_days: 6, restock: stale ? null : 378, status: "low" }),
+        mk(2, { fulfillable: 42, inbound: 0, days_of_supply: 53, daily_sales: 7, cover_days: 6, restock: stale ? null : 378, status: "low" }),
         mk(3, { fulfillable: 120, inbound: 200, days_of_supply: 30, daily_sales: 4, cover_days: 30, restock: null, status: "unknown" }),
         mk(4, { fulfillable: 900, days_of_supply: 300, daily_sales: 3, cover_days: 300, restock: stale ? null : 0, excess: 520,
                 age_365_plus: 80, status: "excess", recommended_action: "Create removal order" }),

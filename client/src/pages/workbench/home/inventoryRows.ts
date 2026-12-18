@@ -19,6 +19,11 @@ function total<T>(rows: T[], value: (r: T) => Amount) {
 }
 const conflict = (a?: string, b?: string) => !!a && !!b && a !== b;
 
+export function noRecentSales(f: InventoryRow) {
+  return f.daily_sales === 0 && f.fulfillable != null && f.fulfillable > 0 &&
+    f.inbound != null && f.reserved != null && f.unsellable != null;
+}
+
 function summarize(g: Group, supply?: Supply) {
   const r = g.report;
   const factory = g.warehouses.filter(w => w.factory);
@@ -59,7 +64,8 @@ function summarize(g: Group, supply?: Supply) {
   const directions = allowed && !r.excluded ? r.directions : [];
   const ships = directions.slice(1).filter(d => d.quantity);
   const pending = !!g.problems.length || !allowed || !!supply?.warnings.length ||
-    g.fba.some(f => f.status === "unknown") || g.awd.some(a => a.available == null || a.inbound == null) ||
+    g.fba.some(f => f.status === "unknown" && !noRecentSales(f)) ||
+    g.awd.some(a => a.available == null || a.inbound == null) ||
     g.warehouses.some(w => w.available == null || w.locked == null);
   const dormant = !!r && !supply?.warnings.length && g.fba.length > 0 && g.fba.every(f => f.dormant) &&
     [r.ordered, r.local, r.overseas, r.transit, r.inbound, r.available, r.effective].every(n => n === 0) &&
@@ -207,11 +213,16 @@ export function focusRows(groups: GroupRow[], supply?: Supply, demand?: Demand, 
         ? (byAsin.get(key(f.sid, f.asin)) ?? []).filter(x => x.msku !== f.msku && comparable(link, x)) : [];
       const sales30 = listingsOk ? link?.sales30 ?? null : null;
       const sales90 = listingsOk && !src?.history.stale && link && prev?.asin === f.asin ? prev.sales90 : null;
-      return { f, link, sales30, sales90, alternatives };
+      // 分站销量和库存异步刷新。展示日均保留两位，乘回 30 后取整可核对原始整数销量。
+      const mismatch = f.daily_sales != null && (sales30 == null || Math.round(f.daily_sales * 30) !== sales30);
+      const station: InventoryRow = mismatch ? { ...f, daily_sales: null, cover_days: null, restock: null,
+        status: f.status === "out" || f.status === "excess" ? f.status : "unknown" } : f;
+      return { f: station, link, sales30, sales90, alternatives };
     });
     const chosen = evidence.filter(x => !store || String(x.f.sid) === store);
     const sales30 = total(chosen, x => x.sales30), sales90 = total(chosen, x => x.sales90);
-    const row: BoardRow = { ...g, evidence, sales30, sales90, reason: "" };
+    const row: BoardRow = { ...g, fba: evidence.map(e => e.f), evidence, sales30, sales90, reason: "",
+      pending: g.pending || evidence.some((e, i) => e.f !== g.fba[i]) };
     if (!chosen.some(x => x.f.fulfillable === 0)) return row;
     const mark = (focus: Focus, reason: string): BoardRow => ({
       ...row, focus, reason, dormant: false, pending: row.pending || focus === "verify" || focus === "peer",
@@ -259,7 +270,7 @@ export function focusRows(groups: GroupRow[], supply?: Supply, demand?: Demand, 
       : "未见本站可调库存、在途或采购未交，请核实补货需求");
   });
   const rank = (g: BoardRow) => g.focus === "need" ? 0 : g.focus === "arriving" ? 1 : g.focus === "older" ? 2
-    : g.fba.some(f => f.status === "low") ? 3 : g.open || g.ordered ? 4 : g.focus ? 6 : 5;
+    : g.evidence.some(({ f }) => (!store || String(f.sid) === store) && f.status === "low") ? 3 : g.open || g.ordered ? 4 : g.focus ? 6 : 5;
   return rows.sort((a, b) => rank(a) - rank(b) || (rank(a) <= 2
     ? (b.sales30 ?? 0) - (a.sales30 ?? 0) || (b.sales90 ?? 0) - (a.sales90 ?? 0) : 0));
 }

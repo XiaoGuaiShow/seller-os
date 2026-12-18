@@ -19,7 +19,7 @@ router = APIRouter(dependencies=[Depends(require_admin)])
 @router.get("/inventory")
 async def inventory(sids: str = "", target_days: int = 60, warn_days: int = 21,
                     force: bool = False) -> Dict[str, Any]:
-    """FBA 库存 + 断货预警 + 补货建议（估算）。"""
+    """FBA 库存、断货预警及按分站近 30 天销量估算的覆盖缺口。"""
     try:
         return await _svc.inventory(parse_sids(sids), target_days=target_days,
                                     warn_days=warn_days, force=force)

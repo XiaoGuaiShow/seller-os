@@ -5,11 +5,11 @@ import { errText } from "../../../lib/errText";
 import { FailedStores, fmtMoney, fmtNum, fmtWhen } from "../../../components/insights/ui";
 import { Button, Card, RowToggle, EmptyState, Notice, Pill, ProductCell, Select, Skeleton, TableScroll } from "../../../components/ds";
 import { fetchDemand, fetchSupply, fetchTransfers, type Demand, type Supply, type Transfers } from "../../../api/inventorySupply";
-import { FOCUS, focusRows, inventoryRows, type BoardRow, type Focus } from "./inventoryRows";
+import { FOCUS, focusRows, inventoryRows, noRecentSales, type BoardRow, type Focus } from "./inventoryRows";
 import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, BookmarkCheck, Boxes, ChevronDown,
   ChevronUp, ClipboardList, History, ListChecks, Search, SlidersHorizontal, TimerReset, Trash2, TriangleAlert, Truck, X } from "lucide-react";
 import InventoryDetail from "./InventoryDetail";
-import { columns, followKey, planFor, purchaseSummary, salesGap, sortedRows, stationView, type Sort } from "./inventoryView";
+import { columns, coverLabel, followKey, planFor, purchaseSummary, salesGap, sortedRows, stationView, type Sort } from "./inventoryView";
 import { alerts, alertKeys, sameAvailable, transitChecks, type Alert, type Transit } from "./inventoryTransit";
 import "./inventoryBoard.css";
 
@@ -40,7 +40,7 @@ const tiles = [
   ["need", FOCUS.need, TriangleAlert, "近 30 天有销量，无可售，未见本站来货或可调库存"],
   ["arriving", FOCUS.arriving, Truck, "近 30 天有销量，无可售，有分仓可用量、在途或待交付"],
   ["older", FOCUS.older, History, "近 30 天无销量，近 90 天有销量，当前无可售"],
-  ["low", "快断货", TimerReset, "按 FBA 分站覆盖预警"],
+  ["low", "快断货", TimerReset, "各站 FBA 可售量按本站近 30 天日均销量估算，预留和在途不计入"],
   ["ordered", "采购未交", ClipboardList, "采购明细或补货汇总存在待交付，可能与其他分类重合"],
 ] as const;
 
@@ -48,9 +48,13 @@ const STATUS_ZH: Record<InventoryStatus, string> = { out: "FBA 可售为零", lo
 const TARGET_KEY = "seller-os.inventory.target-days";
 const WARN_KEY = "seller-os.inventory.warn-days";
 
+function clampDays(key: string, days: number) {
+  return key === TARGET_KEY ? Math.max(7, Math.min(365, Math.round(days))) : Math.max(1, Math.min(180, Math.round(days)));
+}
+
 function readInt(key: string, dflt: number): number {
   const v = Number(localStorage.getItem(key));
-  return Number.isFinite(v) && v > 0 ? v : dflt;
+  return Number.isFinite(v) && v > 0 ? clampDays(key, v) : dflt;
 }
 
 export default function InventoryBoard() {
@@ -88,11 +92,14 @@ export default function InventoryBoard() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const commitDays = (kind: "target" | "warn", raw: string) => {
-    const n = Math.round(Number(raw));
-    if (!Number.isFinite(n) || n <= 0) return;
-    if (kind === "target") { setTargetDays(n); localStorage.setItem(TARGET_KEY, String(n)); }
-    else { setWarnDays(n); localStorage.setItem(WARN_KEY, String(n)); }
+  const commitDays = (key: string, input: HTMLInputElement) => {
+    const prev = key === TARGET_KEY ? targetDays : warnDays;
+    const n = Number.isFinite(input.valueAsNumber) ? clampDays(key, input.valueAsNumber) : prev;
+    input.value = String(n);
+    if (n === prev) return;
+    if (key === TARGET_KEY) setTargetDays(n);
+    else setWarnDays(n);
+    localStorage.setItem(key, String(n));
   };
 
   const [checks, setChecks] = useState<Check[]>([]);
@@ -171,6 +178,8 @@ export default function InventoryBoard() {
   const hidden = !needle ? scoped.filter(g => g.dormant && !audits.get(g.id)?.issues.length).length : 0;
   const visible = (g: BoardRow) => !g.dormant || showDormant || !!needle || !!audits.get(g.id)?.issues.length;
   const inStore = (f: InventoryRow) => !store || String(f.sid) === store;
+  const missingSales = scoped.some(g => g.fba.some(f => inStore(f) && !!f.fulfillable && f.daily_sales == null));
+  const coverageReady = !incomplete && sameScope && !demand.sources.listings.stale && !missingSales;
   const check = (g: BoardRow, k: Check) => CHECKS[k][1](g, inStore) || (k === "pending" && !!salesGap(g, store));
   const scope = supply?.scope || "";
   const savedHere = Array.from(saved).filter(([, value]) => value.scope === scope);
@@ -181,7 +190,7 @@ export default function InventoryBoard() {
   const matches = (g: BoardRow, k: Filter) => k === "all" || (k === "low"
     ? g.fba.some(f => inStore(f) && f.status === "low") : k === "ordered" ? check(g, "ordered") : g.focus === k);
   const chipCount = (k: Check) => {
-    if (waiting || !supply || (k === "peer" && !ready) || (k === "quiet" && !historyReady)) return "—";
+    if (waiting || !supply || (k === "restock" && !coverageReady) || (k === "peer" && !ready) || (k === "quiet" && !historyReady)) return "—";
     const src = supply.sources;
     if ((incomplete && ["zero", "inbound", "excess", "restock", "mirrored"].includes(k))
         || (k === "ordered" && src.orders.stale) || (k === "inbound" && src.awd.stale)
@@ -264,7 +273,7 @@ export default function InventoryBoard() {
   function tile(k: Filter) {
     if (k === "all") return fmtNum(live.length);
     const verified = k === "ordered" ? supply && !supply.sources.orders.stale && !supply.sources.restock.stale
-      : k === "low" ? !incomplete : k === "older" ? historyReady : ready;
+      : k === "low" ? coverageReady : k === "older" ? historyReady : ready;
     return verified ? fmtNum(count(k)) : busy ? "…" : "—";
   }
   function goToPage(next: number) {
@@ -280,19 +289,19 @@ export default function InventoryBoard() {
       }}>
       <div className="ads-toolbar">
         <div className="dsx-toolbar-start inv-params">
-          <label title="从今天起的估算缺口，未加头程天数">
+          <label title="按本站近 30 天销量估算 FBA 覆盖缺口，不改变领星采购建议">
             从今天起覆盖
             <input className="dsx-input" type="number" min={7} max={365} defaultValue={targetDays}
-                   onBlur={(e) => commitDays("target", e.target.value)}
-                   onKeyDown={(e) => e.key === "Enter" && commitDays("target", (e.target as HTMLInputElement).value)} />
+                   onBlur={(e) => commitDays(TARGET_KEY, e.currentTarget)}
+                   onKeyDown={(e) => e.key === "Enter" && commitDays(TARGET_KEY, e.currentTarget)} />
             天
           </label>
           <span className="dsx-vsep" />
-          <label title="可撑天数低于这个值标为「快断货」">
+          <label title="本站 FBA 可售量 ÷ 近 30 天日均销量，低于此值标为快断货">
             低于
             <input className="dsx-input" type="number" min={1} max={180} defaultValue={warnDays}
-                   onBlur={(e) => commitDays("warn", e.target.value)}
-                   onKeyDown={(e) => e.key === "Enter" && commitDays("warn", (e.target as HTMLInputElement).value)} />
+                   onBlur={(e) => commitDays(WARN_KEY, e.currentTarget)}
+                   onKeyDown={(e) => e.key === "Enter" && commitDays(WARN_KEY, e.currentTarget)} />
             天预警
           </label>
         </div>
@@ -318,6 +327,8 @@ export default function InventoryBoard() {
         <Notice tone="warn">{salesError || (!sameScope && supply ? "连接或店铺范围变化，请刷新" : demand?.warnings.join("。"))}</Notice>}
       {ready && unverified > 0 && <Notice tone="warn">另有 {unverified} 组缺货依据不全，未计入提醒，可在“数据待核”查看。</Notice>}
       {problem && <Notice tone="warn">{problem}。尚未核实的数量显示为“—”。</Notice>}
+      {!busy && !incomplete && sameScope && !demand.sources.listings.stale && missingSales &&
+        <Notice tone="warn">部分分站缺少匹配的近 30 天销量，已暂停对应估算。快断货和覆盖不足仅列出已核实的记录。</Notice>}
       {!!supply?.warnings.length && <Notice tone="warn">{supply.warnings.join("。")}。</Notice>}
       {loading && !supply ? <Card><Skeleton rows={4} height={20} /></Card> : data || supply ? (
         <>
@@ -421,7 +432,7 @@ export default function InventoryBoard() {
                   </tr></thead>
                   <tbody>{pageRows.map(g => {
                     const key = followKey(g, scope);
-                    return <InvRow key={g.id} g={g} store={store} open={openId === g.id}
+                    return <InvRow key={g.id} g={g} store={store} targetDays={data?.params.target_days ?? targetDays} open={openId === g.id}
                       toggle={() => {
                         scrollRow.current = hasOpen && openId !== g.id;
                         setExpanded(openId === g.id ? "" : g.id);
@@ -464,7 +475,7 @@ function focusTone(focus: Focus) {
 }
 
 type RowProps = {
-  g: BoardRow; store: string; open: boolean; toggle: () => void; ready: boolean;
+  g: BoardRow; store: string; targetDays: number; open: boolean; toggle: () => void; ready: boolean;
   transfers?: Transfers; transferError: string; supply?: Supply; transit: Transit; issue: Alert | "";
   saved: boolean; onSave?: (note: string) => void; showList: () => void; purchaseMode: boolean;
 };
@@ -477,8 +488,9 @@ function InvRow(props: RowProps) {
   const title = f?.name || g.msku || g.sku;
   const status = low ? "low" : available === "分站" ? "unknown" : f?.status;
   const pendingPo = ready && !g.conflict && g.focus !== "verify" && !!po && (purchaseMode || g.focus === "quiet" || !f);
-  const tone = pendingPo || (props.transit.issues.length && g.focus !== "need") ? "warn" : g.focus ? focusTone(g.focus) : status ? STATUS_TONE[status] : "warn";
-  const label = pendingPo ? "采购未交" : g.focus ? FOCUS[g.focus] : status ? STATUS_ZH[status] : "FBA 待核";
+  const noSales = status === "unknown" && g.sales30 === 0 && view.sites.every(e => noRecentSales(e.f));
+  const tone = pendingPo || (props.transit.issues.length && g.focus !== "need") ? "warn" : g.focus ? focusTone(g.focus) : noSales ? "neutral" : status ? STATUS_TONE[status] : "warn";
+  const label = pendingPo ? "采购未交" : g.focus ? FOCUS[g.focus] : noSales ? "近 30 天无销量" : status ? STATUS_ZH[status] : "FBA 待核";
   const follow = onSave && (() => onSave(plan.tasks.map(t => t[1]).join("，")));
   return <Fragment>
     <tr className={"inv-summary" + (open ? " is-open" : "")} onClick={e => {
@@ -501,6 +513,7 @@ function InvRow(props: RowProps) {
         </td>;
       })}
       <td className="inv-state"><Pill tone={tone} dot>{label}</Pill>
+        {low?.cover_days != null && <small className="inv-action">预计可售 {coverLabel(low.cover_days)}</small>}
         {!!props.transit.issues.length && <small className="inv-action">{alerts[props.issue || props.transit.issues[0].kind]}</small>}
       </td>
       <td><button className="inv-mark" aria-label={(saved ? "移出跟进 " : "加入跟进 ") + (g.msku || g.sku)}

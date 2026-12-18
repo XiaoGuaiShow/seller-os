@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services import inventory_supply as inv
+from app.services import inventory_data as shared, inventory_supply as inv
 from app.services import lingxing_openapi as openapi
 from app.services.auto_reports import stores
 from app.services.store_insights_service import _inventory_row
@@ -24,9 +24,10 @@ def sources(monkeypatch):
     cache = {}
     calls = []
     account = SimpleNamespace(enabled=True, configured=True, host="example", appid="one")
-    monkeypatch.setattr(inv.store_accounts, "primary", lambda: account)
-    monkeypatch.setattr(inv.store_accounts, "is_multi", lambda: False)
+    monkeypatch.setattr(shared.store_accounts, "primary", lambda: account)
+    monkeypatch.setattr(shared.store_accounts, "is_multi", lambda: False)
     monkeypatch.setattr(stores, "_need_lingxing", lambda: None)
+    monkeypatch.setattr(shared.gw, "is_master_enabled", lambda: True)
 
     def save(dataset, key, params, rows):
         cache[dataset, key] = {"synced_at": "2026-12-17T12:00:00Z", "payload": rows}
@@ -150,7 +151,7 @@ def sources(monkeypatch):
             return {"code": 0, "total": 0, "data": {"total": len(rows), "list": rows}}
         return {"code": 0, "data": rows, "total": len(rows)}
 
-    monkeypatch.setattr(inv.gw, "call_openapi_read", read)
+    monkeypatch.setattr(shared.gw, "call_openapi_read", read)
     return SimpleNamespace(fixtures=fixtures, stock=stock, names=stocks, calls=calls, account=account)
 
 
@@ -199,7 +200,7 @@ def test_cache_and_account_boundary(sources, monkeypatch):
     sources.account.appid = "two"
     run(inv.snapshot())
     assert inv._PO in sources.calls
-    monkeypatch.setattr(inv.store_accounts, "is_multi", lambda: True)
+    monkeypatch.setattr(shared.store_accounts, "is_multi", lambda: True)
     with pytest.raises(ValueError):
         run(inv.snapshot())
 
@@ -239,8 +240,8 @@ def test_incomplete_or_mixed_pages_are_rejected(monkeypatch, fault):
             "_account_errors": ["x"] if fault == "account" else [],
         }
 
-    monkeypatch.setattr(inv.gw, "call_openapi_read", read)
-    monkeypatch.setattr(inv.store_accounts, "is_multi", lambda: False)
+    monkeypatch.setattr(shared.gw, "call_openapi_read", read)
+    monkeypatch.setattr(shared.store_accounts, "is_multi", lambda: False)
     with pytest.raises(ValueError):
         run(inv._pages(inv._PO, {}, lambda r: r["key"], size=1))
 
@@ -305,7 +306,7 @@ def test_unassigned_and_out_of_scope(sources):
 
 def test_shared_inventory_endpoint_waits_for_previous_response(sources, monkeypatch):
     # 同一次页面加载会分别查本地、海外和 AWD 仓。同一路由未返回时再请求会触发限流。
-    read = inv.gw.call_openapi_read
+    read = shared.gw.call_openapi_read
     active = set()
     overlaps = []
     kinds = []
@@ -322,7 +323,7 @@ def test_shared_inventory_endpoint_waits_for_previous_response(sources, monkeypa
         finally:
             active.discard(route)
 
-    monkeypatch.setattr(inv.gw, "call_openapi_read", delayed)
+    monkeypatch.setattr(shared.gw, "call_openapi_read", delayed)
     result = run(inv.snapshot())
     assert not overlaps
     assert sorted(kinds) == ["1", "3", "6"]
@@ -356,7 +357,7 @@ def test_demand_by_seller_msku_and_cache(sources, monkeypatch):
         assert openapi.classify_route(route) == "read" and kw["caller"] == "inventory_supply"
         assert params["sid"] == "10" and params["offset"] == 0
         calls.append(route)
-        if route == inv._LISTING:
+        if route == shared._LISTING:
             assert params["is_delete"] == 0
             rows = [listing, dict(listing, seller_sku="B", fulfillment_channel_type="FBM")]
             return {"code": 0, "total": len(rows), "data": rows}
@@ -368,7 +369,7 @@ def test_demand_by_seller_msku_and_cache(sources, monkeypatch):
         pass
 
     scope = run(inv.snapshot())["scope"]
-    monkeypatch.setattr(inv.gw, "call_openapi_read", read)
+    monkeypatch.setattr(shared.gw, "call_openapi_read", read)
     monkeypatch.setattr(inv.asyncio, "sleep", skip_delay)
     batch = run(inv.snapshot("demand"))
     assert batch["scope"] == scope and not batch["warnings"]
@@ -393,7 +394,7 @@ def test_demand_by_seller_msku_and_cache(sources, monkeypatch):
 
 @pytest.mark.parametrize("fault", ["duplicate", "scope", "bad_total", "unavailable", "missing_status", "bad_awd"])
 def test_shipment_sources_fail_independently(sources, monkeypatch, fault):
-    original = inv.gw.call_openapi_read
+    original = shared.gw.call_openapi_read
 
     async def fast(_):
         pass
@@ -403,11 +404,11 @@ def test_shipment_sources_fail_independently(sources, monkeypatch, fault):
         if route == inv._FBA_SHIPMENTS and fault == "bad_total":
             body["total"] += 1
         if route == inv._AWD_PLANS and fault == "unavailable":
-            raise inv.gw.LingXingError("offline")
+            raise shared.gw.LingXingError("offline")
         return body
 
     monkeypatch.setattr(inv.asyncio, "sleep", fast)
-    monkeypatch.setattr(inv.gw, "call_openapi_read", read)
+    monkeypatch.setattr(shared.gw, "call_openapi_read", read)
     shipment = sources.fixtures[inv._FBA_SHIPMENTS][0]
     leg = sources.fixtures[inv._AWD_PLANS][0]["awdShipmentVOS"][0]
     if fault == "duplicate":
@@ -461,3 +462,62 @@ def test_ambiguous_awd_links_and_failed_refresh_do_not_reuse_old_confirmation(so
     result = run(inv.snapshot("transfers", force=True))
     assert result["warnings"] and result["sources"]["transfers"]["status_stale"]
     assert not result["sources"]["transfers"]["rows"][0].get("status")
+
+
+def test_coverage_shares_demand_and_matches_exact_station(sources, monkeypatch):
+    """并发请求只翻一遍 Listing。即使同名跨站、旧缓存或 FNSKU 不符也不能套销量。"""
+    from datetime import datetime, timezone
+    from app.services import store_insights_service as si
+
+    sample = {
+        "sid": 10, "msku": "A", "asin": "AS", "fnsku": "FX", "fulfillment_channel_name": "FBA",
+        "afn_fulfillable_quantity": 7, "afn_inbound_shipped_quantity": 0, "afn_inbound_receiving_quantity": 0,
+        "afn_inbound_working_quantity": 0, "afn_reserved_quantity": 0, "afn_unsellable_quantity": 0,
+        "historical_days_of_supply": "53",
+    }
+    listing = {"sid": 10, "seller_sku": "A", "asin": "AS", "fnsku": "FX", "is_delete": 0,
+               "fulfillment_channel_type": "FBA", "thirty_volume": 42}
+    calls = []
+
+    async def fetch(dataset, params, **kwargs):
+        if dataset == "sellers":
+            return {"rows": [{"sid": 10, "name": "US"}]}
+        assert dataset == "fba_stock" and params["sid"] == "10"
+        return {"rows": [sample], "synced_at": datetime.now(timezone.utc).isoformat()}
+
+    async def read(route, params, **kwargs):
+        if route == inv._PERFORMANCE:
+            return {"code": 0, "data": {"list": [], "total": 0}}
+        assert route == shared._LISTING and params["sid"] == "10"
+        calls.append(route)
+        return {"code": 0, "data": [listing], "total": 1}
+
+    async def concurrent():
+        return await asyncio.gather(si.inventory(force=True), inv.snapshot("demand", force=True))
+
+    async def skip_delay(_):
+        pass
+
+    monkeypatch.setattr(inv.data, "fetch_dataset", fetch)
+    monkeypatch.setattr(inv.data, "_cache_put", lambda *a: datetime.now(timezone.utc).isoformat())
+    monkeypatch.setattr(shared.gw, "call_openapi_read", read)
+    monkeypatch.setattr(inv.asyncio, "sleep", skip_delay)
+    batch, demand = run(concurrent())
+    assert len(calls) == 1 and demand["sources"]["listings"]["rows"][0]["sales30"] == 42
+    row = batch["rows"][0]
+    assert (row["daily_sales"], row["cover_days"], row["restock"], row["status"]) == (1.4, 5, 77, "low")
+    assert batch["summary"]["low"] == batch["stores"][0]["low"] == 1
+    for field, wrong in (("sid", 11), ("seller_sku", "a"), ("asin", "AS2"), ("fnsku", "FY"),
+                         ("fulfillment_channel_type", "FBM"), ("thirty_volume", None)):
+        original, listing[field] = listing[field], wrong
+        row = run(si.inventory(force=True))["rows"][0]
+        assert row["cover_days"] is None and row["status"] == "unknown" and row["restock"] is None
+        listing[field] = original
+
+    for stale, stamp in ((True, datetime.now(timezone.utc).isoformat()), (False, "2020-01-01T00:00:00Z")):
+        async def prior(*args, _bad=stale, _ts=stamp, **kw):
+            return {**demand["sources"]["listings"], "stale": _bad, "synced_at": _ts}
+
+        monkeypatch.setattr(shared, "listing_source", prior)
+        row = run(si.inventory(force=True))["rows"][0]
+        assert row["daily_sales"] is None and row["cover_days"] is None and row["restock"] is None
