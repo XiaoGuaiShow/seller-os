@@ -56,7 +56,7 @@ const governance = {
       monitor_status: { current: 0, unseen: 47, overdue: 0, error: 0 },
     },
     cards_requiring_review: [],
-    sources: [],
+    sources: [{ id: "dynamic", browser_required: true, status: "unseen", cadence_hours: 24 }],
   },
   conflicts: [],
 };
@@ -224,6 +224,7 @@ async function run() {
     assert.equal(await evaluate(send, `document.body.innerText.includes("待首次检查 47")`), true);
     await evaluate(send, `document.querySelector('[data-testid="knowledge-monitors"] button').click()`);
     await waitFor(send, `document.body.innerText.includes("来源未初始化")`, "first source check");
+    assert.equal(await evaluate(send, `document.body.innerText.includes("浏览器核对")`), true);
     await evaluate(send, `document.querySelector('[data-testid="knowledge-view-overview"]').click()`);
     governance.freshness.summary.monitor_status = { current: 46, unseen: 0, overdue: 1, error: 0 };
     await evaluate(send, `document.querySelector(".kgx-actions button").click()`);
