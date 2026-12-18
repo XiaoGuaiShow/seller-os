@@ -393,11 +393,17 @@ def _context(principal: str = "", is_admin: bool = True) -> Dict[str, Any]:
 def _custom_views(ctx: Dict[str, Any], detail: str = "") -> List[Dict[str, Any]]:
     """不是从模板建的定时任务：放进「自己写的」一条线，口径和环节一样。"""
     from app.services import schedules
+    from app.services.auto_reports import briefing
     out = []
     for t in ctx["tasks"]:
         if t.get("name") in TEMPLATE_NAMES:
             continue
         runs = _runs(t["id"], 20 if detail == t["id"] else 5)
+        desc = (t.get("prompt") or "").strip().splitlines()
+        description = desc[0][:80] if desc else ""
+        if briefing.matches(t):
+            description = briefing.DESCRIPTION
+            runs = [briefing.news_view(r) for r in runs]
         done = [r for r in runs if r.get("status") != "running"]
         last = _run_view(done[0]) if done else None
         state = "normal" if t.get("enabled") else "stopped"
@@ -406,7 +412,7 @@ def _custom_views(ctx: Dict[str, Any], detail: str = "") -> List[Dict[str, Any]]
         lv = schedules.live(t["id"])
         out.append({
             "id": "task:" + t["id"], "lane": "custom", "kind": "custom", "name": t.get("name") or "未命名", "writes": False, "link": "",
-            "desc": (t.get("prompt") or "").strip().splitlines()[0][:80] if (t.get("prompt") or "").strip() else "",
+            "desc": description,
             "when": _cron_text(t.get("cron", ""), ""), "cron": t.get("cron", ""), "pending": 0, "note": "", "blocked": "", "toggle": True, "mode": None,
             "done": sum(1 for r in runs if r.get("status") == "done" and float(r.get("started") or 0) >= time.time() - _WINDOW_S),
             "last_at": float(runs[0].get("started") or 0) if runs else 0.0, "last": last, "task_id": t["id"], "prompt": t.get("prompt") or "",
@@ -505,6 +511,10 @@ def run_detail(run_id: str, principal: str = "", is_admin: bool = True) -> Dict[
     r = schedules.get_run(run_id)
     if not r or not _may_see(r["task_id"], principal, is_admin):
         raise KeyError(run_id)
+    if "published_ids" in (r.get("report") or {}):
+        from app.services.auto_reports import briefing
+        if briefing.matches(schedules.get_task(r["task_id"]) or {}):
+            r = briefing.news_view(r)
     return _run_view(r, full=True)
 
 
