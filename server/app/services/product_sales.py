@@ -6,7 +6,10 @@ import unicodedata
 from collections import defaultdict
 from urllib.parse import unquote
 
-_CODE = r"[a-z0-9][a-z0-9_+-]*(?:\.[a-z0-9_+-]+)*"
+# 例如 DEMO 12-30XR-KIT。只把字母前缀与数字开头、含字母的多段货号连读，
+# 不吞掉相邻的字段标签、ASIN、日期或普通单词。空格由 normalize 统一。
+_SPACED_PREFIX = r"(?!(?:msku|asin|sid) )[a-z]+ (?=[0-9-]*[a-z])\d+-[a-z0-9]+-"
+_CODE = rf"(?:{_SPACED_PREFIX})?[a-z0-9][a-z0-9_+-]*(?:\.[a-z0-9_+-]+)*"
 _TOKEN = re.compile(r"(?<![a-z0-9_+.-])" + _CODE + r"(?![a-z0-9_+-])")
 _LABEL = re.compile(r"(?<![a-z0-9_-])(msku|asin)(?![a-z0-9_-])")
 _FIELD = re.compile(_LABEL.pattern + r"\s*(?:为|是|[:=#])?\s*(" + _CODE + ")")
@@ -20,8 +23,9 @@ def normalize(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
-def has_field(question: str) -> bool:
-    return bool(_FIELD.search(question))
+def has_sales_hint(question: str) -> bool:
+    """带字段名的查询和直接粘贴的分段货号都走销售关联校验。"""
+    return bool(_FIELD.search(question)) or any(" " in m[0] for m in _TOKEN.finditer(question))
 
 
 def has_code(question: str) -> bool:
@@ -37,9 +41,10 @@ def _codes(question: str, rows: list[dict]):
     # 普通品名不参与匹配。另一个疑似货号即使没有登记也不能被忽略。
     aliases = {normalize(n) for row in rows for n in row.get("names", ())}
     keys.update(t for t in tokens & aliases if re.search(r"\d|-", t))
-    keys.update(t for t in tokens if t.startswith("amzn.gr.") or re.fullmatch(r"b0[a-z0-9]{8}", t))
+    # 未登记的完整货号也要参与同一行校验，不能退回仅凭 ASIN 命中。
+    keys.update(t for t in tokens if " " in t or t.startswith("amzn.gr.") or re.fullmatch(r"b0[a-z0-9]{8}", t))
     if keys:
-        keys.update(t for t in tokens if re.fullmatch(r"b0[a-z0-9]+|[a-z][a-z0-9]*-(?:[a-z0-9]+-)+[a-z0-9]+", t)
+        keys.update(t for t in tokens if re.fullmatch(r"b0[a-z0-9]+|[a-z][a-z0-9_]*-(?:[a-z0-9]+-)+[a-z0-9]+", t)
                     and re.search(r"\d", t))
     return keys, fields
 
