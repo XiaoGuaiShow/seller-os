@@ -326,8 +326,13 @@ async def _run(jd: Path, meta: Dict[str, Any], kind: Kind) -> None:
             meta.update(status="running", started_at=_now())
             _write_json(jd / "meta.json", meta)
             from app.services.insight import ai as aimod
-            aimod.job_agent.set(str(meta["params"].get("agent") or ""))   # 只作用于这个任务自己的协程
-            result = await kind.run(ctx, meta["params"])
+            agent_token = aimod.job_agent.set(str(meta["params"].get("agent") or ""))
+            kind_token = aimod.job_kind.set(kind.key)
+            try:
+                result = await kind.run(ctx, meta["params"])
+            finally:
+                aimod.job_kind.reset(kind_token)
+                aimod.job_agent.reset(agent_token)
             from app.services.insight import doc as docmod
             result.setdefault("warnings", ctx.warnings)
             result["generated_at"] = _now()

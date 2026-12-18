@@ -217,22 +217,62 @@ def _skill_prompt(skill_name: str, params: dict) -> str:
 _MARKETING = "company/amazon-marketing"
 _KEYWORDS = f"{_MARKETING}/skills/keyword-research"
 _COPY_AUDIT = f"{_MARKETING}/skills/listing-audit"
+_OPTIMIZE = f"{_MARKETING}/skills/listing-optimizer"
+_ONBOARD = f"{_MARKETING}/skills/product-onboarding"
+_COMPETITORS = f"{_MARKETING}/skills/competitor-analysis"
+_APLUS = f"{_MARKETING}/skills/a-plus-content"
+_MARKETING_SKILLS = {_KEYWORDS, _COPY_AUDIT, _OPTIMIZE, _ONBOARD, _COMPETITORS, _APLUS}
+
+
+def _marketing_context(name: str, task: str) -> tuple[list[str], list[tuple[str, ...]]]:
+    """按任务选包内的固定资料及检索主题。输入只能决定是否加载，不能指定文件路径。"""
+    files = ["references/product-evidence.md"]
+    topics = []
+    if name == _KEYWORDS:
+        files.append("templates/keyword-map.md")
+        topics.append(("搜索词", "相关性"))
+    elif name == _COMPETITORS:
+        topics.append(("竞品", "可比性"))
+        if re.search(r"差评|客诉|质量问题|投诉", task):
+            topics.append(("客诉", "质量问题"))
+    elif name == _APLUS:
+        if re.search(r"模块|版位|尺寸|布局|品牌故事|module|brand story", task, re.I):
+            files.append("skills/a-plus-content/references/module-catalog.md")
+        if re.search(r"换图|批量上传|续办|断点", task):
+            topics.append(("换图", "批量上传", "断点续办"))
+    elif name in (_ONBOARD, _OPTIMIZE, _COPY_AUDIT):
+        topics.append(("型号", "规格证据"))
+        if name == _ONBOARD:
+            files.append("templates/product-context.template.md")
+        if name == _OPTIMIZE:
+            full = re.search(r"完整.{0,5}listing|全套文案|整套文案|full listing", task, re.I)
+            sections = {
+                "title": r"标题|title", "bullets": r"五点|卖点|bullet",
+                "description": r"描述|description", "backend-search-terms": r"后台词|后台搜索词|search terms",
+                "variation-children": r"父体|子体|变体|variation", "full-listing-output": r"完整文案",
+            }
+            for key, pattern in sections.items():
+                if full or re.search(pattern, task, re.I):
+                    files.append(f"skills/listing-optimizer/references/{key}.md")
+        if re.search(r"父体|子体|变体|variation", task, re.I):
+            topics.append(("变体", "父体"))
+    if name != _COMPETITORS and re.search(r"认证|证书|\b(?:UL|ETL|CSA)\b", task, re.I):
+        topics.append(("认证范围", "市场准入"))
+    if name in (_KEYWORDS, _COPY_AUDIT, _OPTIMIZE) and re.search(r"后台词|后台搜索词|search terms", task, re.I):
+        files.append("references/backend-keywords-guide.md")
+        topics.append(("后台搜索词", "长度"))
+    return files, topics
 
 
 def _prepare_marketing_task(payload: dict, name: str, body: str, task: str) -> None:
-    """仅处理公司包内的两个文本入口。按包根目录取共用资料，不让模型遍历文件系统。"""
+    """公司营销包按本轮任务取证。纯文本技能保持禁用工具，其他技能保留原只读计划。"""
     from app.services import company_evidence
 
-    files = ["references/product-evidence.md"]
-    if name == _KEYWORDS:
-        files.append("templates/keyword-map.md")
-        topics = [("搜索词", "相关性")]
-    else:
-        topics = [("型号", "规格证据")]
-        if re.search(r"认证|证书|\b(?:UL|ETL|CSA)\b", task, re.I):
-            topics.append(("认证范围", "市场准入"))
-
-    material = [body.strip()]
+    if name not in _MARKETING_SKILLS:
+        return
+    text_only = name in (_KEYWORDS, _COPY_AUDIT)
+    files, topics = _marketing_context(name, task)
+    material = [body.strip() if text_only else payload.get("system") or body.strip()]
     for rel in files:
         try:
             path = skill_repo._safe_path(_MARKETING, rel)
@@ -245,14 +285,19 @@ def _prepare_marketing_task(payload: dict, name: str, body: str, task: str) -> N
             raise ServiceError(409, f"技能包缺少可用的 {rel}，请检查完整技能包后再运行。") from None
         material.append(f"[{rel}]\n{text}")
 
-    payload.update(
-        system="\n\n".join(material) + "\n\n本次仅处理用户提供的文字和本轮资料。按用户要求的范围直接交付，"
-        "未提供的字段、原件和实测指标注明未核实，不补造数据、不做完整评分。"
-        "模板示例不代表商品事实或平台规定。未取得企业正文时说明缺口，不声称已核对公司依据。",
-        use_tools=False,
-        approval="none",
-    )
-    company_evidence.attach(payload, task, topics=topics)
+    if text_only:
+        payload["use_tools"] = False
+        material.append("本次仅处理用户提供的文字和本轮资料。按用户要求的范围直接交付，不做完整评分。")
+    else:
+        material.append("本轮只读，只交付分析或草稿。不得建档、覆盖原件、上传或发布。")
+    material.append("仅使用已核对的商品事实。未提供的字段、原件和实测指标注明未核实，不补造数据。"
+                    "模板示例不代表商品事实或平台规定。未取得企业正文时说明缺口，不声称已核对公司依据。")
+    if name == _APLUS:
+        material.append("批量换图流程不能证明图片规范、尺寸或发布资格。缺少适用的图片规则或官方依据时，列明待核项。")
+    if name == _COMPETITORS:
+        material.append("竞品标识和页面声明只用于竞品观察，不据此匹配自有型号或证明自有商品参数。")
+    payload.update(system="\n\n".join(material), approval="none")
+    company_evidence.attach(payload, task, topics=topics, product_lookup=name != _COMPETITORS)
 
 
 async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
@@ -300,7 +345,7 @@ async def _run_skill_agent(skill_name: str, params: dict, skill_body: str,
         "inject_retrieval": True,
     }
 
-    if skill_name in (_KEYWORDS, _COPY_AUDIT):
+    if skill_name in _MARKETING_SKILLS:
         # 产品资料可能要读取远端卡片和 PDF，不阻塞事件循环。
         await asyncio.to_thread(_prepare_marketing_task, payload, skill_name, skill_body, str(params.get("task") or ""))
 

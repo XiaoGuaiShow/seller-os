@@ -351,6 +351,88 @@ def _ask(q, **kw):
     return data["system"]
 
 
+def _numbers(prompt):
+    return [d["出处"].split()[0][1:] for d in json.loads(prompt.splitlines()[-1])]
+
+
+def test_title_precedes_topics_and_ignores_embedded_reference(repo, agent, monkeypatch):
+    from app.services import product_evidence
+
+    repo.rows = [
+        row("R01", title="R01　库存很多为什么仍要补货？"),
+        row("R02", title="补货需求窗口与交期"),
+        row("R03", title="S05（B06）　规格换版说明"),
+        row("R04", title="批量换图与断点续办"),
+    ]
+    repo.files = {r["path"]: r["title"] for r in repo.rows}
+    apply()
+    monkeypatch.setattr(agent, "search", lambda *a, **kw: pytest.fail("unexpected fuzzy search"))
+    assert _numbers(_ask("库存很多为什么仍要补货?")) == ["R01"]
+    assert _numbers(_ask("请查《批量换图与断点续办》")) == ["R04"]
+    seen = []
+    monkeypatch.setattr(product_evidence, "attach", lambda _, text: seen.append(text) or "")
+    assert _numbers(_ask("S05（B06）　规格换版说明")) == ["R03"]
+    assert not any(t.strip() for t in seen)
+    assert "未取得" in _ask("规则编号 B06")
+
+
+def test_same_title_requires_user_to_resolve_scope(repo, agent):
+    for r in repo.rows[:2]:
+        r.update(title=r["id"] + " 公司费用报销流程", scope=r["id"] + "专用")
+    apply()
+    prompt = _ask("公司费用报销流程")
+    assert "编号" in prompt and "github.com/" not in prompt
+    assert _numbers(_ask("查 N02 公司费用报销流程")) == ["N02"]
+
+
+def test_more_than_two_documents_and_missing_numbers(evidence_library):
+    prompt = _ask("对照 K094、K093、K071 和 K093，另外查 K999")
+    assert _numbers(prompt) == ["K094", "K093", "K071"]
+    assert "K999" in prompt and "未取得" in prompt
+
+
+def test_local_retrieval_check_separates_unavailable_and_wrong_answers(evidence_library, tmp_path, monkeypatch):
+    from tools.check_company_retrieval import check
+    from app.services import product_evidence
+
+    monkeypatch.setattr(product_evidence, "attach", lambda *_: pytest.fail("不得查询产品库"))
+    table = tmp_path / "test.md"
+    table.write_text(
+        "| 业务问法 | 知识 | SOP |\n| --- | --- | --- |\n"
+        "| 备货多少天？ | K071 | |\n"
+        "| 同一个词两个广告组怎么核对？ | K071 | |\n"
+        "| 只在其他库提供 | K999 | |\n", encoding="utf-8")
+    result = check(table)
+    assert result["cards"] == 4 and result["scored_questions"] == 2
+    assert result["failed"] == {"number": [], "title": [], "questions": [4]}
+    assert result["unavailable_lines"] == [5]
+    assert result["additional_matches"] == [4]
+
+
+def test_document_budget_keeps_complete_bodies(repo, agent):
+    repo.rows = [row(n) for n in ("K101", "K102", "K103", "K104")]
+    repo.files = {r["path"]: "甲" * 6000 + r["id"] + "完" for r in repo.rows}
+    repo.files[repo.rows[-1]["path"]] = "短正文"
+    apply()
+    prompt = _ask("请查 K101 K102 K103 K104")
+    assert _numbers(prompt) == ["K101", "K102", "K104"]
+    assert "K101完" in prompt and "K102完" in prompt and "K103完" not in prompt
+    assert "K103" in prompt and "篇幅" in prompt
+
+
+def test_mixed_business_questions_use_distinct_sources(repo, agent):
+    titles = ["销量下降看流量还是转化", "多模块换图与批量上传", "库存周转与库龄风险",
+              "补货需求窗口与交期", "站点费用与费率版本"]
+    repo.rows = [row(f"R{i}", title=t) for i, t in enumerate(titles)]
+    repo.files = {r["path"]: r["title"] for r in repo.rows}
+    apply()
+    assert _numbers(_ask("销量掉了，怎么看是访客变少还是转化问题？")) == ["R0"]
+    assert _numbers(_ask("A+ 页面怎么批量换图？")) == ["R1"]
+    assert set(_numbers(_ask("库存明明很多为什么还要补货？另外 A+ 怎么批量换图？"))) == {"R1", "R2", "R3"}
+    for q in ("下雨了要换图片吗？", "帮我查今天的访客", "写一段流量控制代码", "A+B 怎么算？", "生成日报的接口开发方案"):
+        assert _ask(q) == "保留原有设定"
+
+
 @pytest.mark.parametrize(("q", "num", "revision"), [
     ("公司统一按 60 天备货吗", "K071", 7),
     ("所有产品都得备两个月的货吗", "K071", 7),
@@ -408,7 +490,7 @@ def test_synced_ids_use_catalog_and_keep_order(repo, agent, monkeypatch):
         assert doc["出处"].startswith(f"[{number} ")
         assert doc["正文"] == repo.files[paths[number]] + "\n"
     docs = json.loads(_ask(f"对照{sop}、{sop}和{auto}，还有 N01").splitlines()[-1])
-    assert [d["出处"].split()[0] for d in docs] == [f"[{sop}", f"[{auto}"]
+    assert [d["出处"].split()[0] for d in docs] == [f"[{sop}", f"[{auto}", "[N01"]
     for other in ("copy-batch-01", "COPY-BATCH-1", "COPY-BATCH-010", "X" + sop, sop + "-X",
                   sop + ".pdf", sop + "+V", "v." + sop, "C01"):
         assert "github.com/" not in _ask(other)
@@ -572,6 +654,57 @@ def test_marketing_skill_delivers_current_sources(repo, agent, tmp_path, monkeyp
     other = received.pop()
     assert "use_tools" not in other and "已校验的正文" not in other["system"]
     assert "原文 references" not in other["system"]
+
+
+@pytest.mark.parametrize(("skill", "task", "files", "expected"), [
+    ("a-plus-content", "换图断点续办，核对模块尺寸", ["skills/a-plus-content/references/module-catalog.md"], ["R1"]),
+    ("listing-optimizer", "优化变体标题并核对认证", [
+        "skills/listing-optimizer/references/title.md",
+        "skills/listing-optimizer/references/variation-children.md",
+    ], ["R2", "R3", "R4"]),
+    ("competitor-analysis", "看竞品 EX-123 的差评和规格", [], ["R5", "R6"]),
+    ("product-onboarding", "给本商品准备建档草稿", ["templates/product-context.template.md"], ["R2"]),
+])
+def test_read_only_marketing_skills_keep_permissions_and_select_material(
+        repo, agent, tmp_path, monkeypatch, skill, task, files, expected):
+    import asyncio
+    from app.services import skill_tools as st, skill_repo, product_evidence
+
+    titles = ["多模块换图与批量上传", "型号与规格证据", "父子变体与父体", "认证范围与市场准入", "竞品可比性", "客诉与质量问题"]
+    repo.rows = [row(f"R{i}", title=t) for i, t in enumerate(titles, 1)]
+    repo.files = {r["path"]: r["title"] for r in repo.rows}
+    apply()
+    monkeypatch.setattr(skill_repo, "SKILLS_ROOT", tmp_path)
+    for rel in ["references/product-evidence.md", *files]:
+        path = tmp_path / st._MARKETING / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("原始材料 " + rel, encoding="utf-8")
+
+    received = []
+    if skill == "competitor-analysis":
+        monkeypatch.setattr(product_evidence, "attach", lambda *_: pytest.fail("竞品标识不能触发自有资料查询"))
+
+    def stream(payload):
+        received.append(payload)
+        yield "final", {"text": "分析草稿"}
+
+    monkeypatch.setattr(kb.ia, "ensure_available", lambda: {"available": True})
+    monkeypatch.setattr(kb.ia, "chat_stream_events", stream)
+
+    async def run(name):
+        return [part async for part in st._run_skill_agent(name, {"task": task}, "技能正文", "/read-only/skill")]
+
+    assert asyncio.run(run(st._MARKETING + "/skills/" + skill))[-1][1] == "分析草稿"
+    request = received.pop()
+    assert task in request["message"] and request["plan_mode"] and not request["persist"]
+    assert request["approval"] == "none" and "use_tools" not in request
+    prompt = request["system"]
+    assert "技能正文" in prompt and "/read-only/skill" in prompt and "本轮只读" in prompt
+    assert all("原始材料 " + rel in prompt for rel in ["references/product-evidence.md", *files])
+    assert _numbers(prompt) == expected
+    asyncio.run(run("custom/" + skill))
+    other = received.pop()
+    assert "原始材料" not in other["system"] and "github.com/" not in other["system"]
 
 
 @pytest.mark.parametrize("problem", ["missing", "empty", "oversize", "escaped"])

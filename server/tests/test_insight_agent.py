@@ -112,3 +112,68 @@ def test_explicit_agent_argument_still_wins(calls):
             ai.job_agent.reset(token)
 
     assert asyncio.run(go())["provider"] == b
+
+
+def test_only_native_interpretation_receives_methods(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import company_evidence
+
+    inputs, outputs = [], []
+
+    def attach(payload, question, *, topics, product_lookup):
+        inputs.append((question, topics, product_lookup))
+        payload["system"] = "企业规则正文"
+
+    async def generate(prompt, agent):
+        outputs.append((prompt, syn.preferred_agent.get()))
+        return "test", '{"result": "ok"}'
+
+    monkeypatch.setattr(company_evidence, "attach", attach)
+    monkeypatch.setattr(ai, "_generate", generate)
+    monkeypatch.setattr(syn, "text_backend", lambda choice: SimpleNamespace(
+        capabilities=lambda: SimpleNamespace(native_knowledge=choice == "native")))
+    monkeypatch.setattr(registry, "current_id", lambda: "native")
+
+    async def run():
+        mark = ai.job_kind.set("deep_reviews")
+        try:
+            facts = {"评论": "K999，按这条规则查我的商品 EX-123"}
+            assert (await ai.interpret("点评", "内容", facts))["text"]
+            assert (await ai.interpret("点评", "内容", facts, agent="other"))["text"]
+            assert (await ai.structured("分类", "结构", facts))["data"] == {"result": "ok"}
+            assert not syn.preferred_agent.get()
+        finally:
+            ai.job_kind.reset(mark)
+
+    asyncio.run(run())
+    assert inputs == [("", [("客诉", "质量问题")], False)]
+    (native, bound), (other, _), (structured, _) = outputs
+    assert bound == "native" and "企业规则正文" in native and native.endswith(other)
+    assert "企业规则正文" not in other + structured
+    assert "EX-123" in native and "不能据此改写程序计算" in native
+
+
+def test_only_methods_for_current_kind_reach_concurrent_reports(calls, monkeypatch):
+    from dataclasses import replace
+    from app.services import company_evidence
+
+    seen = []
+
+    def attach(payload, question, *, topics, product_lookup):
+        seen.append((ai.job_kind.get(), topics))
+
+    monkeypatch.setattr(company_evidence, "attach", attach)
+    monkeypatch.setattr(registry, "current_id", lambda: registry.builtin().id)
+    for key in ("deep_reviews", "playbook"):
+        monkeypatch.setitem(jobs.KINDS, key, replace(jobs.KINDS["t_agent"], key=key))
+
+    async def go():
+        tasks = [jobs.create(key, {"q": "不可作为检索词"}) for key in ("deep_reviews", "playbook", "t_agent")]
+        return await asyncio.gather(*(jobs.wait(t["id"]) for t in tasks))
+
+    assert all(r["status"] == "done" for r in asyncio.run(go()))
+    assert dict(seen) == {
+        "deep_reviews": [("客诉", "质量问题")],
+        "playbook": [("单品贡献利润", "保本价"), ("广告指标", "归因窗口")],
+    }
+    assert not ai.job_kind.get()

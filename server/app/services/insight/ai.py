@@ -1,4 +1,4 @@
-"""AI 解读：只拿程序算好的事实包写解读，主脑不在线 / 超时时报告照样成立。"""
+"""AI 解读以程序事实为准，企业知识只解释方法。主脑不在线 / 超时时报告照样成立。"""
 from __future__ import annotations
 
 import asyncio
@@ -21,6 +21,21 @@ RULES = (
 # 这份报告用户选的智能体（jobs._run 在任务协程里设一次）。各报告里的 AI 调用不用逐个传 agent，
 # 显式传了 agent 的以显式的为准。"" = 跟随全局。
 job_agent: contextvars.ContextVar[str] = contextvars.ContextVar("insight_job_agent", default="")
+job_kind: contextvars.ContextVar[str] = contextvars.ContextVar("insight_job_kind", default="")
+
+# 只按服务端注册的报告类型选方法。用户输入、竞品 ASIN 和报告数据不参与企业检索。
+_COMPETITION = ("竞品", "可比性")
+_KEYWORD = ("搜索词", "相关性")
+_METHODS = {
+    "market_keyword": [_COMPETITION, _KEYWORD],
+    "market_asin": [_COMPETITION, ("客诉", "质量问题")],
+    "keyword_strategy": [_KEYWORD, ("搜索词", "广告组")],
+    "playbook": [("单品贡献利润", "保本价"), ("广告指标", "归因窗口")],
+    "deep_keyword": [_KEYWORD, _COMPETITION],
+    "deep_competitor": [_COMPETITION, _KEYWORD],
+    "deep_traffic": [("销量下降", "流量", "转化"), ("广告变化", "可比条件")],
+    "deep_reviews": [("客诉", "质量问题")],
+}
 
 
 async def _generate(prompt: str, agent: str) -> Tuple[str, str]:
@@ -35,13 +50,36 @@ async def _generate(prompt: str, agent: str) -> Tuple[str, str]:
 generate = _generate     # 报告引擎以外（选品）也走这一个入口：同样的「跟随全局 / 指定一家」语义
 
 
+async def _interpret_text(prompt: str, agent: str) -> Tuple[str, str]:
+    from app.services import ai_synthesis_service as ai, company_evidence
+    from app.services.agent_backends import registry
+
+    topics = _METHODS.get(job_kind.get())
+    if not topics:
+        return await _generate(prompt, agent)
+    # 在检索前锁定本轮选择，避免查完知识后全局切换，把正文交给别的智能体。
+    selected = agent or job_agent.get() or ai.preferred_agent.get() or registry.current_id()
+    if not ai.text_backend(selected).capabilities().native_knowledge:
+        return await _generate(prompt, agent)
+    token = ai.preferred_agent.set(selected)
+    try:
+        payload: dict = {}
+        await asyncio.to_thread(company_evidence.attach, payload, "", topics=topics, product_lookup=False)
+        if context := payload.get("system"):
+            prompt = (context + "\n\n以上只说明方法和适用条件。示例数字不能当作本次事实，不能据此改写程序计算或结论。"
+                      "仅在正文实际支持且范围相符时引用，缺少依据不影响下方数据解读。\n\n" + prompt)
+        return await _generate(prompt, agent)
+    finally:
+        ai.preferred_agent.reset(token)
+
+
 async def interpret(task: str, structure: str, facts: Dict[str, Any], *, limit: int = 900,
                     agent: str = "") -> Dict[str, Any]:
     """task：你是谁、要写给谁；structure：固定的小标题结构。返回 {text, provider, error}。"""
     prompt = (f"{task}\n请用中文 Markdown 写，结构固定为：\n{structure}\n{RULES}总长不超过 {limit} 字。\n\n"
               f"事实（JSON，数字由程序从数据源取得并计算）：\n{json.dumps(facts, ensure_ascii=False, indent=1, default=str)}")
     try:
-        provider, text = await asyncio.wait_for(_generate(prompt, agent), AI_TIMEOUT_S)
+        provider, text = await asyncio.wait_for(_interpret_text(prompt, agent), AI_TIMEOUT_S)
         return {"text": _clean(text), "provider": provider, "error": None}
     except asyncio.TimeoutError:
         return {"text": "", "provider": None, "error": f"AI 超过 {int(AI_TIMEOUT_S)} 秒没写完，数据部分不受影响"}
