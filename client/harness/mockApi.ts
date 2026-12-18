@@ -1941,7 +1941,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     if (url.includes("part=transfers")) return { stores, scope: "demo", warnings: [], sources: {
       transfers: source([{ ...product, order: "OWS-DEMO", sent: 80, received: 10, due: "" }]),
     } };
-    return { stores, scope: "demo", warnings: [], sources: {
+    return { stores, scope: "demo", procurement_trace_enabled: true, warnings: [], sources: {
       restock: source([1, 2, 3, 4, 5, 6, 7, 8].map(i => ({
         id: "demo-" + i, msku: "IV-LAMP-" + i, scope: i === 5 ? "Demo-UK" : "Demo-US",
         listings: [{ sid: i === 5 ? 102 : 101, fnsku: "FN-" + i, asin: "B0DEMO000" + i }],
@@ -2602,6 +2602,16 @@ export function installMockApi(): void {
     return {
       data: full === "/settings" && (config as any).method === "patch" && body.settings?.bi_currency
         ? { settings: { bi_currency: (biCurrency = body.settings.bi_currency) } }
+        : full === "/store/inventory/procurement-trace" && post
+        ? {
+          sid: body.sid, procurement_order_no: body.procurement_order_no, source: "persisted_system_data",
+          status: body.sid === 101 && body.procurement_order_no === "PO-DEMO" ? "succeeded" : "review_required",
+          queried_at: ago(0), request_id: "test-request", warnings: ["仅核对已保存记录。"],
+          summary: body.sid === 101 && body.procurement_order_no === "PO-DEMO" ? "匹配 2 票货件" : "未找到关联货件",
+          sections: body.sid === 101 && body.procurement_order_no === "PO-DEMO" ? ["FBA-DEMO", "STAR-DEMO"].map(id => ({
+            title: "FH000001 · " + id, lines: ["采购单匹配依据：发货分组", "当前阶段：干线运输", "最近同步：尚未同步"],
+          })) : [],
+        }
         : full === "/insight/estimate"
         ? { estimate: (INS_DONE.find((j) => j.kind === body.kind) || INS_DONE[0]).estimate }
         : full.startsWith("/insight/jobs/") && (config as any).method === "delete"
