@@ -125,6 +125,7 @@ try {
       if (e.target.closest("a[download]")) e.preventDefault();
     }, true);
   });
+  await waitFor(send, '[...document.querySelectorAll(".bi-page button:enabled")].some(b => b.innerText.trim() === "导出 CSV")', "升序数据加载完毕可导出");
   await biButton("导出 CSV");
   await waitFor(send, "!!window.biExport", "导出参数");
   assert.deepEqual(await read(() => window.biExport), {
@@ -147,12 +148,11 @@ try {
   assert.ok(await read(() => document.activeElement.matches(".pop-dir input")));
   await key("Escape");
   assert.ok(await read(() => !document.querySelector(".pop-dir") && document.activeElement.matches(".dsx-range")));
-  assert.ok(await read(() => {
-    const hint = document.querySelector(".dsx-picker-hint");
-    const r = hint.getBoundingClientRect();
-    return hint.innerText === "仅查历史" && hint.scrollWidth <= hint.clientWidth + 1 &&
-      hint.contains(document.elementFromPoint(r.right - 4, r.top + r.height / 2));
-  }), "历史范围提示不能被截断");
+  assert.deepEqual(await read(() => {
+    const header = document.querySelector(".bi-page .dsx-head");
+    const store = header.querySelector(".dsx-multi .dsx-picker");
+    return [store.innerText.trim(), store.title, header.querySelector(".bi-currency .dsx-picker").innerText.trim()];
+  }), ["全部店铺", "全部店铺", "USD"], "经营分析页头只显示当前店铺和币种");
   const checkPicker = async (selector) => {
     const x = await evaluate(send, `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().left`);
     await click(send, selector);
@@ -185,14 +185,20 @@ try {
     await key("Tab", back);
     assert.ok(await read(() => !!document.activeElement.closest(".app-dialog")), "焦点不应落到背景");
   }
+  assert.ok(await read(() => document.querySelector(".bi-scope").innerText.includes("请选择要同步的店铺") &&
+    !document.querySelector(".bi-scope-actions")), "全部店铺只可查看历史，不能直接同步");
   await click(send, ".bi-sync-stores .dsx-picker");
   await delay(200);
   assert.equal(await read(() => getComputedStyle(document.querySelector(".bi-sync-stores .dsx-menu")).position), "static");
   await click(send, ".bi-sync-stores .check input");
   await delay(100);
-  assert.ok(await read(() => !document.querySelector(".dsx-head .dsx-picker-hint") &&
-    document.querySelector(".bi-scope").innerText.includes("未核验") && !document.querySelector(".bi-scope-actions")),
-    "弹窗选店与页头共用范围，未核验的店铺仍禁止同步");
+  // 第一项是店铺组，选中后页头与弹框都应显示这一组的两个站点。
+  assert.deepEqual(await read(() => [
+    document.querySelector(".dsx-head .dsx-multi .dsx-picker").innerText.trim(),
+    document.querySelector(".bi-sync-stores .dsx-picker").innerText.trim(),
+  ]), ["2 个店铺", "2 个店铺"], "弹框与页头共用店铺范围");
+  assert.ok(await read(() => document.querySelector(".bi-scope").innerText.includes("未核验") &&
+    !document.querySelector(".bi-scope-actions")), "未核验的店铺仍禁止同步");
   await key("Escape");
   assert.ok(await read(() => document.activeElement.matches(".bi-sync-stores .dsx-picker") && !document.querySelector(".bi-sync-stores .dsx-menu")));
   await key("Escape");
@@ -244,7 +250,8 @@ try {
   await click(send, ".dsx-menu button:last-child");
   await waitFor(send, 'document.querySelector(".dsx-head .dsx-flag-label").innerText.includes("IT")', "选择最后一个站点");
 
-  await go("/store&tab=inventory", ".inv-board .inv-summary", 390, 638);
+  // 页头收紧后，在较矮的窗口中让店铺菜单下方仍然没有足够空间。
+  await go("/store&tab=inventory", ".inv-board .inv-summary", 390, 565);
   await checkPicker(".dsx-picker");
   assert.ok(await read(() => document.querySelector(".dsx-pop").getBoundingClientRect().bottom <=
     document.querySelector(".dsx-picker.open").getBoundingClientRect().top), "底部店铺选择器应该向上展开");

@@ -112,7 +112,7 @@
 }
 .dsx-tab:hover { color: var(--x-ink); }
 .dsx-tab.on { font-weight: 600; }
-/* 选中态（浏览器标签的样子）在 browser-tabs.css，所有主题共用 */
+/* 页头标签的选中线在 browser-tabs.css，所有主题共用 */
 .dsx-tab-badge {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-grid; place-items: center;
   font-family: var(--x-num); font-size: var(--type-count); font-weight: 600; color: #fff; background: var(--x-bad);

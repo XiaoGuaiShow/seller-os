@@ -47,7 +47,13 @@ try {
 
   await open("neg", 1366);
   assert.deepEqual(await layout(), { columns: 4, beside: true, compact: true, visible: true });
-  assert.match(await read('document.querySelector(".bi-currency").innerText'), /USD/);
+  assert.equal(await read('document.querySelector(".bi-currency .dsx-picker").innerText.trim()'), "USD");
+  assert.ok(await read(`(() => {
+    const box = s => document.querySelector(".bi-page .dsx-head " + s).getBoundingClientRect();
+    const tabs = box(".dsx-tabs");
+    return box(".dsx-head-main").right <= tabs.left && tabs.right <= box(".dsx-range").left &&
+      tabs.bottom >= box(".dsx-head-actions").bottom;
+  })()`), "宽屏标题、导航和筛选并排");
   assert.equal(await read('document.querySelectorAll("button.bi-overview-metric").length'), 8);
   assert.ok(await read('document.querySelector(".bi-daily [stroke-dasharray]") && !document.querySelector(".lc-bars")'));
   await click(".bi-overview-metric:nth-child(3)");
@@ -64,12 +70,18 @@ try {
 
   await open("cny", 320);
   assert.deepEqual(await layout(), { columns: 2, beside: false, compact: true, visible: true });
-  assert.match(await read('document.querySelector(".bi-currency").innerText'), /CNY/);
+  assert.equal(await read('document.querySelector(".bi-currency .dsx-picker").innerText.trim()'), "CNY");
+  assert.ok(await read(`(() => {
+    const head = document.querySelector(".bi-page .dsx-head");
+    const fields = [...head.querySelectorAll(".dsx-picker")].map(el => el.getBoundingClientRect());
+    return fields.length === 3 && fields.every((r, i) => r.top === fields[0].top && r.right <= innerWidth &&
+      (!i || fields[i - 1].right <= r.left)) && head.querySelector(".dsx-head-actions").getBoundingClientRect().bottom <= fields[0].top;
+  })()`), "手机上同步按钮独立于筛选行，日期、店铺和币种均可见");
   assert.match(await read('document.querySelector(".bi-overview-metric strong").innerText'), /[¥￥]/);
   // 旧安装切到尚未入仓的币种时，不得把人民币样本加上美元符号。
   await click(".bi-currency .dsx-picker");
   await click(".bi-currency [role=option][aria-selected=false]");
-  await waitFor(send, 'document.querySelector(".confirm-foot")?.innerText.includes("切换为 USD")', "确认统一币种");
+  await waitFor(send, 'document.querySelector(".confirm-foot")?.innerText.includes("切换为 USD")', "确认币种切换");
   await click(".confirm-foot button:last-child");
   await waitFor(send, 'document.querySelector(".bi-page")?.innerText.includes("尚无 USD 数据")', "美元待同步");
   assert.ok(await read('!document.querySelector(".bi-overview")'));
