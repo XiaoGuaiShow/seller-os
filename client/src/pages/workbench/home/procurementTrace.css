@@ -1,8 +1,0 @@
-.inv-trace form { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-.inv-trace :is(.dsx-pop-wrap,.dsx-picker) { min-width:0; max-width:100%; }
-.inv-trace form input { flex:1 1 230px; min-width:0; max-width:360px; }
-.inv-trace-result { margin-top:16px; display:grid; gap:12px; overflow-wrap:anywhere; }
-.inv-trace-result small { color:var(--x-ink-3); }
-.inv-trace-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:12px; }
-.inv-trace-grid article { padding:14px; line-height:1.7; border:1px solid var(--x-line); border-radius:var(--x-r-ctl); }
-.inv-trace-grid article strong { display:block; margin-bottom:6px; color:var(--x-brand); }

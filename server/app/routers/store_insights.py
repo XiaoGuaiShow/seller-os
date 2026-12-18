@@ -34,10 +34,7 @@ async def supply(part: Literal["stock", "transfers", "demand"] = "stock", force:
     from app.services.auto_reports import EngineError
 
     try:
-        result = await inventory_supply.snapshot(part, force=force)
-        if part == "stock" and procurement_trace.configured():
-            result["procurement_trace_enabled"] = True
-        return result
+        return await inventory_supply.snapshot(part, force=force)
     except (_gw.LingXingError, EngineError, ValueError) as exc:
         raise HTTPException(400, "无法核对领星主连接及授权店铺，分仓和采购待核") from exc
 
