@@ -30,7 +30,7 @@ export interface FbaShipment extends Listing {
 }
 interface Source<T> { rows: T[]; synced_at: string; stale: boolean }
 interface Batch<T> { scope: string; stores: Record<string, string>; warnings: string[]; sources: T }
-export type Supply = { procurement_trace_enabled?: boolean } & Batch<{
+export type Supply = Batch<{
   restock: Source<Restock>; awd: Source<Awd>; local: Source<Warehouse>;
   overseas: Source<Warehouse>; locks: Source<Warehouse>; orders: Source<Purchase>;
 }>;
@@ -52,25 +52,4 @@ export async function fetchSupply(force: boolean) {
 }
 export async function fetchTransfers(force: boolean) {
   return (await api.get<Transfers>("/store/inventory/supply", { params: { part: "transfers", force: force ? 1 : 0 }, timeout: 190000 })).data;
-}
-
-export interface TraceReply {
-  sid: number;
-  procurement_order_no: string;
-  source: "persisted_system_data";
-  status: "succeeded" | "review_required";
-  summary: string;
-  warnings: string[];
-  sections: { title: string; lines: string[] }[];
-  queried_at: string;
-  request_id: string;
-}
-
-export async function fetchProcurementTrace(sid: number, number: string, scope: string) {
-  const { data } = await api.post<TraceReply>("/store/inventory/procurement-trace",
-    { sid, procurement_order_no: number, scope }, { timeout: 40000 });
-  if (data.sid !== sid || data.procurement_order_no !== number || data.source !== "persisted_system_data") {
-    throw new Error("店铺或采购单回执不一致，请重新核对");
-  }
-  return data;
 }

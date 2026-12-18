@@ -21,9 +21,8 @@ _ENDPOINT = re.compile(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/api/enterprise-a
 
 class TraceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    sid: int = Field(gt=0, lt=store_accounts.SID_SPAN, description="库存页当前主连接的店铺 SID")
+    sid: int = Field(gt=0, lt=store_accounts.SID_SPAN, description="领星主连接的店铺 SID")
     procurement_order_no: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{1,99}$", description="完整采购单号")
-    scope: str | None = Field(default=None, max_length=64, description="库存页传入当前范围，任务台可省略")
 
 
 class _Section(BaseModel):
@@ -43,10 +42,6 @@ class _Reply(BaseModel):
     warnings: list[str] = Field(max_length=10)
 
 
-def configured() -> bool:
-    return bool(os.getenv("SELLER_OS_SUITE_MCP_URL") and secret_env.get("SELLER_OS_SUITE_MCP_TOKEN"))
-
-
 class StoreChanged(Exception):
     pass
 
@@ -56,8 +51,7 @@ class TraceUnavailable(Exception):
 
 
 async def _identity(body: TraceRequest) -> tuple[str, dict]:
-    # Never refresh business datasets for a trace. The inventory board has already
-    # populated the directory. Re-check the principal's connection on delivery.
+    # Use only a fresh local directory. Re-check the connection on delivery.
     connection = inventory_supply._connection()
     snapshot = await lingxing_data.fetch_dataset(
         "sellers", {}, caller="procurement_trace", cache_only=True, ttl=300,
@@ -77,8 +71,6 @@ async def _identity(body: TraceRequest) -> tuple[str, dict]:
     if not selected or ("erp_account" in selected and selected["erp_account"] != store_accounts.PRIMARY_ID):
         raise StoreChanged
     scope = inventory_supply.scope_key(connection, catalog)
-    if body.scope is not None and body.scope != scope:
-        raise StoreChanged
     args = {"sid": body.sid, "procurement_order_no": body.procurement_order_no}
     for key, limit in (("seller_id", 100), ("marketplace_id", 50)):
         value = selected.get(key)

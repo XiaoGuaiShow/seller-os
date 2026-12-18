@@ -1,4 +1,4 @@
-"""Contract tests for the inventory and admin task entry points, with no network."""
+"""Offline contract tests for the admin task tool and inventory isolation."""
 
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -77,15 +77,30 @@ def test_admin_and_task_receipt(bridge):
     assert client.post(PATH, json=BODY).status_code in (401, 403)
     assert not ctx["calls"]
     app.dependency_overrides[require_admin] = lambda: "admin"
-    scope = trace.inventory_supply.scope_key("primary", {"101": "demo #101"})
-    response = client.post(PATH, json={**BODY, "scope": scope})
+    response = client.post(PATH, json=BODY)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert "FBA001" in response.text and "SELLER" not in response.text and "secret" not in response.text
     assert ctx["calls"] == ["connect", (TOOL, {**BODY, "seller_id": "SELLER", "marketplace_id": "SITE"})]
 
 
+def test_inventory_supply_is_unchanged_when_suite_is_configured(bridge, monkeypatch):
+    app, client, ctx = bridge
+    app.dependency_overrides[require_admin] = lambda: "admin"
+
+    async def snapshot(part, *, force):
+        assert part == "stock" and not force
+        return {"scope": "demo", "sources": {}, "stores": {}, "warnings": []}
+
+    monkeypatch.setattr(trace.inventory_supply, "snapshot", snapshot)
+    response = client.get("/api/store/inventory/supply")
+    assert response.status_code == 200
+    assert response.json() == {"scope": "demo", "sources": {}, "stores": {}, "warnings": []}
+    assert not ctx["calls"]
+
+
 @pytest.mark.parametrize("bad", [
+    {"scope": "old"},
     {"sid": 0}, {"sid": True}, {"sid": "101"}, {"sid": 100000001}, {"seller_id": "other"},
     {"url": "https://example.invalid"}, {"procurement_order_no": "PO-001,PO-002"}, {"tool": "anything"},
 ])
@@ -96,7 +111,7 @@ def test_no_identity_or_tool_overrides(bridge, bad):
     assert not ctx["calls"]
 
 
-@pytest.mark.parametrize("reason", ["duplicate", "expired", "wrong_sid", "old_scope", "wrong_erp", "missing_site"])
+@pytest.mark.parametrize("reason", ["duplicate", "expired", "wrong_sid", "wrong_erp", "missing_site"])
 def test_unverified_scope_never_connects(bridge, reason):
     app, client, ctx = bridge
     app.dependency_overrides[require_admin] = lambda: "admin"
@@ -107,8 +122,6 @@ def test_unverified_scope_never_connects(bridge, reason):
         ctx["expired"] = True
     elif reason == "wrong_sid":
         body.update(sid=102)
-    elif reason == "old_scope":
-        body.update(scope="old")
     elif reason == "wrong_erp":
         ctx["rows"][0]["erp_account"] = "other"
     else:
