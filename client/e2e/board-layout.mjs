@@ -329,7 +329,9 @@ try {
       const row = document.querySelector(".dsx-head-row");
       const frame = row.getBoundingClientRect();
       const issues = [];
-      for (const e of row.querySelectorAll(".dsx-head-main,.dsx-head-meta,.dsx-meta-item,.dsx-head-end")) {
+      const fields = row.querySelectorAll(".dsx-head-main,.dsx-head-meta,.dsx-meta-item,.dsx-head-end");
+      // 手机上标题和筛选可能拆到不同的行，display:contents 本身没有矩形，直接测它的子项。
+      for (const e of [...fields].flatMap(el => getComputedStyle(el).display === "contents" ? [...el.children] : [el])) {
         const r = e.getBoundingClientRect();
         if (!r.width || r.left < frame.left - 1 || r.right > frame.right + 1 ||
             e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) issues.push(e.className);
@@ -347,6 +349,26 @@ try {
   };
   await open("/keywords", ".dsx-head-meta");
   await checkHeader();
+  for (const route of ["/bi", "/store&tab=ads", "/dashboard", "/brain&tab=pages", "/capabilities"]) {
+    await resize(1440);
+    await open(route, ".dsx-head.has-tabs .dsx-tab.on");
+    await checkHeader();
+    assert.ok(await read(() => {
+      const box = s => document.querySelector(".dsx-head " + s).getBoundingClientRect();
+      const tabs = box(".dsx-tabs"), title = box(".dsx-head-main");
+      const end = document.querySelector(".dsx-head-end");
+      const active = getComputedStyle(document.querySelector(".dsx-head .dsx-tab.on"));
+      return box(".dsx-head-row").height === 56 && tabs.left >= title.right && tabs.left - title.right <= 24 &&
+        (!end || tabs.right <= end.getBoundingClientRect().left) &&
+        parseFloat(active.borderBottomWidth) > 0 && active.borderBottomColor !== "rgba(0, 0, 0, 0)";
+    }), route + " 宽屏标题紧邻页签、选中项有底线、操作区无重叠");
+    await resize(320);
+    await checkHeader();
+    assert.ok(await read(() => {
+      const tabs = document.querySelector(".dsx-head .dsx-tabs").getBoundingClientRect();
+      return tabs.top >= document.querySelector(".dsx-head .dsx-title").getBoundingClientRect().bottom;
+    }), route + " 手机页签独占一行");
+  }
   await resize(1440);
   await open("/brain&tab=governance", ".kgx-views");
   await checkHeader();
@@ -363,6 +385,9 @@ try {
   await checkHeader();
   await resize(320);
   await checkHeader();
+  // 短标签在 320px 已经能全部放下。模拟加大字号，强制出现横滑，再检查重排后的位置。
+  await read(() => document.querySelector(".dsx-tabs").style.setProperty("--type-body", "20px"));
+  await delay(250);
   const scrollBefore = await read(() => document.querySelector(".dsx-tabs").scrollLeft);
   assert.ok(scrollBefore > 0, "窄屏已横滑到选中标签");
   await read(() => document.querySelector(".dsx-range").click());

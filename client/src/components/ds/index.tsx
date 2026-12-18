@@ -131,8 +131,9 @@ function useHeaderFit(ref: React.RefObject<HTMLDivElement>) {
         const meta = row.querySelector<HTMLElement>(".dsx-head-meta");
         const end = row.querySelector<HTMLElement>(":scope > .dsx-head-end");
         // 标题区是可收缩的：挤到标题被盖住也算放不下；右侧工具栏在自己那一栏里溢出也算
-        // （带标签页时三栏等宽好让标签居中，右栏装不下不会撑宽整行，见 browser-tabs.css）
-        const over = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + 1;
+        // 带标签页时右栏使用剩余宽度，工具溢出不一定会撑宽整行，见 browser-tabs.css。
+        const tolerance = row.parentElement?.classList.contains("has-tabs") ? 0 : 1;
+        const over = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + tolerance;
         // 单行测量时每个状态项都保留完整宽度，包括最后的接入状态、未读数或操作链接。
         for (const lv of FIT_LEVELS) {
           if (!over(row) && !over(main) && !over(meta) && !over(end)) break;
