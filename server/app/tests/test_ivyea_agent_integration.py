@@ -263,7 +263,7 @@ def test_knowledge_update_bridge_paths(ctx, monkeypatch):
     assert svc.knowledge_change_packet("chg-1", "card.1")["path"] == "/v1/knowledge/changes/chg-1/packet?card_id=card.1"
     assert svc.knowledge_change_draft({"event_id": "chg-1", "body": "draft"})["path"] == "/v1/knowledge/changes/draft"
     assert svc.knowledge_change_apply({"event_id": "chg-1", "body": "draft", "confirm": True})["path"] == "/v1/knowledge/changes/apply"
-    assert svc.knowledge_sync({"force": True})["path"] == "/v1/knowledge/sync"
+    assert svc.knowledge_sync({"source_ids": ["direct"], "force": True})["path"] == "/v1/knowledge/sync"
     assert svc.knowledge_cards(limit=5)["path"] == "/v1/knowledge/cards?limit=5"
     assert svc.knowledge_search("否词", limit=4)["path"].startswith("/v1/knowledge/search?")
     assert svc.knowledge_files(limit=9)["path"] == "/v1/knowledge/files?limit=9"
@@ -911,3 +911,27 @@ def test_model_switch_admin_list_and_defaults(ctx, monkeypatch):
         assert not any(p["enabled"] for p in rows[:2])
     finally:
         security.current_user.reset(token)
+
+
+def test_browser_only_sources_never_overwrite_verified_snapshots(ctx, monkeypatch):
+    svc, _ = ctx
+    dynamic = "amazon_ads.reports_help"
+    freshness = {"sources": [{"id": dynamic}, {"id": "direct"}], "summary": {"monitor_sources": 2}}
+    posts = []
+
+    def request(method, path, payload=None, **kw):
+        if method == "GET":
+            return {"freshness": freshness}
+        posts.append(payload)
+        return {"ok": True}
+
+    monkeypatch.setattr(svc, "request_json", request)
+    assert svc.knowledge_governance()["freshness"]["sources"][0]["browser_required"]
+    for selected in ([], ["direct", dynamic]):
+        assert svc.knowledge_sync({"source_ids": selected, "force": True})["browser_required"] == [dynamic]
+    with pytest.raises(ServiceError, match="浏览器"):
+        svc.knowledge_sync({"source_ids": [dynamic], "force": True})
+    freshness["sources"].pop()
+    with pytest.raises(ServiceError, match="清单"):
+        svc.knowledge_sync({})
+    assert posts == [{"source_ids": ["direct"], "force": True}] * 2
