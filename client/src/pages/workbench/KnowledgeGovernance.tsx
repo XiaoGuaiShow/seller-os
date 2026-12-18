@@ -392,14 +392,16 @@ export default function KnowledgeGovernancePanel({ onCompany }: { onCompany: () 
   const syncSources = async () => {
     if (!isAdmin) return;
     const accepted = await confirm({
-      title: "检查官方来源更新", message: "只检查到期的公开官方源。变更进入审核队列，不会自动发布。", confirmText: "开始检查",
+      title: "检查官方来源更新", message: "只检查可直接读取的到期公开来源。标有“浏览器核对”的动态页面须由管理员单独检查。变更进入审核队列，不会自动发布。", confirmText: "开始检查",
     });
     if (!accepted) return;
     setBusy("sync");
     setError("");
     try {
       const result = await ivyeaKnowledgeSync([], false);
-      setFlash(`来源检查完成：selected=${result.summary?.selected || 0}，error=${result.summary?.error || 0}。`);
+      const stats = result.summary || {};
+      const checked = (stats.new || 0) + (stats.changed || 0) + (stats.unchanged || 0);
+      setFlash(`已检查 ${checked} 个来源，失败 ${stats.error || 0} 个，另有 ${result.browser_required?.length || 0} 个需浏览器核对。`);
       await refresh();
     } catch (error: any) {
       setError(errorMessage(error, "官方来源同步失败"));
@@ -660,7 +662,7 @@ export default function KnowledgeGovernancePanel({ onCompany }: { onCompany: () 
             {Object.entries(monitors).map(([key, value]) => <MetricCard key={`source-${key}`} label={`来源${STATUS_LABEL[key] || key}`} value={value} hint="监控源" tone={value && key === "error" ? "bad" : value && ["overdue", "unseen"].includes(key) ? "warn" : "neutral"} />)}
           </div>
           <section className="kg-card"><div className="kg-table-wrap"><table className="kg-table"><thead><tr><th>官方来源</th><th>状态</th><th>周期</th><th>最近检查</th><th>最近变化</th></tr></thead><tbody>
-            {governance.freshness.sources.map((source) => <tr key={source.id}><td>{source.id}{source.last_error && <small>{source.last_error}</small>}</td><td><Badge status={source.status} /></td><td>{source.cadence_hours}h</td><td>{source.last_checked || "-"}</td><td>{source.last_change || "-"}</td></tr>)}
+            {governance.freshness.sources.map((source) => <tr key={source.id}><td>{source.id}{source.browser_required && <small>浏览器核对</small>}{source.last_error && <small>{source.last_error}</small>}</td><td><Badge status={source.status} /></td><td>{source.cadence_hours}h</td><td>{source.last_checked || "-"}</td><td>{source.last_change || "-"}</td></tr>)}
           </tbody></table></div></section>
         </div>
       )}

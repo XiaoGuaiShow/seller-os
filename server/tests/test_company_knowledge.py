@@ -140,6 +140,33 @@ def test_only_approved_linked_paths_enter_a_new_preview(repo, agent, monkeypatch
     assert kb.preview()["changes"][0]["action"] == "retire"
 
 
+@pytest.mark.parametrize("section,topic,category", [
+    ("rules", "systems", "系统规则"), ("sop", "product-images", "商品图片SOP"),
+    ("sop", "product-video", "产品视频SOP"), ("rules", "customs", "报关规则"),
+])
+def test_individually_approved_documents(repo, agent, monkeypatch, section, topic, category):
+    path = f"{section}/{topic}/DOC.md"
+    extra = row("DOC", path=path, section=section, topic=topic, skills=[])
+    for item in [extra, row("NEAR", section=section, topic=topic, path=f"{section}/{topic}/NEAR.md")]:
+        repo.rows.append(item)
+        repo.files[item["path"]] = item["id"] * 3100
+    apply()
+    preview = kb.preview()
+    monkeypatch.setattr(source, "BUSINESS_PATHS", {hashlib.sha256(path.encode()).hexdigest()})
+    with pytest.raises(ServiceError, match="预览"):
+        apply(preview)
+    plan = kb.preview()
+    assert plan["counts"] == {"add": 1, "same": 2, "update": 0, "retire": 0}
+    assert plan["changes"][0]["category"] == category
+    apply(plan)
+    assert not kb.preview()["changes"]
+    assert path in repo.fetches and repo.rows[-1]["path"] not in repo.fetches
+    assert (repo.files[path] in _ask("DOC")) == (section == "sop")
+    extra["id"] = "OTHER"
+    with pytest.raises(ServiceError, match="编号"):
+        kb.preview()
+
+
 def test_confirm_and_stale_preview(repo, agent):
     plan = kb.preview()
     assert not agent._sources_file().exists()
@@ -311,7 +338,10 @@ def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
         (tmp_path / name).touch()
     extra = row("X", topic="systems", path="rules/systems/X.md", skills=["product-onboarding"])
     monkeypatch.setattr(source, "LINKED_PATHS", {hashlib.sha256(extra["path"].encode()).hexdigest()})
-    paths = {"index.jsonl": "\n".join(map(json.dumps, (row(), extra))), row()["path"]: "sample", extra["path"]: "extra"}
+    doc = row("D", section="sop", topic="customs", path="sop/customs/D.md")
+    monkeypatch.setattr(source, "BUSINESS_PATHS", {hashlib.sha256(doc["path"].encode()).hexdigest()})
+    paths = {"index.jsonl": "\n".join(map(json.dumps, (row(), extra, doc))),
+             row()["path"]: "sample", extra["path"]: "extra", doc["path"]: "document"}
     files = {}
     for path, text in paths.items():
         data = text.encode()
@@ -333,7 +363,8 @@ def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
         if "ls-tree" in args:
             assert set(args[args.index("--") + 1:]) == {
                 "index.jsonl", "sop/inventory/", "rules/inventory/", "sop/operations/", "rules/operations/",
-                "rules/product-images/", "sop/product-images/", "rules/systems/"}
+                "rules/product-images/", "sop/product-images/", "rules/systems/", "sop/systems/",
+                "rules/customs/", "sop/customs/", "rules/product-video/", "sop/product-video/"}
             unrelated = f"100644 blob {'f' * 40}\trules/systems/OTHER.md\0".encode()
             return SimpleNamespace(stdout=unrelated + "".join(
                 f"100644 blob {sha}\t{path}\0" for sha, (path, _) in files.items()).encode())
@@ -349,7 +380,8 @@ def test_deploy_key_selects_only_formal_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(source.proc, "run", run)
     with source.connect() as gh:
         rows = gh.catalog(gh.head())
-        assert gh.bodies(list(rows.values())) == {"N01": ("sample\n", "测试"), "X": ("extra\n", "测试")}
+        assert gh.bodies(list(rows.values())) == {
+            "N01": ("sample\n", "测试"), "X": ("extra\n", "测试"), "D": ("document\n", "测试")}
         assert gh.head() == "b" * 40
         directory = Path(gh.cwd)
     assert not directory.exists()
@@ -816,3 +848,22 @@ def test_missing_marketing_template_stops_before_model(tmp_path, monkeypatch, pr
         template.symlink_to(outside)
     with pytest.raises(ServiceError, match="keyword-map.md"):
         st._prepare_marketing_task({}, st._KEYWORDS, "说明", "分析词位")
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("报关草单和附加页的型号冲突怎么更正", {"报关草单", "附加页", "更正"}),
+    ("少收能否关票", {"少收提示", "整票状态"}),
+    ("企微机器人没有消息", {"企业微信", "消息排查"}),
+    ("外箱上的标签送印要看哪些材料", {"印刷交接", "包装标识"}),
+    ("配乐用于广告投放需要授权吗", {"视频投放", "素材授权"}),
+    ("货件短少如何索赔", {"短少申诉"}),
+])
+def test_business_topics_require_context(question, expected):
+    from app.services import company_evidence as evidence
+
+    terms = {word for group in evidence._topics(question) for word in group}
+    assert expected <= terms
+    if "索赔" in question:
+        assert "整票状态" not in terms
+    assert not evidence._topics("这个任务失败要不要再点")
+    assert not evidence._topics("帮我改一下封面")

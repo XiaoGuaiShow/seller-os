@@ -8,6 +8,9 @@ import AlertStrip from "./home/AlertStrip";
 import CategoryWatch from "./home/CategoryWatch";
 import MarketTraffic from "./home/MarketTraffic";
 import { LingXingProvider, useLingXing } from "./home/lingxingContext";
+import { listDatasets } from "../../api/lingxing";
+import type { Dataset } from "./lingxingTypes";
+import { errText } from "../../lib/errText";
 import { getDataSource, setDataSource, dataSourceMeta, type DataSourceId } from "../../lib/dataSource";
 import DataSourcePicker from "../../components/DataSourcePicker";
 import AppDialog from "../../components/AppDialog";
@@ -45,7 +48,8 @@ import { useAuth } from "../../App";
 
 // 经营侧：全部 lazy，理由见上。
 const PromoCalendar = lazyRetry(() => import("./home/PromoCalendar"));
-const AdsBoard = lazyRetry(() => import("./home/AdsBoard"));
+const loadAdsBoard = () => import("./home/AdsBoard");
+const AdsBoard = lazyRetry(loadAdsBoard);
 const LingXingSuggest = lazyRetry(() => import("./LingXingSuggest"));
 const LingXingOperate = lazyRetry(() => import("./LingXingOperate"));
 const LingXingBrowse = lazyRetry(() => import("./LingXingBrowse"));
@@ -161,13 +165,17 @@ function OpsMeta() {
   return <MetaItem tone={o.tone} title={o.detail}>领星 · {o.state}</MetaItem>;
 }
 
+function needsStorePicker(tab: HomeTab, adsSeg: AdsSeg) {
+  return tab === "tickets" || (tab === "ads" && adsSeg === "suggest");
+}
+
 /** 页头右侧：修 / 启用 / 选店（只在按单店取数的 tab）/ 领星工具。 */
 function OpsActions({ tab, adsSeg, onOpenConfig }: { tab: HomeTab; adsSeg: AdsSeg; onOpenConfig: () => void }) {
   const { sellers, storeSid, setStoreSid, enableMaster } = useLingXing();
   const o = useOpsState();
   // 店铺选择器只在**按单店取数**的 tab（优化建议 / 工单）出现。促销日历和广告看板
   // 有自己的店铺范围（可以看全部店铺），页头再放一个会让人以为两者联动。
-  const perStore = tab === "tickets" || (tab === "ads" && adsSeg === "suggest");
+  const perStore = needsStorePicker(tab, adsSeg);
   return (
     <div className="dsx-head-actions" data-tour="home-ops-status">
       {o.broken && <Button kind="primary" onClick={onOpenConfig} title={o.conn?.hint || ""}>怎么修</Button>}
@@ -202,7 +210,14 @@ function OpsTabBody({ tab, adsSeg, setAdsSeg, onOpenConfig, focusTicket, onFocus
   onFocusConsumed: () => void;
   onGoTickets: (id?: string) => void;
 }) {
-  const { status, loading, error, storeSid } = useLingXing();
+  const { status, loading, error, storeSid, sellersPending } = useLingXing();
+
+  // 只下载选中的看板代码。状态返回后才挂载组件、读取日报。
+  useEffect(() => {
+    if (loading && tab === "ads" && adsSeg === "board") {
+      void loadAdsBoard().catch(() => { /* 实际挂载时由 lazyRetry 统一处理 */ });
+    }
+  }, [loading, tab, adsSeg]);
 
   if (loading) return <PanelFallback what="领星状态" />;
   if (error) {
@@ -211,8 +226,9 @@ function OpsTabBody({ tab, adsSeg, setAdsSeg, onOpenConfig, focusTicket, onFocus
     );
   }
   // 促销/广告自己会用 LingXingGate 判断并给出去处；建议/工单没有那层，在这里兜住。
-  const needsData = tab === "tickets" || tab === "profit" || tab === "inventory"
-    || (tab === "ads" && adsSeg === "suggest");
+  const perStore = needsStorePicker(tab, adsSeg);
+  if (perStore && sellersPending) return <PanelFallback what="店铺" />;
+  const needsData = perStore || tab === "profit" || tab === "inventory";
   if (!status?.master_enabled && needsData) {
     return (
       <Card>
@@ -248,7 +264,20 @@ function OpsTabBody({ tab, adsSeg, setAdsSeg, onOpenConfig, focusTicket, onFocus
 function LingXingToolsDialog({ panel, setPanel, onClose }: {
   panel: ToolPanel; setPanel: (p: ToolPanel) => void; onClose: () => void;
 }) {
-  const { datasets, storeSid } = useLingXing();
+  const { storeSid, loading, sellersPending } = useLingXing();
+  const [datasets, setDatasets] = useState<Dataset[] | null>(null);
+  const [datasetError, setDatasetError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (panel !== "browse" || datasets) return;
+    let active = true;
+    setDatasetError("");
+    listDatasets<Dataset>().then(
+      (list) => { if (active) setDatasets(list); },
+      (err) => { if (active) setDatasetError(errText(err, "读取数据集失败")); },
+    );
+    return () => { active = false; };
+  }, [panel, datasets, attempt]);
   const [dataset, setDataset] = useState<string>(
     () => localStorage.getItem(STORAGE_DATASET) || "sellers");
   useEffect(() => { localStorage.setItem(STORAGE_DATASET, dataset); }, [dataset]);
@@ -271,9 +300,14 @@ function LingXingToolsDialog({ panel, setPanel, onClose }: {
           普通流式内容，统一在这一层滚 —— 少了它，配置页从「③ 总开关」往下够不着。 */}
       <div className="lx-tools-body">
         <Suspense fallback={<div className="app-dialog-loading">加载中…</div>}>
-          {panel === "browse" && (
+          {panel === "browse" && (datasetError ? (
+            <EmptyState icon="lingxing" title="读不到数据集" desc={datasetError}
+              action={<Button onClick={() => setAttempt(n => n + 1)}>重试</Button>} />
+          ) : !datasets || loading || sellersPending ? (
+            <div className="app-dialog-loading">正在加载数据集…</div>
+          ) : (
             <LingXingBrowse datasets={datasets} active={dataset} setActive={setDataset} storeSid={storeSid} />
-          )}
+          ))}
           {panel === "audit" && <LingXingAudit />}
           {panel === "config" && <LingxingPanel />}
         </Suspense>
@@ -323,7 +357,7 @@ export function Store() {
   if (redirect) return <Navigate to={redirect} replace />;
   return (
     <ToastProvider>
-      <LingXingProvider><Cockpit isAdmin side="ops" /></LingXingProvider>
+      <Cockpit isAdmin side="ops" />
     </ToastProvider>
   );
 }
@@ -417,7 +451,7 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
   const currentMkt = MARKETPLACES.find((m) => m.code === marketplace) ?? MARKETPLACES[0];
   const openConfig = () => setToolPanel("config");
 
-  return (
+  const content = (
     <div className="home-cockpit dsx-enter">
       {/* ── 页头：标题 + 状态 + 操作 / 标签。站点与数据源只对市场侧有意义（经营侧按**店铺**取数），
            所以这一组随页面换掉，而不是两套控件并排让人猜哪个管哪边。 ── */}
@@ -486,11 +520,16 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
         )}
       </div>
 
-      {isAdmin && toolPanel && (
+      {isOps && toolPanel && (
         <LingXingToolsDialog panel={toolPanel} setPanel={setToolPanel}
                              onClose={() => setToolPanel(null)} />
       )}
 
     </div>
   );
+  return isOps ? (
+    <LingXingProvider needsSellers={needsStorePicker(tab, adsSeg) || toolPanel === "browse"}>
+      {content}
+    </LingXingProvider>
+  ) : content;
 }

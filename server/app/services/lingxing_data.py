@@ -15,7 +15,10 @@ import hashlib
 import logging
 import json
 import math
+import sqlite3
+from contextlib import closing, contextmanager, nullcontext
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from typing import Any, Dict, List, Optional
 
 from app.core import marketplaces as _mkt
@@ -380,17 +383,31 @@ def invalidate(dataset: str) -> int:
         return 0
 
 
-def _cache_get(dataset: str, ph: str, ttl: int) -> Optional[Dict[str, Any]]:
+@contextmanager
+def campaign_cache_reader(enabled: bool):
+    """单店历史窗口共用读连接，不保留事务或结果。写入仍按原批次独立提交。"""
+    if not enabled:
+        yield None
+        return
     try:
-        conn = _gw.connect()
-        try:
-            cur = conn.execute(
+        with closing(_gw.connect()) as reader:
+            reader.execute("PRAGMA query_only=ON")
+            yield reader
+    except sqlite3.Error as exc:
+        raise _gw.LingXingError("广告日报缓存暂时无法读取") from exc
+
+
+def _cache_get(dataset: str, ph: str, ttl: int,
+               reader: Optional[sqlite3.Connection] = None) -> Optional[Dict[str, Any]]:
+    try:
+        with nullcontext(reader) if reader is not None else closing(_gw.connect()) as conn:
+            row = conn.execute(
                 "SELECT payload_json, synced_at FROM lingxing_cache WHERE dataset=? AND params_hash=?",
-                (dataset, ph))
-            row = cur.fetchone()
-        finally:
-            conn.close()
+                (dataset, ph)).fetchone()
     except Exception:
+        if reader is not None:
+            # 读连接故障不能当成大量缓存缺失，避免对领星发起整期重取。
+            raise
         return None
     if not row:
         return None
@@ -588,13 +605,15 @@ def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], da
 
 async def campaign_day(store: dict, day: str, *, ttl: int, force: bool,
                        caller: str = "ads_board", ad_type: str = "sp",
-                       cache_only: bool = False, since: Optional[datetime] = None) -> dict:
+                       cache_only: bool = False, since: Optional[datetime] = None,
+                       reader: Optional[sqlite3.Connection] = None) -> dict:
     return await sp_batch(store, f"{ad_type}_campaign_report", day, ttl=ttl, force=force, caller=caller,
-                          cache_only=cache_only, since=since)
+                          cache_only=cache_only, since=since, reader=reader)
 
 
 async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
-                   force: bool, caller: str, cache_only: bool = False, since: Optional[datetime] = None) -> dict:
+                   force: bool, caller: str, cache_only: bool = False, since: Optional[datetime] = None,
+                   reader: Optional[sqlite3.Connection] = None) -> dict:
     """整批核对广告数据。各报表、配置与单页浏览缓存分开，缺页不返回部分结果。"""
     if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords",
                    "sb_campaigns", "sd_campaigns"):
@@ -638,7 +657,8 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
 
     try:
         check_scope()
-        old = _cache_get(cache_key, key, 365 * 86400)
+        read = partial(_cache_get, reader=reader) if reader is not None else _cache_get
+        old = read(cache_key, key, 365 * 86400)
         if old:
             try:
                 saved = old["payload"]
@@ -653,7 +673,7 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
                         fresh = ts >= since if since is not None else age <= ttl
                         if not force and (cache_only or fresh):
                             # 同一份缓存一旦刷新失败，只作历史参考。新批次不会命中旧标记。
-                            failed = _cache_get(failure_key, key, 365 * 86400 if cache_only or since else ttl)
+                            failed = read(failure_key, key, 365 * 86400 if cache_only or since else ttl)
                             failed_last = failed and failed["payload"] == old["synced_at"]
                             if cache_only:
                                 return {**prior, "complete": True, "cached": True, "stale": bool(failed_last or not fresh)}
@@ -713,7 +733,7 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
         batch = {"scope": scope, "rows": rows, "pages": pages, "total": total}
         ts = _cache_put(cache_key, key, scope, batch)
         if caller == "cockpit_sync":
-            saved = _cache_get(cache_key, key, ttl)
+            saved = read(cache_key, key, ttl)
             if not saved or not ts or saved["synced_at"] < ts:
                 raise ValueError("广告数据未能写入缓存")
         return {**batch, "synced_at": ts, "complete": True, "cached": False}

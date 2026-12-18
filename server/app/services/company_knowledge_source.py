@@ -42,16 +42,52 @@ LINKED_PATHS = {
     "c75464232f340eef9f7a095a67df2dfda9ebe022c18530bb4370d7686b63b5ef",
     "6096175b5daa097ea88051799b8fab7900f0a5bea1e9ef92eb33857050e5cf64",
 }
+# Additional formal documents approved individually, including rules without a skill.
+BUSINESS_TOPICS = {"customs": "报关", "systems": "系统", "product-images": "商品图片", "product-video": "产品视频"}
+BUSINESS_DIRS = tuple(f"{s}/{t}/" for s in SECTIONS for t in BUSINESS_TOPICS)
+BUSINESS_PATHS = {
+    # customs
+    "096e0bc08028fa214c257210a39e436d88d0f08abf01927eeef34136ae1c75dc",
+    "1bf24515d7cfdedea6a5f6cc923d0a7e7d40065edabab633a8d227d6c10e8b5d",
+    "2075c279d80e93d4644022fa6f79752bfe627a81e0dbdd17ac77c1f3733ea8a9",
+    "2664ec3226d17d1863aab9297551d2881f01bc01f9c83580a99bc9ef4efb9384",
+    "2c339f6031e57acf5f4b0044267d40954284fcb111db7be2997bd8b0bc863e34",
+    "30bbbffd06c12e86cfe652f07af5acd091c803379fd9e8a8f03d61b5c9930b7c",
+    "5d84bf3457a99b5be96ea41c8d109cd0bccc14b94bd1245767d7456bad5309cf",
+    "a5f7f8ce0e4fe59e683270c54d7070a78e4b9c8fa81e6632e754d9263b3e3980",
+    "aa2379161e82118b44d89df7422fca6fb4ae8fc2c66820b21eb972a53af0bd89",
+    "cef4aaef518b24fdaa5aa4303cecba205e82670ee47d05c0cb1f865c6aca1ff7",
+    "d77e9c18e955f2da22ba6011a836adef31afd25ab6cc4c405c22608935c9c82c",
+    # systems
+    "431c741fe2374680ad9d933026885510cb991d62234f5e33a2ca55d5ca50e3a1",
+    "49577b578d703fbce43ef19c0414738d30fec1699ba5d1e4704df548644c3810",
+    "8796b45b3c1338a6ab1837779c3b45815d033b5877253b3810d938b2d9d3654e",
+    "8bc43f445700f766fd41bc01cbc3700211b33924812d2fdf7f3a54483073c697",
+    "c2dd90ceee869831b2be53d49f9e2be6a72313dad97ff007d7c4f706de12771d",
+    "e314900e49bd94ff1435b96876d75d38fd1f0d4f231fdf79b59d6ffab19854c3",
+    "f1179c5bc0b639178257f99be4e5f242f6031fb50d98b6692a60a9867cf630c1",
+    # product-images
+    "625041ac33012636e78623591c38608f4d28f5518f96e82c7e730d4b6675206b",
+    "862cea55bbf811afbc8a72b063ce959c6ad22c7c82fa1df1ff029eb2b5da7a25",
+    "d8319331b7aacd4dc871432bc461713709d91e2aa3f82df7948cb0dc48ed8274",
+    # product-video
+    "3bedb7e08d68943dd11234ef8d4869e4bdc63fe79752a112f84c0f33676f762a",
+    "7ad58f2bc7c02e412ad7d9b4d1d95b78f7eeb996b6b7569e1875c1119f6711d0",
+    "fd99c6818a7537a11824bc583f681ca88ae9935628ef3116f95da41525accd1a",
+}
 REPO = re.compile(r"[\w-]+/[\w.-]+", re.ASCII)
 NUMBER = re.compile(r"[a-zA-Z0-9_-]{1,120}")
 SHA = re.compile(r"[a-f0-9]{40}")
 
 
 def _selected(path: str) -> bool:
-    return path.endswith(".md") and (
-        path.startswith(BASE_DIRS) or
-        (path.startswith(tuple(LINKED_DIRS)) and hashlib.sha256(path.encode()).hexdigest() in LINKED_PATHS)
-    )
+    if not path.endswith(".md"):
+        return False
+    if path.startswith(BASE_DIRS):
+        return True
+    digest = hashlib.sha256(path.encode()).hexdigest()
+    return ((path.startswith(tuple(LINKED_DIRS)) and digest in LINKED_PATHS)
+            or (path.startswith(BUSINESS_DIRS) and digest in BUSINESS_PATHS))
 
 
 def ensure_editable(*ids: str | None):
@@ -159,6 +195,10 @@ class GitHub:
             prefix = f"{section}/{topic}/"
             if prefix in BASE_DIRS:
                 category = TOPICS[topic]
+            elif (prefix in BUSINESS_DIRS and x["path"] in expected
+                  and hashlib.sha256(x["path"].encode()).hexdigest() in BUSINESS_PATHS):
+                _check(x["path"] == f"{prefix}{number}.md", "指定知识的编号与路径不符，请核对同步范围。")
+                category = BUSINESS_TOPICS[topic]
             elif prefix in LINKED_DIRS and x["path"] in expected:
                 category, skill = LINKED_DIRS[prefix]
                 _check(x["path"] == f"{prefix}{number}.md" and isinstance(x.get("skills"), list)
@@ -239,7 +279,7 @@ class GitHubSSH(GitHub):
         return sha
 
     def _files(self, commit: str) -> dict[str, dict]:
-        prefixes = (*BASE_DIRS, *LINKED_DIRS)
+        prefixes = (*BASE_DIRS, *BUSINESS_DIRS)
         files = {}
         for entry in self._git("ls-tree", "-rz", commit, "--", "index.jsonl", *prefixes).decode().split("\0"):
             meta, _, path = entry.partition("\t")

@@ -8,6 +8,7 @@ import { Button } from "../../../components/ds";
 import { fmtNum, fmtWhen } from "../../../components/insights/ui";
 import type { InventoryRow } from "../../../api/insights";
 import type { Supply, Transfers } from "../../../api/inventorySupply";
+import { alerts, remaining, sameAvailable, stageLabel, type Transit } from "./inventoryTransit";
 import type { BoardRow } from "./inventoryRows";
 import { salesGap, trialDays, type Panel, type Plan, type View } from "./inventoryView";
 
@@ -29,13 +30,21 @@ function Trial({ units, sold }: { units: number; sold: number }) {
 type DetailProps = {
   g: BoardRow; store: string; view: View; plan: Plan; tone: string;
   saved: boolean; follow?: () => void; showList: () => void;
-  transfers?: Transfers; transferError: string; loadTransfers: () => void; supply?: Supply;
+  transfers?: Transfers; transferError: string; transit: Transit; supply?: Supply;
 };
 
 export default function InventoryDetail(props: DetailProps) {
-  const { g, store, view, plan, tone, saved, follow, showList, supply, loadTransfers } = props;
+  const { g, store, view, plan, tone, saved, follow, showList, supply, transit } = props;
   const [selected, setSelected] = useState<{ panel: Panel; node?: number }>();
+  const article = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  function showShipments() {
+    const entries = article.current?.querySelectorAll<HTMLDetailsElement>(".inv-shipment");
+    if (!entries?.length) return;
+    entries.forEach(entry => { entry.open = true; });
+    entries[0].querySelector("summary")?.focus({ preventScroll: true });
+    entries[0].scrollIntoView({ block: "center" });
+  }
   const panel = selected?.panel;
   const r = g.report;
   const gap = salesGap(g, store);
@@ -43,13 +52,21 @@ export default function InventoryDetail(props: DetailProps) {
   const warn = g.pending || !!gap || !!r?.issues.length || (!!r?.risk_date && view.available === 0);
   const nodes = [
     ["采购未交", view.po, ClipboardList, "po", g.orders.length], ["工厂可用", g.factoryQty, Factory, "stock", g.warehouses.some(w => w.factory)],
-    ["海外在途", g.awdInbound ?? r?.transit, Ship, "stock", g.awd.length], ["AWD 可用", g.awdQty, Warehouse, "stock", g.awd.length],
-    ["FBA 在途", view.inbound, Truck, "fba", view.f], ["FBA 可售", view.available, ShoppingBag, "fba", view.f],
+    ["海外在途记录", g.awdInbound ?? r?.transit, Ship, "stock", g.awd.length], ["AWD 可用", g.awdQty, Warehouse, "stock", g.awd.length],
+    ["FBA 在途记录", view.inbound, Truck, "fba", view.f], ["FBA 可售", view.available, ShoppingBag, "fba", view.f],
   ] as const;
+  function nodeStyle(i: number, n: string | number | null | undefined) {
+    if (i === 5 && n === 0) return "empty";
+    if (typeof n !== "number" || n <= 0) return "";
+    if (i === 2 || i === 4) {
+      const legs = transit.evidence.filter(e => e.source === (i === 2 ? "发往 AWD" : "发往 FBA"));
+      if (!legs.length || legs.some(e => !e.supported || e.recorded !== e.supported)) return "unverified";
+    }
+    return "positive";
+  }
   function select(key: Panel, node?: number) {
     const closing = panel === key && (node == null || selected?.node === node);
     setSelected(closing ? undefined : { panel: key, node });
-    if (!closing && key === "stock" && g.awd.length) loadTransfers();
   }
   useEffect(() => {
     if (selected) sheet.current?.scrollIntoView({ block: "nearest" });
@@ -57,7 +74,10 @@ export default function InventoryDetail(props: DetailProps) {
 
   const hints = [];
   if (view.inbound === "分站") hints.push(view.sites.map(({f}) => f.store + " 在途 " + fmtNum(f.inbound)).join("，"));
-  if (shared) hints.push(store ? "FBA 与销量按所选店铺展示，分仓、采购与建议为整组数据" : "共享库存不跨站累加");
+  if (shared && store) hints.push("FBA 与销量按所选店铺展示，分仓、采购与建议为整组数据");
+  if (sameAvailable(g, f => !store || String(f.sid) === store))
+    hints.push("同一商品多站可售量相同，可能共享库存，请勿相加");
+  else if (shared && !store) hints.push("共享库存不跨站累加");
   const fromReport = [];
   if (g.awdInbound == null && r?.transit != null) fromReport.push("海外在途");
   if (g.open == null && g.ordered != null) fromReport.push("采购未交");
@@ -68,7 +88,7 @@ export default function InventoryDetail(props: DetailProps) {
   if (g.orders.length && g.ordered != null && g.open !== g.ordered) hints.push("未交明细与汇总不一致，请核单");
   if (!hints.length) hints.push("各环节可能涉及同一批货，数量不相加");
 
-  return <article className="inv-detail" onKeyDown={e => {
+  return <article ref={article} className="inv-detail" onKeyDown={e => {
     if (panel && e.key === "Escape") { e.stopPropagation(); setSelected(undefined); }
   }}>
     <header className="inv-hero">
@@ -78,11 +98,12 @@ export default function InventoryDetail(props: DetailProps) {
         {saved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}{saved ? "已加入 · 查看清单" : "加入跟进"}
       </Button>
     </header>
+    <TransitEvidence transit={transit} />
     <div className="inv-flow">
       <h4><Boxes />货在哪里 <small>点击环节查看明细 · 单位为件</small></h4>
       <div className="inv-nodes">
         {nodes.map(([label, n, Icon, key, matched], i) =>
-          <button key={label} type="button" className={i === 5 && n === 0 ? "empty" : typeof n === "number" && n > 0 ? "positive" : ""}
+          <button key={label} type="button" className={nodeStyle(i, n)}
             onClick={() => select(key, i)} aria-expanded={selected?.node === i}>
             <Icon /><span>{label}<b className={typeof n === "number" ? "" : "unknown"}>
               {typeof n === "string" ? n : n != null ? fmtNum(n) :
@@ -95,7 +116,8 @@ export default function InventoryDetail(props: DetailProps) {
     <div className="inv-dual">
       <div><h4><ListChecks />运营下一步</h4>
         {plan.tasks.map(([key, title, hint], i) => <button className="inv-task" type="button" key={title}
-          aria-expanded={key === panel} onClick={() => select(key)}>
+          aria-expanded={key === "shipment" ? undefined : key === panel}
+          onClick={() => key === "shipment" ? showShipments() : select(key)}>
           <span>{i + 1}</span><div><strong>{title}</strong><small>{hint}</small></div><ChevronRight size={16} />
         </button>)}
       </div>
@@ -186,6 +208,29 @@ function Stations({ g }: { g: BoardRow }) {
   </section>;
 }
 
+function TransitEvidence({ transit }: { transit: Transit }) {
+  if (!transit.issues.length && !transit.evidence.length) return null;
+  return <section className="inv-transit">
+    {transit.issues.map(({ kind, detail }, i) =>
+      <div className="inv-finding" key={i}><strong>{alerts[kind]}</strong><span>{detail}</span></div>)}
+    {transit.evidence.map((e, i) =>
+      <details key={i} className="inv-shipment">
+        <summary>
+          <strong>{e.source} · {e.station}</strong>
+          <span>记录 {fmtNum(e.recorded)} 件</span>
+          <span>{e.note || "有发运依据的未收量 " + fmtNum(e.supported) + " 件"}</span>
+          <b>{Array.from(new Set(e.lines.map(x => stageLabel(x.status)))).join(" / ") || "查看依据"}</b>
+        </summary>
+        {e.lines.map((x, n) => <div key={n}>
+          <strong>{stageLabel(x.status)}</strong>
+          <span>{x.shipment || "货件号待核"}{x.order && " · " + x.order}</span>
+          <span>单据 {fmtNum(x.sent)} · 已收 {fmtNum(x.received)} · 未收 {fmtNum(remaining(x))}</span>
+        </div>)}
+        <small>仅统计已发货、运输、送达或接收中的未收数量。未匹配不代表没有来货，跨站和转仓不相加。</small>
+      </details>)}
+  </section>;
+}
+
 function Warehouses({ g, transfers, transferError }: DetailProps) {
   const r = g.report;
   const ows = transfers?.sources.transfers.rows.filter(o => g.awd.some(a => a.wid === o.wid &&
@@ -206,7 +251,7 @@ function Warehouses({ g, transfers, transferError }: DetailProps) {
       {overseas.map((w,i) => <small key={i}>{w.name} #{w.wid} · 仓库可用 {fmtNum(w.available)} · 锁定 {fmtNum(w.locked)} · 调拨在途 {fmtNum(w.transfer)}</small>)}
       {!awd && !overseas.length && <small>未匹配海外仓明细，不能据此判定可用量为零。</small>}
       {ows?.map((o,i) => <div className="inv-entry" key={i}>
-        <strong>{o.order}</strong><small>备货 {fmtNum(o.sent)} · 已收 {fmtNum(o.received)} · 预计到货 {o.due || "待核"}</small>
+        <strong>{o.order}</strong><small>备货 {fmtNum(o.sent)} · 已收 {fmtNum(o.received)} · {stageLabel(o.status)} {o.shipment} {o.due && o.status !== "CLOSED" && " · 单据预计 " + o.due}</small>
       </div>)}
       {awd && <small>{transferError || transfers?.warnings.join("。") || (transfers
         ? (ows?.length ? "备货单更新 " + fmtWhen(transfers.sources.transfers.synced_at) : "未匹配到待收货的 AWD 备货单") : "正在读取备货单…")}</small>}

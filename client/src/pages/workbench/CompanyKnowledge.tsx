@@ -94,7 +94,7 @@ export default function CompanyKnowledge({ open, synced }: {
           onClick={() => sync()}>{busy || "预览同步"}</Button>}
       </div>
       {data && !data.configured && <Notice tone="warn">{data.reason || "服务器尚未配置知识仓库和只读凭据。"}</Notice>}
-      <div className="brx-dim">同步范围包括运营、库存的正式规则和 SOP，以及指定的 A+ 图片规则、图文审核 SOP 和产品版本规则。预览后需确认才会写入。</div>
+      <div className="brx-dim">运营和库存同步正式规则与 SOP。报关、系统、商品图片和产品视频仅同步指定条目，含 A+ 图片、图文审核和产品版本。预览并确认后才会写入。</div>
       {data?.time && data.counts &&
         <div className="brx-dim">上次同步　{new Date(data.time).toLocaleString()}　{data.commit?.slice(0, 8)}　<Counts counts={data.counts} /></div>}
     </section>

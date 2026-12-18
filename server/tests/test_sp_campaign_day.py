@@ -1,6 +1,8 @@
 """商品推广活动日报，真实读取入口 + 隔离缓存，远程请求全部替换。"""
 import asyncio
 import json
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -591,3 +593,109 @@ def test_automation_reports_cache_write_failure(warm_board, monkeypatch):
     monkeypatch.setattr(data, "_cache_put", lambda *args: None)
     result = asyncio.run(cockpit_sync.sync_once())
     assert not result["ok"] and "缓存" in result["error"]
+
+
+def test_history_reads_reuse_connections_and_keep_window_results(warm_board, monkeypatch):
+    calls, _, rates, _ = warm_board
+    first = asyncio.run(cockpit_sync.sync_once())
+    assert first["ok"]
+    calls.clear()
+    rates.clear()
+    connections = []
+    connect = gw.connect
+
+    def tracked():
+        conn = connect()
+        connections.append(conn)
+        return conn
+
+    monkeypatch.setattr(gw, "connect", tracked)
+    second = asyncio.run(cockpit_sync.sync_once())
+    assert second["ok"] and first["steps"] == second["steps"]
+    # 1 家店 × (15 + 61) 天 × 3 类。配置和汇率也算在内，不允许逐批打开连接。
+    assert 0 < len(connections) < 30
+    connections.clear()
+    full = asyncio.run(ads.board(days=30, ad_type="all", preview=True))
+    assert 0 < len(connections) < 15
+    assert not calls and not rates
+    assert full["campaign_count"] == 3
+    assert full["totals"]["spend"] == 29 * 6 + 35
+    assert full["prev_totals"]["spend"] == 30 * 6
+    for conn in connections:
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
+
+
+@pytest.mark.parametrize("damage", ["corrupt", "expired", "failed"])
+def test_history_only_repairs_affected_batch_and_picks_up_backfill(warm_board, damage):
+    calls, replies, rates, clock = warm_board
+    assert asyncio.run(cockpit_sync.sync_once())["ok"]
+    calls.clear()
+    rates.clear()
+    day = "2026-10-21"  # 30 天环比期，优先窗口之外。
+    with closing(gw.connect()) as conn:
+        key, scope, stamp = conn.execute(
+            "SELECT params_hash,params_json,synced_at FROM lingxing_cache "
+            "WHERE dataset='sb_campaign_report.complete' AND json_extract(params_json,'$.report_date')=?",
+            (day,)).fetchone()
+        if damage == "failed":
+            data._cache_put("sb_campaign_report.failed", key, json.loads(scope), stamp)
+        else:
+            if damage == "corrupt":
+                conn.execute("UPDATE lingxing_cache SET payload_json='{}' WHERE params_hash=?", (key,))
+            else:
+                old = (clock[0] - timedelta(hours=25)).isoformat()
+                conn.execute("UPDATE lingxing_cache SET synced_at=? WHERE params_hash=?", (old, key))
+            conn.commit()
+    # 成功补回的是新批次，不能和旧失败标记共用同一个冻结时间戳。
+    clock[0] += timedelta(minutes=1)
+    replies["hsa", day] = page([row(report_date=day, cost=12.34)])
+    result = asyncio.run(cockpit_sync.sync_once())
+    assert result["ok"] and result["ads_ok"]
+    board = asyncio.run(ads.board(days=30, ad_type="all", preview=True))
+    assert not board["cache_stale"] and board["prev_totals"]["spend"] == 190.34
+    assert board["totals"]["spend"] == 209
+    assert calls == [("hsa", day)] and not rates
+
+
+def test_cached_history_can_be_cancelled_and_releases_reader(warm_board, monkeypatch):
+    calls, _, _, _ = warm_board
+    assert asyncio.run(cockpit_sync.sync_once())["ok"]
+    calls.clear()
+    readers = []
+    original = data.campaign_day
+
+    async def tracked(*args, **kwargs):
+        conn = kwargs["reader"]
+        assert conn.execute("PRAGMA query_only").fetchone()[0] == 1 and not conn.in_transaction
+        readers.append(conn)
+        return await original(*args, **kwargs)
+
+    async def cancel():
+        task = asyncio.create_task(ads.board(days=30, ad_type="all", preview=True))
+        await asyncio.sleep(0)
+        assert readers and not task.done()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    monkeypatch.setattr(data, "campaign_day", tracked)
+    asyncio.run(cancel())
+    assert not calls and len(set(readers)) == 1
+    with pytest.raises(sqlite3.ProgrammingError):
+        readers[0].execute("SELECT 1")
+
+
+def test_history_read_failure_does_not_start_full_remote_sync(warm_board, monkeypatch):
+    calls, _, _, _ = warm_board
+    assert asyncio.run(cockpit_sync.sync_once())["ok"]
+    calls.clear()
+    ready = cockpit_sync.status()["ads_ready_at"]
+
+    def unavailable():
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(gw, "connect", unavailable)
+    result = asyncio.run(cockpit_sync.sync_once())
+    assert not result["ads_ok"] and "缓存" in result["error"]
+    assert not calls and cockpit_sync.status()["ads_ready_at"] == ready

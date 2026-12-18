@@ -21,6 +21,7 @@ import { BiMetricBoard, BiTableView, M, fmtHeadline, type Col, type MetricDef, t
 import { useBiStatus } from "./useBiStatus";
 import { CoverageNotice, SyncScope, syncLabel } from "./SyncScope";
 import { OverviewBoard, OverviewLoading } from "./OverviewBoard";
+import "./header.css";
 
 /**
  * 经营分析（BI）—— 生意整体怎么样、为什么这样。
@@ -125,31 +126,23 @@ export default function BiPage() {
 
   const yesterday = lastDay || rangeOf("7", custom).end;
   const storePicker = storeList.length > 0 && (
-    <MultiSelect<number> icon="store" allLabel="全部店铺" allHint="仅查历史" unit="个店铺" value={sids} onChange={setSids}
+    <MultiSelect<number> icon="store" allLabel="全部店铺" unit="个店铺" value={sids} onChange={setSids}
                          options={groupedStoreOptions(storeList, (s) => Number(s.sid)).map((o) => ({
                            ...o, label: o.label + " · #" + o.value,
                          }))} />
   );
 
   return (
-    <div className="bi-page dsx-enter">
+    <div className="bi-page dsx-enter" data-single-store={sids.length === 1 || undefined}>
       <PageHeader<Tab>
         title="经营分析"
         meta={status && <SyncMeta status={status} />}
         tabs={status ? TABS : undefined} tab={tab} onTab={setTab}
         actions={status && (
-          <>
-            <div className="bi-currency">
-              {changingCurrency || status.progress.running
-                ? <span title="同步或保存期间不能切换币种">{changingCurrency ? "保存中…" : status.currency}</span>
-                : <Select<BiStatus["currency"]> value={status.currency} label={`统一币种 ${status.currency}`} onChange={changeCurrency}
-                    options={[{ value: "USD", label: "美元 USD" }, { value: "CNY", label: "人民币 CNY" }]} />}
-              <InfoTip>领星按其汇率折算各店铺金额后汇总。切换币种会影响所有用户的经营分析和后续同步。比率按总和相除计算。</InfoTip>
-            </div>
-            <Button icon="regenerate" title="同步数据" disabled={changingCurrency} aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
-              同步
-            </Button>
-          </>
+          <Button kind="primary" icon="regenerate" title="同步数据" aria-label="同步数据"
+                  disabled={changingCurrency} aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
+            同步
+          </Button>
         )}
         toolbar={status && (
           <>
@@ -158,6 +151,13 @@ export default function BiPage() {
                              onCustom={(start, end) => { setCustom({ start, end }); setRange("custom"); }}
                              compare={compare} onCompare={setCompare} />
             {storePicker}
+            <div className="bi-currency">
+              {changingCurrency || status.progress.running
+                ? <span title="同步或保存期间不能切换币种">{changingCurrency ? "保存中…" : status.currency}</span>
+                : <Select<BiStatus["currency"]> value={status.currency} label={status.currency} onChange={changeCurrency}
+                    options={[{ value: "USD", label: "美元 USD" }, { value: "CNY", label: "人民币 CNY" }]} />}
+              <InfoTip>领星按其汇率折算各店铺金额后汇总。切换币种会影响所有用户的经营分析和后续同步。比率按总和相除计算。</InfoTip>
+            </div>
           </>
         )}
       />
@@ -170,7 +170,6 @@ export default function BiPage() {
         document.body,
       )}
 
-      {/* 页头一行吸顶，其余整页滚（ds-craft §2 / §39） */}
       <div className="bi-scroll">
       {currencyErr && <Notice tone="bad">{currencyErr}</Notice>}
       {statusErr && <Notice tone="bad">{statusErr}</Notice>}
@@ -207,7 +206,7 @@ function SyncMeta({ status }: { status: BiStatus }) {
   if (!last) return <MetaItem tone="idle">{syncLabel(status)}</MetaItem>;
   return (
     <>
-      <MetaItem>数据到 {last.slice(5)}</MetaItem>
+      <MetaItem>数据至 {last.slice(5)}</MetaItem>
       <MetaItem>{status.coverage.stores.length} 个店铺</MetaItem>
     </>
   );

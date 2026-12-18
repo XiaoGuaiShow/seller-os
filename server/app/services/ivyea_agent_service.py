@@ -1009,8 +1009,21 @@ def knowledge_watchlist() -> dict[str, Any]:
     return request_json("GET", "/v1/knowledge/watchlist")
 
 
+# These public pages render only in a browser. The upstream HTTP monitor
+# otherwise treats the site name or a JavaScript notice as new evidence.
+_BROWSER_SOURCES = frozenset({
+    "amazon_ads.api_docs", "amazon_ads.api_release_notes", "amazon_ads.conversion_attribution",
+    "amazon_ads.reports_help", "amazon_ads.sp_search_term_report", "amazon_ads.sp_placement_report",
+    "amazon_ads.sp_bid_adjustments",
+})
+
+
 def knowledge_governance() -> dict[str, Any]:
-    return request_json("GET", "/v1/knowledge/governance")
+    result = request_json("GET", "/v1/knowledge/governance")
+    for row in result.get("freshness", {}).get("sources", []):
+        if row["id"] in _BROWSER_SOURCES:
+            row["browser_required"] = True
+    return result
 
 
 def knowledge_coverage() -> dict[str, Any]:
@@ -1111,7 +1124,23 @@ def knowledge_change_apply(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def knowledge_sync(payload: dict[str, Any]) -> dict[str, Any]:
-    return request_json("POST", "/v1/knowledge/sync", payload, timeout=max(_timeout(), 120.0))
+    ids = payload.get("source_ids")
+    if not ids:
+        freshness = knowledge_freshness().get("freshness", {})
+        rows = freshness.get("sources") or []
+        ids = [row.get("id") for row in rows]
+        if (not all(isinstance(i, str) and i.strip() for i in ids)
+                or len(set(ids)) != freshness.get("summary", {}).get("monitor_sources")):
+            raise ServiceError(502, "未取得完整的公开来源清单，本次未执行检查。")
+    browser = sorted(_BROWSER_SOURCES.intersection(ids))
+    direct = [i for i in ids if i not in _BROWSER_SOURCES]
+    # An empty list means ALL registered sources to the agent, even with force=True.
+    if not direct:
+        raise ServiceError(409, "没有可直接检查的来源。动态页面须由管理员使用浏览器核对正文。")
+    result = request_json("POST", "/v1/knowledge/sync", {**payload, "source_ids": direct},
+                          timeout=max(_timeout(), 120.0))
+    result["browser_required"] = browser
+    return result
 
 
 def knowledge_cards(limit: int = 200) -> dict[str, Any]:
