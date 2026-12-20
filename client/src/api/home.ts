@@ -1,4 +1,5 @@
 import type { DataSourceId } from "../lib/dataSource";
+import { errText } from "../lib/errText";
 
 export type WatchKind = "competitor" | "own";
 
@@ -113,8 +114,17 @@ export async function pulseAsin(asin: string, marketplace: string, dataSource: D
     credentials: "include",
     body: JSON.stringify({ asin, marketplace, data_source: dataSource }),
   });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+  if (!r.ok) {
+    const data = await r.json().catch(() => null);
+    const message = errText({ response: { data } }, `HTTP ${r.status}`);
+    const id = data?.error?.request_id || r.headers.get("X-Request-Id");
+    throw new Error(id && r.status >= 500 ? `${message}（请求编号 ${id}）` : message);
+  }
+  const result: PulseResult = await r.json();
+  // 数据源查不到商品时也会返回 200，但服务端没有写入新快照。
+  if (result?.current?.error) throw new Error(result.current.error);
+  if (!result?.current) throw new Error("未收到行情数据。");
+  return result;
 }
 
 export async function fetchAlerts(dataSource: DataSourceId = "sorftime"): Promise<AlertItem[]> {

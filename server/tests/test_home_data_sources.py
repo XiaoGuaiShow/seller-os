@@ -64,6 +64,37 @@ def test_legacy_home_database_migrates_existing_rows_to_sorftime(tmp_path, monke
     assert "data_source" in columns
 
 
+def test_pulse_missing_sorftime_key_reports_configuration_error(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.services import custom_source_mcp, sorftime_service
+
+    _use_temp_home_db(tmp_path, monkeypatch)
+    monkeypatch.setitem(app.dependency_overrides, home.require_user, lambda: "test")
+    monkeypatch.setattr(sorftime_service, "api_key", lambda: "")
+    calls = []
+
+    async def unexpected_call(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError("missing key must stop before provider calls")
+
+    monkeypatch.setattr(custom_source_mcp, "_initialize", unexpected_call)
+    monkeypatch.setattr(sellersprite_service, "home_asin_pulse", unexpected_call)
+    home.add_watch(home.WatchIn(asin="B0DEMO0001", kind="own"), _user="test")
+    response = TestClient(app).post("/api/home/pulse", json={
+        "asin": "B0DEMO0001", "marketplace": "US", "data_source": "sorftime",
+    })
+
+    assert response.status_code == 400
+    body = response.json()
+    assert "Sorftime Key 未配置" in body["detail"] and "市场数据" in body["detail"]
+    assert body["error"]["request_id"] == response.headers["X-Request-Id"]
+    assert not calls
+    history = watch_asins.asin_history("B0DEMO0001", "US")
+    assert [w["data_source"] for w in history["watch"]] == ["sorftime"]
+    assert not history["history"]
+
+
 def test_sellersprite_asin_dispatch_and_snapshot_isolation(tmp_path, monkeypatch):
     _use_temp_home_db(tmp_path, monkeypatch)
     seen: list[str] = []
