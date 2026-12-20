@@ -24,6 +24,7 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 import httpx
 from app.core import secret_env as _secret_env
+from app.core.errors import ServiceError
 
 logger = logging.getLogger("seller_os.services.sorftime_service")
 
@@ -50,7 +51,7 @@ def api_key() -> str:
 def _url() -> str:
     key = api_key()
     if not key:
-        raise RuntimeError("Sorftime Key 未配置，请在系统配置 → 市场数据中保存后重试")
+        raise ServiceError(400, "Sorftime Key 未配置，请在「系统配置 → 市场数据」中配置后重试。")
     return f"{_SORFTIME_BASE}?key={key}"
 
 

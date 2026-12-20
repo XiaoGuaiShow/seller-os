@@ -1203,9 +1203,11 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 自定义 MCP 数据源。**故意给一条"配了一半"的**：勾了首页板块、能力只配了
   // ASIN 卡片 —— 半配态才验得到"哪些板块还点不亮"的提示，全配的话那行永远不出现。
   // 交叉验证要「真配了两家以上」才出现 —— 默认给两家，?xc=1 改成只有一家，验「什么都不问」那一档
-  ["/data-sources/configured", () => (new URLSearchParams(location.search).get("xc") === "1"
-    ? { sources: [{ id: "sorftime", label: "Sorftime" }] }
-    : { sources: [{ id: "sorftime", label: "Sorftime" }, { id: "sellersprite", label: "卖家精灵" }] })],
+  ["/data-sources/configured", () => {
+    const xc = new URLSearchParams(location.search).get("xc");
+    const sources = [{ id: "sorftime", label: "Sorftime" }, { id: "sellersprite", label: "卖家精灵" }];
+    return { sources: xc === "1" ? sources.slice(0, 1) : xc === "sellersprite" ? sources.slice(1) : sources };
+  }],
   ["/data-sources", {
     sources: [{
       id: "myerp", name: "我的 ERP", enabled: true, transport: "http",
@@ -2187,6 +2189,22 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     ],
   }],
   ["/asin/", () => {
+    const pulse = new URLSearchParams(location.search).get("pulse");
+    if (pulse === "reload-error") throw new Error("Network Error");
+    if (pulse === "new" || pulse === "empty" || pulse === "refreshed") {
+      const watch = { id: "w1", asin: "B0DEMO0001", marketplace: "US", data_source: "sorftime", kind: "own", label: "", ts: now };
+      const rows = pulse === "new" ? [] : [watch];
+      const refreshed = pulse === "refreshed";
+      if (refreshed) rows.push({ ...watch, id: "w2", data_source: "sellersprite" });
+      const point = { marketplace: "US", data_source: "sellersprite", ts: now, price: 18.99 };
+      return {
+        asin: "B0DEMO0001", marketplace: "US", errors: {}, listing: [], analyses: [], audits: [],
+        monitor: {
+          watch: rows, history: refreshed ? [point] : [], changes: [],
+          latest: refreshed ? { ...point, metrics: { title: "台灯", price: point.price } } : {},
+        },
+      };
+    }
     const hist = Array.from({ length: 30 }, (_, i) => ({
       ts: now - (29 - i) * 86400000, marketplace: "US", data_source: "sorftime",
       price: i < 20 ? 29.99 : 24.99, bsr: 1800 + Math.round(Math.sin(i / 3) * 300) + i * 10,

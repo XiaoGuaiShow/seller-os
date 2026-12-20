@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { fetchAsinDetail, type AsinDetail as Detail, type AsinHistoryPoint } from "../../api/insights";
 import { addWatch, pulseAsin } from "../../api/home";
+import { dataSourceMeta, getDataSource, useDataSources, type DataSourceId } from "../../lib/dataSource";
 import { errText } from "../../lib/errText";
 import { amazonDp } from "../../lib/marketplaces";
 import { useAuth } from "../../App";
@@ -12,6 +13,7 @@ import {
   Button, Card, CopyCode, EmptyState, MetricBoard, Notice, Pill, Skeleton, StatGroup, Thumb, type MetricItem,
 } from "../../components/ds";
 import Flag from "../../components/Flag";
+import DataSourcePicker from "../../components/DataSourcePicker";
 
 /**
  * ASIN 详情：同一个 ASIN 散在各板块的东西收到一页。
@@ -69,28 +71,42 @@ function fmtMetric(metric: string, v: number): string {
 
 export default function AsinDetail() {
   const { asin = "" } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const marketplace = (params.get("marketplace") || "").toUpperCase();
+  // 打开另一件商品或站点时，不能沿用上次选择或让旧请求的结果覆盖新页面。
+  return <AsinView key={asin + ":" + marketplace} asin={asin} marketplace={marketplace} />;
+}
+
+function AsinView({ asin, marketplace }: { asin: string; marketplace: string }) {
+  const [, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { role } = useAuth();
-  const marketplace = (params.get("marketplace") || "").toUpperCase();
+  useDataSources();
+  const [pickedSource, setPickedSource] = useState<DataSourceId>();
   const [data, setData] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState<{ tone: "bad" | "good"; text: string } | null>(null);
   const [metric, setMetric] = useState<Metric>("est_sales");
   const [jump, setJump] = useState("");
   const seq = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (afterPulse = false) => {
     const my = ++seq.current;
     setLoading(true);
     setErr("");
     try {
       const d = await fetchAsinDetail(asin, marketplace);
-      if (my === seq.current) setData(d);
+      if (my !== seq.current) return false;
+      setData(d);
+      return !d.errors?.monitor;
     } catch (e) {
-      if (my === seq.current) { setErr(errText(e, "读取失败")); setData(null); }
+      if (my === seq.current) {
+        setErr(afterPulse ? "行情已获取，重新读取详情失败。请重新打开页面，无需再次刷新行情。" : errText(e, "读取失败"));
+        setData(null);
+      }
+      return false;
     } finally {
       if (my === seq.current) setLoading(false);
     }
@@ -100,7 +116,15 @@ export default function AsinDetail() {
 
   const latest = data?.monitor.latest?.metrics || {};
   const mkt = marketplace || data?.monitor.latest?.marketplace || data?.monitor.watch[0]?.marketplace || "US";
-  const watch = data?.monitor.watch.find((w) => w.marketplace === mkt) || data?.monitor.watch[0];
+  const watch = data?.monitor.watch.find((w) => w.marketplace === mkt);
+  const otherMarkets = [...new Set(data?.monitor.watch.map(w => w.marketplace))].filter(m => m !== mkt);
+  const lastSource = data?.monitor.latest?.data_source as DataSourceId | undefined;
+  // 旧监控沿用最近的行情来源，尚未取到行情时保留原监控来源。新监控使用看板偏好。
+  const source = pickedSource ?? (watch ? lastSource || (watch.data_source as DataSourceId) : getDataSource());
+  const meta = dataSourceMeta(source, "home");
+  const ready = meta.id === source && meta.ready;
+  const canRefresh = ready && !busy && data && !data.errors?.monitor;
+  const newSource = watch && !data?.monitor.watch.some(w => w.marketplace === mkt && w.data_source === source);
   const hist = data ? data.monitor.history.filter((h) => h.marketplace === mkt) : [];
   const salesBasis = hist.filter(h => h.est_sales != null).at(-1)?.sales_basis;
   const salesLabel = salesBasis ? "预估月销 · " + salesBasis : METRIC_LABEL.est_sales;
@@ -113,30 +137,26 @@ export default function AsinDetail() {
     }] : [];
   }, [data, metric, mkt, salesLabel]);
 
-  const refresh = async () => {
-    setBusy("refresh");
-    setNote("");
+  const refresh = async (kind?: "own" | "competitor") => {
+    if (!canRefresh) return;
+    setBusy(kind ? "watch" : "refresh");
+    setNote(null);
+    const added = kind === "own" ? "已加入自有 ASIN 监控" : "已加入竞品监控";
+    let watching = false;
     try {
-      await pulseAsin(asin, mkt, (watch?.data_source as "sorftime") || "sorftime");
-      await load();
-      setNote("行情已更新。");
+      if (kind) {
+        await addWatch({ asin, marketplace: mkt, data_source: source, kind });
+        watching = true;
+      }
+      await pulseAsin(asin, mkt, source);
+      if (await load(true)) {
+        setNote({ tone: "good", text: kind ? added + "，行情已更新。" : "行情已更新。" });
+      }
     } catch (e) {
-      setNote(errText(e, "刷新失败"));
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const follow = async (kind: "own" | "competitor") => {
-    setBusy("watch");
-    setNote("");
-    try {
-      await addWatch({ asin, marketplace: mkt, data_source: "sorftime", kind });
-      await pulseAsin(asin, mkt, "sorftime").catch(() => undefined);
-      await load();
-      setNote(kind === "own" ? "已加入自有 ASIN 监控。" : "已加入竞品监控。");
-    } catch (e) {
-      setNote(errText(e, "加入监控失败"));
+      // 加入监控和首次取数是两个独立请求。只重读监控状态，不重复取数。
+      if (watching) await load();
+      const action = watching ? added + "，首次获取行情失败" : kind ? "加入监控失败" : "刷新行情失败";
+      setNote({ tone: "bad", text: action + "。" + errText(e, "请检查数据源配置。") });
     } finally {
       setBusy("");
     }
@@ -187,7 +207,7 @@ export default function AsinDetail() {
             <Flag code={mkt} />
             {latest.brand && <span>{String(latest.brand)}</span>}
             {latest.sub_category && <span>{String(latest.sub_category)}</span>}
-            {data?.monitor.latest?.ts && <span>行情 {fmtWhen(data.monitor.latest.ts)}</span>}
+            {data?.monitor.latest?.ts && <span>{lastSource && dataSourceMeta(lastSource).name} 行情 {fmtWhen(data.monitor.latest.ts)}</span>}
           </div>
         </div>
         <div className="adx-actions">
@@ -196,15 +216,17 @@ export default function AsinDetail() {
             <input className="dsx-input" placeholder="打开另一个 ASIN" value={jump}
                    onChange={(e) => setJump(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
           </span>
-          <div className="adx-actions-row">
+          <div className="adx-actions-row" style={{ flexWrap: "wrap" }}>
             <a className="dsx-btn ghost" href={amazonDp(asin, mkt)} target="_blank" rel="noreferrer">亚马逊页面</a>
+            <DataSourcePicker value={source} surface="home" disabled={!!busy || !data}
+              onChange={id => { setPickedSource(id); setNote(null); }} />
             {data && !watch ? (
               <>
-                <Button disabled={!!busy} onClick={() => void follow("competitor")}>加为竞品</Button>
-                <Button kind="primary" disabled={!!busy} onClick={() => void follow("own")}>加为自有</Button>
+                <Button disabled={!canRefresh} onClick={() => void refresh("competitor")}>加为竞品</Button>
+                <Button kind="primary" disabled={!canRefresh} onClick={() => void refresh("own")}>加为自有</Button>
               </>
             ) : (
-              <Button kind="primary" icon="regenerate" disabled={!!busy || !data} onClick={() => void refresh()}>
+              <Button kind="primary" icon="regenerate" disabled={!canRefresh} onClick={() => void refresh()}>
                 {busy === "refresh" ? "刷新中…" : "刷新行情"}
               </Button>
             )}
@@ -212,7 +234,11 @@ export default function AsinDetail() {
         </div>
       </section>
 
-      {note && <Notice tone={note.includes("失败") ? "bad" : "good"}>{note}</Notice>}
+      {data && !ready && <Notice tone="warn">
+        {meta.name} 暂不可用{meta.note && `（${meta.note}）`}。请选择已接入的数据源。
+      </Notice>}
+      {ready && newSource && <Notice tone="neutral">刷新成功后，系统也会用「{meta.name}」每日记录此 ASIN 的行情，可能消耗该数据源的额度。</Notice>}
+      {note && <Notice tone={note.tone}>{note.text}</Notice>}
       {err && <Notice tone="bad">{err}</Notice>}
 
       {loading && !data ? <Card><Skeleton rows={5} height={22} /></Card> : data && (
@@ -220,7 +246,7 @@ export default function AsinDetail() {
           {Object.keys(latest).length === 0 ? (
             <Card>
               <EmptyState icon="report" title="还没有这个 ASIN 的行情记录"
-                desc={watch ? "点右上角「刷新行情」拉一次（消耗 1 次数据源调用）。" : "加入监控后，会开始每天记录价格、排名和销量。"} />
+                desc={watch ? "选择数据源后点击「刷新行情」，可能消耗所选数据源的额度。" : "加入监控后，将立即获取行情并开始每日记录，可能消耗所选数据源的额度。"} />
             </Card>
           ) : hist.length > 1 ? (
             <MetricBoard items={metricItems} selected={metric} onSelect={(k) => setMetric(k as Metric)}
@@ -327,11 +353,11 @@ export default function AsinDetail() {
             </Card>
           </div>
 
-          {data.monitor.watch.length > 1 && (
+          {otherMarkets.length > 0 && (
             <div className="adx-other">
               <span>其他站点</span>
-              {data.monitor.watch.filter((w) => w.marketplace !== mkt).map((w) => (
-                <Button key={w.id} size="sm" onClick={() => setParams({ marketplace: w.marketplace })}>{w.marketplace}</Button>
+              {otherMarkets.map(market => (
+                <Button key={market} size="sm" onClick={() => setParams({ marketplace: market })}>{market}</Button>
               ))}
             </div>
           )}
