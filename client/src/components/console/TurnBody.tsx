@@ -80,6 +80,17 @@ export default function TurnBody({
   // 一段都没封过（老会话、还没调过工具）时，blocks 退化成"一块过程 + 一块正文"，
   // 也就是改动前的样子 —— 没有分段信息就不假装有。
   const lastSteps = [...blocks].reverse().find((b) => b.kind === "steps");
+  // 同名查询可以是不同店铺或不同日期。只合并内容完全相同的卡片，保留最后一次。
+  // 卡片只在步骤变化时比较一次，避免流式输出每一帧都扫描所有后续步骤。
+  const cardsByStep = useMemo(() => {
+    const seen = new Set<string>();
+    return steps.slice().reverse().map((step) => (step.cards || []).filter((card) => {
+      const signature = JSON.stringify(card);
+      if (seen.has(signature)) return false;
+      seen.add(signature);
+      return true;
+    })).reverse();
+  }, [steps]);
 
   return (
     <>
@@ -106,9 +117,6 @@ export default function TurnBody({
         }
         const slice = steps.slice(b.from, b.to);
         const isLast = lastSteps === b;
-        // 同一份数据一轮里常会查两遍（改之前看一眼、改完再确认），只留最后那张
-        const cards = slice.flatMap((st, i) => (st.cards || [])
-          .filter((c) => !steps.slice(b.from + i + 1).some((x) => x.cards?.some((y) => y.name === c.name && y.title === c.title))));
         return (
           <div key={b.key}>
           <ActivityFeed
@@ -132,7 +140,8 @@ export default function TurnBody({
             stage={isLast ? stage : ""}
           />
           {/* 数据放在过程块**外面**：过程块默认会收起，表跟着收起来就等于没给。 */}
-          {cards.map((c, i) => <ResultCard key={`${b.key}-c${i}`} card={c} />)}
+          {slice.map((step, i) => cardsByStep[b.from + i].map((c, j) =>
+            <ResultCard key={`${step.key}-c${j}`} card={c} />))}
           </div>
         );
       })}

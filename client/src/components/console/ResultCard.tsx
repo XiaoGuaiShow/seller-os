@@ -25,7 +25,7 @@ function fmt(v: any, f: Col["fmt"], currency: string): string {
   if (f === "num") return Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (f === "money") {
     const n = Number(v);
-    const s = n.toLocaleString("en-US", { minimumFractionDigits: Math.abs(n) < 100 ? 2 : 0, maximumFractionDigits: Math.abs(n) < 100 ? 2 : 0 });
+    const s = n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return currency ? `${s} ${currency}` : s;
   }
   if (f === "time") {
@@ -66,8 +66,10 @@ function Bars({ card, metric }: { card: ResultCardData; metric: Col }) {
 }
 
 export default function ResultCard({ card }: { card: ResultCardData }) {
+  const columns = useMemo(() => (card.columns || []).map((c) =>
+    c.key === "sessions_total" ? { ...c, label: "Sessions" } : c), [card.columns]);
   const chartCols = useMemo(() => (card.chart?.y || [])
-    .map((k) => card.columns.find((c) => c.key === k)).filter(Boolean) as Col[], [card]);
+    .map((k) => columns.find((c) => c.key === k)).filter(Boolean) as Col[], [card, columns]);
   // 时间序列默认看图，其余默认看表
   const [view, setView] = useState<"table" | "chart">(card.chart?.type === "line" && chartCols.length ? "chart" : "table");
   const [metric, setMetric] = useState(chartCols[0]?.key || "");
@@ -78,11 +80,13 @@ export default function ResultCard({ card }: { card: ResultCardData }) {
   const tableRows = useMemo(() => (isLine ? [...card.rows].reverse() : card.rows), [isLine, card.rows]);
   const shown = open ? tableRows.slice(0, 60) : tableRows.slice(0, FOLD);
   if (!card.columns?.length || !card.rows?.length) return null;
+  const legacyPeriod = isLine && card.name === "bi_query" && card.page === "/bi"
+    ? ` · 存档图表 ${card.rows[0].day} 至 ${card.rows[card.rows.length - 1].day}（原查询范围未记录）` : "";
 
   return (
     <section className="rc" aria-label={card.title}>
       <header className="rc-hd">
-        <b>{card.title}</b>
+        <b>{card.title}{legacyPeriod}</b>
         <span className="rc-n">{card.total} 行</span>
         <span className="rc-sp" />
         {!!chartCols.length && (
@@ -114,7 +118,7 @@ export default function ResultCard({ card }: { card: ResultCardData }) {
       ) : (
         <div className="rc-tw">
           <table className="rc-t">
-            <thead><tr>{card.columns.map((c) => (
+            <thead><tr>{columns.map((c) => (
               <th key={c.key} className={NUMERIC.has(c.fmt) ? "num" : ""}>{c.fmt === "img" ? "" : c.label}</th>
             ))}</tr></thead>
             <tbody>{shown.map((r, i) => (

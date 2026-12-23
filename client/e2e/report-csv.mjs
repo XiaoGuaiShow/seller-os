@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 
 const cases = [
+  ["转义分隔符与缺省行尾", "|项目|金额\n|---|---\n| A\\|B | 123.45",
+    "\r\n项目,金额\r\nA|B,123.45\r\n"],
   ["中文与格式", "# 市场 🌏\n|产品|价格|\n|---|---|\n|**露营灯**|`￥１２`|",
     "\r\n# 市场 🌏\r\n产品,价格\r\n露营灯,￥１２\r\n"],
   ["逗号与引号", '|名称|备注|\n|---|---|\n|A,B|含"引号"|',

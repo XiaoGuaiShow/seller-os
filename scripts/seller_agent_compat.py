@@ -17,6 +17,7 @@ VERSION = "1.16.12"
 MODELS_SHA256 = "ec3e2f37e212081ea1fc08fdb447dfb46bd6dd768f121d6d4468da4dd492a315"
 POLICY_SHA256 = "babeedd00005b7d919959dae3b05e3a48349442c4efa00894da57f6034649492"
 LOOP_SHA256 = "a82495a0f9157da88dd63b980f20e352a478aeb5fe5570a162d59f09ed99ca71"
+TOOLS_SHA256 = "f53958870d2d13c459a27ab0a7d05fe8a9322c70c9d9fea745f04e9a31e86c1a"
 UPSTREAM_IDENTITY = 'SYSTEM_PROMPT = """你是 Ivyea Agent：'.encode()
 SELLER_IDENTITY = 'SYSTEM_PROMPT = """你是 SellerAgent，SellerOS 的内置助手：'.encode()
 ANCHOR = rb"ivyea-ops\b|IVYEA_OPS|ivyea_ops|"
@@ -59,6 +60,42 @@ def patched_vision(data: bytes) -> bytes:
     return original.replace(marker, probe + marker)
 
 
+def patched_tools(data: bytes) -> bytes:
+    """仅适配固定版本的工作台回执、分页和后台进度，保留调用前的权限检查和原始回执。"""
+    edits = (
+        ('        res = ToolResult(True, _fit_result(fn(args or {}, ctx), ctx))',
+         '''        res = ToolResult(True, _fit_result(fn(args or {}, ctx), ctx))
+        if name in ("ivyea_ops_call_tool", "ivyea_ops_read_result", "ivyea_ops_list_tools") and res.text.startswith("{"):
+            try:
+                reply = json.loads(res.text)
+            except ValueError:
+                reply = None
+            if isinstance(reply, dict) and reply.get("ok") is False:
+                res = ToolResult(False, res.text)'''),
+        ('    return ops_bridge.read_result(ctx, args or {})',
+         '''    if args and not args.get("task_id"):
+        try:
+            if int(args.get("limit") or 0) > 5000:
+                args = {**args, "limit": 5000}
+        except (TypeError, ValueError):
+            pass
+    return ops_bridge.read_result(ctx, args or {})'''),
+        ('        job = bg_agents.get(check, session)',
+         '''        job = bg_agents.get(check, session)
+        if job and job.background and not job.done.is_set():
+            return f"{job.id} 仍在执行，完成后会自动返回。请继续其他工作，无需重复查询。"'''),
+    )
+    original = data.replace(b"\r\n", b"\n").decode()
+    for before, after in edits:
+        original = original.replace(after, before)
+    require(hashlib.sha256(original.encode()).hexdigest() == TOOLS_SHA256
+            and all(original.count(before) == 1 for before, _ in edits),
+            "agent_tools.py 与审核版本不一致，请复核依赖后再构建")
+    for before, after in edits:
+        original = original.replace(before, after)
+    return original.replace("\n", "\r\n" if b"\r\n" in data else "\n").encode()
+
+
 def installed_policy() -> Path:
     dist = importlib.metadata.distribution("ivyea-agent")
     require(dist.version == VERSION, f"预期 {VERSION}，实际 {dist.version}")
@@ -74,9 +111,16 @@ def installed_policy() -> Path:
 
 def verify_gate(path: Path) -> None:
     # 使用真实审批入口和本地回调。仅询问一个操作能否执行，不执行命令或写入业务文件。
-    from ivyea_agent import agent_loop, permission, policy, tools_general
+    from ivyea_agent import agent_loop, agent_tools, permission, policy, tools_general
 
     require(Path(policy.__file__).resolve() == path.resolve(), "实际加载路径不匹配")
+    require(Path(agent_tools.__file__).resolve() == path.with_name("agent_tools.py").resolve(),
+            "工作台工具的实际加载路径不匹配")
+    # 用内存回执验证真实派发路径，包含带业务失败字段的成功结果。
+    for reply, expected in (('{"ok":false,"error":"bad_request"}', False),
+                            ('{"ok":true,"value":{"ok":false}}', True)):
+        result = agent_tools._dispatch_inner(lambda args, ctx: reply, "ivyea_ops_read_result", {}, SimpleNamespace())
+        require(result.ok is expected and result.text == reply, "工作台工具失败回执判定不符")
     require(Path(agent_loop.__file__).resolve() == path.with_name("agent_loop.py").resolve()
             and agent_loop.SYSTEM_PROMPT.startswith("你是 SellerAgent，SellerOS 的内置助手："),
             "内置智能体的实际身份提示不匹配")
@@ -132,9 +176,12 @@ def main() -> None:
     require(loop.is_file() and not loop.is_symlink(), "请检查 agent_loop.py 的安装路径")
     models = path.with_name("models.py")
     require(models.is_file() and not models.is_symlink(), "请检查 models.py 的安装路径")
+    tools = path.with_name("agent_tools.py")
+    require(tools.is_file() and not tools.is_symlink(), "请检查 agent_tools.py 的安装路径")
     changes = {}
     # 所有原件均核验通过后才开始写，兼容已安装旧版名称补丁的环境。
-    for file, patch in ((path, patched_policy), (loop, patched_identity), (models, patched_vision)):
+    for file, patch in ((path, patched_policy), (loop, patched_identity), (models, patched_vision),
+                        (tools, patched_tools)):
         before = file.read_bytes()
         after = patch(before)
         if before != after:

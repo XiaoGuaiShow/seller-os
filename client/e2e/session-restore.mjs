@@ -32,6 +32,21 @@ const step = (id, name, extra = {}) => ({
   args: { command: "ls" }, ...extra,
 });
 
+{
+  const out = restoreSession({
+    messages: [
+      { role: "user", content: "查一下" },
+      { role: "assistant", tool_calls: [{ id: "r1" }, { id: "r2" }, { id: "r3" }] },
+      { role: "tool", tool_call_id: "r2", content: '{"ok":true,"result":{"ok":false}}' },
+      { role: "tool", tool_call_id: "r1", content: '{"ok":false,"error":"bad_request"}' },
+      { role: "tool", tool_call_id: "r3", content: '{"ok":false}' },
+      { role: "assistant", content: "查询结束" },
+    ],
+    steps: [step("r1", "ivyea_ops_read_result"), step("r2", "ivyea_ops_call_tool"), step("r3", "read_file")],
+  });
+  assert.deepEqual(out.turns[1].steps.map(s => s.status), ["error", "ok", "ok"]);
+}
+
 // ── 两轮，各带一次工具调用 ────────────────────────────────────────────────
 const detail = {
   messages: [

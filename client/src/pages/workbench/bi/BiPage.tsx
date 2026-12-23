@@ -76,16 +76,35 @@ const PRESETS = [
 ];
 
 export default function BiPage() {
+  const [params] = useSearchParams();
+  if (params.get("source") !== "console") return <BiView key="default" />;
+  const start = params.get("start") || "", end = params.get("end") || "";
+  const ids = params.get("sids") || "";
+  const sids = ids.split(",").map(Number);
+  const validDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s)
+    && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+  if (!validDay(start) || !validDay(end) || end < start || Date.parse(end) - Date.parse(start) > 365 * 86400000
+      || !/^[1-9]\d*(,[1-9]\d*)*$/.test(ids) || !sids.every(Number.isSafeInteger) || new Set(sids).size !== sids.length) {
+    return <Notice tone="bad">会话链接的日期或店铺编号无效，请从原查询重新打开。</Notice>;
+  }
+  const source = { start, end, sids, currency: params.get("currency") || "" };
+  return <BiView key={JSON.stringify(source)} source={source} />;
+}
+
+function BiView({ source }: { source?: { start: string; end: string; sids: number[]; currency: string } }) {
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS.find((t) => t.key === params.get("tab"))?.key) || "overview";
   const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); n.set("tab", t); return n; }, { replace: true });
 
   const prefs = useMemo(readPrefs, []);
-  const [range, setRange] = useState<RangeKey>(prefs.range);
-  const [custom, setCustom] = useState(() => prefs.custom ?? rangeOf("7", { start: "", end: "" }));
-  const [sids, setSids] = useState<number[]>(prefs.sids);
-  const [compare, setCompare] = useState(prefs.compare);
-  useEffect(() => { localStorage.setItem(LS, JSON.stringify({ range, custom, sids, compare })); }, [range, custom, sids, compare]);
+  const [range, setRange] = useState<RangeKey>(source ? "custom" : prefs.range);
+  const [custom, setCustom] = useState(() => source ? { start: source.start, end: source.end }
+    : prefs.custom ?? rangeOf("7", { start: "", end: "" }));
+  const [sids, setSids] = useState<number[]>(source?.sids ?? prefs.sids);
+  const [compare, setCompare] = useState(source ? params.get("compare") !== "false" : prefs.compare);
+  useEffect(() => {
+    if (!source) localStorage.setItem(LS, JSON.stringify({ range, custom, sids, compare }));
+  }, [range, custom, sids, compare, source]);
 
   const [changingCurrency, setChangingCurrency] = useState(false);
   const { status, error: statusErr, tick, reload } = useBiStatus(changingCurrency);
@@ -171,6 +190,9 @@ export default function BiPage() {
       )}
 
       <div className="bi-scroll">
+      {source?.currency && status && source.currency !== status.currency && (
+        <Notice tone="warn">会话查询使用 {source.currency}，当前数据仓使用 {status.currency}，金额不能直接对比。</Notice>
+      )}
       {currencyErr && <Notice tone="bad">{currencyErr}</Notice>}
       {statusErr && <Notice tone="bad">{statusErr}</Notice>}
       {!status && !statusErr && <Card><Skeleton rows={4} /></Card>}
@@ -399,9 +421,12 @@ const DETAIL_COLS: MetricDef[] = [
 ];
 
 function DetailTab({ filter, tick, status }: ReportProps) {
-  const [dim, setDim] = useState<BiTable["dim"]>("asin");
-  const [sort, setSort] = useState("amount");
-  const [desc, setDesc] = useState(true);
+  const [params] = useSearchParams();
+  const source = params.get("source") === "console" ? params : null;
+  const initialDim = source?.get("dim");
+  const [dim, setDim] = useState<BiTable["dim"]>(initialDim === "parent" || initialDim === "store" ? initialDim : "asin");
+  const [sort, setSort] = useState(source?.get("sort") || "amount");
+  const [desc, setDesc] = useState(source?.get("order") !== "asc");
   const restoreSortFocus = useRef(false);
   // ASIN 详情页「在经营分析里看」带着 ?q=<ASIN> 进来
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
