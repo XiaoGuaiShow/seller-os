@@ -114,7 +114,44 @@ def _clip(v: Any, limit: int) -> Any:
     return v
 
 
-def shape(owner: str, value: Any, budget: int = INLINE_CHARS) -> tuple[Any, dict[str, Any]]:
+def _overview(value: dict, budget: int) -> dict | None:
+    """按完整区间给经营摘要，不能让前几家店的逐日同步记录挤掉另一周的销售额。"""
+    coverage = value["coverage"]
+    out = {k: value[k] for k in ("start", "end", "currency", "totals", "days", "complete_days") if k in value}
+    out["coverage"] = {k: v for k, v in coverage.items() if k not in ("days", "previous_gaps")}
+    out["coverage"]["previous_gap_count"] = len(coverage.get("previous_gaps") or [])
+    prev = value.get("prev")
+    if prev:
+        out["prev"] = {k: prev[k] for k in ("start", "end", "totals") if k in prev}
+    if len(_dump(out)) > budget:
+        return None
+
+    def project(rows: list, keys: tuple) -> list:
+        return [{k: row[k] for k in keys if k in row} for row in rows]
+
+    # 两期日序列一起放或一起省略，长区间也不截半周。总额、比率均沿用数据仓原值。
+    daily = ("day", "complete", "amount", "volume", "order_items", "sessions_total", "spend",
+             "cvr", "tacos", "predict_gross_profit", "b2b_amount", "clicks", "buy_box")
+    out["series"] = project(value["series"], daily)
+    if prev:
+        out["prev"]["series"] = project(prev["series"], daily)
+    if len(_dump(out)) > budget:
+        del out["series"]
+        if prev:
+            del out["prev"]["series"]
+    metrics = ("sid", "store", "amount", "amount_prev", "amount_delta", "amount_change", "pending")
+    if "stores" in value:
+        out["stores"] = project(value["stores"], metrics)
+        if len(_dump(out)) > budget:
+            del out["stores"]
+    if "movers" in value:
+        out["movers"] = {k: project(rows, metrics + ("asin",)) for k, rows in value["movers"].items()}
+        if len(_dump(out)) > budget:
+            del out["movers"]
+    return out
+
+
+def shape(owner: str, value: Any, budget: int = INLINE_CHARS, *, tool: str = "") -> tuple[Any, dict[str, Any]]:
     """返回 (给模型看的值, 截断说明)。说明为空 = 完整。值永远是合法结构。"""
     if len(_dump(value)) <= budget:
         return value, {}
@@ -124,6 +161,18 @@ def shape(owner: str, value: Any, budget: int = INLINE_CHARS) -> tuple[Any, dict
                             "**不要把这一部分当成全部来下结论。**"}
     if not rid:
         more = {"note": "结果过大且超过存档上限，只保留了开头。请缩小查询范围再调一次。"}
+    if (rid and tool in ("bi_query", "bi.overview") and isinstance(value, dict)
+            and "coverage" in value and "series" in value):
+        summary = _overview(value, budget)
+        if summary is not None:
+            more["note"] = ("已列字段覆盖完整查询范围，先看 coverage，缺失不可按零计算。"
+                            "只在缺少所需字段时按路径取原始明细，limit 按行，最多 5000。")
+            more["paths"] = [p for p in ("series", "prev", "stores", "movers") if p in value] + ["coverage.days"]
+            if "prev" in value:
+                more["paths"].append("prev.series")
+            if value["coverage"].get("previous_gaps"):
+                more["paths"].append("coverage.previous_gaps")
+            return summary, more
     if isinstance(value, str):
         more.update(total_chars=len(value), shown_chars=budget)
         return value[:budget], more
@@ -158,7 +207,13 @@ def shape(owner: str, value: Any, budget: int = INLINE_CHARS) -> tuple[Any, dict
 def read(owner: str, rid: str, *, path: str = "", offset: int = 0, limit: int = 0,
          query: str = "") -> dict[str, Any]:
     """翻页读存档结果。列表按行翻，文本按字符翻；query 只留包含它的行。"""
-    node = resolve(load(owner, rid), path)
+    value = load(owner, rid)
+    # 总览的上期字段名固定为 prev，不改写已有的 previous 或非经营结果。
+    head, dot, tail = path.partition(".")
+    if (head == "previous" and isinstance(value, dict) and "previous" not in value
+            and {"coverage", "series", "prev"} <= value.keys()):
+        path = "prev" + dot + tail
+    node = resolve(value, path)
     offset = max(0, int(offset or 0))
     if isinstance(node, str):
         end = min(len(node), offset + PAGE_CHARS)

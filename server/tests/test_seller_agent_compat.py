@@ -51,8 +51,10 @@ def test_failed_check_restores_all_files(tmp_path, monkeypatch):
     loop.write_bytes(b"loop")
     models = tmp_path / "models.py"
     models.write_bytes(b"models")
+    tools = tmp_path / "agent_tools.py"
+    tools.write_bytes(b"tools")
     monkeypatch.setitem(env, "installed_policy", lambda: policy)
-    for fn in ("patched_policy", "patched_identity", "patched_vision"):
+    for fn in ("patched_policy", "patched_identity", "patched_vision", "patched_tools"):
         monkeypatch.setitem(env, fn, lambda data: data + b"-patched")
     monkeypatch.setattr(env["sys"], "argv", [str(SCRIPT), "--apply"])
     monkeypatch.setattr(env["sys"], "prefix", str(tmp_path))
@@ -62,12 +64,14 @@ def test_failed_check_restores_all_files(tmp_path, monkeypatch):
     def reject(path):
         assert path.read_bytes() == b"policy-patched"
         assert loop.read_bytes() == b"loop-patched"
+        assert tools.read_bytes() == b"tools-patched"
         raise RuntimeError("verification failed")
 
     monkeypatch.setitem(env, "verify_gate", reject)
     with pytest.raises(RuntimeError, match="verification failed"):
         main()
     assert policy.read_bytes() == b"policy" and loop.read_bytes() == b"loop"
+    assert tools.read_bytes() == b"tools"
 
 
 def test_vision_patch_is_pinned_exact_and_idempotent(monkeypatch):

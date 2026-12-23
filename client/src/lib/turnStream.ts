@@ -202,9 +202,17 @@ export function createTurnStream(deps: TurnStreamDeps): TurnStream {
   };
 
   const handlers: IvyeaStreamHandlers = {
-    onResultCard: (d) => deps.patch((t) => ({
-      steps: (t.steps || []).map((s) => (s.key === d?.id && d.card ? { ...s, cards: [...(s.cards || []), d.card] } : s)),
-    })),
+    onResultCard: (d) => deps.patch((t) => {
+      const steps = t.steps || [];
+      const at = steps.findIndex((s) => s.key === d?.id);
+      if (at < 0 || !d.card) return {};
+      const cards = steps[at].cards || [];
+      const content = JSON.stringify(d.card);
+      if (cards.some((c) => JSON.stringify(c) === content)) return {};
+      const next = steps.slice();
+      next[at] = { ...steps[at], cards: [...cards, d.card] };
+      return { steps: next };
+    }),
     onFileChange: (d) => deps.setFileChanges((prev) => [...prev, d]),
     /**
      * 接进活轮日志 —— 它**从头回放**：live_turn.follow 里 sent_len 从 0 起，

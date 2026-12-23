@@ -624,6 +624,65 @@ def test_card_travels_with_the_call_but_not_inside_the_result(app, monkeypatch):
     assert res["card"]["page"] == "/bi" and "card" not in res["result"]
 
 
+def test_overview_prefers_current_and_keeps_both_weeks_in_first_reply(app, monkeypatch):
+    from dataclasses import replace
+    from urllib.parse import parse_qs, urlsplit
+    current = [{"day": f"2026-12-{i}", "amount": 120.43, "sessions_total": 22} for i in range(15, 22)]
+    prior = [{"day": f"2026-12-{i:02}", "amount": 95, "volume": 10, "spend": 15,
+              "sessions_total": 25, "acos": .2, "order_items": 4} for i in range(8, 15)]
+    cov = {"sids": [12, 34], "days": [{"desc": "同步明细" * 350}] * 14, "comparable": True,
+           "complete": 14, "total": 14, "previous_gaps": []}
+    value = {"start": "2026-12-15", "end": "2026-12-21", "currency": "USD", "coverage": cov,
+             "series": current, "totals": {"amount": 843.01},
+             "prev": {"start": "2026-12-08", "end": "2026-12-14", "series": prior, "totals": {"amount": 665}},
+             "stores": [{"sid": 12, "amount": 843.01}], "movers": {"up": [], "down": []}}
+    monkeypatch.setitem(ops._TOOL_BY_NAME, "bi_query", replace(ops._TOOL_BY_NAME["bi_query"], handler=lambda a: value))
+    ctx = _ctx("none")
+    result = call("bi_query", {}, ctx=ctx)
+    c, summary = result["card"], result["result"]
+    assert c["rows"] == current and c["currency"] == "USD"
+    assert c["columns"][-1]["label"] == "Sessions"
+    assert c["page"] == result["tool"]["page"]
+    query = parse_qs(urlsplit(c["page"]).query)
+    assert (query["start"], query["end"], query["sids"]) == (["2026-12-15"], ["2026-12-21"], ["12,34"])
+    detail = ops._bi_page({**value, "dim": "parent"}, {"desc": False, "compare": False, "q": "A & B"}, "bi.table")
+    fields = parse_qs(urlsplit(detail).query)
+    assert [fields[k][0] for k in ("dim", "order", "compare", "q")] == ["parent", "asc", "false", "A & B"]
+    assert summary["series"] == current and summary["prev"]["totals"] == value["prev"]["totals"]
+    assert len(summary["prev"]["series"]) == 7 and summary["coverage"]["complete"] == 14
+    assert "days" not in summary["coverage"] and "movers" in summary and "stores" in summary
+    rid = result["truncated"]["result_id"]
+    assert results.load(ctx.owner, rid) == value
+    assert results.read(ctx.owner, rid, path="previous.series")["rows"] == prior
+    with pytest.raises(ValueError):
+        results.read(ctx.owner + "-other", rid, path="prev")
+    assert cards.build("bi_query", "BI", "bi", "/bi", {**value, "series": []}) is None
+    # 长周期不能仅保留半个对照期，也不能用缺失值填零。
+    brief = results._overview({**value, "series": current * 50}, 1500)
+    assert "series" not in brief and "series" not in brief["prev"]
+    incomplete = results._overview({"series": current, "coverage": {**cov, "comparable": False,
+                                   "previous_gaps": [{"sid": 34}], "reason": "上期不完整"}}, 3000)
+    assert "prev" not in incomplete and incomplete["coverage"]["previous_gap_count"] == 1
+    assert incomplete["coverage"]["reason"] == "上期不完整"
+
+
+def test_amount_difference_and_rate_are_distinct():
+    c = cards.build("bi_query", "明细", "bi", "/bi",
+                    {"rows": [{"asin": "B1", "amount_delta": -123.45, "amount_change": -.1}]})
+    assert {col["key"]: col["fmt"] for col in c["columns"]} == {
+        "asin": "text", "amount_delta": "money", "amount_change": "pct"}
+
+
+def test_performance_card_records_store_dates_and_the_actual_dimension():
+    c = cards.build("lingxing_read", "领星", "lingxing", "/store", {
+        "dataset": "product_performance", "params": {"sid": "12", "summary_field": "parent_asin",
+            "start_date": "2026-01-01", "end_date": "2026-01-07", "currency_code": "USD"},
+        "rows": [{"amount": "412.20", "order_items": "12", "parent_asins": [{"parent_asin": "B1"}]}]})
+    assert c["currency"] == "USD" and c["rows"] == [{"asin": "B1", "amount": 412.20, "order_items": 12}]
+    assert "2026-01-01" in c["title"] and "#12" in c["title"] and "父 ASIN" in c["title"]
+    assert not c["page"]
+
+
 def test_rewind_route_checks_ownership_and_passes_conflicts_through(monkeypatch):
     from fastapi import HTTPException
     from app.routers import ivyea_agent as r

@@ -47,6 +47,20 @@ const FULL = `${HEAD}\n| 阿里云 | 2–5 万 |\n| 腾讯云 | 3.5–6.5 万 |`
 
 // ── 断链前：已经流出半截正文 ──────────────────────────────────────────────
 const { turn, stream } = makeTurn();
+{
+  const replay = makeTurn();
+  const h = replay.stream.handlers;
+  const ev = { id: "bi1", seq: 1, name: "ivyea_ops_call_tool", tool: "bi_query", status: "ok" };
+  const card = { name: "bi_query", title: "经营分析查询", rows: [{ amount: 10 }] };
+  h.onStep(ev);
+  h.onResultCard({ id: ev.id, card });
+  h.onLiveBegin({});
+  h.onStep(ev);
+  h.onResultCard({ id: ev.id, card: structuredClone(card) });
+  assert.equal(replay.turn.steps[0].cards.length, 1, "回放同一事件不追加卡片");
+  h.onResultCard({ id: ev.id, card: { ...card, rows: [{ amount: 15 }] } });
+  assert.equal(replay.turn.steps[0].cards.length, 2, "保留同名不同数据");
+}
 stream.handlers.onToken(HEAD);
 assert.equal(turn.text, HEAD, "断线前手上有半截正文");
 

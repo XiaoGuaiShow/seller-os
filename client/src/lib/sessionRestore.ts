@@ -120,6 +120,15 @@ export function restoreSession(detail: IvyeaChatSessionDetail | null | undefined
   for (const s of detail?.steps || []) {
     if (s && (s as any).id) stepById.set(String((s as any).id), s);
   }
+  // 旧版本把 HTTP 成功返回的失败回执记成了完成。仅使用同一调用的完整结构化回执。
+  for (const row of rows) {
+    if (row.role !== "tool" || !row.tool_call_id || !row.content) continue;
+    const step = stepById.get(row.tool_call_id);
+    if (step?.status !== "ok" || !step.name?.startsWith("ivyea_ops_")) continue;
+    try {
+      if (JSON.parse(row.content)?.ok === false) stepById.set(step.id, { ...step, status: "error" });
+    } catch { /* 纯文本或被截短的历史回执，沿用原状态 */ }
+  }
   const skillByAnchor = new Map<string, RestoredTurn["skills"]>();
   for (const m of detail?.skill_matches || []) {
     if (m?.anchor) skillByAnchor.set(String(m.anchor), m.skills || []);

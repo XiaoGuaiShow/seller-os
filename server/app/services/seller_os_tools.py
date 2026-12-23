@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Union
+from urllib.parse import urlencode
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
@@ -566,11 +567,8 @@ async def _bi_query(args: dict[str, Any]) -> Any:
     start, end, sids = bi_q.filters(str(args.get("start") or ""), str(args.get("end") or ""), args.get("sids"))
     view = str(args.get("view") or "overview")
     if view == "overview":
-        res = bi_q.overview(start, end, sids)
-        res["series"] = [{k: d.get(k) for k in ("day", "amount", "order_items", "sessions_total", "spend",
-                                                "predict_gross_profit", "cvr", "tacos", "complete")}
-                         for d in res["series"]]
-        return _limit(res)
+        # 保留原始明细供翻页，只有给模型的预览需要精简。
+        return _limit(bi_q.overview(start, end, sids))
     dim = view if view in bi_q.DIMS else "asin"
     res = bi_q.table(dim, start, end, sids, sort=str(args.get("sort") or "amount"),
                   desc=str(args.get("order") or "desc") != "asc", limit=int(args.get("limit") or 50),
@@ -1153,6 +1151,20 @@ def prepare_call(name: str, arguments: dict[str, Any] | None, ctx: BridgeContext
     return out
 
 
+def _bi_page(result: dict, args: dict, name: str = "bi_query") -> str:
+    # 用实际生效的日期及店铺，避免接收方的默认日期和本机偏好改变查询范围。
+    params = {"source": "console", "start": result["start"], "end": result["end"],
+              "sids": ",".join(map(str, result["coverage"]["sids"])), "currency": result["currency"]}
+    if name != "bi_query" and str(args.get("compare", True)).lower() in ("false", "0", "off", "no"):
+        params["compare"] = "false"
+    if result.get("dim"):
+        ascending = (str(args.get("order") or "").lower() == "asc" if name == "bi_query"
+                     else str(args.get("desc", True)).lower() in ("false", "0", "off", "no"))
+        params.update(tab="detail", dim=result["dim"], q=str(args.get("q") or ""),
+                      sort=str(args.get("sort") or "amount"), order="asc" if ascending else "desc")
+    return "/bi?" + urlencode(params, safe=",")
+
+
 async def _execute(name: str, args: dict[str, Any], principal: dict[str, Any]) -> dict[str, Any]:
     cap = registry.get(name)
     tool = _TOOL_BY_NAME.get(name)
@@ -1175,22 +1187,32 @@ async def _execute(name: str, args: dict[str, Any], principal: dict[str, Any]) -
     except Exception as exc:  # noqa: BLE001 —— 一个工具坏了不能带崩这一轮对话
         logger.warning("能力执行失败 %s：%s", name, exc, exc_info=True)
         return {"ok": False, "error": "tool_error", "detail": str(exc), "tool": name}
+    value = _jsonable(result)
+    page = _CARD_PAGE.get(name) or meta.get("page") or ""
+    if (name in {"bi_query", "bi.overview", "bi.table"} and isinstance(value, dict)
+            and value.get("start") and value.get("end") and value.get("currency")
+            and (value.get("coverage") or {}).get("sids")):
+        page = meta["page"] = _bi_page(value, args, name)
     try:
-        shaped, more = results.shape(owner, _jsonable(result))
+        shaped, more = results.shape(owner, value, tool=name)
     except OSError as exc:
         logger.warning("结果存档失败 %s：%s", name, exc)
-        shaped, more = _jsonable(result), {}
+        shaped, more = value, {}
     out = {"ok": True, "tool": meta, "result": shaped}
     if more:
         out["truncated"] = more
     try:
         card = cards.build(name, meta.get("title") or name, _CARD_BOARD.get(name) or meta.get("module") or "",
-                           _CARD_PAGE.get(name) or meta.get("page") or "", _jsonable(result))
+                           page, value)
     except Exception:  # noqa: BLE001 —— 画不出卡片不能影响结果本身
         logger.warning("结果卡片生成失败 %s", name, exc_info=True)
         card = None
     if card:
         out["card"] = card
+        if name == "lingxing_read" and isinstance(value, dict) and value.get("dataset") == "product_performance":
+            # 店铺首页不能复原这个外部历史查询。引用卡片里的实际取数条件。
+            meta["page"] = ""
+            meta["source"] = card["title"]
     return out
 
 

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Optional
 
@@ -28,10 +29,11 @@ FIELDS: dict[str, tuple[str, str]] = {
     "fulfillable": ("可售", "int"), "inbound": ("在途", "int"), "days_of_supply": ("历史供货天数", "num"),
     "cover_days": ("预计可售天数", "num"), "daily_sales": ("日均", "num"), "restock": ("FBA 覆盖缺口", "int"),
     "amount": ("销售额", "money"), "sales": ("销售额", "money"), "order_items": ("订单", "int"), "orders": ("订单", "int"),
-    "volume": ("销量", "int"), "sessions_total": ("访客", "int"), "cvr": ("转化率", "pct"),
+    "volume": ("销量", "int"), "sessions_total": ("Sessions", "int"), "cvr": ("转化率", "pct"),
     "spend": ("广告花费", "money"), "ads_cost": ("广告花费", "money"), "acos": ("ACOS", "pct"), "tacos": ("TACoS", "pct"),
     "predict_gross_profit": ("毛利", "money"), "profit": ("毛利", "money"), "margin": ("毛利率", "pct"),
-    "amount_delta": ("环比", "pct"), "refund_rate": ("退款率", "pct"), "impressions": ("曝光", "int"), "clicks": ("点击", "int"),
+    "amount_delta": ("销售额变化", "money"), "amount_change": ("销售额环比", "pct"),
+    "refund_rate": ("退款率", "pct"), "impressions": ("曝光", "int"), "clicks": ("点击", "int"),
     "ctr": ("点击率", "pct"), "cpc": ("CPC", "money"), "daily_budget": ("日预算", "money"),
     "price": ("价格", "money"), "bsr": ("排名", "int"), "rating": ("评分", "num"), "review_count": ("评论数", "int"),
     "est_sales": ("月销", "int"), "monthly_search": ("月搜索", "int"),
@@ -106,12 +108,56 @@ def _cell(v: Any, fmt: str) -> Any:
     return v
 
 
+def _performance_rows(rows: list[dict], dim: str) -> list[dict]:
+    """领星产品表现的金额和数量可能是十进制字符串。只规范已知字段，不推断币种或标识。"""
+    out = []
+    for row in rows:
+        item = {k: row.get(k) for k in ("item_name", "amount", "volume", "order_items")}
+        ids = row.get(dim + "s")
+        if isinstance(ids, list) and len(ids) == 1 and isinstance(ids[0], dict):
+            item["asin"] = ids[0].get(dim)
+        for key in ("amount", "volume", "order_items"):
+            val = item[key]
+            if isinstance(val, str) and re.fullmatch(r"-?\d+(?:\.\d+)?", val) and math.isfinite(float(val)):
+                item[key] = float(val)
+        out.append(item)
+    return out
+
+
 def build(name: str, title: str, board: str, page: str, value: Any) -> Optional[dict[str, Any]]:
     """画得出就返回卡片，画不出返回 None。"""
     if board not in BOARDS:
         return None
     best: tuple[float, list[dict], list[dict]] | None = None
-    for raw in _rows_in(value):
+    bi = name in {"bi_query", "bi.overview", "bi.table"} and isinstance(value, dict)
+    performance = (name == "lingxing_read" and isinstance(value, dict)
+                   and value.get("dataset") == "product_performance")
+    if performance:
+        params = value.get("params") or {}
+        dim = params.get("summary_field")
+        if not value.get("rows") or dim not in ("asin", "parent_asin"):
+            return None
+        # 原始领星报表与本地经营仓覆盖可能不同。就地展示已取回的数据和范围，不自动重查。
+        title = "领星产品表现 · " + ("父 ASIN" if dim == "parent_asin" else "ASIN")
+        if params.get("sid"):
+            title += f' · 店铺 #{params["sid"]}'
+        if params.get("start_date") and params.get("end_date"):
+            title += f' · {params["start_date"]} 至 {params["end_date"]}'
+        candidates = [_performance_rows(value["rows"], dim)]
+        page = ""
+    elif bi:
+        # 总览只画本期。上期、覆盖明细、店铺榜均不能替代空的本期序列。
+        current = value.get("series", value.get("rows"))
+        if not isinstance(current, list) or not current:
+            return None
+        candidates = [current]
+        if value.get("start") and value.get("end"):
+            title += f' · {value["start"]} 至 {value["end"]}'
+        if (value.get("coverage") or {}).get("reason"):
+            title += "（数据不完整）"
+    else:
+        candidates = _rows_in(value)
+    for raw in candidates:
         rows = [_flat(r) for r in raw]
         cols = _columns(rows)
         if len(cols) < 2:
@@ -123,6 +169,14 @@ def build(name: str, title: str, board: str, page: str, value: Any) -> Optional[
         return None
     _, rows, cols = best
     currency = {str(r["currency"]) for r in rows[:500] if r.get("currency")}
+    if bi and not currency and value.get("currency"):
+        currency.add(str(value["currency"]))
+    if performance and params.get("currency_code"):
+        currency.add(str(params["currency_code"]))
+    if performance and dim == "parent_asin":
+        for col in cols:
+            if col["key"] == "asin":
+                col["label"] = "父 ASIN"
     keys = {c["key"] for c in cols}
     chart: Optional[dict[str, Any]] = None
     day = next((c["key"] for c in cols if c["fmt"] == "day"), "")

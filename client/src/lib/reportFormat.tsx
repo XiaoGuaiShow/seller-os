@@ -35,6 +35,8 @@ function MarkdownReportImpl({ text }: { text: string }) {
 
   while (i < lines.length) {
     const line = lines[i];
+    // 多行块也用起始行。消费完整张表后 i 已指向下一块，复用它的 key 会在流式收尾时留下旧表。
+    const start = i;
 
     if (line.startsWith("```")) {
       const lang = line.slice(3).trim();
@@ -45,7 +47,7 @@ function MarkdownReportImpl({ text }: { text: string }) {
         i++;
       }
       elements.push(
-        <pre key={i} className="md-pre">
+        <pre key={start} className="md-pre">
           {lang && <div className="md-pre-lang">{lang}</div>}
           <code className="md-code">{codeLines.join("\n")}</code>
         </pre>
@@ -54,7 +56,7 @@ function MarkdownReportImpl({ text }: { text: string }) {
       continue;
     }
 
-    if (line.startsWith("|") && i + 1 < lines.length && lines[i + 1].match(/^\|[\s\-|:]+\|$/)) {
+    if (startsTable(lines, i)) {
       const headers = parseCells(line);
       i += 2;
       const rows: string[][] = [];
@@ -63,7 +65,7 @@ function MarkdownReportImpl({ text }: { text: string }) {
         i++;
       }
       elements.push(
-        <div key={i} className="md-table-wrap">
+        <div key={start} className="md-table-wrap">
           <table className="md-table">
             <thead>
               <tr>
@@ -131,8 +133,30 @@ function MarkdownReportImpl({ text }: { text: string }) {
 
 export const MarkdownReport = React.memo(MarkdownReportImpl);
 
+function startsTable(lines: string[], i: number): boolean {
+  if (!lines[i].startsWith("|") || !lines[i + 1]?.startsWith("|")) return false;
+  const separator = parseCells(lines[i + 1]);
+  return separator.length > 0 && separator.every((s) => /^:?-+:?$/.test(s));
+}
+
+// 页面、CSV 与 HTML 导出共用。最后的竖线可以省略，转义的竖线属于单元格内容。
 function parseCells(line: string): string[] {
-  return line.split("|").slice(1, -1).map((c) => c.trim());
+  const cells: string[] = [];
+  const row = line.trimEnd();
+  let cell = "";
+  for (let i = 1; i < row.length; i++) {
+    const c = row[i];
+    if (c === "\\" && (row[i + 1] === "|" || row[i + 1] === "\\")) {
+      cell += row[++i];
+    } else if (c === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += c;
+    }
+  }
+  if (cell) cells.push(cell.trim());
+  return cells;
 }
 
 /**
@@ -320,7 +344,7 @@ export function markdownToCsv(text: string): string {
     if (/^#{1,3} /.test(line)) {
       currentHeading = line.replace(/^#+\s*/, "").trim();
     }
-    if (line.startsWith("|") && i + 1 < lines.length && lines[i + 1].match(/^\|[\s\-|:]+\|$/)) {
+    if (startsTable(lines, i)) {
       const headers = parseCells(line).map(stripMd);
       i += 2;
       const rows: string[][] = [];
@@ -580,7 +604,7 @@ function buildHtmlWithCharts(text: string, chartSpecs: HtmlChartSpec[], richLink
       continue;
     }
 
-    if (line.startsWith("|") && i + 1 < lines.length && lines[i + 1].match(/^\|[\s\-|:]+\|$/)) {
+    if (startsTable(lines, i)) {
       const headers = parseCells(line);
       i += 2;
       const rows: string[][] = [];

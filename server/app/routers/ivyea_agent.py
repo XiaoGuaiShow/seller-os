@@ -116,6 +116,11 @@ def _with_ops_bridge(payload: dict[str, Any], request: Request) -> dict[str, Any
     # 只报**当前真的可用**的（读配置，不写死）—— 报一个没配 key 的能力，
     # 换来的是 agent 兴冲冲调用然后失败，比不报更糟。
     ctx.setdefault("host_capabilities", _host_capabilities())
+    if payload.get("use_tools", True):
+        payload["system"] = (payload.get("system") or "") + (
+            "\n工作台查询复用本轮已找到的工具和相同口径的结果。独立只读查询可同轮并行，"
+            "汇总已足够时不重复读取明细。经营分析先核对 coverage，prev 是上期，引用返回的完整 page。"
+            "仅对独立缺口派子任务，后台任务完成会通知，勿连续轮询或重复派发。")
     return payload
 
 
