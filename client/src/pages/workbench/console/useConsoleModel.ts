@@ -21,7 +21,7 @@ const OLD_VERSION_LOCK: ModelLock = { hint: "当前 AI 服务不支持按会话�
 
 export function useConsoleModel(sessionId: string) {
   const [model, setModel] = useState("");
-  const [bound, setBound] = useState<{ sid: string; source: string; selected: string }>();
+  const [bound, setBound] = useState<{ sid: string; source: string; selected: string; ready: boolean }>();
   /** agent 认不认 payload.model（≥ v1.15.4）。老版本会忽略它 —— 那就别给假开关。 */
   const [modelSwitchable, setModelSwitchable] = useState(false);
   /**
@@ -42,7 +42,8 @@ export function useConsoleModel(sessionId: string) {
     const ver = String(health.version || "");
     setAgentTakesAttachments(atLeast(ver, "1.15.3"));
     const b = brief.status === "fulfilled" ? brief.value : null;
-    setBound({ sid, source: b?.text_agent || "", selected: b?.selected_model || "" });
+    setBound({ sid, source: b?.text_agent || "", selected: b?.selected_model || "",
+      ready: !!b?.ready && (!b.per_turn_model || status.status === "fulfilled") });
     if (b && !b.per_turn_model) {
       setModel(b.chip || b.label);
       setModelSwitchable(!!b.text_agent);
@@ -62,5 +63,5 @@ export function useConsoleModel(sessionId: string) {
 
   const loaded = bound?.sid === sessionId;
   return { model, setModel, modelSwitchable: loaded && modelSwitchable, agentTakesAttachments, modelLock,
-    loaded, textAgent: loaded ? bound.source : "", selected: loaded ? bound.selected : "" };
+    loaded, queueReady: loaded && bound.ready, textAgent: loaded ? bound.source : "", selected: loaded ? bound.selected : "" };
 }

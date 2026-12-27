@@ -3,7 +3,7 @@
  * 以及要打开哪条历史会话（页面模式看地址栏，嵌入模式听外壳）。
  * 从 Console.tsx 拆出（2026-12-09 解耦复查）。
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Location, NavigateFunction } from "react-router-dom";
 import type { ComposerValue } from "../../../components/console/Composer";
 import { CONSOLE_NEW_EVENT } from "../../../lib/navRegistry";
@@ -17,50 +17,29 @@ export function useConsoleEntry(opts: {
   onSessionChange?: (id: string) => void;
   location: Location;
   navigate: NavigateFunction;
-  /** 清成一条新会话（会话状态 + 跟进建议 + 输入框文字） */
-  resetSession: () => void;
-  setComposer: React.Dispatch<React.SetStateAction<ComposerValue>>;
 }) {
-  const { embedded, embedSession, resetSignal, onSessionChange, location, navigate, resetSession, setComposer } = opts;
+  const { embedded, embedSession, resetSignal, onSessionChange, location, navigate } = opts;
+  const urlSession = embedded ? embedSession : (new URLSearchParams(location.search).get("session") || "");
+
+  // 新任务首次收到 id 时仍是原来的输入框和流。只有真正换会话才换整套会话状态。
+  const [draft, setDraft] = useState<{ version: number; id?: string; model?: string; reset: number }>(
+    { version: 0, reset: resetSignal });
+  const draftKey = "draft:" + draft.version;
+  const viewKey = urlSession && (urlSession !== draft.id || resetSignal !== draft.reset) ? "history:" + urlSession : draftKey;
+  const newTask = useCallback((model?: string) => {
+    setDraft(d => ({ version: d.version + 1, reset: resetSignal, model }));
+    if (embedded) onSessionChange?.("");
+    else if (window.location.search) navigate("/console", { replace: true });
+  }, [embedded, onSessionChange, navigate, resetSignal]);
 
   useEffect(() => {
-    const handler = () => {
-      resetSession();
-      // 地址栏还留着 ?session= 的话，打开会话那个 effect 会立刻把旧会话又拉回来。
-      // 嵌入模式下这一份没有自己的地址栏（外壳可能停在任意板块），一律不碰。
-      if (!embedded && window.location.search) navigate("/console", { replace: true });
-    };
+    const handler = () => newTask();
     // 嵌入模式**不听这个全局事件**：它是侧边栏「新建任务」按下时广播的，说的是
     // "页面那一份开一轮新的"。两份都听，就会出现"在悬浮球里点新会话，页面上正跑着
     // 的那轮也被清掉"这种互相干扰。嵌入模式改用 resetSignal（点对点）。
     if (!embedded) window.addEventListener(CONSOLE_NEW_EVENT, handler);
     return () => window.removeEventListener(CONSOLE_NEW_EVENT, handler);
-  }, [resetSession, navigate, embedded]);
-
-  const resetSeenRef = useRef(resetSignal);
-  useEffect(() => {
-    if (!embedded || resetSignal === resetSeenRef.current) return;
-    resetSeenRef.current = resetSignal;
-    resetSession();
-  }, [embedded, resetSignal, resetSession]);
-
-  // 从别的板块带过来的预填：?q= 提示词、?skill= 预选技能（能力市场「用这个技能」
-  // 走的就是它）。用完即从地址栏抹掉，免得刷新时又套一遍。
-  useEffect(() => {
-    if (embedded) return;      // 地址栏是页面那一份的，嵌入模式不掺和
-    const sp = new URLSearchParams(location.search);
-    const q = sp.get("q");
-    const skill = sp.get("skill");
-    if (!q && !skill) return;
-    setComposer((c) => ({ ...c, ...(q ? { text: q } : {}), ...(skill ? { skill } : {}) }));
-    navigate("/console" + (sp.get("session") ? `?session=${encodeURIComponent(sp.get("session")!)}` : ""),
-             { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 打开哪条历史会话：页面模式看地址栏（左栏高亮、刷新、分享链接都靠它），
-  // 嵌入模式听外壳传进来的 prop（悬浮球有自己的历史列表）。
-  const urlSession = embedded ? embedSession : (new URLSearchParams(location.search).get("session") || "");
+  }, [newTask, embedded]);
 
   /**
    * 新会话的 id 定下来了。此前只存进内存 state，没进网址：切换页面再切回时组件重建，
@@ -71,17 +50,29 @@ export function useConsoleEntry(opts: {
    * 这个回调活在流里，闭包是发消息那一刻的旧值。
    */
   const onNewSessionId = useCallback((id: string) => {
+    if (!urlSession) setDraft(d => ({ version: d.version, id, reset: resetSignal }));
     if (embedded) onSessionChange?.(id);
     else if (new URLSearchParams(window.location.search).get("session") !== id) {
       navigate(`/console?session=${encodeURIComponent(id)}`, { replace: true });
     }
-  }, [embedded, onSessionChange, navigate]);
+  }, [embedded, onSessionChange, navigate, urlSession, resetSignal]);
 
-  /** 打不开那条会话：离开它。 */
-  const leaveSession = useCallback(() => {
-    if (embedded) onSessionChange?.("");
-    else navigate("/console", { replace: true });
-  }, [embedded, onSessionChange, navigate]);
+  return { urlSession, onNewSessionId, newTask, key: resetSignal + ":" + viewKey,
+           initialModel: !urlSession && draft.reset === resetSignal ? draft.model : undefined };
+}
 
-  return { urlSession, onNewSessionId, leaveSession };
+/** 从别的板块带过来的预填，只在进入会话时应用。 */
+export function useConsolePrefill(embedded: boolean, location: Location, navigate: NavigateFunction,
+                                  setComposer: React.Dispatch<React.SetStateAction<ComposerValue>>) {
+  useEffect(() => {
+    if (embedded) return;
+    const sp = new URLSearchParams(location.search);
+    const q = sp.get("q");
+    const skill = sp.get("skill");
+    if (!q && !skill) return;
+    setComposer((c) => ({ ...c, ...(q ? { text: q } : {}), ...(skill ? { skill } : {}) }));
+    navigate("/console" + (sp.get("session") ? `?session=${encodeURIComponent(sp.get("session")!)}` : ""),
+             { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }

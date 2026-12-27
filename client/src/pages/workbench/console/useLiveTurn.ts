@@ -20,7 +20,7 @@ export type TurnStreamExtra = {
 };
 
 export function useLiveTurn(session: ConsoleSession, notify: Notify, setModel: (m: string) => void) {
-  const { patchTurn, setFileChanges, setTodos, setCtxUsage, setReadOnly, setTurns, setBusy, abortRef } = session;
+  const { patchTurn, setFileChanges, setTodos, setCtxUsage, setReadOnly, setTurns, setBusy, abortRef, phase } = session;
 
   const makeTurnStream = useCallback((aiId: string, extra?: TurnStreamExtra) => createTurnStream({
     patch: (patch) => patchTurn(aiId, patch as any),
@@ -76,11 +76,13 @@ export function useLiveTurn(session: ConsoleSession, notify: Notify, setModel: (
     }]);
     setBusy(true);
     const ctrl = new AbortController();
+    phase.current = "streaming";
     abortRef.current = ctrl;
     const tick = window.setInterval(
       () => patchTurn(aiId, { elapsedMs: Date.now() - startedAt }), 250);
     const ok = await followLive(sid, aiId, ctrl.signal);
     window.clearInterval(tick);
+    if (abortRef.current !== ctrl) return;
     patchTurn(aiId, (t) => ({
       running: false,
       elapsedMs: Date.now() - startedAt,
@@ -101,7 +103,7 @@ export function useLiveTurn(session: ConsoleSession, notify: Notify, setModel: (
       setTurns((prev) => prev.filter((t) => t.id !== aiId || t.text || (t.steps || []).length));
     }
     notifyConsoleSessionsChanged(sid);
-  }, [followLive, patchTurn, setTurns, setBusy, abortRef]);
+  }, [followLive, patchTurn, setTurns, setBusy, abortRef, phase]);
 
   return { makeTurnStream, followLive, attachLiveTurn };
 }

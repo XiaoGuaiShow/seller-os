@@ -2680,9 +2680,12 @@ html[data-family="ivy"] .app-dialog-nav-item.active { background: var(--x-brand-
 .pop-search kbd { font: 400 var(--type-caption) var(--font); color: var(--x-ink-3); padding: 1px 6px; border-radius: 5px; background: var(--x-hover); border: 0; }
 .pop-hd { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 4px; font-size: var(--type-caption); color: var(--x-ink-3); }
 .pop-hd button { appearance: none; border: 0; background: none; cursor: pointer; color: var(--x-ink-3); padding: 4px; border-radius: 6px; display: inline-flex; opacity: 0; transition: opacity .14s; }
-.pop-group:hover .pop-hd button, .pop-hd button:focus-visible, .pop-hd button.spin { opacity: 1; }
-.pop-hd button.spin svg { animation: auto-spin .8s linear infinite; }
-.pop-model .pop-hd button { opacity: 1; gap: 4px; align-items: center; color: var(--x-ink-2); font-size: var(--type-caption); padding: 6px 8px; }
+.pop-group:hover .pop-hd button, .pop-hd button:focus-visible { opacity: 1; }
+.pop-model .pop-hd > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-model .pop-hd button { opacity: 1; gap: 4px; align-items: center; flex-shrink: 0; white-space: nowrap; color: var(--x-ink-2); font-size: var(--type-caption); padding: 6px 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .pop-model .pop-hd button[aria-busy="true"] svg { animation: auto-spin .8s linear infinite; }
+}
 .pop-model .pop-hd button:hover:not(:disabled) { background: var(--x-hover); color: var(--x-ink); }
 .pop-model .pop-hd button:disabled { cursor: wait; }
 .pop-model .pop-hd + .pop-note { padding-block: 4px 8px; }

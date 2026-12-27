@@ -226,9 +226,9 @@ export default function ModelPicker({
           {groups.ready.map((g) => (
             <div key={g.p.id} className="pop-group">
               <div className="pop-hd">
-                <span>{g.p.label || g.p.id}</span>
+                <span title={g.p.label || g.p.id}>{g.p.label || g.p.id}</span>
                 <button type="button" aria-label={`刷新 ${g.p.label || g.p.id} 模型清单`} disabled={!!refreshing}
-                        className={refreshing === g.p.id ? "spin" : ""} onClick={() => { setQuery(""); setActive(0); void load(g.p); }}>
+                        aria-busy={refreshing === g.p.id} onClick={() => { setQuery(""); setActive(0); void load(g.p); }}>
                   <Icon name="regenerate" size={13} />
                   {refreshing === g.p.id ? "刷新中…" : "刷新"}
                 </button>

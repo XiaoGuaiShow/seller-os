@@ -4,7 +4,7 @@
  * 从 Console.tsx 拆出（2026-12-09 解耦复查）。这里只放「状态 + 由状态推出来的数」，
  * 怎么变（发一轮、接活轮、打开历史、停止）在各自的 hook 里。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RailApproval, RailTodo } from "../../../components/console/ArtifactRail";
 import { consoleSessionFiles, type ConsoleFile } from "../../../api/consoleSessions";
 import type { IvyeaContextUsage, IvyeaFileChange } from "../../../api/ivyeaAgent";
@@ -18,9 +18,9 @@ export const NO_EARLIER: Earlier = { hasMore: false, from: 0, loading: false };
 
 export type TurnPatch = Partial<Turn> | ((t: Turn) => Partial<Turn>);
 
-export function useSessionState() {
+export function useSessionState(initialId: string) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [sessionId, setSessionId] = useState("");
+  const [sessionId, setSessionId] = useState(initialId);
   const [busy, setBusy] = useState(false);
   const [readOnly, setReadOnly] = useState(true);
   const [usage, setUsage] = useState<any>(null);
@@ -43,6 +43,12 @@ export function useSessionState() {
   const [earlier, setEarlier] = useState<Earlier>(NO_EARLIER);
   /** 当前这一轮（或接进来的活轮）的流。新建 / 切会话 / 停止都要掐它。 */
   const abortRef = useRef<AbortController | null>(null);
+  const phase = useRef<"preparing" | "streaming" | "polling">("streaming");
+  // 卸载只撤销本地请求，不要求服务端停止已开始的任务。
+  useLayoutEffect(() => () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
 
   /**
    * 一有文件写出来就把服务端索引取回来（拿的是 id / 大小 / 还在不在 —— 下载按钮要用）。
@@ -82,35 +88,12 @@ export function useSessionState() {
     setTurns((prev) => prev.map((t) => (t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t)));
   }, []);
 
-  /** 切会话先把上一条的数**清掉**再拉新的。留着不清是最糟的一种错：进度条和用量
-   *  看起来有效，其实说的是刚才那条会话 —— 用户不会怀疑一个显示着数字的控件。 */
-  const clearMeters = useCallback(() => {
-    setCtxUsage(null);
-    setUsage(null);
-    setServerStats(null);
-  }, []);
-
-  /** 清空成一条新会话（掐掉正在看的流）。 */
-  const reset = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setTurns([]);
-    setSessionId("");
-    setTodos([]);
-    setRailApprovals([]);
-    setFileChanges([]);
-    setSessionFiles([]);
-    clearMeters();
-    setBusy(false);
-    setEarlier(NO_EARLIER);
-  }, [clearMeters]);
-
   return {
     turns, setTurns, sessionId, setSessionId, busy, setBusy, readOnly, setReadOnly,
     usage, setUsage, ctxUsage, setCtxUsage, serverStats, setServerStats,
     todos, setTodos, railApprovals, setRailApprovals, fileChanges, setFileChanges,
     sessionFiles, setSessionFiles, earlier, setEarlier, abortRef,
-    filesByTurn, sessionStats, liveTurn, patchTurn, clearMeters, reset,
+    filesByTurn, sessionStats, liveTurn, patchTurn, phase,
   };
 }
 

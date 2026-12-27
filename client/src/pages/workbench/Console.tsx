@@ -48,7 +48,7 @@ import { usePinNewQuestion, useSendTurn } from "./console/useSendTurn";
 import { useStopTurn } from "./console/useStopTurn";
 import { useTurnDecisions } from "./console/useTurnDecisions";
 import { useSessionLoader } from "./console/useSessionLoader";
-import { useConsoleEntry } from "./console/useConsoleEntry";
+import { useConsoleEntry, useConsolePrefill } from "./console/useConsoleEntry";
 import { ConsoleHero, ConsoleThread, type ThreadActions } from "./console/ConsoleViews";
 
 /**
@@ -72,8 +72,21 @@ export type ConsoleEmbedProps = {
   resetSignal?: number;
 };
 
-function ConsoleInner({ embedded = false, sessionId: embedSession = "",
-                        onSessionChange, resetSignal = 0 }: ConsoleEmbedProps = {}) {
+function ConsoleHost({ embedded = false, sessionId: embedSession = "", onSessionChange, resetSignal = 0 }: ConsoleEmbedProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const notify = useToast();
+  const catalog = useConsoleCatalog(notify);
+  useLegacyAssistantImport();
+  const entry = useConsoleEntry({ embedded, embedSession, resetSignal, onSessionChange, location, navigate });
+  return <ConsoleInner key={entry.key} embedded={embedded} entry={entry} catalog={catalog} />;
+}
+
+function ConsoleInner({ embedded, entry, catalog }: {
+  embedded: boolean;
+  entry: ReturnType<typeof useConsoleEntry>;
+  catalog: ReturnType<typeof useConsoleCatalog>;
+}) {
   const notify = useToast();
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -83,17 +96,18 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
   const visibility = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
   const scenes = useMemo(() => sceneChips(visibility), [visibility]);
 
-  const session = useSessionState();
+  const [initialId] = useState(entry.urlSession);
+  const session = useSessionState(initialId);
   const { turns, sessionId, busy } = session;
   // 技能 / 预设 / 主脑与 agent 版本能力 / @ 资料 / 工作区：见 console/useConsoleCatalog
-  const catalog = useConsoleCatalog(notify);
   const { workspaces } = catalog;
   const agentModel = useConsoleModel(sessionId);
   const { model, setModel, modelSwitchable, agentTakesAttachments } = agentModel;
-  const input = useComposerState(notify, setModel);
+  const input = useComposerState(notify, setModel, entry.initialModel);
   const { composer, setComposer, patch } = input;
   // 文本来源只跟当前会话走。新会话拿到 id 后接续本次选择，历史会话读服务端留存的型号。
-  const [override, setOverride] = useState<{ sid: string; value: string }>();
+  const [override, setOverride] = useState<{ sid: string; value: string } | undefined>(() =>
+    entry.initialModel?.startsWith("text/") ? { sid: "", value: entry.initialModel } : undefined);
   const { textAgent, selected } = agentModel;
   const modelPick = override?.sid === sessionId ? override.value
     : textAgent ? (selected ? textAgent + ":" + selected : "") : input.modelPick;
@@ -105,12 +119,10 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
   // 地址栏参数在入口那个预填 effect 里会被抹掉，所以首个渲染时就先记下来。
   const [insightToAttach] = useState(() => (embedded ? "" : new URLSearchParams(location.search).get("insight") || ""));
   const attachments = useSessionAttachments(notify, insightToAttach);
-  useLegacyAssistantImport();
+  useConsolePrefill(embedded, location, navigate, setComposer);
 
   /** 点开预览的那个产物。抽屉只有一个，和 SourceViewer 同理。 */
   const [previewFile, setPreviewFile] = useState<ConsoleFile | null>(null);
-  /** 这一轮是被停掉的 —— 收尾时据此跳过跟进建议。 */
-  const cancelledRef = useRef(false);
 
   // ── 跟随滚动 ── 判据在 lib/useStickToBottom：**按用户意图（wheel/touch/键）判，不按滚动位置判**。
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -122,32 +134,22 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
   const createWorkspace = (path: string) =>
     catalog.createWorkspace(path, (name) => setComposer((c) => ({ ...c, workspace: name })));
 
-  const { reset: resetState } = session;
   const { setItems: setFollowUps } = follow;
-  const resetSession = useCallback(() => {
-    resetState();
-    setOverride(undefined);
-    setFollowUps([]);
-    setComposer((c) => ({ ...c, text: "" }));
-  }, [resetState, setFollowUps, setComposer]);
-  const entry = useConsoleEntry({ embedded, embedSession, resetSignal, onSessionChange, location, navigate,
-                                  resetSession, setComposer });
 
   const live = useLiveTurn(session, notify, setModel);
   const decisions = useTurnDecisions(session, notify);
   const setComposerText = useCallback((text: string) => patch({ text }), [patch]);
   const loader = useSessionLoader({
-    session, urlSession: entry.urlSession, attachLiveTurn: live.attachLiveTurn, setFollowUps,
-    onOpenFailed: entry.leaveSession, setComposerText, bodyRef, scrollTo, notify, confirm,
+    session, urlSession: initialId, attachLiveTurn: live.attachLiveTurn, setFollowUps,
+    onOpenFailed: entry.newTask, setComposerText, bodyRef, scrollTo, notify, confirm,
   });
   const changeModel = async (value: string) => {
     const source = value.startsWith("text/") ? value.split(":")[0] : "";
     if (sessionId && textAgent !== source) {
       if (!await confirm({ title: "新建任务并切换来源？", message: "原会话会保留。新任务不会把之前的对话发给另一个来源。",
         confirmText: "新建任务" })) return;
-      entry.leaveSession();
-      resetState();
-      setFollowUps([]);
+      entry.newTask(value);
+      return;
     }
     setOverride(source ? { sid: source === textAgent ? sessionId : "", value } : undefined);
     if (!source) input.setModelPick(value);
@@ -157,14 +159,15 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
     textOnly, modelLoaded: agentModel.loaded,
     images: input.images, setImages: input.setImages, docs: attachments.docs, setDocs: attachments.setDocs,
     picked: input.picked, setPicked: input.setPicked, loadFollowUps: follow.load, setFollowUps,
-    cancelledRef, onNewSessionId: (id) => {
+    onNewSessionId: (id) => {
       if (textOnly && modelPick) setOverride({ sid: id, value: modelPick });
       entry.onNewSessionId(id);
     },
   });
   usePinNewQuestion(pendingTopRef, bodyRef, turns, scrollTo, setFollow);
   // 轮次跑着的时候用户又说的话：插进当前这一轮或排到下一轮（见 console/useFollowUpQueue）
-  const followQueue = useFollowUpQueue({ sessionId, busy, turns, send, notify });
+  const followQueue = useFollowUpQueue({ sessionId, busy, turns, send, notify,
+    ready: !loader.loadingSession && agentModel.queueReady && (!textOnly || modelSwitchable) });
   const { stop, stopping } = useStopTurn(session, followQueue.clear, notify);
 
   const composerNode = (compact: boolean) => (
@@ -189,7 +192,7 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
       onPickedChange={input.setPicked}
       scenes={scenes}
       presets={catalog.presets}
-      onNewTask={resetSession}
+      onNewTask={entry.newTask}
       images={input.images}
       docs={attachments.docs}
       onDocsChange={attachments.setDocs}
@@ -268,7 +271,7 @@ function ConsoleInner({ embedded = false, sessionId: embedSession = "",
 export default function Console(props: ConsoleEmbedProps = {}) {
   return (
     <ToastProvider>
-      <ConsoleInner {...props} />
+      <ConsoleHost {...props} />
     </ToastProvider>
   );
 }

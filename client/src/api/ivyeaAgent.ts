@@ -83,15 +83,25 @@ export async function ivyeaAgentChat(payload: {
 export async function ivyeaAwaitSessionAnswer(
   sessionId: string,
   sentAtEpochSeconds: number,
-  opts?: { deadlineMs?: number; intervalMs?: number },
+  opts?: { deadlineMs?: number; intervalMs?: number; signal?: AbortSignal },
 ): Promise<string | null> {
   const deadline = Date.now() + (opts?.deadlineMs ?? 12 * 60 * 1000);
   const interval = opts?.intervalMs ?? 5000;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, interval));
+  const signal = opts?.signal;
+  while (!signal?.aborted && Date.now() < deadline) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, interval);
+      signal?.addEventListener("abort", done, { once: true });
+    });
+    if (signal?.aborted) return null;
     try {
       // 只要最后一条回答，别每 5 秒把整页历史拖回来（最长要轮询 12 分钟）。
-      const data = await ivyeaChatSession(sessionId, { turns: 1 });
+      const data = await ivyeaChatSession(sessionId, { turns: 1, signal });
       const session = data?.session;
       if (!session) continue;
       if ((session.updated ?? 0) < sentAtEpochSeconds) continue; // 还没落盘
@@ -601,12 +611,12 @@ export async function ivyeaChatSessions(limit = 30) {
 export type IvyeaLiveStatus = { running?: boolean; seq?: number; started_ms?: number };
 
 export async function ivyeaChatSession(
-  sessionId: string, opts?: { turns?: number; before?: number },
+  sessionId: string, opts?: { turns?: number; before?: number; signal?: AbortSignal },
 ) {
   const { data } = await api.get<{ ok: boolean; session: IvyeaChatSessionDetail;
                                    live?: IvyeaLiveStatus }>(
     `/ivyea-agent/chat/sessions/${encodeURIComponent(sessionId)}`,
-    { params: { turns: opts?.turns, before: opts?.before } },
+    { params: { turns: opts?.turns, before: opts?.before }, signal: opts?.signal },
   );
   return data;
 }

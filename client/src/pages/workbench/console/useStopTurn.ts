@@ -18,7 +18,7 @@ import type { Notify } from "./useConsoleCatalog";
 import type { ConsoleSession } from "./useSessionState";
 
 export function useStopTurn(session: ConsoleSession, clearQueue: () => number, notify: Notify) {
-  const { sessionId, abortRef } = session;
+  const { sessionId, abortRef, phase } = session;
   // 正在请求 agent 停这一轮（按钮转成"正在停止…"，防连点）。
   const [stopping, setStopping] = useState(false);
   const stoppingRef = useRef(false);
@@ -26,14 +26,18 @@ export function useStopTurn(session: ConsoleSession, clearQueue: () => number, n
   const stop = useCallback(async () => {
     if (stoppingRef.current) return;             // 连点两下不该发两次
     const sid = sessionId;
-    if (!sid) {
-      abortRef.current?.abort();                 // 会话还没建起来，只能断流
+    const ctrl = abortRef.current;
+    if (!ctrl) return;
+    if (phase.current === "preparing" || !sid) {
+      clearQueue();
+      ctrl.abort();
       return;
     }
     stoppingRef.current = true;
     setStopping(true);
     try {
       const out = await ivyeaChatCancel({ session_id: sid });
+      if (abortRef.current !== ctrl) return;
       if (out?.cancelled) {
         // 排着的追加指令一并作废：任务都不想做了，那几句话更不该自己跑起来。
         const dropped = clearQueue();
@@ -45,20 +49,22 @@ export function useStopTurn(session: ConsoleSession, clearQueue: () => number, n
         //
         // **只掐这一轮那个 controller**，不是"6 秒后 abort 当时的 abortRef" ——
         // 用户停完马上又发了一句的话，那个引用早换成新一轮的了，会把刚发的这轮掐掉。
-        const stoppingCtrl = abortRef.current;
-        window.setTimeout(() => stoppingCtrl?.abort(), 6000);
+        // 等落盘时没有流能送回 cancelled，收到服务端确认就结束轮询。
+        if (phase.current === "polling") ctrl.abort("cancelled");
+        else window.setTimeout(() => ctrl.abort("cancelled"), 6000);
       } else {
-        abortRef.current?.abort();
+        ctrl.abort();
         notify("info", "这一轮刚好已经结束了。");
       }
     } catch (e: any) {
-      abortRef.current?.abort();
+      if (abortRef.current !== ctrl) return;
+      ctrl.abort();
       notify("warn", errText(e, "没能停掉这一轮（agent 版本过旧或没连上）：已停止查看，但后台可能还在跑"));
     } finally {
       stoppingRef.current = false;
       setStopping(false);
     }
-  }, [sessionId, abortRef, clearQueue, notify]);
+  }, [sessionId, abortRef, phase, clearQueue, notify]);
 
   return { stop, stopping };
 }

@@ -5,9 +5,9 @@
  * 句柄填 image_generate 的 image_urls 就是图生图。data URL 有几百 KB，让它穿过
  * 工具调用参数是不可能的。
  */
-export async function imageRef(dataUrl: string): Promise<{ ref: string; bytes: number }> {
+export async function imageRef(dataUrl: string, signal?: AbortSignal): Promise<{ ref: string; bytes: number }> {
   const r = await fetch("/api/assistant/image/ref", {
-    method: "POST",
+    method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify({ data_url: dataUrl }),
