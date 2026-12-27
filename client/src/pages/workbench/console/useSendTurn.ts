@@ -32,8 +32,6 @@ export type SendDeps = {
   /** 跟进建议：取一次 / 清空（两个都得是稳定引用） */
   loadFollowUps: (question: string, answer: string) => Promise<void> | void;
   setFollowUps: (v: string[]) => void;
-  /** 这一轮是被停掉的 —— 收尾时据此跳过跟进建议（停止那边置位）。 */
-  cancelledRef: React.MutableRefObject<boolean>;
   /** 新会话的 id 定下来了（页面模式写进地址栏，嵌入模式告诉外壳）。 */
   onNewSessionId: (id: string) => void;
 };
@@ -41,15 +39,15 @@ export type SendDeps = {
 export function useSendTurn(d: SendDeps) {
   const { textOnly, modelLoaded, session, live, notify, composer, setComposer, modelPick, modelSwitchable, agentTakesAttachments,
           images, setImages, docs, setDocs, picked, setPicked, loadFollowUps, setFollowUps,
-          cancelledRef, onNewSessionId } = d;
-  const { sessionId, setSessionId, busy, setBusy, setTurns, patchTurn, setUsage, abortRef } = session;
+          onNewSessionId } = d;
+  const { sessionId, setSessionId, busy, setBusy, setTurns, patchTurn, setUsage, abortRef, phase } = session;
   const { makeTurnStream, followLive } = live;
   /** 刚发出的那条问题：下一次渲染时把它滚到视野顶端（见 usePinNewQuestion）。 */
   const pendingTopRef = useRef<string>("");
 
-  const send = useCallback(async (raw?: string) => {
+  const send = useCallback(async (raw?: string, onDispatch?: () => void) => {
     const text = (raw ?? composer.text).trim();
-    if (!text || busy) return;
+    if (!text || busy || abortRef.current) return;
     if (!modelLoaded || (textOnly && !modelSwitchable)) {
       notify("warn", "正在确认会话模型，请稍后再发送。");
       return;
@@ -58,25 +56,28 @@ export function useSendTurn(d: SendDeps) {
       notify("warn", "请在 /生图 后面填写画面描述。");
       return;
     }
-    if (textOnly && (images.length || docs.length || picked.length || composer.skill || composer.goal ||
+    // 自动补发只带排队的文字，不接走用户刚编辑的新草稿和附件。
+    const sentImages = onDispatch ? [] : images;
+    const sentDocs = onDispatch ? [] : docs;
+    const sentPicked = onDispatch ? [] : picked;
+    if (textOnly && (sentImages.length || sentDocs.length || sentPicked.length || composer.skill || composer.goal ||
         approvalPayload(composer.approval).approval !== "none")) {
       notify("warn", "该入口接受文字描述。请移除附件、引用和技能，关闭目标模式并选择只读。");
       return;
     }
 
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    phase.current = "preparing";
     setFollowUps([]);
-    setComposer((c) => ({ ...c, text: "" }));
-    // 图和 @ 引用都是**这一轮**的东西，和文字一起清空。
-    // 原来清在这个函数的末尾，于是：一轮动辄几分钟，这几分钟里图还挂在输入框上
-    // （用户原话："文字出去了，但是图还显示在输入框里面"）；而中止/断链那两个
-    // 分支中途 return，压根走不到那行清理，图就一直粘在下一轮上。
-    // 后面用的是这几个局部快照，清 state 不影响这一轮要发的内容。
-    const sentImages = images;
-    const sentDocs = docs;
-    const sentPicked = picked;
-    setImages([]);
-    setDocs([]);          // 同理：附件也别粘在下一轮上
-    setPicked([]);
+    if (!onDispatch) {
+      setComposer((c) => ({ ...c, text: "" }));
+      setImages([]);
+      setDocs([]);
+      setPicked([]);
+    }
+    const startedAt = Date.now();
+    const reading = sentImages.filter(src => src.startsWith("data:")).length;
     const userTurn: Turn = {
       id: uid(), role: "user", text, images: sentImages,
       // 本轮发出去的附件名留在这一格里。刷新之后是从存档里按注入段落还原的
@@ -87,7 +88,8 @@ export function useSendTurn(d: SendDeps) {
     const aiId = uid();
     const aiTurn: Turn = {
       id: aiId, role: "assistant", text: "", steps: [], skills: [], approvals: [], running: true,
-      metrics: { startedAt: Date.now() },
+      metrics: { startedAt },
+      stage: reading ? `正在读取 ${reading} 张图片` : sentPicked.length ? "正在读取引用资料" : "",
     };
     setTurns((prev) => [...prev, userTurn, aiTurn]);
     setBusy(true);
@@ -96,23 +98,18 @@ export function useSendTurn(d: SendDeps) {
     // 就把问题和执行过程顶出屏幕，而那时候滚动又被强制拽回底部，翻都翻不上去。
     pendingTopRef.current = userTurn.id;
 
-    const input = await prepareTurnInput({
-      picked: sentPicked, images: sentImages, docs: sentDocs, agentTakesAttachments, notify,
-    });
-
-    const startedAt = Date.now();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
     let liveSid = sessionId;
+    let cancelled = false;
     /** 断链后从落盘里捞回来的回答（正常路径下是空的，正文在 stream.text()）。 */
     let recovered = "";
-    const sentAt = Math.floor(Date.now() / 1000);
+    let sentAt = 0;
     const { plan_mode, approval } = approvalPayload(composer.approval);
     const tick = window.setInterval(() => patchTurn(aiId, { elapsedMs: Date.now() - startedAt }), 250);
 
     // 事件 → 界面状态只此一份（lib/turnStream）。**从别处接进这一轮时走的是同一份**。
     const stream = makeTurnStream(aiId, {
       onSessionId: (id) => {
+        if (ctrl.signal.aborted) return;
         // 新会话要**立刻**进左栏。原来只在整轮跑完时广播一次，而一轮动辄几分钟 ——
         // 这段时间里左栏看不见这条会话，用户只能刷新整页才看到它。
         if (id !== liveSid) notifyConsoleSessionsChanged(id);
@@ -124,10 +121,22 @@ export function useSendTurn(d: SendDeps) {
         if (x?.session_id) setSessionId(x.session_id);
         if (x?.usage) setUsage(x.usage);
       },
-      onCancelled: () => { cancelledRef.current = true; },
+      onCancelled: () => { cancelled = true; },
     });
 
     try {
+      // 部分代理即使接到 abort 也要等上游结束才返回。停止时先释放输入框。
+      const input = await Promise.race([
+        prepareTurnInput({
+          picked: sentPicked, images: sentImages, docs: sentDocs, agentTakesAttachments, notify, signal: ctrl.signal,
+        }),
+        new Promise<null>(resolve => ctrl.signal.addEventListener("abort", () => resolve(null), { once: true })),
+      ]);
+      if (!input || ctrl.signal.aborted) return;
+      phase.current = "streaming";
+      if (reading || sentPicked.length) patchTurn(aiId, { stage: "" });
+      sentAt = Math.floor(Date.now() / 1000);
+      onDispatch?.();
       await ivyeaAgentChatStream(
         {
           message: text,
@@ -169,23 +178,21 @@ export function useSendTurn(d: SendDeps) {
       );
     } catch (e: any) {
       stream.finish();
-      if (ctrl.signal.aborted) {
-        patchTurn(aiId, (t) => ({ running: false, text: t.text || "（已停止）" }));
-        window.clearInterval(tick);
-        setBusy(false);
-        abortRef.current = null;
-        return;
-      }
+      if (ctrl.signal.aborted) return;
       // serve 明说失败（模型报错/额度不足）不走这里：那是 error 事件，由 turnStream 的
       // onError 当场写进气泡。到这里的都是传输层的问题。
-      if (liveSid && !e?.status) {
+      if (phase.current === "preparing") {
+        patchTurn(aiId, { failed: true, text: "准备附件失败，本轮未发出。" });
+      } else if (liveSid && !e?.status) {
         // 传输断链，但 serve 端的轮次独立继续执行 —— 不重发（重发会把同一个多分钟的
         // agentic 轮次再跑一遍），**改为接回活轮日志**：断的只是这根管子，进度一条
         // 都没丢，重新接上就能继续看它跑。接不上（老 agent 没有这个端点）才退回轮询落盘的回答。
         const followed = await followLive(liveSid, aiId, ctrl.signal);
-        if (!followed) {
+        if (!followed && !ctrl.signal.aborted) {
+          phase.current = "polling";
           patchTurn(aiId, { text: "连接中断，但模型仍在后台继续，正在等待结果…" });
-          const answer = await ivyeaAwaitSessionAnswer(liveSid, sentAt);
+          const answer = await ivyeaAwaitSessionAnswer(liveSid, sentAt, { signal: ctrl.signal });
+          if (ctrl.signal.aborted) return;
           if (answer) { recovered = answer; patchTurn(aiId, { text: answer }); }
           else patchTurn(aiId, { failed: true, text: "这轮时间较长，后台仍在处理；完成后可在会话历史里查看。" });
         }
@@ -198,11 +205,16 @@ export function useSendTurn(d: SendDeps) {
     } finally {
       stream.finish();         // 没落地的那一帧 + 最后一批思考，收尾时补进去
       window.clearInterval(tick);
+      const stopped = ctrl.signal.aborted;
+      const polling = phase.current === "polling";
+      const stopText = phase.current === "preparing" ? "已停止准备，本轮未发出。"
+        : ctrl.signal.reason === "cancelled" ? "已停止这一轮。" : "已停止查看，请在会话历史确认执行结果。";
       // 这一轮完了通知左栏再取一次：预览、时间要更新，而标题是服务端跑完这一轮才
       // 由模型起的（SessionRail 收到这条会延后再补取一次，正好接住它）。
       if (liveSid) notifyConsoleSessionsChanged(liveSid);
       patchTurn(aiId, (t) => ({
         running: false,
+        ...(stopped && (!t.text || polling) ? { text: stopText } : {}),
         elapsedMs: Date.now() - startedAt,
         // 收尾时刻只在这一轮**真的结束**时才记。按停止走的是 /chat/cancel，agent
         // 确认停住后这条流会正常收尾（照写）；而"停不掉、只好断流"那条兜底路径下
@@ -216,20 +228,22 @@ export function useSendTurn(d: SendDeps) {
           usage: stream.usage() || t.metrics?.usage,
         },
       }));
-      setBusy(false);
-      abortRef.current = null;
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        setBusy(false);
+      }
     }
 
+    if (ctrl.signal.aborted) return;
     notifyConsoleSessionsChanged();     // 新会话进左栏 / 已有会话更新时间
     const answered = recovered || stream.text();
     // 被用户停掉的轮次不跑跟进建议：那是**又一次模型调用**，而他刚说的是"别做了"。
-    if (!textOnly && answered.trim() && !cancelledRef.current) void loadFollowUps(text, answered);
-    cancelledRef.current = false;
+    if (!textOnly && answered.trim() && !cancelled) void loadFollowUps(text, answered);
     // images / docs / picked / modelPick 都必须在依赖里：send 里读了它们。漏掉的话这个回调会
     // 闭包住旧值 —— 贴完图不打字直接发，图就丢了；换了模型不打字直接发，还用旧模型。
   }, [textOnly, modelLoaded, composer, busy, sessionId, images, docs, picked, modelPick, modelSwitchable, agentTakesAttachments,
       patchTurn, notify, loadFollowUps, setFollowUps, makeTurnStream, followLive, setComposer, setImages, setDocs, setPicked,
-      setTurns, setBusy, setSessionId, setUsage, abortRef, cancelledRef, onNewSessionId]);
+      setTurns, setBusy, setSessionId, setUsage, abortRef, phase, onNewSessionId]);
 
   return { send, pendingTopRef };
 }

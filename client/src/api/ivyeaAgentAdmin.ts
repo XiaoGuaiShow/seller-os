@@ -236,9 +236,9 @@ export async function ivyeaSkills(query = "") {
  * agent serve 在主脑没有视觉时会直接抛错，而本机主脑就没有视觉 —— 所以图片不能直接
  * 丢给 agent，得先在 ops 这边用配好的视觉链读成文字，再作为文本带进那一轮。
  */
-export async function visionDescribe(images: string[], prompt = "") {
+export async function visionDescribe(images: string[], prompt = "", signal?: AbortSignal) {
   const { data } = await api.post<{ ok: boolean; provider: string; text: string }>(
-    "/ivyea-agent/vision/describe", { images, prompt }, { timeout: 180000 });
+    "/ivyea-agent/vision/describe", { images, prompt }, { timeout: 180000, signal });
   return data;
 }
 

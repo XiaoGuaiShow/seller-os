@@ -27,10 +27,13 @@ export async function prepareTurnInput(opts: {
   docs: ComposerDoc[];
   agentTakesAttachments: boolean;
   notify: Notify;
+  signal: AbortSignal;
 }): Promise<TurnInput> {
-  const { picked, images, docs, agentTakesAttachments, notify } = opts;
-  const refSystem = await referencedDocs(picked, notify);
-  const { visionSystem, imageRefSystem, attachments } = await imageInputs(images, agentTakesAttachments, notify);
+  const { picked, images, docs, agentTakesAttachments, notify, signal } = opts;
+  // 两路独立准备。引用保留用户选取顺序，读图仍按原先的并发数执行。
+  const [refSystem, { visionSystem, imageRefSystem, attachments }] = await Promise.all([
+    referencedDocs(picked, notify, signal), imageInputs(images, agentTakesAttachments, notify, signal),
+  ]);
   // 会话附件（文档）。**放在图片那段之外** —— 只传文档不传图也要带下去。
   // agent 按 kind 分流成独立的一段，有自己的份数和字数上限，不跟图片挤同一个池子。
   for (const d of docs) {
@@ -41,13 +44,14 @@ export async function prepareTurnInput(opts: {
 
 /** @ 引用：把选中条目的正文取出来随本轮带下去。取不到的跳过并说明，
  *  不要让用户以为引用了、实际什么都没带。 */
-async function referencedDocs(picked: ComposerRef[], notify: Notify): Promise<string> {
+async function referencedDocs(picked: ComposerRef[], notify: Notify, signal: AbortSignal): Promise<string> {
   if (!picked.length) return "";
   const parts: string[] = [];
   const failed: string[] = [];
   for (const r of picked) {
+    if (signal.aborted) return "";
     try {
-      const d = await ivyeaKnowledgeFile(r.path);
+      const d = await ivyeaKnowledgeFile(r.path, signal);
       const body = String(d?.content || "").slice(0, 12000);
       if (body.trim()) parts.push(`### ${r.title}\n${body}`);
       else failed.push(r.title);
@@ -55,7 +59,7 @@ async function referencedDocs(picked: ComposerRef[], notify: Notify): Promise<st
       failed.push(r.title);
     }
   }
-  if (failed.length) notify("warn", `这些引用读不到，已跳过：${failed.join("、")}`);
+  if (!signal.aborted && failed.length) notify("warn", `这些引用读不到，已跳过：${failed.join("、")}`);
   return parts.length ? "[用户显式引用的资料 —— 优先据此作答]\n" + parts.join("\n\n") : "";
 }
 
@@ -70,7 +74,7 @@ async function referencedDocs(picked: ComposerRef[], notify: Notify): Promise<st
  *           工具参数是不可能的：光是抄一遍就能撑爆上下文，抄错一位图还废了。
  *           远程地址（比如上一轮出的图）本来就能直接当原图，原样带过去。
  */
-async function imageInputs(images: string[], agentTakesAttachments: boolean, notify: Notify) {
+async function imageInputs(images: string[], agentTakesAttachments: boolean, notify: Notify, signal: AbortSignal) {
   const attachments: IvyeaChatAttachment[] = [];
   let visionSystem = "";
   let imageRefSystem = "";
@@ -82,16 +86,16 @@ async function imageInputs(images: string[], agentTakesAttachments: boolean, not
   const failed: any[] = [];
   const read = await Promise.all(local.map(async (u) => {
     const [desc, handle] = await Promise.all([
-      visionDescribe([u])
+      visionDescribe([u], "", signal)
         .then((d) => ({ text: String(d?.text || "").trim(), by: String(d?.provider || "") }))
         .catch((e: any) => { failed.push(e); return { text: "", by: "" }; }),
       // 拿不到句柄就当没有 —— 把 undefined 拼进提示词，模型会拿着
       // "第 1 张：undefined" 去调作图，然后报一个谁也看不懂的错。
-      imageRef(u).then(({ ref }) => (typeof ref === "string" ? ref.trim() : "")).catch(() => ""),
+      imageRef(u, signal).then(({ ref }) => (typeof ref === "string" ? ref.trim() : "")).catch(() => ""),
     ]);
     return { ...desc, ref: handle };
   }));
-  if (failed.length) {
+  if (!signal.aborted && failed.length) {
     const why = errText(failed[0], "图片没能读出来，这一轮按纯文字继续。可在「系统配置 → AI 服务」配一个视觉模型。");
     notify("error", failed.length > 1 ? `${failed.length} 张图没读出来：${why}` : why);
   }

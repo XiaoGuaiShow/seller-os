@@ -195,11 +195,11 @@ export async function ivyeaKnowledgeFiles(limit = 500) {
  * ⚠️ 正文在 `file.content` 里，不是顶层 `content`（照顶层取会静默拿到空字符串，
  * 结果就是"引用了但什么都没带进去"，实测踩过）。
  */
-export async function ivyeaKnowledgeFile(path: string) {
+export async function ivyeaKnowledgeFile(path: string, signal?: AbortSignal) {
   const { data } = await api.get<{
     ok: boolean;
     file?: { path: string; name: string; size: number; mtime: number; content: string };
-  }>("/ivyea-agent/knowledge/file", { params: { path } });
+  }>("/ivyea-agent/knowledge/file", { params: { path }, signal });
   return { ok: data.ok, content: String(data.file?.content || ""), name: data.file?.name || "" };
 }
 

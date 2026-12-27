@@ -11,7 +11,7 @@ import { errText } from "../../../lib/errText";
 import { PREFS_KEY, loadPrefs, type Prefs } from "../consoleModel";
 import type { Notify } from "./useConsoleCatalog";
 
-export function useComposerState(notify: Notify, setModel: (m: string) => void) {
+export function useComposerState(notify: Notify, setModel: (m: string) => void, initialModel?: string) {
   const prefs = useRef<Prefs>(loadPrefs());
   const [composer, setComposer] = useState<ComposerValue>({ text: "", ...prefs.current });
   /**
@@ -20,7 +20,7 @@ export function useComposerState(notify: Notify, setModel: (m: string) => void) 
    * 刻意**不改全局**：agent 的模型是全局设置，真按全局切会把 ops 的其他用户和
    * 正在跑的定时任务一起换掉。想改全局走模型面板里的「设为默认」。
    */
-  const [modelPick, setModelPick] = useState(prefs.current.model || "");
+  const [modelPick, setModelPick] = useState(initialModel != null && !initialModel.startsWith("text/") ? initialModel : prefs.current.model || "");
   const [picked, setPicked] = useState<ComposerRef[]>([]);
   const [images, setImages] = useState<string[]>([]);
 
