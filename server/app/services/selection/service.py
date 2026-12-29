@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 from app.services.selection import engine, fx, source_choice, sop, sources
 from app.core.errors import ServiceError
+from app.core.security import workspace_id
 
 logger = logging.getLogger("seller_os.services.selection.service")
 
@@ -84,7 +85,7 @@ async def config(source: Optional[str] = None) -> Dict[str, Any]:
                 credit = await asyncio.wait_for(s.credit_left(), 10)
         except Exception:  # noqa: BLE001 — 额度只是提示，查不到不影响用
             logger.info("%s 额度查询失败（不影响使用）", primary, exc_info=True)
-    cross = [x for x in cross_source.configured("market") if "keyword" in x.get("modes", [])]
+    cross = [] if workspace_id() is not None else [x for x in cross_source.configured("market") if "keyword" in x.get("modes", [])]
     info = sources.describe(primary) if primary else None
     return {
         "primary": primary,
@@ -96,7 +97,7 @@ async def config(source: Optional[str] = None) -> Dict[str, Any]:
         "notes": info["notes"] if info else [],
         "options": info["options"] if info else [],
         "cross_sources": [{"id": x["id"], "label": x["label"]} for x in cross],
-        "sources": [source_choice.all_option()] + source_choice.options(),
+        "sources": ([] if workspace_id() is not None else [source_choice.all_option()]) + source_choice.options(),
         "credit_left": credit,
         "profile": sop.DEFAULT_PROFILE,
         "estimate": sources.estimate_cost(sop.DEFAULT_PROFILE, primary),

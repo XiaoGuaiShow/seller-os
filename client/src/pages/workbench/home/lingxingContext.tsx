@@ -1,6 +1,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
 } from "react";
+import { accountLocal } from "../../../lib/accountStorage";
 import * as lx from "../../../api/lingxing";
 import { patchSettings } from "../../../api/settings";
 import { errText } from "../../../lib/errText";
@@ -45,7 +46,7 @@ const LingXingCtx = createContext<Ctx | null>(null);
 
 const LS_KEY = "lingxing.ui.v1";
 function readLS(): any {
-  try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch { return {}; }
+  try { return JSON.parse(accountLocal.getItem(LS_KEY) || "{}"); } catch { return {}; }
 }
 
 export function useLingXing(): Ctx {
@@ -65,7 +66,7 @@ export function LingXingProvider({ children, needsSellers }: { children: ReactNo
   const setStoreSid = useCallback((sid: string) => {
     setStoreSidRaw(sid);
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ ...readLS(), storeSid: sid }));
+      accountLocal.setItem(LS_KEY, JSON.stringify({ ...readLS(), storeSid: sid }));
     } catch { /* 隐私模式下写不进去，不影响本次会话 */ }
   }, []);
 

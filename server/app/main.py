@@ -706,8 +706,8 @@ app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 # --- Admin-only (code-exec / filesystem / config / server) ---
 # Grantable modules: admin OR a user granted the matching module key. The four
 # "分析工具" backends share the "tools" key.
-app.include_router(amazon.router, prefix="/api/amazon", tags=["amazon"], dependencies=[Depends(require_module("tools"))])
-app.include_router(ad_audit.router, prefix="/api/ad-audit", tags=["ad-audit"], dependencies=[Depends(require_module("tools"))])
+app.include_router(amazon.router, prefix="/api/amazon", tags=["amazon"], dependencies=[Depends(require_module("tools", personal_analysis=True))])
+app.include_router(ad_audit.router, prefix="/api/ad-audit", tags=["ad-audit"], dependencies=[Depends(require_module("tools", personal_analysis=True))])
 app.include_router(monitor.router, prefix="/api/monitor", tags=["monitor"], dependencies=[Depends(require_module("servmon"))])
 app.include_router(skill.router, prefix="/api/skill", tags=["skill"], dependencies=[Depends(require_module("skill-hub"))])
 # 能力市场：与 Skill 中心同属一个板块权限。默认关闭（会外联），见 services/skill_market。
@@ -732,8 +732,8 @@ app.include_router(agents_api_router, prefix="/api/agents", tags=["agents"], dep
 app.include_router(agents_ws_router, prefix="/api/agents", tags=["agents-ws"])
 app.include_router(ivyea_agent.router, prefix="/api/ivyea-agent", tags=["ivyea-agent"], dependencies=[Depends(require_module("agents"))])
 app.include_router(ivyea_agent.bridge_router, prefix="/api/ivyea-agent-bridge", tags=["ivyea-agent-bridge"])
-app.include_router(deep_analysis_router.router, prefix="/api/deep-analysis", tags=["deep-analysis"], dependencies=[Depends(require_module("tools"))])
-app.include_router(selection_router.router, prefix="/api/selection", tags=["selection"], dependencies=[Depends(require_module("tools"))])
+app.include_router(deep_analysis_router.router, prefix="/api/deep-analysis", tags=["deep-analysis"], dependencies=[Depends(require_module("tools", personal_analysis=True))])
+app.include_router(selection_router.router, prefix="/api/selection", tags=["selection"], dependencies=[Depends(require_module("tools", personal_analysis=True))])
 app.include_router(skill_tools_router.router, prefix="/api/skill-tools", tags=["skill-tools"], dependencies=[Depends(require_module("tools"))])
 # 定时任务路由区分个人纯文本计划和原 agents 权限，不给个人账号开放共享自动化。
 app.include_router(schedules_router.router, prefix="/api", tags=["schedules"])

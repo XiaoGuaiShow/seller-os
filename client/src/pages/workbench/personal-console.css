@@ -14,3 +14,13 @@
 .pc-log summary { cursor: pointer; }
 .pc-log article { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0; padding: 8px 12px; }
 .pc-log .pc-question { width: fit-content; max-width: 85%; margin-left: auto; border-radius: 12px 12px 2px 12px; }
+
+.pc-tools, .pc-tools label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--x-ink-2); font-size: var(--type-label); }
+.pc-tools button { max-width: 100%; white-space: normal; height: auto; min-height: 30px; }
+.pc-body form textarea { min-width: 0; }
+@media (max-width: 720px) {
+  .pc-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(480px, 1fr); height: auto; }
+  .pc-sessions { flex-direction: row; max-height: 86px; }
+  .pc-sessions button { max-width: 200px; overflow: hidden; }
+  .pc-body { min-height: 480px; height: 72dvh; }
+}

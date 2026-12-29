@@ -172,6 +172,10 @@ export default function AdAuditPanel() {
     const sources = state.preview.sources || [];
     const multiSource = sources.length > 1;
     // Multi-source requires ASIN (backend enforces, but warn early).
+    if (outputMode === "xlsx_plan" && !trimmedAsin) {
+      notify("请填写优化方案对应的目标 ASIN");
+      return;
+    }
     if (multiSource && !trimmedAsin) {
       notify("上传多份报告时必须填写目标 ASIN（用于关联同一产品的多个活动）");
       return;
@@ -183,8 +187,8 @@ export default function AdAuditPanel() {
     // Collect daily_budgets from source entries (only those with values).
     const daily_budgets: Record<string, number> = {};
     for (const src of sources) {
-      if (src.daily_budget_usd != null && src.campaign_name) {
-        daily_budgets[src.campaign_name] = src.daily_budget_usd;
+      if (src.daily_budget_usd != null && src.source_id) {
+        daily_budgets[src.source_id] = src.daily_budget_usd;
       }
     }
     setState({ kind: "starting", jobId: state.preview.job_id });
@@ -628,7 +632,7 @@ function SourcesPanel({
             <th style={{ width: 60 }}>行数</th>
             <th>活动名（可编辑）</th>
             <th style={{ width: 100 }} title="本活动的每日预算，用于诊断预算利用率">
-              每日预算($)
+              每日预算(USD)
             </th>
             <th style={{ width: 40 }}></th>
           </tr>

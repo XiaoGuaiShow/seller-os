@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from app.routers._sse import encode as sse_encode
 from app.core.security import require_personal_workspace, require_user, require_user_info
-from app.services import brain_files
+from app.services import brain_files, personal_knowledge
 from app.services import brain_chat_service as bc
 from app.services.brain_front import (
     SearchBody,
@@ -35,12 +35,22 @@ def _check_workspace(request: Request) -> None:
         overview, stats, search, get_page, get_page_post, list_files, read_file, file_checks,
         write_file, delete_file, upload_knowledge, uploads, ingest_text, chat_status,
         chat_sessions, chat_session_create, chat_session_get, chat_session_update,
-        chat_message_send, chat_message_stream, chat_message_delete,
+        chat_message_send, chat_message_stream, chat_message_delete, read_memory, write_memory,
     }:
         raise HTTPException(403, "该功能需要共享知识库权限")
 
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(_check_workspace)])
+
+
+@router.get("/memory", dependencies=[Depends(require_personal_workspace)])
+def read_memory() -> dict[str, str]:
+    return personal_knowledge.memory()
+
+
+@router.put("/memory", dependencies=[Depends(require_personal_workspace)])
+def write_memory(body: personal_knowledge.MemoryUpdate) -> dict[str, str]:
+    return personal_knowledge.save_memory(body)
 
 
 @router.get("/company")
@@ -195,9 +205,9 @@ def chat_session_update(session_id: str, body: ChatSessionUpdateBody) -> dict[st
 
 
 @router.post("/chat/sessions/{session_id}/messages")
-def chat_message_send(session_id: str, body: ChatMessageBody,
-                      info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
-    return _svc.chat_message_send(session_id=session_id, body=body, info=info)
+async def chat_message_send(session_id: str, body: ChatMessageBody,
+                            info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    return await _svc.chat_message_send(session_id=session_id, body=body, info=info)
 
 
 @router.post("/chat/sessions/{session_id}/messages/stream")

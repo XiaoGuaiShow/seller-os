@@ -188,11 +188,28 @@ async def sync_once(*, trigger: str = "scheduled", max_calls: int = _MAX_CALLS_P
     return await _run(None, max_calls)
 
 
+class ScheduledSyncError(ValueError):
+    """自动同步未完整执行。只返回本地诊断，不暴露上游响应。"""
+
+
+async def scheduled_batch(batch: dict, still_current) -> int:
+    if (workspace_id() is None or running() or batch["mode"] != "refresh"
+            or len(batch["scope"]["sids"]) != 1 or not 1 <= batch["total"] <= 7):
+        raise ScheduledSyncError("自动同步范围失效或有其他同步正在运行")
+    progress = current_state().progress
+    _start("personal_schedule", batch["total"], batch["scope"])
+    progress["unattempted"] = [[r["sid"], r["day"]] for r in batch["days"] if r["read"]]
+    result = await _run(batch, batch["total"], still_current=still_current)
+    if result.get("skipped") or progress["failed"] or progress["done"] != batch["total"]:
+        raise ScheduledSyncError("本轮未全部同步成功，已保留原有成功记录，请在经营分析中查看进度")
+    return progress["done"]
+
+
 class _ScopeChanged(ValueError):
     pass
 
 
-async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
+async def _run(batch: Optional[dict], max_calls: int, *, still_current=None) -> Dict[str, Any]:
     state = current_state()
     progress = state.progress
     async with state.lock:
@@ -206,6 +223,8 @@ async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
                 todo = [(r["sid"], r["day"]) for r in batch["days"] if r["read"]]
 
                 def check():
+                    if still_current is not None and not still_current():
+                        raise _ScopeChanged("计划已变更，已停止同步")
                     try:
                         _, binding = scope.selected(bounds["sids"], bounds["end"])
                     except ValueError as exc:

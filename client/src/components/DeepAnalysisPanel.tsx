@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../App";
+import { accountSession } from "../lib/accountStorage";
 import { LocalChat, useLocalAgents } from "./LocalAgents";
 import { useNavigate } from "react-router-dom";
 import { fetchAgents, type AgentInfo } from "../api/agents";
@@ -32,7 +33,8 @@ export default function DeepAnalysisPanel({
   slug?: string;
 }) {
   const navigate = useNavigate();
-  const local = useLocalAgents(useAuth().role === "admin");
+  const { role, personal } = useAuth();
+  const local = useLocalAgents(role === "admin");
   const [draft, setDraft] = useState<{agent: string; text: string} | null>(null);
 
   const [selectedType, setSelectedType] = useState<string>(types[0]?.id ?? "");
@@ -43,6 +45,7 @@ export default function DeepAnalysisPanel({
   const [err, setErr] = useState("");
 
   useEffect(() => {
+    if (personal) return;
     fetchAgents()
       .then((list) => {
         const enabled = list.filter((a) => a.enabled);
@@ -50,14 +53,23 @@ export default function DeepAnalysisPanel({
         if (enabled.length > 0) setSelectedAgent(enabled[0].id);
       })
       .catch(() => {});
-  }, []);
+  }, [personal]);
 
   const handleStart = () => {
-    if (!selectedAgent || loading) return;
+    if ((!personal && !selectedAgent) || loading) return;
     setLoading(true);
     setErr("");
     try {
       const typeConf = types.find((t) => t.id === selectedType) ?? types[0];
+      if (personal) {
+        const text = typeConf.promptFn(query, marketplace, report);
+        const draftId = crypto.randomUUID();
+        accountSession.setItem("report." + draftId, text.length <= 8000 ? text :
+          text.slice(0, 7930) + "\n（原报告较长，本次只带入前段，请核对后发送。）");
+        setLoading(false);
+        navigate("/console?report=" + draftId);
+        return;
+      }
       if (localRow) {
         setDraft({agent: localRow.id, text: typeConf.promptFn(query, marketplace, report)});
         setLoading(false);
@@ -100,7 +112,7 @@ export default function DeepAnalysisPanel({
 
         {/* Agent selector + start */}
         <div className="market-deep-actions">
-          {agents.length + local.length > 0 ? (
+          {personal ? null : agents.length + local.length > 0 ? (
             <SheetSelect
               className="market-deep-agent-select"
               value={selectedAgent}
@@ -116,9 +128,9 @@ export default function DeepAnalysisPanel({
           <button
             className="market-deep-start-btn"
             onClick={handleStart}
-            disabled={loading || !selectedAgent}
+            disabled={loading || (!personal && !selectedAgent)}
           >
-            {loading ? "创建中…" : localRow ? "预览分析" : "开始分析 →"}
+            {loading ? "创建中…" : personal ? "带入我的对话" : localRow ? "预览分析" : "开始分析 →"}
           </button>
         </div>
 

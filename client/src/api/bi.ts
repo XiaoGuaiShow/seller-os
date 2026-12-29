@@ -61,7 +61,7 @@ export type SyncMode = "missing" | "refresh" | "retry";
 type Scope = { start: string; end: string; currency: string; sids: number[] };
 export interface BiStore {
   sid: number; name: string; country: string; currency: string; group_key?: string; group_name?: string;
-  erp_name?: string; verified?: boolean; erp_account_name?: string; real_sid?: number; tz?: string; last_day?: string;
+  erp_name?: string; code?: string; has_ads?: boolean; verified?: boolean; erp_account_name?: string; real_sid?: number; tz?: string; last_day?: string;
 }
 export interface StoreDay {
   sid: number; day: string; currency: string; error: string; last_success: number | null; read?: boolean;

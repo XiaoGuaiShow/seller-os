@@ -1,11 +1,45 @@
 """统一账号自助管理本人经营分析只读连接。平台设置和写操作不经此接口。"""
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import httpx
+
+from app.core.security import workspace_id
 
 from app.core import hub_settings as settings
 from app.services import lingxing_data, lingxing_openapi, lingxing_service, store_accounts
 from app.services.bi import scope, warehouse
+
+
+def personal_stores(sids: list[int] | None = None) -> dict[int, dict]:
+    if workspace_id() is None:
+        raise ValueError("需要统一登录账号")
+    available = scope.catalog()["stores"]
+    selected = list(available) if sids is None else sids
+    if not selected or len(set(selected)) != len(selected) or any(
+            type(s) is not int or s not in available for s in selected):
+        raise ValueError("请选择当前账号已核验的店铺")
+    return {s: available[s] for s in selected}
+
+
+def store_identity(store: dict) -> tuple:
+    return (store["sid"], store["seller_id"], store["marketplace_id"], store["group"])
+
+
+@contextmanager
+def checked_stores(sids: list[int] | None = None):
+    """空筛选只展开本人的有效目录。首读后固定 AppID，避免同号店铺复用旧缓存。"""
+    selected = personal_stores(sids)
+    known = warehouse.stores()
+    new = [store for sid, store in selected.items() if sid not in known]
+    if new:
+        warehouse.save_stores(new)
+    expected = [store_identity(s) for s in selected.values()]
+    yield selected
+    latest = personal_stores(list(selected))
+    if expected != [store_identity(s) for s in latest.values()]:
+        raise ValueError("读取期间店铺已变化，请重新核验")
 
 
 def summary() -> dict:

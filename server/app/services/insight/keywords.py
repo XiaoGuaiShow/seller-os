@@ -24,6 +24,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from app.core.security import workspace_id
+from app.services.bi import connection
 from app.services.insight import ai, common as C, fetch, jobs, keyword_fit as KF, keyword_sources, product_profile as PP
 from app.services.insight import metrics as M
 from app.services.insight.keyword_spec import BROAD_BID_FACTOR, GROUPS, HARVEST, OWN_ROLES, QUOTA, STAGE_ZH, label, role_of
@@ -45,6 +47,11 @@ SEARCH_TERM_DAYS = 7
 
 # ── 参数 ────────────────────────────────────────────────────────────────────
 
+def _check_personal_store(store: dict, site: str) -> None:
+    if store["code"] != site or not store["has_ads"]:
+        raise ValueError("请核对已授权店铺的站点和广告权限")
+
+
 def _validate(p: Dict[str, Any]) -> Dict[str, Any]:
     mode = "asin" if p.get("mode") == "asin" else "keyword"
     query = C.asin(p.get("query") or p.get("asin")) if mode == "asin" else C.keyword(p.get("query") or p.get("keyword"))
@@ -59,7 +66,14 @@ def _validate(p: Dict[str, Any]) -> Dict[str, Any]:
                 comps.append(a)
     if len(comps) > AUTO_COMPETITORS:
         raise ValueError(f"竞品最多填 {AUTO_COMPETITORS} 个")
+    site = C.site(p.get("site") or p.get("marketplace"))
     sid = p.get("sid")
+    if workspace_id() is not None and sid is not None and sid != "":
+        if type(sid) not in (str, int) or not re.fullmatch(r"[1-9][0-9]{0,18}", str(sid)):
+            raise ValueError("请核对店铺编号")
+        if not (p.get("site") or p.get("marketplace")):
+            raise ValueError("请选择店铺所在站点")
+        _check_personal_store(connection.personal_stores([int(sid)])[int(sid)], site)
     try:
         sid = int(sid) if sid not in (None, "", 0, "0") else None
     except (TypeError, ValueError):
@@ -72,7 +86,7 @@ def _validate(p: Dict[str, Any]) -> Dict[str, Any]:
         source = keyword_sources.default_ready()
     keyword_sources.get(source)                        # 不认识的数据源直接拒，不悄悄换成别家
     agent = jobs.clean_agent(p.get("agent"))
-    return {"mode": mode, "query": query, "site": C.site(p.get("site") or p.get("marketplace")),
+    return {"mode": mode, "query": query, "site": site,
             "competitors": comps, "brand": str(p.get("brand") or "").strip()[:40],
             "price": C.opt_number(p.get("price"), "售价", 0.01, 100000),
             "target_acos": C.opt_number(p.get("target_acos"), "目标 ACoS", 1, 100),
@@ -195,7 +209,7 @@ async def search_terms(sid: int, days: int = SEARCH_TERM_DAYS) -> Dict[str, Any]
             rep = await data.fetch_dataset("sp_search_term_report", {"sid": sid, "report_date": day, "length": 300},
                                            ttl=7 * 86400, caller="keyword_strategy")
         except gw.LingXingError as exc:
-            err = str(exc)[:200]
+            err = "领星搜索词读取失败" if workspace_id() is not None else str(exc)[:200]
             continue
         ok_days += 1
         for r in rep.get("rows") or []:
@@ -325,7 +339,15 @@ async def _run(ctx: jobs.Ctx, p: Dict[str, Any], cross_task: Optional[asyncio.Ta
                 pool.rows[norm(r["keyword"])]["evidence_sales"] = fetch.val(r.get("evidence_sales"))
     st: Dict[str, Any] = {"terms": {}, "days": 0, "error": ""}
     if p.get("sid"):
-        st = await search_terms(int(p["sid"]))
+        sid = int(p["sid"])
+        if workspace_id() is None:
+            st = await search_terms(sid)
+        else:
+            with connection.checked_stores([sid]) as stores:
+                _check_personal_store(stores[sid], site)
+                st = await search_terms(sid)
+                if st["days"] != SEARCH_TERM_DAYS:
+                    raise ValueError("个人广告搜索词数据不完整，请核对连接和广告授权")
         for q, b in st["terms"].items():
             if b["orders"] >= HARVEST_MIN_ORDERS:
                 pool.add(q, HARVEST, orders=b["orders"])

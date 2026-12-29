@@ -5,7 +5,8 @@
 // 内置三家写死在这里（它们各有专用的后端服务模块）；用户自建的 MCP 数据源
 // 从 /api/data-sources 拉，id 一律带 `custom:` 前缀，与内置 id 永不撞名。
 import { useEffect, useSyncExternalStore } from "react";
-import { listConfiguredSources, listDataSources } from "../api/dataSources";
+import { accountLocal, personalWorkspace } from "./accountStorage";
+import { listConfiguredSources, listDataSources, readPersonalSource } from "../api/dataSources";
 
 export type BuiltinDataSourceId = "sorftime" | "sif" | "sellersprite";
 export type CustomDataSourceId = `custom:${string}`;
@@ -40,13 +41,14 @@ const CACHE_KEY = "seller-os-custom-data-sources";
 // 「我的源」。不缓存的话，接口回来之前下拉框和标题会先闪一下裸 id，看起来像
 // 出了错。缓存只用于显示，可用性仍以后端返回为准。
 
-let customs: DataSourceMeta[] = readCache();
+let customs: DataSourceMeta[] = [];
+let readInitialCache = false;
 let loaded = false;
 const listeners = new Set<() => void>();
 
 function readCache(): DataSourceMeta[] {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = accountLocal.getItem(CACHE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((s) => s && typeof s.id === "string") : [];
   } catch {
@@ -56,7 +58,7 @@ function readCache(): DataSourceMeta[] {
 
 function writeCache(list: DataSourceMeta[]): void {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+    accountLocal.setItem(CACHE_KEY, JSON.stringify(list));
   } catch {
     /* 隐私模式下写不了，纯显示优化，忽略 */
   }
@@ -118,6 +120,14 @@ let inflight: Promise<DataSourceMeta[]> | null = null;
 
 /** 拉一次自定义源清单。失败时保留上一次的快照，不要把已配好的源从下拉里抹掉。 */
 export function loadCustomDataSources(force = false): Promise<DataSourceMeta[]> {
+  if (personalWorkspace()) {
+    if (inflight && !force) return inflight;
+    inflight = readPersonalSource()
+      .then(data => { setPersonalSourceReady(data.configured); return personalSources; })
+      .catch(() => { setPersonalSourceReady(false); return personalSources; })
+      .finally(() => { inflight = null; });
+    return inflight;
+  }
   if (loaded && !force) return Promise.resolve(customs);
   // 同步的在途去重：StrictMode 下同一次挂载会渲染两遍，`loaded` 要等 fetch
   // 回来才置位，光靠它挡不住第二发请求。
@@ -149,7 +159,20 @@ function subscribe(fn: () => void): () => void {
 let snapshot: DataSourceMeta[] = [...DATA_SOURCES, ...customs];
 let snapshotFor = customs;
 
+let personalSources: DataSourceMeta[] = [{ ...DATA_SOURCES[0], ready: false, note: "正在读取个人配置" }];
+
+export function setPersonalSourceReady(ready: boolean) {
+  if (!personalWorkspace()) return;
+  personalSources = [{ ...DATA_SOURCES[0], ready, note: ready ? undefined : "请到「分析工具」核对个人 Sorftime Key" }];
+  emit();
+}
+
 function getSnapshot(): DataSourceMeta[] {
+  if (personalWorkspace()) return personalSources;
+  if (!loaded && !readInitialCache) {
+    customs = readCache();
+    readInitialCache = true;
+  }
   // useSyncExternalStore 要求快照引用稳定，每次新建数组会导致无限重渲染。
   if (snapshotFor !== customs) {
     snapshotFor = customs;
@@ -174,14 +197,15 @@ export function useDataSources(): DataSourceMeta[] {
 }
 
 export function getDataSource(): DataSourceId {
-  const v = (typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null) as DataSourceId | null;
+  if (personalWorkspace()) return "sorftime";
+  const v = accountLocal.getItem(KEY) as DataSourceId | null;
   // 自定义源被删掉后，存在 localStorage 里的旧选择会变成一个不存在的 id ——
   // 落回 sorftime，而不是让页面一直请求一个后端会 400 的数据源。
   return v && allDataSources().some((s) => s.id === v) ? v : "sorftime";
 }
 
 export function setDataSource(id: DataSourceId): void {
-  localStorage.setItem(KEY, id);
+  accountLocal.setItem(KEY, id);
 }
 
 export function dataSourceMeta(id: DataSourceId, surface?: DataSourceSurface): DataSourceMeta {

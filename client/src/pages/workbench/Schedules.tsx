@@ -9,6 +9,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../App";
+import { StoreScope, describePlan, reportOptions } from "./StoreScope";
+import type { BusinessPlan } from "../../api/schedules";
 import { ToastProvider, useToast } from "../../components/toast";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { MarkdownReport } from "../../lib/reportFormat";
@@ -103,6 +105,11 @@ function TaskForm({
     ? { name: initial.name, cron: initial.cron, prompt: initial.prompt,
         skill: initial.skill, enabled: initial.enabled }
     : { ...BLANK });
+  const [business, setBusiness] = useState<BusinessPlan | undefined>(() => {
+    if (!initial?.business) return undefined;
+    const { kind, sid, days } = initial.business;
+    return { kind, sid, days };
+  });
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<
     { ok: boolean; next?: string[]; error?: string; timezone?: string } | null>(null);
@@ -117,14 +124,14 @@ function TaskForm({
   }, [form.cron]);
 
   const save = async () => {
-    if (!form.name.trim() || !form.prompt.trim()) {
-      notify("warn", "任务名和「让 Agent 做什么」都要填");
+    if (!form.name.trim() || (business ? !business.sid : !form.prompt.trim())) {
+      notify("warn", business ? "请填写任务名并明确选择店铺" : "请填写任务名和任务内容");
       return;
     }
     setSaving(true);
     try {
       const { name, cron, prompt, enabled } = form;
-      const payload = personal ? { name, cron, prompt, enabled } : form;
+      const payload = business ? { name, cron, business, enabled } : personal ? { name, cron, prompt, enabled } : form;
       if (initial) await patchSchedule(initial.id, payload);
       else await createSchedule(payload);
       notify("success", initial ? "已保存" : "定时任务已创建");
@@ -144,13 +151,21 @@ function TaskForm({
                value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       </label>
 
-      <label className="schx-field">
-        <span>让 Agent 做什么</span>
+      {personal && (!initial || business) && <div className="schx-field">
+        <span>任务类型</span>
+        <Select<BusinessPlan["kind"] | "text"> value={business?.kind ?? "text"}
+          options={[...(!initial ? [{ value: "text" as const, label: "生成文本" }] : []),
+            { value: "sync", label: "同步经营数据" }, ...reportOptions]}
+          onChange={kind => setBusiness(kind === "text" ? undefined :
+            { kind, sid: business?.sid ?? 0, days: 1 })} />
+      </div>}
+      {business ? <StoreScope plan={business} onChange={setBusiness} /> : <label className="schx-field">
+        <span>{personal ? "文本指令" : "让 Agent 做什么"}</span>
         <textarea className="dsx-input schx-prompt" rows={4}
                   placeholder={personal ? "请为本周的新品上架拟一份核对清单，包含文案、主图和包装。" :
                     "像跟人交代一样写，例：拉最近 7 天的广告数据，找出高花费零转化的搜索词，给出否词建议。"}
                   value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
-      </label>
+      </label>}
 
       <div className="schx-field">
         <span>什么时候跑</span>
@@ -186,7 +201,7 @@ function TaskForm({
 
       <div className="schx-form-foot">
         <Button onClick={onCancel}>取消</Button>
-        <Button kind="primary" disabled={saving || (preview ? !preview.ok : false)}
+        <Button kind="primary" disabled={saving || (!!business && !business.sid) || (preview ? !preview.ok : false)}
                 onClick={() => void save()}>{saving ? "保存中…" : "保存"}</Button>
       </div>
     </div>
@@ -271,7 +286,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
     <div className="schx dsx-enter schx-embedded">
       {personal && <PageHeader title="定时任务" />}
       <div className={personal ? "schx-form-foot" : "schx-embed-bar"}>
-        <span>{personal ? "按填写的指令生成文本，不读取店铺或调用工具。每次执行会使用模型额度。" : "后台运行永远只读，改动会列成按钮等你点。"}{tz && `按服务器时区 ${tz} 触发。`}</span>
+        <span>{personal ? "店铺计划只读取本人授权的数据。生成文本会使用模型额度。" : "后台运行永远只读，改动会列成按钮等你点。"}{tz && `按服务器时区 ${tz} 触发。`}</span>
         {editing !== "new" && <Button kind="primary" size="sm" icon="plus" onClick={() => setEditing("new")}>新建任务</Button>}
       </div>
 
@@ -285,7 +300,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
       <Card flush title={personal ? "我的任务" : "已有的"} desc={tasks && tasks.length ? `${tasks.filter((t) => t.enabled).length} 个在跑，共 ${tasks.length} 个` : undefined}>
         {tasks === null ? <div className="bi-pad"><Skeleton rows={3} /></div>
           : tasks.length === 0 ? (
-            <EmptyState icon="schedule" title="还没有定时任务" desc={personal ? "可以定时生成上新核对清单或例会提纲。" : "比如「每天早上看看我的五个竞品有没有降价」。点右上角「新建任务」。"} />
+            <EmptyState icon="schedule" title="还没有定时任务" desc={personal ? "可定时同步经营数据、查看单店报告或生成文本。" : "比如「每天早上看看我的五个竞品有没有降价」。点右上角「新建任务」。"} />
           ) : (
             <ul className="schx-list">
               {tasks.map((t) => (
@@ -294,7 +309,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
                     <Switch checked={t.enabled} onChange={() => void toggle(t)} />
                     <div className="schx-item-main">
                       <div className="schx-item-name">{t.name}{t.skill && <Pill>技能 {t.skill}</Pill>}</div>
-                      <div className="schx-item-prompt">{t.prompt}</div>
+                      <div className="schx-item-prompt">{t.business ? describePlan(t.business) : t.prompt}</div>
                     </div>
                     <div className="schx-item-when">
                       <span className="schx-next">{t.enabled ? t.next_text : "已停用"}</span>

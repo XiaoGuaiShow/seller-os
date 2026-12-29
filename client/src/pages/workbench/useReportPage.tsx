@@ -3,7 +3,7 @@ import {
   insightDelete, insightError, insightJobs, insightKinds, insightStart, type InsightJob, type InsightJobMeta,
 } from "../../api/insight";
 import { HISTORY_LIMIT, importMarketHistory, reportHistory, type MarketEntry, type ReportEntry } from "../../api/reportHistory";
-import { canImportLegacy } from "../../lib/accountStorage";
+import { canImportLegacy, personalWorkspace } from "../../lib/accountStorage";
 import type { ReportMode, ReportRequests } from "../../api/reportStream";
 import { useAllSources } from "../../components/CrossCheck";
 import { Button, Notice } from "../../components/ds";
@@ -33,7 +33,7 @@ export function useReportSource(kind: keyof ReportRequests, mode: ReportMode) {
     picker: {
       surface: kind, value: picked,
       onChange: (value: DataSourceId) => { restore(value); all.setOn(false); },
-      all: { on, choice, onPick: () => all.setOn(true) },
+      all: personalWorkspace() ? undefined : { on, choice, onPick: () => all.setOn(true) },
     },
   };
 }

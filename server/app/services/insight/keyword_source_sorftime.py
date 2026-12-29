@@ -81,7 +81,9 @@ class SorftimeSource:
     CALLS_KEYWORD = ["keyword_detail", "keyword_extends", "keyword_search_results"]
 
     def ready(self) -> Tuple[bool, str]:
-        return (True, "") if fetch.configured() else (False, "到「系统配置 → 市场数据」填 Sorftime Key")
+        from app.core.security import workspace_id
+        location = "分析工具" if workspace_id() is not None else "系统配置 → 市场数据"
+        return (True, "") if fetch.configured() else (False, f"到「{location}」填 Sorftime Key")
 
     def estimate(self, mode: str, rivals: int, seeds: int) -> int:
         calls = self.CALLS_KEYWORD + ["product_traffic_terms"] * rivals + ["keyword_extends"] * seeds

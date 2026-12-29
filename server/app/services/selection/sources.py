@@ -26,6 +26,8 @@
 from __future__ import annotations
 
 import importlib
+
+from app.core.security import workspace_id
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import ModuleType
@@ -105,7 +107,7 @@ def _module(source: str) -> ModuleType:
 
 
 def configured(source: str) -> bool:
-    if source not in REGISTRY:
+    if source not in REGISTRY or (workspace_id() is not None and source != "sorftime"):
         return False
     return bool(_module(source).configured())
 
@@ -165,7 +167,7 @@ def describe(source: str) -> Dict[str, Any]:
 @asynccontextmanager
 async def open_session(source: str, picked: Any = ()) -> AsyncIterator[Any]:
     """``picked``：勾上的附加项 key。会话按它决定要不要走花钱的那条路（例：类目关键词换来源）。"""
-    if source not in REGISTRY:
+    if source not in REGISTRY or (workspace_id() is not None and source != "sorftime"):
         raise ValueError(f"数据源 {source} 还不能跑选品 SOP")
     cls = getattr(_module(source), REGISTRY[source].session_class)
     async with cls.session(options=tuple(o.key for o in chosen_options(source, picked))) as s:
