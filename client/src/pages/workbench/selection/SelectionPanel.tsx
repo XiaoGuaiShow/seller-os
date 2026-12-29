@@ -3,6 +3,7 @@
    评估出来的报告留在记录里，最多勾 3 份并排对比。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { accountLocal, personalWorkspace } from "../../../lib/accountStorage";
 import Icon from "../../../components/Icon";
 import { Button, Notice, Pill, Segmented } from "../../../components/ds";
 import { useConfirm } from "../../../components/ConfirmDialog";
@@ -50,7 +51,7 @@ const PROFILE_KEY = "seller-os.selection.profile";
 
 function loadProfile(): Partial<Profile> {
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
+    const raw = accountLocal.getItem(PROFILE_KEY);
     const v = raw ? JSON.parse(raw) : null;
     return v && typeof v === "object" ? v : {};
   } catch {
@@ -58,7 +59,7 @@ function loadProfile(): Partial<Profile> {
   }
 }
 
-export default function SelectionPanel() {
+export default function SelectionPanel({ revision = 0 }: { revision?: number }) {
   const confirm = useConfirm();
   const [cfg, setCfg] = useState<SelectionConfig | null>(null);
   const [cfgErr, setCfgErr] = useState("");
@@ -104,10 +105,10 @@ export default function SelectionPanel() {
       setSite((s) => (c.sites.includes(s) ? s : c.sites[0] || "US"));
     }).catch((e) => { if (alive) setCfgErr(errText(e, "选品配置没取到")); });
     return () => { alive = false; };
-  }, [sourcePick]);
+  }, [sourcePick, revision]);
 
   useEffect(() => {
-    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(over)); } catch { /* 隐私模式存不了就算了 */ }
+    try { accountLocal.setItem(PROFILE_KEY, JSON.stringify(over)); } catch { /* 隐私模式存不了就算了 */ }
   }, [over]);
 
   // 有任务在跑时，记录列表也跟着刷新（看得到进度点在走）
@@ -270,7 +271,8 @@ export default function SelectionPanel() {
       </div>
 
       {cfgErr && <Notice tone="bad">{cfgErr}</Notice>}
-      {noSource && (
+      {noSource && personalWorkspace() && <Notice tone="warn">请先在页面上方配置个人 Sorftime Key。</Notice>}
+      {noSource && !personalWorkspace() && (
         <Notice tone="warn" action={<Link className="dsx-btn secondary sm" to="/hub-settings">去配置</Link>}>
           选品要一家有类目数据的数据源：Sorftime（系统配置 → 市场数据 填 Key），或在 系统配置 → 数据源 接入 Helium 10 / 西柚。
         </Notice>

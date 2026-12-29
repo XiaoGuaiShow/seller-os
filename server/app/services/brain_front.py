@@ -8,7 +8,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Any, AsyncGenerator
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from app.services import personal_knowledge as pk, personal_reports as reports
 from app.core.streaming import HEARTBEAT
 from app.services import brain_chat_service as bc
 from app.services import brain_files as bf
@@ -24,7 +25,7 @@ logger = logging.getLogger("seller_os.services.brain_front")
 
 class SearchBody(BaseModel):
     query: str = Field(..., min_length=1, max_length=bf.MAX_QUERY_CHARS)
-    mode: str = Field("search", pattern="^(search|query)$")
+    mode: str = Field("search", pattern="^(search|query|semantic)$")
 
 
 class FileWriteBody(BaseModel):
@@ -47,7 +48,10 @@ class ChatSessionUpdateBody(BaseModel):
 
 
 class ChatMessageBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     content: str = Field(..., min_length=1, max_length=bc.MAX_CHAT_CHARS)
+    report: reports.ReportRequest | None = None
+    semantic: StrictBool = False
 
 
 class ChatStreamBody(BaseModel):
@@ -548,6 +552,8 @@ def doctor() -> dict[str, Any]:
 
 
 def search(body: SearchBody) -> dict[str, Any]:
+    if body.mode == "semantic":
+        return _handle(pk.semantic_search, body.query)
     if security.workspace_id() is not None:
         return _handle(bf.search, body.query, body.mode)
     if not _ivyea_front_door():
@@ -832,11 +838,29 @@ def chat_migrate_to_agent(info: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "migrated": migrated, "skipped": skipped, "total": len(sessions)}
 
 
-def chat_message_send(session_id: str, body: ChatMessageBody, info: dict[str, Any]) -> dict[str, Any]:
-    out = _handle(bc.send_message, session_id, body.content)
+async def chat_message_send(session_id: str, body: ChatMessageBody, info: dict[str, Any]) -> dict[str, Any]:
     if security.workspace_id() is None:
-        _mirror_to_agent(session_id, chat_owner(info))
-    return out
+        if body.report or body.semantic:
+            raise ServiceError(status_code=403, detail="仅个人工作区可用")
+        out = await asyncio.to_thread(_handle, bc.send_message, session_id, body.content)
+        await asyncio.to_thread(_mirror_to_agent, session_id, chat_owner(info))
+        return out
+
+    report = ""
+    if body.report or body.semantic:
+        # 在取数或调用模型之前先核对会话归属。报表只交给本轮纯文本通道。
+        session = (await asyncio.to_thread(_handle, bc.get_session, session_id))["session"]
+        if session["archived"] or not body.content.strip():
+            raise ServiceError(status_code=400, detail="请在未归档的会话中输入问题")
+        if body.semantic and (session["mode"] == "general" or len(body.content.strip()) > bf.MAX_QUERY_CHARS):
+            raise ServiceError(status_code=400, detail=f"语义检索适用于知识或运营问答，问题最多 {bf.MAX_QUERY_CHARS} 字")
+        if body.report:
+            try:
+                report = await reports.read(body.report)
+            except reports.PlanError as exc:
+                raise ServiceError(status_code=400, detail=str(exc)) from exc
+    return await asyncio.to_thread(_handle, bc.send_message, session_id, body.content,
+                                   report=report, semantic=body.semantic)
 
 
 def upload_knowledge(filename: str | None, data: bytes, category: str, title: str | None,

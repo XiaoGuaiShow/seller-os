@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ivyeaModelProviders, ivyeaProviderModels, providerKeyReady, type IvyeaProvider } from "../api/ivyeaAgentAdmin";
 import { onAgentChanged } from "../lib/agentEvents";
+import { personalWorkspace } from "../lib/accountStorage";
 import { errText } from "../lib/errText";
 
 type Directory = Awaited<ReturnType<typeof ivyeaModelProviders>>;
@@ -70,7 +71,7 @@ export function catalogNote(p: IvyeaProvider) {
 
 /** 报告和复核沿用 agent 字段，保留原始型号的大小写和冒号。 */
 export function useBusinessModels() {
-  const { allProviders } = useModelCatalog(true);
+  const { allProviders } = useModelCatalog(!personalWorkspace());
   return allProviders.flatMap(p => {
     if (!providerKeyReady(String(p.key_status || ""))) return [];
     return (p.models || []).map(model => ({

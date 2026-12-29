@@ -8,6 +8,8 @@ import MarketplacePicker from "../../components/MarketplacePicker";
 import { Button, MetaItem, Notice, PageHeader, Segmented, Select } from "../../components/ds";
 import Icon from "../../components/Icon";
 import { listSellers } from "../../api/lingxing";
+import { useAuth } from "../../App";
+import { usePersonalStores } from "./usePersonalStores";
 import {
   insightDelete, insightError, insightEstimate, insightJobs, insightKinds, insightStart,
   type InsightJob, type InsightJobMeta,
@@ -35,6 +37,8 @@ const ASIN_RE = /^[A-Z0-9]{10}$/;
 type Seller = { sid: number | string; name?: string; account_name?: string; erp_account_name?: string; country?: string };
 
 export default function KeywordStrategy() {
+  const { personal } = useAuth();
+  const catalog = usePersonalStores(!!personal);
   const [mode, setMode] = useState<Mode>("asin");
   const [query, setQuery] = useState("");
   const [site, setSite] = useState("US");
@@ -88,10 +92,11 @@ export default function KeywordStrategy() {
       if (live) { setJobId(live.id); setRunning(true); }
     }).catch(() => undefined);
     // 连了领星就能读店铺：选了店铺，否定词会用它近 7 天真实的「高点击 0 单」搜索词
+    if (personal) return;
     listSellers<Seller>()
       .then(setSellers)
       .catch(() => setSellers([]));
-  }, []);
+  }, [personal]);
 
   useEffect(() => {
     let alive = true;
@@ -123,6 +128,7 @@ export default function KeywordStrategy() {
     setMode(p.mode === "keyword" ? "keyword" : "asin");
     setQuery(p.query || "");
     if (p.site) setSite(p.site);
+    setSid("");
     setSource(p.cross_all ? ALL_SOURCES : (p.source || "sorftime"));
     setAgent(p.agent || "");
     setProductText(p.product_text || "");
@@ -147,8 +153,9 @@ export default function KeywordStrategy() {
   // 没打开报告、没在生成：历史直接摆在表单下面（ReportHistory）
   const idle = !jobId && !running;
 
+  const eligible = personal ? catalog.stores.filter(s => s.code === site && s.has_ads) : sellers;
   const storeOptions = [{ value: "", label: "不用店铺数据" },
-    ...groupedStoreOptions(sellers, (s) => String(s.sid))];
+    ...groupedStoreOptions(eligible, (s) => String(s.sid))];
 
   return (
     <div className="market-page mkx kws-page dsx-enter">
@@ -164,7 +171,7 @@ export default function KeywordStrategy() {
           <div className="mkx-src">
             <SourcePicker opts={opts} list={srcList} value={source} onChange={setSource} />
             <AgentPicker opts={opts} value={agent} onChange={setAgent} />
-            <MarketplacePicker value={site} onChange={setSite} options={MARKETPLACES} />
+            <MarketplacePicker value={site} onChange={v => { setSite(v); setSid(""); }} options={MARKETPLACES} />
           </div>
         </div>
         <div className="mkx-row">
@@ -210,7 +217,7 @@ export default function KeywordStrategy() {
               <span>补充词源<i>和主数据源一起取拓展词；不选 = 全部已配好的</i></span>
               <ExtraSourcePicker opts={opts} value={extras} onChange={setExtras} />
             </div>
-            {sellers.length > 0 && (
+            {eligible.length > 0 && (
               <label className="kws-f">
                 <span>用店铺的真实搜索词<i>近 7 天高点击 0 单的进否定，≥3 单的优先放进精准</i></span>
                 <Select<string> icon="store" value={sid} onChange={setSid} options={storeOptions} />
@@ -225,7 +232,7 @@ export default function KeywordStrategy() {
             <span className="mkx-ex-hint">先读懂产品（规格、有什么、没有什么、卖给谁）再挑词，不该投的词直接进否定</span>
           </div>
         )}
-        {srcReady === false && <Notice tone="warn">{srcOpt ? `${srcOpt.label} 还没接好：${srcOpt.note}` : "关键词策略需要 Sorftime 数据：到「系统配置 → 市场数据」填 Sorftime Key。"}{opts?.sources.some((x) => x.ready && x.id !== source) ? "（也可以在「数据源」里换一家已接好的）" : ""}</Notice>}
+        {srcReady === false && <Notice tone="warn">{personal ? "请先在「分析工具」中配置个人 Sorftime Key。" : srcOpt ? `${srcOpt.label} 还没接好：${srcOpt.note}` : "关键词策略需要 Sorftime 数据：到「系统配置 → 市场数据」填 Sorftime Key。"}{opts?.sources.some((x) => x.ready && x.id !== source) ? "（也可以在「数据源」里换一家已接好的）" : ""}</Notice>}
         {err && <Notice tone="bad">{err}</Notice>}
       </section>
 

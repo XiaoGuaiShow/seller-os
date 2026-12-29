@@ -1,3 +1,4 @@
+import { accountLocal } from "../../lib/accountStorage";
 import { Navigate, useSearchParams } from "react-router-dom";
 
 /**
@@ -29,7 +30,7 @@ const TAB_MAP: Record<string, string> = {
 
 /** 领星板块自己的 localStorage（`lingxing.ui.v1`）里存的上次 tab。 */
 function lastLingXingView(): string {
-  try { return JSON.parse(localStorage.getItem("lingxing.ui.v1") || "{}").view || ""; }
+  try { return JSON.parse(accountLocal.getItem("lingxing.ui.v1") || "{}").view || ""; }
   catch { return ""; }
 }
 

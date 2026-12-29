@@ -6,17 +6,41 @@ Two groups:
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.core.security import require_user
+from app.core import hub_settings
+from app.core.security import require_personal_workspace, require_user
 from app.services import asin_audit
 from app.services.asin_audit import ASIN_RE, AuditStartResult, AuditStatusResult
 
 router = APIRouter()
+
+
+@router.get("/source", dependencies=[Depends(require_personal_workspace)])
+def personal_source() -> dict:
+    return {"configured": bool(hub_settings.get("sorftime_key"))}
+
+
+@router.put("/source", dependencies=[Depends(require_personal_workspace)])
+def save_personal_source(body: dict) -> dict:
+    # 只允许固定服务的 Key，不接收 URL、账号或平台配置。错误中不回显表单。
+    key = body.get("key")
+    if not (set(body) == {"key"} and isinstance(key, str)
+            and re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}", key.strip())):
+        raise HTTPException(400, "请检查 Sorftime Key")
+    hub_settings.save({"sorftime_key": key.strip()})
+    return personal_source()
+
+
+@router.delete("/source", dependencies=[Depends(require_personal_workspace)])
+def clear_personal_source() -> dict:
+    hub_settings.save({"sorftime_key": ""})
+    return personal_source()
 
 
 # ---------- legacy stub endpoints (do not break existing UI) ----------

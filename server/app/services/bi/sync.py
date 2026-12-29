@@ -2,7 +2,7 @@
 
 规则
 ----
-* 回填窗口 = 最近 ``bi_backfill_days`` 天（含今天）。**新的天先拉**：开启后几分钟内
+* 回填窗口 = 最近 ``bi_backfill_days`` 天（本地模式含今天，统一账号截至各店已结束的业务日）。**新的天先拉**：开启后几分钟内
   就能看到最近一周，而不是等十几分钟回填完才有东西。
 * 哪些天要（重）拉：
     - 从没拉过 / 上次失败且过了 30 分钟；
@@ -19,12 +19,14 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 from app.core import hub_settings as _hs
 from app.core import marketplaces as _mkt
 from app.core.security import workspace_id
+from app.services import sync_owner
 from app.services import lingxing_data as _data
 from app.services import lingxing_openapi as _openapi
 from app.services import lingxing_service as _gw
@@ -87,7 +89,8 @@ def window(today: Optional[date] = None, days: Optional[int] = None) -> List[str
 
 
 def plan(sids: List[int], *, today: Optional[date] = None, now: Optional[float] = None,
-         days: Optional[int] = None, cur: Optional[str] = None) -> List[tuple]:
+         days: Optional[int] = None, cur: Optional[str] = None,
+         closed_zone: Optional[ZoneInfo] = None) -> List[tuple]:
     """算出这一轮要拉的 (sid, day) 列表，新的天在前。纯函数，便于测试。"""
     now = now if now is not None else time.time()
     today = today or date.today()
@@ -102,18 +105,32 @@ def plan(sids: List[int], *, today: Optional[date] = None, now: Optional[float] 
             if st is None:
                 todo.append((sid, day))
                 continue
-            age = now - float(st.get("synced_at") or 0)
+            synced_at = float(st.get("synced_at") or 0)
+            age = now - synced_at
             if st.get("status") != "ok":
                 if age > _RETRY_ERROR_AFTER_S:
                     todo.append((sid, day))
                 continue
-            if st.get("currency") and st["currency"] != cur:
+            # 接管前可能存有该店当天的快照。即使刚同步过，闭日后也须完整重取。
+            if closed_zone and datetime.fromtimestamp(synced_at, closed_zone).date().isoformat() <= day:
+                todo.append((sid, day))
+            elif st.get("currency") and st["currency"] != cur:
                 todo.append((sid, day))
             elif day == today.isoformat() and age > _TODAY_REFRESH_S:
                 todo.append((sid, day))
             elif day in recent and age > _RECENT_REFRESH_S:
                 todo.append((sid, day))
     return todo
+
+
+def completed_plan(stores: dict, cur: str, days: int) -> list[tuple]:
+    """以目录核验时各店的最近闭日为终点，合并后再限量，避免首店独占回填。"""
+    now = time.time()
+    todo = []
+    for sid, store in sorted(stores.items()):
+        todo.extend(plan([sid], today=date.fromisoformat(store["last_day"]), now=now,
+                         days=days, cur=cur, closed_zone=ZoneInfo(store["tz"])))
+    return sorted(todo, key=lambda pair: pair[1], reverse=True)
 
 
 async def _store_list() -> List[Dict[str, Any]]:
@@ -178,21 +195,42 @@ def _start(trigger: str, total: int, bounds: Optional[dict] = None) -> None:
     )
 
 
-async def sync_once(*, trigger: str = "scheduled", max_calls: int = _MAX_CALLS_PER_ROUND) -> Dict[str, Any]:
-    """定时任务继续使用全局配置。手动任务只能通过预览确认入口。"""
+async def sync_once(*, trigger: str = "scheduled", max_calls: int = _MAX_CALLS_PER_ROUND,
+                    owner: Optional[sync_owner.Owner] = None) -> Dict[str, Any]:
+    """手动任务只能通过预览确认入口。个人后台任务必须持有本轮部署绑定。"""
     if trigger == "manual":
         raise ValueError("请在经营分析中选择范围并预览")
+    if workspace_id() is not None and owner is None:
+        raise sync_owner.Stopped
     if running():
         return {"skipped": "running", "progress": dict(current_state().progress)}
     _start(trigger, 0)
-    return await _run(None, max_calls)
+    return await _run(None, max_calls, owner=owner)
+
+
+class ScheduledSyncError(ValueError):
+    """自动同步未完整执行。只返回本地诊断，不暴露上游响应。"""
+
+
+async def scheduled_batch(batch: dict, still_current) -> int:
+    if (workspace_id() is None or running() or batch["mode"] != "refresh"
+            or len(batch["scope"]["sids"]) != 1 or not 1 <= batch["total"] <= 7):
+        raise ScheduledSyncError("自动同步范围失效或有其他同步正在运行")
+    progress = current_state().progress
+    _start("personal_schedule", batch["total"], batch["scope"])
+    progress["unattempted"] = [[r["sid"], r["day"]] for r in batch["days"] if r["read"]]
+    result = await _run(batch, batch["total"], still_current=still_current)
+    if result.get("skipped") or progress["failed"] or progress["done"] != batch["total"]:
+        raise ScheduledSyncError("本轮未全部同步成功，已保留原有成功记录，请在经营分析中查看进度")
+    return progress["done"]
 
 
 class _ScopeChanged(ValueError):
     pass
 
 
-async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
+async def _run(batch: Optional[dict], max_calls: int, *, still_current=None,
+               owner: Optional[sync_owner.Owner] = None) -> Dict[str, Any]:
     state = current_state()
     progress = state.progress
     async with state.lock:
@@ -206,6 +244,8 @@ async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
                 todo = [(r["sid"], r["day"]) for r in batch["days"] if r["read"]]
 
                 def check():
+                    if still_current is not None and not still_current():
+                        raise _ScopeChanged("计划已变更，已停止同步")
                     try:
                         _, binding = scope.selected(bounds["sids"], bounds["end"])
                     except ValueError as exc:
@@ -215,6 +255,12 @@ async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
 
                 check()
                 warehouse.save_stores(batch["stores"])
+            elif owner:
+                check = owner.check
+                check()
+                cur = currency()
+                todo = completed_plan(owner.stores, cur, backfill_days())[:max_calls]
+                progress["unattempted"] = [[sid, day] for sid, day in todo]
             else:
                 stores = await _store_list()
                 todo = plan([s["sid"] for s in stores])[:max_calls]
@@ -224,16 +270,20 @@ async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
                 if progress["done"]:
                     await asyncio.sleep(_CALL_GAP_S)
                 try:
-                    if batch:
+                    if batch or owner:
                         rows = await source.fetch_store_day(sid, day, cur, check=check)
                         check()
                     else:
                         rows = await source.fetch_store_day(sid, day, cur)
                     warehouse.replace_day(sid, day, cur, rows)
-                except _ScopeChanged:
+                except (_ScopeChanged, sync_owner.Stopped):
                     raise
                 except Exception as exc:  # 单日校验不通过时保留上次成功数据
+                    if owner:
+                        owner.check()
                     msg = str(exc) if isinstance(exc, (_gw.LingXingError, ValueError)) else type(exc).__name__
+                    if owner:
+                        msg = "产品表现读取或校验失败，已保留原数据"
                     if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
                         msg = "领星请求超时"
                     msg = (msg or type(exc).__name__)[:300]
@@ -250,6 +300,9 @@ async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
         except _ScopeChanged as exc:
             progress["last_error"] = str(exc)
             return {"skipped": "scope_changed"}
+        except sync_owner.Stopped:
+            progress["last_error"] = "自动同步归属或店铺目录已失效，本轮已停止"
+            return {"skipped": "scope_changed"}
         except Exception:
             logger.exception("经营分析同步中断")
             progress["last_error"] = "同步中断，请核对本地数据仓与连接"
@@ -259,15 +312,21 @@ async def _run(batch: Optional[dict], max_calls: int) -> Dict[str, Any]:
             progress.update(running=False, finished_at=time.time())
 
 
+async def scheduled_once():
+    async with sync_owner.owner("bi_sync_enabled") as owner:
+        if _hs.get("bi_sync_enabled"):
+            return await sync_once(trigger="scheduled", owner=owner)
+
+
 async def scheduler_loop() -> None:
     """后台循环。开关每轮重新读：配置页改完不用重启服务。"""
     await asyncio.sleep(120)   # 让开机先稳下来，别和驾驶舱预热抢领星配额
     while True:
+        started = time.monotonic()
         try:
-            if _hs.get("bi_sync_enabled"):
-                await sync_once(trigger="scheduled")
+            await scheduled_once()
         except asyncio.CancelledError:
             raise
         except Exception:   # noqa: BLE001
-            logger.warning("BI 同步循环异常（已忽略，下一轮再试）", exc_info=True)
-        await asyncio.sleep(_LOOP_INTERVAL_S)
+            logger.warning("BI 自动同步未完成，请核对任务归属、店铺目录和连接")
+        await asyncio.sleep(sync_owner.next_delay(started, _LOOP_INTERVAL_S))

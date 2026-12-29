@@ -2,6 +2,7 @@ import type { SalesBasis } from "./home";
 // 2026-11 整改新增：我的店铺·利润/库存、ASIN 详情、收件箱。
 // 字段与 server/app/services/{store_insights_service,inbox_service}.py、routers/asin.py 一一对应。
 import { api } from "./client";
+import { personalWorkspace } from "../lib/accountStorage";
 
 // ── 库存 ─────────────────────────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ export interface InventoryResult {
 }
 
 export async function fetchInventory(opts: { targetDays?: number; warnDays?: number; force?: boolean } = {}) {
-  const { data } = await api.get<InventoryResult>("/store/inventory", {
+  const { data } = await api.get<InventoryResult>(personalWorkspace() ? "/bi/store/inventory" : "/store/inventory", {
     params: { target_days: opts.targetDays ?? 60, warn_days: opts.warnDays ?? 21, force: opts.force ? 1 : 0 },
     timeout: 180000,
   });
@@ -106,7 +107,7 @@ export interface ProfitResult {
 }
 
 export async function fetchProfit(opts: { days?: number; force?: boolean } = {}) {
-  const { data } = await api.get<ProfitResult>("/store/profit", {
+  const { data } = await api.get<ProfitResult>(personalWorkspace() ? "/bi/store/profit" : "/store/profit", {
     params: { days: opts.days ?? 7, force: opts.force ? 1 : 0 },
     timeout: 180000,
   });

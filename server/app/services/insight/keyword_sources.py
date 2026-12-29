@@ -59,11 +59,16 @@ SOURCES: Dict[str, KeywordSource] = {s.id: s for s in (SorftimeSource(), Helium1
 DEFAULT = "sorftime"
 
 
+def available():
+    from app.core.security import workspace_id
+    return [SOURCES[DEFAULT]] if workspace_id() is not None else SOURCES.values()
+
+
 def get(source_id: str) -> KeywordSource:
-    src = SOURCES.get(source_id or DEFAULT)
+    src = next((s for s in available() if s.id == (source_id or DEFAULT)), None)
     if src is None:
         raise ValueError(f"关键词策略不支持数据源「{source_id}」：主数据源要能反查 ASIN 流量词、给词的搜索量和出价，"
-                         f"可选 {'、'.join(s.label for s in SOURCES.values())}")
+                         f"可选 {'、'.join(s.label for s in available())}")
     return src
 
 
@@ -71,13 +76,13 @@ def default_ready() -> str:
     """「全部已接的」时谁出报告：默认那家配好了就是它，否则按登记顺序第一家配好的（都没配好仍回默认，让就绪检查去报缺什么）。"""
     if SOURCES[DEFAULT].ready()[0]:
         return DEFAULT
-    return next((s.id for s in SOURCES.values() if s.ready()[0]), DEFAULT)
+    return next((s.id for s in available() if s.ready()[0]), DEFAULT)
 
 
 def options() -> List[Dict[str, Any]]:
     """页面上「主数据源」的选项。"""
     out = []
-    for s in SOURCES.values():
+    for s in available():
         ok, why = s.ready()
         out.append({"id": s.id, "label": s.label, "ready": ok, "note": why, "unit": s.unit})
     return out

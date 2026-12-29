@@ -14,6 +14,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List
 
+from app.core.security import workspace_id
+
 logger = logging.getLogger("seller_os.services.audit_sources")
 
 #: 不指定 = 全部已接的数据源
@@ -23,12 +25,16 @@ ALL_LABEL = "全部已接的"
 
 def _registry() -> Dict[str, Any]:
     from app.services.insight import keyword_sources
+    if workspace_id() is not None:
+        return {"sorftime": keyword_sources.SOURCES["sorftime"]}
     return keyword_sources.SOURCES
 
 
 def options() -> List[Dict[str, Any]]:
     """选择器的选项：第一项是「全部已接的」；其余每家照实判配好没有，没配好的列出来、灰掉、写明缺什么。"""
     rows: List[Dict[str, Any]] = [{"id": ALL, "label": ALL_LABEL, "ready": True, "note": ""}]
+    if workspace_id() is not None:
+        rows.clear()
     for src in _registry().values():
         try:
             ok, why = src.ready()
@@ -42,6 +48,11 @@ def options() -> List[Dict[str, Any]]:
 def clean(source: Any) -> str:
     """校验页面传来的数据源：空 = 全部已接的；不认识或没配好抛 ValueError（原因给用户看）。"""
     value = str(source or "").strip().lower()
+    if workspace_id() is not None:
+        from app.services.sorftime_service import api_key
+        if value not in ("", "sorftime") or not api_key():
+            raise ValueError("请在分析工具里配置个人 Sorftime Key")
+        return "sorftime"
     if not value:
         return ALL
     src = _registry().get(value)

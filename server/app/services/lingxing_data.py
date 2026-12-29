@@ -438,6 +438,8 @@ def _cache_put(dataset: str, ph: str, params: Dict[str, Any], payload: Any) -> s
         finally:
             conn.close()
     except Exception:
+        if _gw.scheduled_read_check.get() is not None:
+            raise RuntimeError("后台同步写入个人缓存失败") from None
         logger.debug("_gw.connect 失败（旁路，已忽略）", exc_info=True)
     return ts
 
@@ -522,8 +524,14 @@ async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *
         raise CacheMiss
     payload = await _gw.call_openapi_read(spec["route"], resolved,
                                           method=spec["method"], caller=caller)
-    synced_at = _cache_put(dataset, ph, resolved, payload)
     rows = _extract_rows(payload)
+    if _gw.scheduled_read_check.get() is not None and dataset.startswith("promo_"):
+        selected = {str(sid) for sid in resolved.get("sids", [])}
+        if (not selected or not isinstance(payload, dict) or payload.get("code", 0) not in (0, "0")
+                or payload.get("_account_errors") or (rows is not None and not isinstance(rows, list))
+                or any(not isinstance(row, dict) or str(row.get("sid")) not in selected for row in rows or [])):
+            raise ValueError("促销返回的店铺范围异常")
+    synced_at = _cache_put(dataset, ph, resolved, payload)
     return {"dataset": dataset, "rows": rows,
             "count": len(rows) if isinstance(rows, list) else None,
             "synced_at": synced_at, "cached": False, "params": resolved}

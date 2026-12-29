@@ -166,3 +166,17 @@ export const SOURCE_PRESETS: {
     note: "Helium 10 官方 MCP。用 Helium 10 账号登录授权，不需要密钥；需要 Diamond 及以上套餐。登录后点「自动配置」，按它实际提供的工具对接。",
   },
 ];
+
+/** 个人工作区固定使用服务端 Sorftime 地址。响应只有配置状态。 */
+type PersonalSourceState = { configured: boolean };
+
+export async function readPersonalSource() {
+  return (await api.get<PersonalSourceState>("/amazon/source")).data;
+}
+
+export async function setPersonalSource(key: string | null) {
+  const result = key === null
+    ? await api.delete<PersonalSourceState>("/amazon/source")
+    : await api.put<PersonalSourceState>("/amazon/source", { key });
+  return result.data;
+}

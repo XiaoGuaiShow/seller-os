@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { personalWorkspace } from "../lib/accountStorage";
 
 /* ── 促销倒计时 ───────────────────────────────────────────────────────────── */
 
@@ -72,7 +73,7 @@ export interface PromoBoard {
 export async function fetchPromotions(opts: {
   sids?: string; horizonDays?: number; includeEnded?: boolean; force?: boolean;
 } = {}) {
-  const { data } = await api.get<PromoBoard>("/cockpit/promotions", {
+  const { data } = await api.get<PromoBoard>(personalWorkspace() ? "/bi/store/promotions" : "/cockpit/promotions", {
     params: {
       sids: opts.sids || "",
       horizon_days: opts.horizonDays ?? 30,
@@ -197,7 +198,7 @@ export async function fetchAdsBoard(opts: {
 } = {}) {
   const params = { sids: opts.sids || "", days: opts.days ?? 7, top: opts.top ?? 25,
     currency: opts.currency, ad_type: opts.adType };
-  const url = "/cockpit/ads";
+  const url = personalWorkspace() ? "/bi/store/ads" : "/cockpit/ads";
   if (!opts.force) {
     const { data } = await api.get<AdsBoard | { scope?: never }>(url, {
       params: { ...params, preview: true }, signal: opts.signal, timeout: 60000,
@@ -239,7 +240,7 @@ export interface HourlyResult {
 }
 
 export async function fetchHourly(sid: number, campaignIds: string[], date?: string) {
-  const { data } = await api.get<HourlyResult>("/cockpit/ads/hourly", {
+  const { data } = await api.get<HourlyResult>(personalWorkspace() ? "/bi/store/ads/hourly" : "/cockpit/ads/hourly", {
     params: { sid, campaign_ids: campaignIds.join(","), date: date || "" },
     timeout: 180000,
   });

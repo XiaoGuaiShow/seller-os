@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from app.core import security
 from app.core.security import require_user_info, workspace_id
+from app.routers import personal_store
 from app.services.bi import connection
 from app.services.bi import query as _q
 from app.services.bi import scope
@@ -23,6 +24,7 @@ async def require_bi(user: dict = Depends(require_user_info)) -> None:
 
 
 router = APIRouter(dependencies=[Depends(require_bi)])
+router.include_router(personal_store.router)
 
 
 def require_personal() -> None:

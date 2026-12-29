@@ -24,6 +24,7 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 import httpx
 from app.core import secret_env as _secret_env
+from app.core.security import workspace_id
 from app.core.errors import ServiceError
 
 logger = logging.getLogger("seller_os.services.sorftime_service")
@@ -53,6 +54,11 @@ def api_key() -> str:
 
 def _url() -> str:
     key = api_key()
+    if workspace_id() is not None:
+        from urllib.parse import urlencode
+        if not key:
+            raise ServiceError(400, "请在分析工具中填写个人 Sorftime Key")
+        return "https://mcp.sorftime.com?" + urlencode({"key": key})
     if not key:
         raise ServiceError(400, "Sorftime Key 未配置，请在「系统配置 → 市场数据」中配置后重试。")
     return f"{_SORFTIME_BASE}?key={key}"
@@ -319,6 +325,8 @@ async def _safe_call(
         _log.warning("sorftime/%s timed out", tool_name)
         return tool_name, None, f"{tool_name} 超时"
     except Exception as exc:
+        if workspace_id() is not None:
+            return tool_name, None, f"{tool_name} 读取失败，请核对个人数据源"
         _log.warning("sorftime/%s failed: %s", tool_name, exc)
         return tool_name, None, f"{tool_name}: {exc}"
 
@@ -333,7 +341,12 @@ async def _make_client():
     ) as client:
         from app.services import custom_source_mcp as mcp
         state = {"cfg": {"url": _url()}, "client": client, "seq": 0}
-        await asyncio.wait_for(mcp._initialize(state), timeout=_CONN_TIMEOUT)
+        try:
+            await asyncio.wait_for(mcp._initialize(state), timeout=_CONN_TIMEOUT)
+        except Exception:
+            if workspace_id() is not None:
+                raise ServiceError(502, "无法连接个人 Sorftime 数据源") from None
+            raise
         client._seller_mcp = state
         yield client
 

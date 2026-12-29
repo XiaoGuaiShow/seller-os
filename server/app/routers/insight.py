@@ -32,6 +32,9 @@ def _enter(cu: Dict[str, Any]) -> Dict[str, Any]:
 
 def _allowed(cu: Dict[str, Any], kind: jobs.Kind) -> bool:
     module = kind.extra.get("module")
+    if cu.get("personal_workspace") and module == "tools":
+        return (security.current_user.get() == cu and security.workspace_id() is not None
+                and kind.key in {"deep_keyword", "deep_competitor", "deep_traffic", "deep_reviews", "deep_listing"})
     return (not module) or cu.get("role") == "admin" or module in (cu.get("permissions") or [])
 
 
@@ -62,6 +65,10 @@ async def options(cu: Dict[str, Any] = Depends(require_user_info)) -> Dict[str, 
     from app.services.agent_backends import registry
     from app.services.insight import keyword_sources, keywords
     _enter(cu)
+    if security.workspace_id() is not None:
+        return {"sources": keyword_sources.options(), "default_source": keyword_sources.DEFAULT,
+                "default_ready": keyword_sources.default_ready(), "cross_sources": [],
+                "extra_sources": [], "agents": [], "current_agent": registry.current_id()}
     current = registry.current_id()
     dets = await asyncio.to_thread(registry.detect_all)
     agents = [{"id": d.id, "label": d.label, "ready": bool(d.ready), "note": "" if d.ready else (d.problem or "未就绪"),

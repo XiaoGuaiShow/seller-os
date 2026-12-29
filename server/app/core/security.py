@@ -285,7 +285,7 @@ def require_admin(
     return cu["email"]
 
 
-def require_module(module_key: str):
+def require_module(module_key: str, *, personal_analysis: bool = False):
     """Dependency factory gating a router/route behind a grantable module.
 
     Admin passes unconditionally; a registered user passes only if the module
@@ -308,6 +308,10 @@ def require_module(module_key: str):
         if not session:
             return _user
         cu = _resolve_session_principal(session)
+        if personal_analysis and module_key == "tools" and cu.get("personal_workspace"):
+            if current_user.get() != cu or workspace_id() is None:
+                raise HTTPException(403, "分析任务归属异常")
+            return cu["email"]
         current_user.set(cu)
         if cu.get("role") == "admin":
             return cu["email"]

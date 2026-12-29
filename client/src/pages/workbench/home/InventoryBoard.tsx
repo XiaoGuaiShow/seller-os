@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { accountLocal } from "../../../lib/accountStorage";
 import { fetchInventory, type InventoryResult, type InventoryRow, type InventoryStatus } from "../../../api/insights";
 import { useFabAvoid } from "../../../lib/fabPosition";
 import { errText } from "../../../lib/errText";
@@ -53,7 +54,7 @@ function clampDays(key: string, days: number) {
 }
 
 function readInt(key: string, dflt: number): number {
-  const v = Number(localStorage.getItem(key));
+  const v = Number(accountLocal.getItem(key));
   return Number.isFinite(v) && v > 0 ? clampDays(key, v) : dflt;
 }
 
@@ -99,7 +100,7 @@ export default function InventoryBoard() {
     if (n === prev) return;
     if (key === TARGET_KEY) setTargetDays(n);
     else setWarnDays(n);
-    localStorage.setItem(key, String(n));
+    accountLocal.setItem(key, String(n));
   };
 
   const [checks, setChecks] = useState<Check[]>([]);

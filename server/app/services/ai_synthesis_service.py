@@ -37,6 +37,9 @@ def text_backend(pick: str):
     """保持旧智能体 id 兼容。明确型号时只绑定本次请求，发送前再次校验目录。"""
     from app.services.agent_backends import host, registry
     from app.services.agent_backends.protocol import AgentError
+    from app.core.security import workspace_id
+    if workspace_id() is not None and registry.normalize(pick) != registry.current_id():
+        raise AgentError("model", "个人工作区只允许使用内置文本服务", kind="unavailable")
     if pick.startswith(host.TEXT_PREFIX):
         return host.text_selection(pick)[0]
     if pick.startswith("model/"):

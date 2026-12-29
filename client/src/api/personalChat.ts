@@ -1,4 +1,5 @@
 import { api } from "./client";
+import type { StoreRequest } from "./schedules";
 
 export type Mode = "general" | "knowledge" | "amazon_operator";
 export type Session = { id: string; title: string; mode: Mode; archived: boolean };
@@ -29,8 +30,18 @@ export async function archiveThread(id: string, archived: boolean) {
   return (await api.patch<Thread>(path(id), { archived })).data;
 }
 
-export async function answer(id: string, content: string) {
+type Memory = { text: string; revision: string };
+
+export async function readMemory() {
+  return (await api.get<Memory>("/brain/memory")).data;
+}
+
+export async function saveMemory(text: string, revision: string) {
+  return (await api.put<Memory>("/brain/memory", { text, revision })).data;
+}
+
+export async function answer(id: string, content: string, report?: StoreRequest, semantic = false) {
   return (await api.post<{ user_message: Message; assistant_message: Message }>(
-    path(id) + "/messages", { content }, { timeout: 300000 },
+    path(id) + "/messages", { content, report, semantic }, { timeout: 300000 },
   )).data;
 }

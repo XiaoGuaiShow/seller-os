@@ -28,7 +28,7 @@ def _today(tz: str) -> date:
     return datetime.now(ZoneInfo(tz)).date()
 
 
-def catalog() -> dict:
+def catalog(*, complete: bool = False, fresh_for: int = 0) -> dict:
     """只读当前账号组合的本地目录。旧缓存无连接版本，配置文件更新后须重新核验。"""
     if not api.is_configured() or not gateway.is_master_enabled():
         raise ValueError("请先在领星配置中核实连接与数据开关")
@@ -37,7 +37,7 @@ def catalog() -> dict:
     active = accounts.active()
     if not active or len({a.index for a in active}) != len(active):
         raise ValueError("无法确认领星连接")
-    hit = data._cache_get("sellers", data._params_hash("sellers", {}), data._DEFAULT_TTL_S)
+    hit = data._cache_get("sellers", data._params_hash("sellers", {}), data._DEFAULT_TTL_S - fresh_for)
     if not hit:
         raise ValueError("本地店铺目录缺失或已过期，请先单独核验店铺目录")
     stamp = datetime.fromisoformat(hit["synced_at"])
@@ -86,6 +86,8 @@ def catalog() -> dict:
                        "last_day": last_day.isoformat()}
     if not stores:
         raise ValueError("没有可核实连接、店铺和站点的目录记录，请先核验目录")
+    if complete and (len(stores) != len(rows) or stores.keys() != history.keys()):
+        raise ValueError("自动同步需要完整且与历史一致的店铺目录")
     return {"stores": stores, "stamp": hit["synced_at"],
             "binding": _sign([(a.id, a.index, a.host, a.appid, a.secret) for a in active])}
 

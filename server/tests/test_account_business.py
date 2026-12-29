@@ -92,8 +92,10 @@ def test_listing_images_jobs_and_traversal(clients, tmp_path):
     assert b.get(item).status_code == 404 and admin.get(base).json() == []
     img = a.post(item + "/upload-image", files={"file": ("one.png", b"first")}).json()
     assert b.get(img["url"]).status_code == 404
-    assert b.delete(item + "/uploaded-images/" + img["filename"]).status_code == 404
-    assert a.get(img["url"]).content == b"first"
+    delete_image = item + "/uploaded-image/" + img["filename"]
+    for other in (b, admin):
+        assert other.delete(delete_image).status_code == 404
+        assert a.get(img["url"]).content == b"first"
     assert b.get(base).json() == []
     url = "/api/listing/copy-jobs"
     jid = a.post(url, json={"product_type": "one"}).json()["job_id"]
@@ -110,6 +112,9 @@ def test_listing_images_jobs_and_traversal(clients, tmp_path):
             asyncio.run(common._fetch_image_bytes(None, "/api/image-translate/images/../../1/listing.sqlite3"))
         with pytest.raises(ServiceError):
             copywriting.delete_copy_job("..")
+    # 正向用例确保命中了真实删除路由，避免把路径拼错时的 404 误当作隔离成功。
+    assert a.delete(delete_image).json() == {"ok": True}
+    assert a.get(img["url"]).status_code == 404
 
 
 def test_workspace_folders_and_cached_images(clients):

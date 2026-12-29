@@ -130,7 +130,8 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
     const accepted = await confirm({
       title: `将经营分析从 ${status.currency} 切换到 ${next}？`,
       message: `当前账号的经营分析、导出和后续同步都将使用 ${next}。切换只保存设置，原币种记录会隐藏。后续同步成功后，会替换同一店铺同一天的记录。` +
-        (status.enabled ? `自动同步已开启，将按最近 ${status.backfill_days} 天的范围分批更新。` : "手动同步前请重新核验店铺目录。"),
+        (status.personal ? "原币种的同步和概览计划将暂停取数，请重新核验并保存计划。" :
+          status.enabled ? `自动同步已开启，将按最近 ${status.backfill_days} 天的范围分批更新。` : "手动同步前请重新核验店铺目录。"),
       confirmText: `切换为 ${next}`,
     });
     if (!accepted) return;
@@ -163,6 +164,7 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
         tabs={status ? TABS : undefined} tab={tab} onTab={setTab}
         actions={status && (
           <>
+            {status.personal && <Link className="dsx-btn ghost sm" to="/automation">定时任务</Link>}
             {status.personal && (
               <Button disabled={changingCurrency || status.progress.running} aria-haspopup="dialog"
                       onClick={() => setConnectionOpen(true)}>领星连接</Button>

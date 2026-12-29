@@ -1,3 +1,4 @@
+import { personalWorkspace } from "../../../lib/accountStorage";
 import { groupedStoreOptions } from "../../../lib/storeGroups";
 import { useFabAvoid } from "../../../lib/fabPosition";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -124,12 +125,12 @@ function CampaignRow({ c, showTools, cached, onAdjust, onHourly }: {
           <td className="ads-actions" data-fab-avoid="column">
             {isSp ? <>
               <Button size="sm" kind="ghost" icon="report" onClick={() => onHourly(c)}>小时</Button>
-              <Button size="sm" disabled={cached || !c.daily_budget} onClick={() => onAdjust({
+              {!personalWorkspace() && <Button size="sm" disabled={cached || !c.daily_budget} onClick={() => onAdjust({
                 op_type: "campaign_budget", sid: c.sid, target_id: c.campaign_id,
                 target_name: c.name, cur_value: c.daily_budget,
                 new_value: c.daily_budget,
                 rationale: "驾驶舱手动调整",
-              }, "调整日预算", "")}>调预算</Button>
+              }, "调整日预算", "")}>调预算</Button>}
             </> : <span className="muted">仅查看</span>}
           </td>
         </>}
@@ -152,7 +153,7 @@ function CampaignRow({ c, showTools, cached, onAdjust, onHourly }: {
                   {c.anomalies.map(a => (
                     <InsightCard key={a.code} tone={SEV_TONE[a.severity] || "info"} impact={SEV_IMPACT[a.severity]}
                       title={a.label} detail={a.detail}
-                      actions={!cached && isSp && a.intent && (
+                      actions={!personalWorkspace() && !cached && isSp && a.intent && (
                         <Button size="sm" kind="primary" onClick={() => onAdjust(a.intent!, a.label, "")}>
                           按建议调整 → {a.intent.new_value}
                         </Button>
@@ -288,6 +289,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
 
   // 只看本机预热状态。每个完成时间最多读取一次，后台标签页不轮询。
   useEffect(() => {
+    if (personalWorkspace()) return;
     let closed = false, checking = false;
     const check = async () => {
       if (checking || document.hidden) return;
@@ -446,7 +448,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
       )}
       {showNotes && showDetails && (
         <Notice tone="neutral">
-          <div>全部广告包含商品推广（SP）、品牌推广（SB，含品牌视频）和展示推广（SD）。小时明细和预算调整仅支持 SP。</div>
+          <div>全部广告包含商品推广（SP）、品牌推广（SB，含品牌视频）和展示推广（SD）。小时明细{personalWorkspace() ? "" : "和预算调整"}仅支持 SP。</div>
           {notes.length === 1 ? notes[0] : board?.by_store.map(s => s.target?.note && (
             <div className="ads-note-line" key={s.sid}>{s.store} · {s.target.note}</div>
           ))}
@@ -467,7 +469,7 @@ export default function AdsBoard({ lead }: { lead?: React.ReactNode } = {}) {
               <InsightCard key={i} tone={SEV_TONE[a.severity] || "info"} impact={SEV_IMPACT[a.severity]}
                 title={a.label} detail={a.detail}
                 meta={[a.name, a.store].filter(Boolean).join(" · ")}
-                actions={!cached && a.intent && (
+                actions={!personalWorkspace() && !cached && a.intent && (
                   <Button size="sm" kind="primary" onClick={() => setDrawer({ intent: a.intent!, label: a.label, unit: "" })}>
                     按建议调整
                   </Button>

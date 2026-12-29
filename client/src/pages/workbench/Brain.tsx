@@ -9,6 +9,7 @@ import BrainMarkdown from "./BrainMarkdown";
 import SheetSelect from "../../components/SheetSelect";
 import KnowledgeGovernancePanel from "./KnowledgeGovernance";
 import MemoryPanel from "./MemoryPanel";
+import PersonalMemory from "./PersonalMemory";
 import {
   brainChatStatus,
   checkPersonalFiles,
@@ -30,6 +31,7 @@ import {
   type BrainFileItem,
   type BrainOverview,
   type BrainSearchItem,
+  type BrainSearchResponse,
   type BrainUploadItem,
   type BrainUploadResponse,
 } from "../../api/client";
@@ -84,14 +86,15 @@ function MiniAlert({ kind, children }: { kind: "ok" | "warn" | "bad" | "info"; c
   return <Notice tone={kind === "ok" ? "good" : kind === "info" ? "neutral" : kind}>{children}</Notice>;
 }
 
-function ResultCard({ item, onOpen }: { item: BrainSearchItem; onOpen: (slug: string) => void }) {
+function ResultCard({ item, onOpen, personal, rank }: { item: BrainSearchItem; onOpen: (slug: string) => void; personal: boolean; rank?: number }) {
   return (
     <button className="dsx-card brx-hit" onClick={() => onOpen(item.slug)}>
       <span className="brx-hit-hd">
         <Icon name="file" size={15} />
-        {item.slug.startsWith("company.") && <Pill tone="brand">企业知识</Pill>}
+        {!personal && item.slug.startsWith("company.") && <Pill tone="brand">企业知识</Pill>}
         <span className="brx-hit-slug">{item.title || item.slug}</span>
-        <span className="brx-hit-score dsx-num" title="相关度">{Number(item.score || 0).toFixed(3)}</span>
+        {rank ? <span className="brx-hit-score dsx-num">第 {rank} 条</span> :
+          !personal && <span className="brx-hit-score dsx-num" title="相关度">{Number(item.score || 0).toFixed(3)}</span>}
       </span>
       <span className="brx-hit-snip">{item.snippet}</span>
     </button>
@@ -157,7 +160,8 @@ export default function Brain() {
   const [selectedPath, setSelectedPath] = useState<string>("");
   const [content, setContent] = useState("");
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<"search" | "query">("search");
+  const [mode, setMode] = useState<BrainSearchResponse["mode"]>("search");
+  const [sample, setSample] = useState("");
   const [results, setResults] = useState<BrainSearchItem[]>([]);
   const [rawResult, setRawResult] = useState("");
   const [loading, setLoading] = useState(false);
@@ -251,13 +255,17 @@ export default function Brain() {
 
   const doSearch = async () => {
     const q = query.trim();
-    if (!q) return;
+    if (!q || loading) return;
+    setResults([]);
+    setRawResult("");
+    setSample("");
     setLoading(true);
     setErr(null);
     try {
       const r = await brainSearch(q, mode);
       setResults(r.items ?? []);
       setRawResult(r.raw);
+      if (r.mode === "semantic") setSample(`本次从 ${r.total} 篇资料中抽取 ${r.sampled} 段，命中 ${r.items.length} 段。`);
       if (r.items.length === 0 && r.raw) setFlash("没有解析到标准结果，已显示原始输出。");
     } catch (e: any) {
       setErr(errText(e, "搜索失败"));
@@ -393,6 +401,7 @@ export default function Brain() {
         </>}
         actions={<>
           {tab !== "governance" && tab !== "memory" && <Button icon="regenerate" onClick={() => { loadOverview(); loadFiles(); loadUploads(); setCompanyRefresh(n => n + 1); }}>刷新</Button>}
+          {personal && <PersonalMemory />}
           {!personal && <Button kind="ghost" icon="settings" onClick={() => setTab("settings")} title="知识库设置">设置</Button>}
         </>}
         tabs={tabs} tab={tab} onTab={setTab}
@@ -508,18 +517,21 @@ export default function Brain() {
           <section className="dsx-card brx-searchbar">
             <span className="dsx-search brx-q">
               <Icon name="search" size={16} />
-              <input className="dsx-input" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} placeholder="搜运营知识、ASIN 笔记、广告策略…" />
+              <input className="dsx-input" value={query} maxLength={500} disabled={loading} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} placeholder="搜运营知识、ASIN 笔记、广告策略…" />
             </span>
-            {!personal && <Segmented<string> value={mode} onChange={(v) => setMode(v as "search" | "query")} options={[
-              { value: "search", label: "关键词检索" }, { value: "query", label: "语义问答" },
-            ]} />}
+            <Segmented<BrainSearchResponse["mode"]> value={mode} onChange={(v) => {
+              if (!loading) { setMode(v); setResults([]); setRawResult(""); setSample(""); }
+            }} options={[
+              { value: "search", label: "关键词检索" }, personal ? { value: "semantic", label: "语义检索" } : { value: "query", label: "语义问答" },
+            ]} />
             <Button kind="primary" onClick={doSearch} disabled={loading}>{loading ? "搜索中…" : "搜索"}</Button>
           </section>
+          {mode === "semantic" && <small>{sample || "调用模型筛选本人资料，每次最多提交 30 段原文，结果可能不全。"}</small>}
           <div className="brx-hits">
-            {results.map((r, i) => <ResultCard key={`${r.slug}-${i}`} item={r} onOpen={openSlug} />)}
+            {results.map((r, i) => <ResultCard key={`${r.slug}-${i}`} item={r} personal={!!personal} rank={mode === "semantic" ? i + 1 : undefined} onOpen={openSlug} />)}
             {!results.length && rawResult && <Card><pre className="brx-preview">{rawResult}</pre></Card>}
-            {!results.length && !rawResult && (
-              <Card><EmptyState icon="brain" title="想查什么？" desc={personal ? "输入文件名或正文中的关键词。可在「上传」中添加资料。" : "关键词检索按字面匹配知识卡；语义问答会理解你的问题，再从知识卡里找答案和出处。"} /></Card>
+            {!results.length && !rawResult && !sample && !loading && (
+              <Card><EmptyState icon="brain" title="想查什么？" desc={mode === "semantic" ? "输入完整问题，点击结果查看原文。" : personal ? "输入文件名或正文中的关键词。可在「上传」中添加资料。" : "关键词检索按字面匹配知识卡；语义问答会理解你的问题，再从知识卡里找答案和出处。"} /></Card>
             )}
           </div>
         </div>

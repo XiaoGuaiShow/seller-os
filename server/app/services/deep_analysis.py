@@ -22,6 +22,7 @@ import uuid
 from typing import Any, AsyncGenerator, Dict, List
 
 from app.core.errors import ServiceError
+from app.core.security import business_path, workspace_id
 from app.services import sif_service
 
 logger = logging.getLogger("seller_os.services.deep_analysis")
@@ -34,7 +35,7 @@ _DEEP_TOOLS = {"keyword": "关键词竞争分析", "competitor": "竞品反查",
 
 def history_db_path() -> str:
     from app.core.security import user_data_dir
-    return str(user_data_dir() / "deep_analysis_history.sqlite3")
+    return str(business_path(user_data_dir() / "deep_analysis_history.sqlite3"))
 
 
 def history_connect() -> sqlite3.Connection:
@@ -202,9 +203,12 @@ async def _native_events(phase: str, query: str, site: str, prompt: str,
     collected: list[str] = []
     provider_used = ""
     try:
-        async for prov, chunk in ai_synthesis_service.synthesize_native(
-            "asin", query, site, prompt_override=prompt
-        ):
+        if workspace_id() is not None:
+            from app.services.personal_analysis import deep_events
+            stream = deep_events(query, site, tool, prompt)
+        else:
+            stream = ai_synthesis_service.synthesize_native("asin", query, site, prompt_override=prompt)
+        async for prov, chunk in stream:
             if prov == "_attempt":
                 yield {"type": "attempt", "provider": chunk}
             elif prov == "error":

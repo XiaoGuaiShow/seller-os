@@ -96,8 +96,7 @@ export const BOARDS: BoardEntry[] = [
     },
   },
   {
-    // 我的店铺：原驾驶舱的经营侧（领星）。只有管理员 —— 广告看板能发起会改线上
-    // 投放的调整，后端 /api/cockpit 与 /api/lingxing 也有真闸。
+    // 个人工作区使用独立只读入口，调整投放与工单仍只对本地管理员开放。
     to: "/store", icon: "store", label: "我的店铺", desc: "广告、利润、库存、工单", group: "tools", toolSection: "运营",
     admin: true, ready: true,
   },
@@ -211,13 +210,14 @@ export function isFullPage(pathname: string): boolean {
 export type Visibility = { isAdmin: boolean; permissions: string[]; personal?: boolean };
 
 // 未提供账号范围的主机操作不在统一登录工作区挂载，保留本地账号原有入口。
-const sharedBoards = new Set(["/capabilities", "/approvals", "/agents", "/tools", "/servmon", "/store", "/users", "/hub-settings"]);
+const sharedBoards = new Set(["/capabilities", "/approvals", "/agents", "/servmon", "/users", "/hub-settings"]);
 
 export function isSharedBoard(path: string): boolean {
   return sharedBoards.has("/" + path.split("/")[1].toLowerCase());
 }
 
 export function canSee(b: BoardEntry, v: Visibility): boolean {
+  if (v.personal && (b.to === "/store" || b.to === "/tools")) return true;
   if (v.personal && isSharedBoard(b.to)) return false;
   return v.isAdmin || !b.admin || (!!b.key && v.permissions.includes(b.key));
 }
@@ -243,7 +243,7 @@ export function toolSections(v: Visibility): NavSection[] {
       title,
       items: READY.filter(
         (b) => (b.group === "tools" || b.group === "admin") && b.toolSection === title && canSee(b, v),
-      ),
+      ).map((b) => v.personal && b.to === "/store" ? { ...b, desc: "广告、利润、库存、促销" } : b),
     }))
     .filter((s) => s.items.length > 0);
 }

@@ -6,6 +6,7 @@
 // 跨设备、进「我的工具」分组）；这里钉的是**板块**。两者共用侧栏的同一片区域
 // 但来源不同，别把它们并成一个 —— 上一版就是因为名字像而差点混用。
 
+import { accountLocal } from "./accountStorage";
 const PIN_KEY = "seller-os.pinned-boards";
 const RECENT_KEY = "seller-os.recent-boards";
 const RECENT_MAX = 8;
@@ -15,7 +16,7 @@ export const BOARD_PREFS_EVENT = "seller-os:board-prefs-changed";
 
 function read(key: string): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(key) || "[]");
+    const raw = JSON.parse(accountLocal.getItem(key) || "[]");
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
   } catch {
     return [];   // 隐私模式 / 脏数据：当作空，不要让侧栏挂掉
@@ -23,7 +24,7 @@ function read(key: string): string[] {
 }
 
 function write(key: string, list: string[]): void {
-  try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* ignore */ }
+  try { accountLocal.setItem(key, JSON.stringify(list)); } catch { /* ignore */ }
   try { window.dispatchEvent(new Event(BOARD_PREFS_EVENT)); } catch { /* ignore */ }
 }
 

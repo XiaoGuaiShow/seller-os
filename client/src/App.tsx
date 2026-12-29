@@ -164,7 +164,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   if (state === "setup" && setupChecks) return <Setup checks={setupChecks} />;
   return (
     <AuthCtx.Provider value={auth}>
-      <AutoFixProvider>{children}</AutoFixProvider>
+      {auth.role === "admin" ? <AutoFixProvider>{children}</AutoFixProvider> : children}
     </AuthCtx.Provider>
   );
 }
