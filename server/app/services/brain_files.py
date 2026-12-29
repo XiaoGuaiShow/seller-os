@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 from pathlib import Path
@@ -135,6 +136,32 @@ def list_files() -> dict[str, Any]:
         })
     from app.core.security import workspace_id
     return {"root": "" if workspace_id() else str(root), "files": files, "total": len(files)}
+
+
+def check_personal_files() -> dict[str, Any]:
+    """只检查本人可读的 Markdown，不写回文件或索引。"""
+    from app.core.security import workspace_id
+
+    if workspace_id() is None:
+        raise BrainFilesError("仅个人知识库可检查")
+    first: dict[bytes, str] = {}
+    issues = []
+    files = list_files()["files"]
+    for entry in files:
+        path = entry["path"]
+        try:
+            text = read_file(path)["content"].strip()
+        except (OSError, BrainFilesError):
+            issues.append({"path": path, "reason": "无法检查"})
+            continue
+        if not text:
+            issues.append({"path": path, "reason": "空白文件"})
+            continue
+        digest = hashlib.sha256(text.encode("utf-8")).digest()
+        other = first.setdefault(digest, path)
+        if other != path:
+            issues.append({"path": path, "reason": "内容重复", "other": other})
+    return {"total": len(files), "issues": issues}
 
 
 def search(query: str, mode: str = "search", limit: int = 12) -> dict[str, Any]:

@@ -226,8 +226,8 @@ def _schedule_runs(principal: str, is_admin: bool) -> List[Dict[str, Any]]:
                 "body": (v["headline"] if failed else f"{v['count']} 条" + (f"，{v['new']} 条是新的" if v["new"] else "") if v["count"] else "")[:160],
                 "ts": _ms(finished),
                 # 模板建的任务在自动化页是一个环节，自己建的在「自定义任务」那条线
-                "link": "/automation?step=" + (_TEMPLATE_STEPS.get(task.get("name") or "")
-                                               or f"task:{task['id']}"),
+                "link": "/automation" if principal.startswith("tradeos:") else "/automation?step=" + (
+                    _TEMPLATE_STEPS.get(task.get("name") or "") or f"task:{task['id']}"),
             })
     return out
 

@@ -26,6 +26,8 @@ const HubSettings = lazyRetry(() => import("./pages/workbench/HubSettings"));
 const Users = lazyRetry(() => import("./pages/workbench/Users"));
 const ImageTranslate = lazyRetry(() => import("./pages/workbench/ImageTranslate"));
 const LingXingRedirect = lazyRetry(() => import("./pages/workbench/LingXingRedirect"));
+const PersonalConsole = lazyRetry(() => import("./pages/workbench/PersonalConsole"));
+const Schedules = lazyRetry(() => import("./pages/workbench/Schedules"));
 const Console = lazyRetry(() => import("./pages/workbench/Console"));
 const Capabilities = lazyRetry(() => import("./pages/workbench/Capabilities"));
 const Approvals = lazyRetry(() => import("./pages/workbench/Approvals"));
@@ -185,6 +187,14 @@ function SkillHubRedirect() {
 }
 
 /** `/skill/...` → 能力市场「技能 → 管理」。browse 的 ?name= 原样带过去。 */
+function ConsoleRoute() {
+  return useAuth().personal ? <PersonalConsole /> : <Console />;
+}
+
+function AutomationRoute() {
+  return useAuth().personal ? <Schedules /> : <Automation />;
+}
+
 function SchedulesRedirect() {
   const { search } = useLocation();
   const task = new URLSearchParams(search).get("task");
@@ -229,14 +239,14 @@ export default function App() {
             }
           >
             <Route index element={<Navigate to="/console" replace />} />
-            <Route path="console" element={<Console />} />
+            <Route path="console" element={<ConsoleRoute />} />
             <Route path="capabilities" element={<Capabilities />} />
             <Route path="approvals" element={<Approvals />} />
             {/* 社区市场已并入「能力市场」的第一个 tab。这条老路径保留，
                 指过去即可 —— 已经发出去的链接不该 404。 */}
             <Route path="community-market"
                    element={<Navigate to="/capabilities?tab=community" replace />} />
-            <Route path="automation" element={<Automation />} />
+            <Route path="automation" element={<AutomationRoute />} />
             {/* 「定时任务」升级成了「自动化」。老链接（收件箱里的、书签里的）带着 ?task= 过来，
                 落到对应的环节上。 */}
             <Route path="schedules" element={<SchedulesRedirect />} />

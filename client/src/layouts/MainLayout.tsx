@@ -273,7 +273,7 @@ export default function MainLayout() {
   useEffect(() => {
     const p = location.pathname;
     if (!hasTour(p)) { setTourOn(false); return; }
-    if (p !== "/console") { setTourOn(false); return; }
+    if (personal || p !== "/console") { setTourOn(false); return; }
     let seen = false;
     try { seen = localStorage.getItem("seller-os-tour:" + p) === "1"; } catch { /* ignore */ }
     if (seen) return;
@@ -282,7 +282,7 @@ export default function MainLayout() {
       try { localStorage.setItem("seller-os-tour:" + p, "1"); } catch { /* ignore */ }
     }, 700); // let the board render first
     return () => clearTimeout(t);
-  }, [location.pathname]);
+  }, [location.pathname, personal]);
 
   const toggleSidebar = () => {
     const next = !collapsed;
@@ -341,8 +341,8 @@ export default function MainLayout() {
 
   const [lastConsoleSession, setLastConsoleSession] = useState("");
   useEffect(() => {
-    if (location.pathname === "/console") setLastConsoleSession(activeSessionId);
-  }, [location.pathname, activeSessionId]);
+    if (!personal && location.pathname === "/console") setLastConsoleSession(activeSessionId);
+  }, [location.pathname, activeSessionId, personal]);
 
   const renderNavItem = (b: BoardEntry) => (
     <NavLink
@@ -537,7 +537,7 @@ export default function MainLayout() {
                     style={{ marginRight: 4, display: "inline-flex", alignItems: "center", justifyContent: "center" }} aria-label="打开侧边栏"><Icon name="menu" size={20} /></button>
           </div>
         )}
-        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "")}>
+        <div className={"content" + (!personal && isFullPage(location.pathname) ? " content-fullpage" : "")}>
           {/* Persistent boards (agents) are always mounted after their
               first visit but hidden when not active, so their WebSocket and
               session state survive board switches.

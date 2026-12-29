@@ -8,6 +8,7 @@
  * 是绝对不该有的东西。
  */
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../../App";
 import { ToastProvider, useToast } from "../../components/toast";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { MarkdownReport } from "../../lib/reportFormat";
@@ -27,7 +28,7 @@ import { ivyeaSkills, type IvyeaSkillInfo } from "../../api/ivyeaAgentAdmin";
 import { errText } from "../../lib/errText";
 import Icon from "../../components/Icon";
 import {
-  Button, Card, EmptyState, Notice, Pill, Select, Skeleton, Switch,
+  Button, Card, EmptyState, Notice, PageHeader, Pill, Select, Skeleton, Switch,
 } from "../../components/ds";
 
 const BLANK = { name: "", cron: "0 9 * * *", prompt: "", skill: "", enabled: true };
@@ -42,6 +43,8 @@ function fmt(ts: number): string {
 function StatusPill({ status }: { status: string }) {
   if (status === "done") return <Pill tone="good" dot>成功</Pill>;
   if (status === "error") return <Pill tone="bad" dot>失败</Pill>;
+  if (status === "stopped") return <Pill tone="warn">已停止</Pill>;
+  if (status === "skipped") return <Pill tone="warn">已跳过</Pill>;
   if (status === "running") return <Pill tone="warn" dot>运行中</Pill>;
   return <Pill>{status}</Pill>;
 }
@@ -69,14 +72,14 @@ function RunHistory({ taskId }: { taskId: string }) {
             <span className="schx-run-time dsx-num">{fmt(r.started)}</span>
             <Pill>{r.trigger === "manual" ? "手动" : "定时"}</Pill>
             <span className="schx-run-sum">
-              {r.status === "error" ? r.error.slice(0, 80) : (r.output || "").replace(/[#*>`]/g, "").slice(0, 80)}
+              {(r.error || r.output || "").replace(/[#*>`]/g, "").slice(0, 80)}
             </span>
             <Icon name={openRun === r.id ? "chev-up" : "chev-down"} size={14} />
           </button>
           {openRun === r.id && (
             <div className="schx-run-body">
-              {r.status === "error"
-                ? <Notice tone="bad">{r.error}</Notice>
+              {r.error
+                ? <Notice tone={r.status === "error" ? "bad" : "warn"}>{r.error}</Notice>
                 : <MarkdownReport text={r.output || "（无输出）"} />}
             </div>
           )}
@@ -94,6 +97,7 @@ function TaskForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
+  const { personal } = useAuth();
   const notify = useToast();
   const [form, setForm] = useState(() => initial
     ? { name: initial.name, cron: initial.cron, prompt: initial.prompt,
@@ -119,8 +123,10 @@ function TaskForm({
     }
     setSaving(true);
     try {
-      if (initial) await patchSchedule(initial.id, form);
-      else await createSchedule(form);
+      const { name, cron, prompt, enabled } = form;
+      const payload = personal ? { name, cron, prompt, enabled } : form;
+      if (initial) await patchSchedule(initial.id, payload);
+      else await createSchedule(payload);
       notify("success", initial ? "已保存" : "定时任务已创建");
       onSaved();
     } catch (e: any) {
@@ -134,14 +140,15 @@ function TaskForm({
     <div className="schx-form">
       <label className="schx-field">
         <span>任务名</span>
-        <input className="dsx-input" placeholder="例：每日广告巡检"
+        <input className="dsx-input" placeholder={personal ? "每周上新检查清单" : "例：每日广告巡检"}
                value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       </label>
 
       <label className="schx-field">
         <span>让 Agent 做什么</span>
         <textarea className="dsx-input schx-prompt" rows={4}
-                  placeholder="像跟人交代一样写，例：拉最近 7 天的广告数据，找出高花费零转化的搜索词，给出否词建议。"
+                  placeholder={personal ? "请为本周的新品上架拟一份核对清单，包含文案、主图和包装。" :
+                    "像跟人交代一样写，例：拉最近 7 天的广告数据，找出高花费零转化的搜索词，给出否词建议。"}
                   value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
       </label>
 
@@ -166,11 +173,11 @@ function TaskForm({
       </div>
 
       <div className="schx-row">
-        <label className="schx-field">
+        {!personal && <label className="schx-field">
           <span>用哪个技能</span>
           <Select<string> value={form.skill} onChange={(v) => setForm({ ...form, skill: v })}
             options={[{ value: "", label: "自动选" }, ...skills.map((x) => ({ value: x.id, label: x.title || x.id }))]} />
-        </label>
+        </label>}
         <label className="schx-switch">
           <Switch checked={form.enabled} onChange={(v) => setForm({ ...form, enabled: v })} />
           <span>保存后立刻启用</span>
@@ -191,6 +198,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
   exclude?: string[];
   onChanged?: () => void;
 } = {}) {
+  const { personal } = useAuth();
   const notify = useToast();
   const confirm = useConfirm();
   const [tasks, setTasks] = useState<ScheduleTask[] | null>(null);
@@ -218,8 +226,9 @@ function SchedulesInner({ exclude = [], onChanged }: {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
+    if (personal) return;
     ivyeaSkills().then((d) => setSkills(d.skills || [])).catch(() => void 0);
-  }, []);
+  }, [personal]);
 
   const toggle = async (t: ScheduleTask) => {
     try {
@@ -243,11 +252,12 @@ function SchedulesInner({ exclude = [], onChanged }: {
 
   const runNow = async (t: ScheduleTask) => {
     setRunning(t.id);
+    if (expanded === t.id) setExpanded("");
     notify("info", `「${t.name}」已开始跑，完成后会出现在运行历史里。`);
     try {
       const run = await runScheduleNow(t.id);
-      notify(run.status === "error" ? "error" : "success",
-             run.status === "error" ? `执行失败：${run.error.slice(0, 60)}` : "执行完成");
+      if (run.status === "done") notify("success", "执行完成");
+      else notify(run.status === "error" ? "error" : "warn", run.error || run.output || "本次未完成，请查看运行历史");
       setExpanded(t.id);
       await load();
     } catch (e: any) {
@@ -259,22 +269,23 @@ function SchedulesInner({ exclude = [], onChanged }: {
 
   return (
     <div className="schx dsx-enter schx-embedded">
-      <div className="schx-embed-bar">
-        <span>后台运行永远只读，改动会列成按钮等你点。{tz && `按服务器时区 ${tz} 触发。`}</span>
+      {personal && <PageHeader title="定时任务" />}
+      <div className={personal ? "schx-form-foot" : "schx-embed-bar"}>
+        <span>{personal ? "按填写的指令生成文本，不读取店铺或调用工具。每次执行会使用模型额度。" : "后台运行永远只读，改动会列成按钮等你点。"}{tz && `按服务器时区 ${tz} 触发。`}</span>
         {editing !== "new" && <Button kind="primary" size="sm" icon="plus" onClick={() => setEditing("new")}>新建任务</Button>}
       </div>
 
       {editing === "new" && (
-        <Card title="新建定时任务" desc="跑完的结果进收件箱">
+        <Card title="新建定时任务" desc={personal ? "执行结果可在任务历史中查看" : "跑完的结果进收件箱"}>
           <TaskForm skills={skills} onCancel={() => setEditing("")}
                     onSaved={() => { setEditing(""); void load(); }} />
         </Card>
       )}
 
-      <Card flush title="已有的" desc={tasks && tasks.length ? `${tasks.filter((t) => t.enabled).length} 个在跑，共 ${tasks.length} 个` : undefined}>
+      <Card flush title={personal ? "我的任务" : "已有的"} desc={tasks && tasks.length ? `${tasks.filter((t) => t.enabled).length} 个在跑，共 ${tasks.length} 个` : undefined}>
         {tasks === null ? <div className="bi-pad"><Skeleton rows={3} /></div>
           : tasks.length === 0 ? (
-            <EmptyState icon="schedule" title="还没有" desc="比如「每天早上看看我的五个竞品有没有降价」。点右上角「新建任务」。" />
+            <EmptyState icon="schedule" title="还没有定时任务" desc={personal ? "可以定时生成上新核对清单或例会提纲。" : "比如「每天早上看看我的五个竞品有没有降价」。点右上角「新建任务」。"} />
           ) : (
             <ul className="schx-list">
               {tasks.map((t) => (
@@ -294,7 +305,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
                       <span className="dsx-num">{fmt(t.last_run)}</span>
                     </div>
                     <div className="schx-item-act">
-                      <Button size="sm" icon="send" disabled={running === t.id} onClick={() => void runNow(t)}>
+                      <Button size="sm" icon="send" disabled={!!running} onClick={() => void runNow(t)}>
                         {running === t.id ? "运行中…" : "立即运行"}
                       </Button>
                       <Button size="sm" kind="ghost" onClick={() => setExpanded(expanded === t.id ? "" : t.id)}>

@@ -735,8 +735,8 @@ app.include_router(ivyea_agent.bridge_router, prefix="/api/ivyea-agent-bridge", 
 app.include_router(deep_analysis_router.router, prefix="/api/deep-analysis", tags=["deep-analysis"], dependencies=[Depends(require_module("tools"))])
 app.include_router(selection_router.router, prefix="/api/selection", tags=["selection"], dependencies=[Depends(require_module("tools"))])
 app.include_router(skill_tools_router.router, prefix="/api/skill-tools", tags=["skill-tools"], dependencies=[Depends(require_module("tools"))])
-# 定时任务：与任务台同属 agents 模块授权（本质是"让 Agent 到点自己跑一轮"）。
-app.include_router(schedules_router.router, prefix="/api", tags=["schedules"], dependencies=[Depends(require_module("agents"))])
+# 定时任务路由区分个人纯文本计划和原 agents 权限，不给个人账号开放共享自动化。
+app.include_router(schedules_router.router, prefix="/api", tags=["schedules"])
 # --- Admin-only: config / other users / infra (never grantable) ---
 app.include_router(hub_settings_router.router, prefix="/api", tags=["settings"], dependencies=_ADMIN)
 app.include_router(global_agent_router.router, prefix="/api", tags=["settings"], dependencies=_ADMIN)

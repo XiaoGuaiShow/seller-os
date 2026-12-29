@@ -32,6 +32,31 @@ def cfg() -> Dict[str, str]:
             "base_url": str(c.get("image_base_url") or "").strip().rstrip("/")}
 
 
+_PERSONAL_BASE = "https://api.apimart.ai/v1"
+
+
+def personal_status() -> dict:
+    if security.workspace_id() is None:
+        raise ServiceError(403, "仅个人账号可以操作")
+    target = cfg()
+    return {"image_ready": bool(target.get("api_key") and target.get("base_url")),
+            "image_model": target["model"] if target.get("base_url") == _PERSONAL_BASE else "",
+            "image_endpoint": _PERSONAL_BASE}
+
+
+def set_personal_connection(key: str, model: str, *, disconnect: bool = False) -> dict:
+    if security.workspace_id() is None:
+        raise ServiceError(403, "仅个人账号可以操作")
+    if not disconnect:
+        if not re.fullmatch(r"[!-~]{1,512}", key):
+            raise ServiceError(400, "请填写有效的生图密钥")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,119}", model):
+            raise ServiceError(400, "请核对模型名称")
+    _hs.save({"image_source": "api", "image_base_url": "" if disconnect else _PERSONAL_BASE,
+              "image_api_key": "" if disconnect else key, "image_model": "" if disconnect else model})
+    return personal_status()
+
+
 def is_local(target: dict) -> bool:
     return target.get("source") == "local"
 

@@ -11,6 +11,8 @@ import KnowledgeGovernancePanel from "./KnowledgeGovernance";
 import MemoryPanel from "./MemoryPanel";
 import {
   brainChatStatus,
+  checkPersonalFiles,
+  type FileChecks,
   brainFileRead,
   brainFileWrite,
   brainFileDelete,
@@ -33,7 +35,7 @@ import {
 } from "../../api/client";
 import { errText } from "../../lib/errText";
 
-type Tab = "company" | "governance" | "upload" | "search" | "pages" | "templates" | "settings" | "memory";
+type Tab = "checks" | "company" | "governance" | "upload" | "search" | "pages" | "templates" | "settings" | "memory";
 
 // 按**来这一页要干什么**排，不按功能清单排：
 //   搜索 = 找一条知识（最高频，多数人来就是为了这个）
@@ -101,7 +103,29 @@ function safePathFromSlug(slug: string): string {
   return s.endsWith(".md") ? s : `${s}.md`;
 }
 
-const ALL_TABS = PRIMARY_TABS;
+const CHECKS_TAB = { key: "checks" as const, label: "资料检查" };
+const ALL_TABS = [...PRIMARY_TABS, CHECKS_TAB];
+
+function FileReview({ open }: { open: (path: string) => void }) {
+  const [data, setData] = useState<FileChecks>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    checkPersonalFiles().then(d => { if (active) setData(d); })
+      .catch(e => { if (active) setError(errText(e, "检查失败")); });
+    return () => { active = false; };
+  }, []);
+  if (error) return <Notice tone="bad">{error}</Notice>;
+  if (!data) return <p>正在检查个人资料…</p>;
+  return <Card title={`已检查 ${data.total} 个文件`} desc="检查空白文件和内容完全相同的文件，忽略首尾空白。">
+    {!data.issues.length && <p>未发现空白或重复的文件。</p>}
+    {data.issues.map(i => <div className="schx-row" key={i.path}>
+      <Pill>{i.reason}</Pill>
+      <Button kind="ghost" onClick={() => open(i.path)}>{i.path}</Button>
+      {i.other && <Button kind="ghost" onClick={() => open(i.other!)}>对照 {i.other}</Button>}
+    </div>)}
+  </Card>;
+}
 
 function getInitialTab(): Tab {
   const p = new URLSearchParams(window.location.search);
@@ -113,7 +137,7 @@ export default function Brain() {
   const confirm = useConfirm();
   const location = useLocation();
   const { personal } = useAuth();
-  const tabs = personal ? PRIMARY_TABS.filter(({ key }) => ["search", "pages", "upload"].includes(key)) : PRIMARY_TABS;
+  const tabs = personal ? ALL_TABS.filter(({ key }) => ["search", "pages", "upload", "checks"].includes(key)) : PRIMARY_TABS;
   const [requestedTab, setTabState] = useState<Tab>(getInitialTab);
   const tab = tabs.some(({ key }) => key === requestedTab) ? requestedTab : "search";
 
@@ -386,6 +410,7 @@ export default function Brain() {
       )}
       {flash && tab !== "governance" && <div className="brx-gap"><MiniAlert kind="ok"><span className="brx-pre">{flash}</span></MiniAlert></div>}
 
+      {personal && tab === "checks" && <FileReview key={companyRefresh} open={openFile} />}
       {tab === "company" && <CompanyKnowledge key={companyRefresh} open={openFile} synced={() => {
         setResults([]);
         setRawResult("");

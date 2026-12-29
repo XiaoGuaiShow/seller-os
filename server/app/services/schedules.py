@@ -208,14 +208,32 @@ def _row(r: sqlite3.Row) -> dict[str, Any]:
     return d
 
 
+# 历史任务 ID 是 12 位十六进制。新计划由服务器标记，名称、技能和提示词均不能变更执行方式。
+_TEXT_PREFIX = "text-"
+
+
+def _personal_text(task: dict[str, Any]) -> bool:
+    return (task["id"].startswith(_TEXT_PREFIX) and task["principal"].startswith("tradeos:")
+            and task["role"] == "user" and not task["skill"] and not task["workspace"])
+
+
+def task_visible(task: dict[str, Any], principal: str, is_admin: bool) -> bool:
+    """统一账号的历史任务可能使用共享引擎，不能以个人计划的方式查看、修改或运行。"""
+    if principal.startswith("tradeos:"):
+        return not is_admin and task["principal"] == principal and _personal_text(task)
+    if task["principal"].startswith("tradeos:") or task["id"].startswith(_TEXT_PREFIX):
+        return False
+    return is_admin or task["principal"] == principal
+
+
 def list_tasks(principal: str, is_admin: bool) -> list[dict[str, Any]]:
-    sql = "SELECT * FROM scheduled_tasks"
-    args: list[Any] = []
-    if not is_admin:
-        sql += " WHERE principal = ?"
-        args.append(principal or "")
+    where = "principal NOT GLOB 'tradeos:*'" if is_admin else "principal = ?"
     with _conn() as conn:
-        return [_row(r) for r in conn.execute(sql + " ORDER BY created DESC", args).fetchall()]
+        rows = conn.execute(
+            f"SELECT * FROM scheduled_tasks WHERE {where} ORDER BY created DESC",
+            () if is_admin else (principal,),
+        ).fetchall()
+    return [_row(r) for r in rows if task_visible(r, principal, is_admin)]
 
 
 def get_task(task_id: str) -> dict[str, Any] | None:
@@ -225,7 +243,8 @@ def get_task(task_id: str) -> dict[str, Any] | None:
 
 
 def create_task(*, name: str, cron: str, prompt: str, principal: str, role: str,
-                skill: str = "", workspace: str = "", enabled: bool = True) -> dict[str, Any]:
+                skill: str = "", workspace: str = "", enabled: bool = True,
+                personal_text: bool = False) -> dict[str, Any]:
     name = (name or "").strip()[:120]
     prompt = (prompt or "").strip()
     if not name:
@@ -235,6 +254,10 @@ def create_task(*, name: str, cron: str, prompt: str, principal: str, role: str,
     next_run = next_fire(cron) if enabled else 0.0       # cron 非法会在这里抛
     now = time.time()
     task_id = uuid.uuid4().hex[:12]
+    if personal_text:
+        if not principal.startswith("tradeos:") or role != "user" or skill or workspace:
+            raise ValueError("个人计划仅支持纯文本，不能指定共享技能或工作目录")
+        task_id = _TEXT_PREFIX + task_id
     with _conn() as conn:
         conn.execute(
             "INSERT INTO scheduled_tasks (id, name, cron, prompt, skill, workspace, enabled,"
@@ -251,6 +274,11 @@ def update_task(task_id: str, **fields: Any) -> dict[str, Any] | None:
     if not task:
         return None
     merged = {**task, **{k: v for k, v in fields.items() if v is not None}}
+    if task_id.startswith(_TEXT_PREFIX):
+        if not _personal_text(merged):
+            raise ValueError("个人计划仅支持纯文本，不能指定共享技能或工作目录")
+        if not merged["name"].strip() or not merged["prompt"].strip():
+            raise ValueError("任务名和任务内容不能为空")
     cron = str(merged.get("cron") or "")
     enabled = bool(merged.get("enabled"))
     # 改了 cron 或重新启用都要重算下次触发；停用则清零，免得留个过期时间误导人。
@@ -541,7 +569,7 @@ def _check_linked_owner(task: dict[str, Any], who: dict[str, Any]) -> str:
     if not principal.startswith("tradeos:"):
         return ""
     uid = who.get("id")
-    if type(uid) is not int or principal != f"tradeos:{uid}" or who["role"] != "user":
+    if type(uid) is not int or uid <= 0 or principal != f"tradeos:{uid}" or who["role"] != "user":
         return "SellerOS 账号已停用或关联无效，已跳过本次任务"
     try:
         subject = users.linked_subject(uid, settings.tradeos_issuer)
@@ -550,6 +578,40 @@ def _check_linked_owner(task: dict[str, Any], who: dict[str, Any]) -> str:
     except (ServiceError, sqlite3.Error):
         return "无法核验统一账号，已跳过本次任务"
     return "统一账号已停用或关联无效，已跳过本次任务"
+
+
+def _run_personal_text(task: dict[str, Any], who: dict[str, Any], trigger: str) -> dict[str, Any]:
+    """只调用个人无工具文本通道。完全绕开共享自动化引擎、会话、知识与通知。"""
+    from app.core.security import current_user
+    from app.services import ai_synthesis_service as ai
+
+    task_id = task["id"]
+    slot = _enter(task_id)
+    token = current_user.set({**who, "personal_workspace": True, "permissions": []})
+    model_token = ai.preferred_agent.set("")
+    try:
+        # 远程核验期间可能已编辑、停用或删除计划。不能用调度循环中的旧快照执行。
+        fresh = get_task(task_id)
+        if not fresh or not task_visible(fresh, who["email"], False):
+            return {"status": "stopped", "error": "个人计划已删除或归属变更"}
+        run_id = slot["run_id"] = _start_run(task_id, trigger)
+        if fresh["updated"] != task["updated"] or (trigger == "scheduled" and not fresh["enabled"]):
+            _finish_run(run_id, task_id, status="stopped", error="计划已变更，跳过本次执行")
+        else:
+            try:
+                text = _on_main_loop(ai.generate_text(fresh["prompt"], inject_retrieval=False), slot)
+            except (Exception, asyncio.CancelledError):
+                # 服务商异常可能包含内部地址或请求正文，不回显原始内容。
+                _finish_run(run_id, task_id, status="error", error="文本生成失败，请稍后重试")
+            else:
+                _finish_run(run_id, task_id, status="done", output=text)
+            with _conn() as conn:
+                conn.execute("UPDATE scheduled_tasks SET last_run = ? WHERE id = ?", (time.time(), task_id))
+        return get_run(run_id) or {"id": run_id, "status": "stopped", "error": "个人计划已删除"}
+    finally:
+        ai.preferred_agent.reset(model_token)
+        current_user.reset(token)
+        _leave(task_id)
 
 
 def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any]:
@@ -565,8 +627,9 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
 
     who = _task_principal(task)
     denied = _check_linked_owner(task, who)
-    if not denied and (task.get("principal") or "").startswith("tradeos:"):
-        # 历史计划不会经过网页模块授权，不能带着个人身份调用共享工具和记忆。
+    if not denied and ((task.get("principal") or "").startswith("tradeos:") or task["id"].startswith(_TEXT_PREFIX)):
+        if _personal_text(task):
+            return _run_personal_text(task, who, trigger)
         denied = "个人工作区暂不支持共享自动化，已跳过本次任务"
     if denied:
         run_id = _start_run(task["id"], trigger)
@@ -767,17 +830,18 @@ async def scheduler_loop() -> None:
                 # 先把下次时间排掉再执行：任务本身可能跑好几分钟，
                 # 期间不该因为 next_run 还停在过去而被重复捞起来。
                 reschedule(task["id"], task["cron"])
+                label = "个人计划" if task["principal"].startswith("tradeos:") else task["name"]
                 if paused:
                     # **照常排下一次**，只是这一次不跑 —— 预算是按月重置的，
                     # 把调度停死会让下个月也起不来。
-                    logger.warning("本月 AI 花费已超预算，跳过定时任务：%s", task["name"])
+                    logger.warning("本月 AI 花费已超预算，跳过定时任务：%s", label)
                     _skip_run(task["id"], "本月 AI 花费已超预算，自动任务已暂停（手动执行不受影响）")
                     continue
-                logger.info("scheduled task firing: %s", task["name"])
+                logger.info("scheduled task firing: %s", label)
                 try:
                     await asyncio.to_thread(run_task_now, task, "scheduled")
                 except AlreadyRunning:
-                    logger.info("任务还在跑，跳过这次：%s", task["name"])
+                    logger.info("任务还在跑，跳过这次：%s", label)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001

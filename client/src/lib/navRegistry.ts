@@ -211,8 +211,7 @@ export function isFullPage(pathname: string): boolean {
 export type Visibility = { isAdmin: boolean; permissions: string[]; personal?: boolean };
 
 // 未提供账号范围的主机操作不在统一登录工作区挂载，保留本地账号原有入口。
-const sharedBoards = new Set(["/console", "/capabilities", "/approvals", "/automation", "/agents",
-  "/schedules", "/tools", "/servmon", "/store", "/users", "/hub-settings"]);
+const sharedBoards = new Set(["/capabilities", "/approvals", "/agents", "/tools", "/servmon", "/store", "/users", "/hub-settings"]);
 
 export function isSharedBoard(path: string): boolean {
   return sharedBoards.has("/" + path.split("/")[1].toLowerCase());
@@ -228,7 +227,13 @@ export type NavSection = { title: string; items: BoardEntry[] };
 /** 侧边栏的一级项（任务台 / 能力市场 / 收件箱 / 待审批 / 自动化）。 */
 export function primaryItems(v: Visibility): BoardEntry[] {
   const groups: NavGroup[] = ["console", "capability", "automation"];
-  return READY.filter((b) => groups.includes(b.group) && canSee(b, v));
+  const items = READY.filter((b) => groups.includes(b.group) && canSee(b, v));
+  if (!v.personal) return items;
+  return items.map((b) => {
+    if (b.to === "/console") return { ...b, label: "我的对话" };
+    if (b.to === "/automation") return { ...b, label: "定时任务" };
+    return b;
+  });
 }
 
 export function toolSections(v: Visibility): NavSection[] {

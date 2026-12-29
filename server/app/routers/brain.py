@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import StreamingResponse
 
 from app.routers._sse import encode as sse_encode
-from app.core.security import require_user, require_user_info
+from app.core.security import require_personal_workspace, require_user, require_user_info
+from app.services import brain_files
 from app.services import brain_chat_service as bc
 from app.services.brain_front import (
     SearchBody,
@@ -31,7 +32,7 @@ def _check_workspace(request: Request) -> None:
 
     # 根据已匹配的处理函数检查。新增企业同步、治理等入口默认不对个人开放。
     if workspace_id() is not None and request.scope["endpoint"] not in {
-        overview, stats, search, get_page, get_page_post, list_files, read_file,
+        overview, stats, search, get_page, get_page_post, list_files, read_file, file_checks,
         write_file, delete_file, upload_knowledge, uploads, ingest_text, chat_status,
         chat_sessions, chat_session_create, chat_session_get, chat_session_update,
         chat_message_send, chat_message_stream, chat_message_delete,
@@ -93,6 +94,11 @@ def get_page_post(body: PageBody) -> dict[str, Any]:
 @router.get("/files")
 def list_files() -> dict[str, Any]:
     return _svc.list_files()
+
+
+@router.get("/file-checks", dependencies=[Depends(require_personal_workspace)])
+def file_checks() -> dict[str, Any]:
+    return _handle(brain_files.check_personal_files)
 
 
 @router.get("/file")

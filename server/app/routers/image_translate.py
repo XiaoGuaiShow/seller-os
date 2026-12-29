@@ -20,7 +20,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
-from app.core.security import require_user
+from pydantic import BaseModel, SecretStr
+
+from app.core.security import require_personal_workspace, require_user
+from app.services import image_model
 from app.services.image_translate import (
     FolderReq,
     MoveReq,
@@ -37,6 +40,22 @@ router = APIRouter()
 def list_langs(_u: str = Depends(require_user)):
     """Available target languages/marketplaces for the picker."""
     return _svc.list_langs()
+
+
+class PersonalImageConnection(BaseModel):
+    model_config = {"extra": "forbid"}
+    api_key: SecretStr
+    model: str
+
+
+@router.put("/connection", dependencies=[Depends(require_personal_workspace)])
+def set_connection(body: PersonalImageConnection) -> dict:
+    return image_model.set_personal_connection(body.api_key.get_secret_value().strip(), body.model.strip())
+
+
+@router.delete("/connection", dependencies=[Depends(require_personal_workspace)])
+def disconnect() -> dict:
+    return image_model.set_personal_connection("", "", disconnect=True)
 
 
 @router.get("/workspace")
