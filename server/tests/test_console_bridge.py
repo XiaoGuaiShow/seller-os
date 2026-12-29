@@ -285,7 +285,7 @@ def test_external_chat_sse_roundtrip(monkeypatch, tmp_path):
         {"kind": "text", "text": "你好"}, {"kind": "done", "text": "你好"},
     ]))
     response = ivyea_agent.chat_stream(
-        ivyea_agent.ChatBody(message="问候"), Request({"type": "http"}), ALICE["email"],
+        ivyea_agent.ChatBody(message="问候"), Request({"type": "http"}), info=ALICE,
     )
     assert response.media_type == "text/event-stream"
     assert response.headers["x-accel-buffering"] == "no"

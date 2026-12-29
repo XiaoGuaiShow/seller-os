@@ -5,12 +5,13 @@
  * 下次进任务台再试。从 Console.tsx 拆出（2026-12-09）。
  */
 import { useEffect } from "react";
+import { canImportLegacy } from "../../../lib/accountStorage";
 import { consoleSessionImport, notifyConsoleSessionsChanged } from "../../../api/consoleSessions";
 import { LEGACY_ASSISTANT_KEY, LEGACY_IMPORTED_KEY } from "../consoleModel";
 
 export function useLegacyAssistantImport() {
   useEffect(() => {
-    if (localStorage.getItem(LEGACY_IMPORTED_KEY)) return;
+    if (!canImportLegacy() || localStorage.getItem(LEGACY_IMPORTED_KEY)) return;
     let legacy: any[] = [];
     try {
       const raw = localStorage.getItem(LEGACY_ASSISTANT_KEY);

@@ -1,7 +1,6 @@
 """连接中心：GET /api/connections · POST /api/connections/{id}/check
 
-读状态对所有登录用户开放（自动化页的页头要显示这排状态点，只有名称、状态和一句
-摘要，不含任何密钥）；真去探测只给管理员 —— 深查会花模型调用费、占领星配额。
+普通账号仅查看连接状态。探测、上游响应、店铺数量和诊断记录由管理员查看。
 """
 from __future__ import annotations
 
@@ -9,15 +8,22 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.core.security import require_admin, require_user
+from app.core.security import require_admin, require_user_info
 from app.services import connections as conn
 
 router = APIRouter()
 
 
 @router.get("/connections")
-async def list_connections(_u: str = Depends(require_user)) -> Dict[str, Any]:
+async def list_connections(info: Dict[str, Any] = Depends(require_user_info)) -> Dict[str, Any]:
     snap = conn.snapshot()
+    if info.get("role") != "admin":
+        items = [
+            {"id": row["id"], "name": row["name"], "state": row["state"], "pitch": row["pitch"],
+             "summary": "", "detail": "", "kind": "", "kind_label": "", "next": "", "checked_at": 0}
+            for row in snap["items"]
+        ]
+        return {"items": items, "checking": []}
     # 不挡这次请求：过期的在后台浅查，前端看到 checking 里有谁就过几秒再拉一次。
     conn.start_background_refresh(snap["stale"])
     return {"items": snap["items"], "checking": conn.checking()}
@@ -26,7 +32,7 @@ async def list_connections(_u: str = Depends(require_user)) -> Dict[str, Any]:
 # ── 数据源健康（接口契约 / 金丝雀 / 运行时漂移，见 services/source_health.py、source_canary.py）──
 
 @router.get("/connections/source-health")
-async def source_health_status(_u: str = Depends(require_user)) -> Dict[str, Any]:
+async def source_health_status(_u: str = Depends(require_admin)) -> Dict[str, Any]:
     from app.services import source_health
     return source_health.status("sorftime")
 

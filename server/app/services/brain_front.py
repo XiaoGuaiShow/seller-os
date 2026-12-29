@@ -344,8 +344,8 @@ async def _ia_ingest_analyzed(text: str, analysis: dict[str, Any] | None = None)
 
 
 def _migration_marker_path():
-    from app.core.config import settings as ops_settings
-    return ops_settings.data_dir / "brain_chat_migrated.json"
+    from app.core.security import user_data_dir
+    return user_data_dir() / "brain_chat_migrated.json"
 
 
 def _load_migration_map() -> dict[str, str]:
@@ -364,6 +364,11 @@ def _save_migration_map(mapping: dict[str, str]) -> None:
     tmp = p.with_suffix(".json.tmp")
     tmp.write_text(_json.dumps(mapping, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p)
+
+
+def chat_owner(info: dict[str, Any]) -> str:
+    # The console index uses the business identity, including TradeOS identity keys.
+    return str(info.get("email") or info.get("id") or "")
 
 
 def _mirror_to_agent(session_id: str, principal: str) -> None:
@@ -392,7 +397,10 @@ def _mirror_to_agent(session_id: str, principal: str) -> None:
         if not messages:
             return
         mapping = _load_migration_map()
-        agent_id = mapping.get(session_id) or f"imp-brain-{session_id}"
+        from app.core.security import current_user
+        actor = current_user.get()
+        prefix = f"kb-u{actor['id']}" if actor and actor.get("role") == "user" else "imp-brain"
+        agent_id = mapping.get(session_id) or f"{prefix}-{session_id}"
         resp = ia.chat_import({"id": agent_id, "messages": messages})
         if not resp.get("ok"):
             return
@@ -743,7 +751,7 @@ async def ingest_url(body: IngestUrlBody) -> dict[str, Any]:
     return _handle(bc.ingest_pasted_text, body_text, body.import_after_save)
 
 
-def chat_migrate_to_agent() -> dict[str, Any]:
+def chat_migrate_to_agent(info: dict[str, Any]) -> dict[str, Any]:
     """One-time, idempotent migration of legacy brain_chat transcripts into the
     agent's native session store so the dock and workbench share one history.
     Safe to call repeatedly — already-migrated sessions are skipped via a marker."""
@@ -793,8 +801,10 @@ def chat_migrate_to_agent() -> dict[str, Any]:
         except Exception:  # noqa: BLE001 — agent hiccup, retry next run
             skipped += 1
             continue
-        if resp.get("ok") and resp.get("id"):
-            mapping[sid] = str(resp["id"])
+        agent_id = resp.get("id") or (resp.get("session") or {}).get("id")
+        if resp.get("ok") and agent_id:
+            mapping[sid] = str(agent_id)
+            console_sessions.register_session(str(agent_id), chat_owner(info), "", "brain")
             migrated += 1
         else:
             skipped += 1
@@ -805,7 +815,7 @@ def chat_migrate_to_agent() -> dict[str, Any]:
 
 def chat_message_send(session_id: str, body: ChatMessageBody, info: dict[str, Any]) -> dict[str, Any]:
     out = _handle(bc.send_message, session_id, body.content)
-    _mirror_to_agent(session_id, str(info.get("id") or ""))
+    _mirror_to_agent(session_id, chat_owner(info))
     return out
 
 

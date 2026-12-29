@@ -72,7 +72,7 @@ def test_stream_refuses_up_front_rather_than_dying_mid_stream(monkeypatch):
     monkeypatch.setattr(mod.svc, "ensure_available",
                         lambda: {"available": False, "error": "Connection refused"})
     with pytest.raises((HTTPException, ServiceError)) as exc:
-        mod.chat_stream(mod.ChatBody(message="hi"), request=None, user="alice@x.com")
+        mod.chat_stream(mod.ChatBody(message="hi"), request=None, info=ALICE)
     assert exc.value.status_code == 503
     assert "不可用" in str(exc.value.detail)
 

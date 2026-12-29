@@ -218,8 +218,9 @@ def test_history_paging_params_reach_the_daemon(monkeypatch):
     seen: list[tuple] = []
     monkeypatch.setattr(mod.svc, "chat_session",
                         lambda sid, turns, before: seen.append((sid, turns, before)) or {"ok": True})
-    mod.chat_session("s1", turns=8, before=None)
-    mod.chat_session("s1", turns=5, before=7)
+    admin = {"id": "admin", "role": "admin"}
+    mod.chat_session("s1", turns=8, before=None, info=admin)
+    mod.chat_session("s1", turns=5, before=7, info=admin)
     assert seen == [("s1", 8, None), ("s1", 5, 7)]
 
 

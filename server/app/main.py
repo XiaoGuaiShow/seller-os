@@ -510,7 +510,10 @@ async def _user_context(request: Request, call_next):
 
     token = session_token(request.cookies, settings.session_cookie_name)
     async with request_identity(token):
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith("/api/") and (token or request.url.path.startswith("/api/auth/")):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
 
 
 @app.middleware("http")

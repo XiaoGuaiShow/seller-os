@@ -1,3 +1,4 @@
+import { accountLocal } from "../../../lib/accountStorage";
 /**
  * 轮次跑着的时候用户又说的话（追加指令）。
  *
@@ -32,7 +33,7 @@ export function useFollowUpQueue(opts: {
   // 尚无 id 的首轮只在本输入框内排队，收到 id 后再写入对应的会话。
   const [queue, setQueue] = useState<QueuedFollowUp[]>(() => {
     if (!key) return [];
-    try { return mergeRestoredQueue([], JSON.parse(localStorage.getItem(key) || "[]"), uid); }
+    try { return mergeRestoredQueue([], JSON.parse(accountLocal.getItem(key) || "[]"), uid); }
     catch { return []; }
   });
 
@@ -78,8 +79,8 @@ export function useFollowUpQueue(opts: {
     try {
       // 已经被这一轮收下的（injected）属于那一轮，不进待发盘 —— 留着的话刷新之后会再发一遍。
       const keep = queue.filter((q) => q.state !== "injected");
-      if (keep.length) localStorage.setItem(key, JSON.stringify(keep));
-      else localStorage.removeItem(key);
+      if (keep.length) accountLocal.setItem(key, JSON.stringify(keep));
+      else accountLocal.removeItem(key);
     } catch { /* 存不下就退回内存态 */ }
   }, [queue, key]);
 

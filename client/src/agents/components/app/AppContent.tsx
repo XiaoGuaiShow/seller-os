@@ -1,3 +1,4 @@
+import { accountLocal, accountSession } from '../../../lib/accountStorage';
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -111,12 +112,12 @@ function AppContentInner() {
     handoffConsumedRef.current = true;
     let raw: string | null = null;
     try {
-      raw = sessionStorage.getItem('seller-os-agent-handoff');
+      raw = accountSession.getItem('seller-os-agent-handoff');
     } catch {
       return;
     }
     if (!raw) return;
-    sessionStorage.removeItem('seller-os-agent-handoff');
+    accountSession.removeItem('seller-os-agent-handoff');
     try {
       const payload = JSON.parse(raw) as {
         provider?: string;
@@ -127,14 +128,14 @@ function AppContentInner() {
         localStorage.setItem('selected-provider', payload.provider);
       }
       if (typeof payload.prompt === 'string' && payload.prompt) {
-        localStorage.setItem('seller-os-agent-initial-input', payload.prompt);
+        accountLocal.setItem('seller-os-agent-initial-input', payload.prompt);
       }
       // The full report travels as a document; the composer uploads it into the
       // selected working dir once a project is selected (see useChatComposerState).
       if (payload.doc && typeof payload.doc.content === 'string') {
-        localStorage.setItem('seller-os-agent-handoff-doc', JSON.stringify(payload.doc));
+        accountLocal.setItem('seller-os-agent-handoff-doc', JSON.stringify(payload.doc));
       } else {
-        localStorage.removeItem('seller-os-agent-handoff-doc');
+        accountLocal.removeItem('seller-os-agent-handoff-doc');
       }
     } catch {
       return;

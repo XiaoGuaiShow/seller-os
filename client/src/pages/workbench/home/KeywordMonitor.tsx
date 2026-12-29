@@ -10,6 +10,8 @@ import { useToast } from "../../../components/toast";
 import Icon from "../../../components/Icon";
 import { Button, Card, RowToggle, EmptyState, InfoTip, Meter, Pill, Skeleton, StatGroup, TableScroll } from "../../../components/ds";
 
+import { canImportLegacy } from "../../../lib/accountStorage";
+
 const STORAGE_KEY = "seller-os-pulse-keywords-v1";
 
 type CardState =
@@ -470,14 +472,17 @@ export default function KeywordMonitor({ marketplace, dataSource }: { marketplac
   const loadCache = async () => {
     try {
       // Migrate any legacy localStorage keywords to the server (list only).
-      const legacy = loadLegacyKeywords();
+      const legacy = canImportLegacy() ? loadLegacyKeywords() : [];
       if (legacy.length > 0) {
         const existing = await listKeywords(dataSource);
         const have = new Set(existing.filter(e => e.marketplace === marketplace).map(e => e.keyword));
         for (const kw of legacy) {
-          if (!have.has(kw)) await apiAddKeyword(kw, marketplace, dataSource).catch(() => {});
+          if (!canImportLegacy()) return;
+          if (!have.has(kw)) await apiAddKeyword(kw, marketplace, dataSource);
         }
-        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        if (canImportLegacy()) {
+          try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        }
       }
       const list = await listKeywords(dataSource);
       setItems(list);
