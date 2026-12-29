@@ -9,6 +9,8 @@
 
 // Subfolder (under the project working dir) the report file is written to. A
 // dotfolder keeps it out of the way / less likely to be committed by accident.
+import { accountSession } from "./accountStorage";
+
 export const REPORTS_SUBDIR = ".seller-os-reports";
 
 export type ReportDoc = {
@@ -42,5 +44,5 @@ export function reportReference(doc: ReportDoc): string {
 
 // Stash the handoff for the native agents app and let the caller navigate.
 export function writeAgentHandoff(handoff: AgentHandoff): void {
-  sessionStorage.setItem("seller-os-agent-handoff", JSON.stringify(handoff));
+  accountSession.setItem("seller-os-agent-handoff", JSON.stringify(handoff));
 }

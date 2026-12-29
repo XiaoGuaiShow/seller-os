@@ -3,6 +3,7 @@ import {
   insightDelete, insightError, insightJobs, insightKinds, insightStart, type InsightJob, type InsightJobMeta,
 } from "../../api/insight";
 import { HISTORY_LIMIT, importMarketHistory, reportHistory, type MarketEntry, type ReportEntry } from "../../api/reportHistory";
+import { canImportLegacy } from "../../lib/accountStorage";
 import type { ReportMode, ReportRequests } from "../../api/reportStream";
 import { useAllSources } from "../../components/CrossCheck";
 import { Button, Notice } from "../../components/ds";
@@ -87,7 +88,7 @@ export function useReportHistory(stream: Stream, fields: Fields, options: {
       const rows = await api.list();
       if (!active) return;
       setEntries(rows);
-      if (kind !== "market") return;
+      if (kind !== "market" || !canImportLegacy()) return;
       try {
         const result = await importMarketHistory(rows);
         if (!active) return;

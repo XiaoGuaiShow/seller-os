@@ -145,19 +145,24 @@ def manifest() -> dict[str, Any]:
 
 @router.post("/chat")
 def chat(body: ChatBody, request: Request,
-         user: str = Depends(require_user)) -> dict[str, Any]:
+         info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    user = _svc.session_principal(info, body.session_id)
     if body.model.strip().startswith(host.TEXT_PREFIX):
         raise HTTPException(400, "请通过文本对话或任务台使用文本模型。")
     if not body.use_tools and not body.persist and _bridge.handles(body.session_id):
         # 一次性的纯文本小活（跟进建议这类）：跟着全局智能体走
         return _svc.one_shot_text(body)
-    payload, _ = _resolve_workspace(body, user)
-    return _call(svc.chat, _with_ops_bridge(payload, request))
+    payload, workspace = _resolve_workspace(body, user)
+    result = _call(svc.chat, _with_ops_bridge(payload, request))
+    if body.persist and not body.session_id:
+        _svc.record_created_session(result, user, workspace, body.source)
+    return result
 
 
 @router.post("/chat/stream")
 def chat_stream(body: ChatBody, request: Request,
-                user: str = Depends(require_user)) -> StreamingResponse:
+                info: dict[str, Any] = Depends(require_user_info)) -> StreamingResponse:
+    user = _svc.session_principal(info, body.session_id)
     text = body.model.strip().startswith(host.TEXT_PREFIX)
     if text:
         if not host.allowed():
@@ -258,8 +263,9 @@ def chat_live_sessions(info: dict[str, Any] = Depends(require_user_info)) -> dic
 
 
 @router.get("/chat/sessions")
-def chat_sessions(limit: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    return _call(svc.chat_sessions, limit)
+def chat_sessions(limit: int = Query(20, ge=1, le=100),
+                  info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    return _svc.native_sessions(info, limit)
 
 
 @router.get("/chat/sessions/{session_id}")
@@ -275,6 +281,7 @@ def chat_session(session_id: str,
     """
     if _ext_store.is_external(session_id):
         return _svc.external_session_detail(session_id, turns, before, info)
+    _svc.session_principal(info, session_id)
     return _call(svc.chat_session, session_id, turns, before)
 
 
@@ -305,13 +312,16 @@ def chat_session_live(session_id: str,
 
 
 @router.delete("/chat/sessions/{session_id}")
-def chat_session_delete(session_id: str) -> dict[str, Any]:
-    return _call(svc.chat_session_delete, session_id)
+def chat_session_delete(session_id: str, info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    return _svc.console_session_delete(session_id, info)
 
 
 @router.post("/chat/sessions")
-def chat_create(body: ChatSessionCreateBody) -> dict[str, Any]:
-    return _call(svc.chat_create, _payload(body))
+def chat_create(body: ChatSessionCreateBody, info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    owner = _svc.session_principal(info)
+    result = _call(svc.chat_create, _payload(body))
+    _svc.record_created_session(result, owner)
+    return result
 
 
 @router.get("/skills")
@@ -330,11 +340,12 @@ def skills_search(
 @router.get("/console/agent")
 async def console_agent(
     session_id: Annotated[str, Query(max_length=200)] = "",
-    _user: str = Depends(require_user),
+    info: dict[str, Any] = Depends(require_user_info),
 ) -> dict[str, Any]:
     """任务台模型位：这条会话（空 = 新开的任务）由谁跑、显示成什么、能不能逐轮选模型
     （见 global_agent.console_brief）。"""
     from app.services import global_agent
+    _svc.session_principal(info, session_id)
     return await asyncio.to_thread(global_agent.console_brief, session_id)
 
 

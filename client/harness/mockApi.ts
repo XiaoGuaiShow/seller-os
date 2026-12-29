@@ -832,8 +832,8 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 权限相关的界面（能力市场里哪些格子该出现）只有用非管理员身份打开才验得到：
   // require_module 对 admin 无条件放行，管理员视角下永远看不见问题。
   ["/auth/me", () => (new URLSearchParams(location.search).get("as") === "user"
-    ? { username: "zhang", role: "user", permissions: [] }
-    : { username: "admin", role: "admin", permissions: [] })],
+    ? { account_id: "2", username: "zhang", role: "user", permissions: [] }
+    : { account_id: "admin", username: "admin", role: "admin", permissions: [] })],
   // ?setup=1 —— 装成首次安装，进首启向导（连接那一步用的是系统配置同一套连接卡）。
   ["/setup/status", () => (new URLSearchParams(location.search).get("setup") === "1"
     ? { needs_setup: true, setup_done: false,

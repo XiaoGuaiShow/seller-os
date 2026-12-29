@@ -47,7 +47,7 @@ def test_import_is_idempotent_by_id(monkeypatch):
     ])
     first = mod.console_session_import(body, info=ALICE)
     second = mod.console_session_import(body, info=ALICE)
-    assert first["imported"] == second["imported"] == ["imp-assistant-abc123"]
+    assert first["imported"] == second["imported"] == ["u2-imp-assistant-abc123"]
     assert len(seen) == 1
     assert len(cs.owned_sessions("alice@x.com", False, source="assistant")) == 1
 
@@ -61,7 +61,7 @@ def test_import_prefix_keeps_sources_from_colliding(monkeypatch):
                 {"id": "same", "messages": [{"role": "user", "content": "x"}]}]),
             info=ALICE)
     assert set(cs.owned_sessions("alice@x.com", False)) == {
-        "imp-assistant-same", "imp-brain-same"}
+        "u2-imp-assistant-same", "u2-imp-brain-same"}
 
 
 def test_import_skips_empty_and_rejects_unsafe_ids(monkeypatch):
@@ -84,8 +84,28 @@ def test_imported_session_belongs_to_the_importer(monkeypatch):
         mod.ConsoleImportBody(source="assistant", sessions=[
             {"id": "mine", "messages": [{"role": "user", "content": "x"}]}]),
         info=ALICE)
-    assert set(cs.owned_sessions("alice@x.com", False)) == {"imp-assistant-mine"}
+    assert set(cs.owned_sessions("alice@x.com", False)) == {"u2-imp-assistant-mine"}
     assert cs.owned_sessions("bob@x.com", False) == {}
+
+
+def test_import_ids_are_owned_and_old_ids_are_reused_only_by_owner(monkeypatch):
+    seen = _imported(monkeypatch)
+    bob = {"id": 3, "email": "tradeos:3", "role": "user"}
+
+    def submit(who, value, key):
+        body = mod.ConsoleImportBody(source="assistant", sessions=[
+            {"id": key, "messages": [{"role": "user", "content": value}]}])
+        return mod.console_session_import(body, info=who)["imported"][0]
+
+    first = submit(ALICE, "one", "same")
+    second = submit(bob, "two", "same")
+    assert second != first and seen[first][0]["content"] == "one"
+    assert submit(bob, "new", "same") == second and seen[second][0]["content"] == "new"
+    legacy = "imp-assistant-history"
+    cs.register_session(legacy, ALICE["email"], source="assistant")
+    assert submit(ALICE, "old", "history") == legacy
+    assert submit(bob, "separate", "history") != legacy
+    assert seen[legacy][0]["content"] == "old"
 
 
 # ── 知识库镜像 ──────────────────────────────────────────────────────────────

@@ -15,6 +15,9 @@ from app.core.errors import ServiceError
 _ORIGIN = "https://test.example.com"
 
 
+ADMIN = {"id": "admin", "role": "admin", "email": "admin@example.test"}
+
+
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
@@ -183,6 +186,8 @@ def test_chat_routes_forward_payload(ctx, monkeypatch):
         seen["chat"] = payload
         return {"ok": True, "text": "hi"}
 
+    from app.services import console_sessions
+    monkeypatch.setattr(console_sessions, "register_session", lambda sid, owner, *_: seen.update(owner=owner))
     def fake_create(payload):
         seen["create"] = payload
         return {"ok": True, "session": {"id": "new"}}
@@ -197,20 +202,20 @@ def test_chat_routes_forward_payload(ctx, monkeypatch):
     monkeypatch.setattr(svc, "ensure_available", lambda: {"available": True})
     monkeypatch.setattr(svc, "chat_stream", lambda payload: iter([b"event: final\ndata: {\"ok\": true, \"text\": \"hi\"}\n\n"]))
 
-    assert router.chat(router.ChatBody(message="你好", session_id="s1", max_steps=6), FakeRequest())["ok"] is True
+    assert router.chat(router.ChatBody(message="你好", session_id="s1", max_steps=6), FakeRequest(), info=ADMIN)["ok"] is True
     assert seen["chat"]["message"] == "你好"
     assert seen["chat"]["session_id"] == "s1"
     assert seen["chat"]["max_steps"] == 6
     assert seen["chat"]["inject_retrieval"] is True
     assert seen["chat"]["ops_bridge"]["base_url"] == "http://ops.test/api/ivyea-agent-bridge"
     assert seen["chat"]["ops_bridge"]["token"]
-    assert router.chat_sessions(limit=3)["sessions"][0]["id"] == "s1"
-    assert router.chat_session("s1")["session"]["id"] == "s1"
-    paged = router.chat_session("s1", turns=5, before=7)
+    assert router.chat_sessions(limit=3, info=ADMIN)["sessions"][0]["id"] == "s1"
+    assert router.chat_session("s1", info=ADMIN)["session"]["id"] == "s1"
+    paged = router.chat_session("s1", turns=5, before=7, info=ADMIN)
     assert (paged["turns"], paged["before"]) == (5, 7)
-    assert router.chat_create(router.ChatSessionCreateBody(title="新会话"))["session"]["id"] == "new"
-    assert seen["create"]["title"] == "新会话"
-    streamed = router.chat_stream(router.ChatBody(message="stream"), FakeRequest())
+    assert router.chat_create(router.ChatSessionCreateBody(title="新会话"), info=ADMIN)["session"]["id"] == "new"
+    assert seen["create"]["title"] == "新会话" and seen["owner"] == ADMIN["email"]
+    streamed = router.chat_stream(router.ChatBody(message="stream"), FakeRequest(), info=ADMIN)
     assert streamed.media_type == "text/event-stream"
 
 
@@ -722,8 +727,8 @@ def test_interactive_flag_only_travels_when_the_caller_asks_for_it(ctx, monkeypa
         return {"ok": True, "text": "hi"}
 
     monkeypatch.setattr(svc, "chat", fake_chat)
-    router.chat(router.ChatBody(message="你好"), FakeRequest())
-    router.chat(router.ChatBody(message="你好", interactive=True), FakeRequest())
+    router.chat(router.ChatBody(message="你好"), FakeRequest(), info=ADMIN)
+    router.chat(router.ChatBody(message="你好", interactive=True), FakeRequest(), info=ADMIN)
 
     plain, interactive = seen["payloads"]
     assert "interactive" not in plain

@@ -1,4 +1,5 @@
 import axios, { type AxiosResponse } from "axios";
+import { notifyAccountChange } from "../lib/accountStorage";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -40,6 +41,7 @@ export async function tradeLoginStatus() {
 
 export async function completeTradeLogin(code: string, state: string) {
   await api.post("/auth/tradeos/callback", { code, state });
+  notifyAccountChange();
 }
 
 api.interceptors.response.use(
@@ -70,10 +72,11 @@ api.interceptors.response.use(
   },
 );
 
-export type AuthUser = { username: string; role: "admin" | "user"; permissions?: string[]; position?: string };
+export type AuthUser = { account_id: string; username: string; role: "admin" | "user"; permissions?: string[]; position?: string };
 
 export async function login(username: string, password: string) {
   const { data } = await api.post<AuthUser>("/auth/login", { username, password });
+  notifyAccountChange();
   return data;
 }
 
@@ -84,6 +87,7 @@ export async function register(email: string, password: string) {
 
 export async function logout() {
   await api.post("/auth/logout");
+  notifyAccountChange();
 }
 
 export async function me() {

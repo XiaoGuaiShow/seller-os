@@ -93,7 +93,7 @@ def ready_for(kind: Kind, params: Dict[str, Any]) -> Tuple[bool, str]:
 
 
 KINDS: Dict[str, Kind] = {}
-_tasks: Dict[str, asyncio.Task] = {}
+_tasks: Dict[Path, asyncio.Task] = {}  # same account directory as the persisted report
 # 按事件循环各一个：3.9 的 Semaphore 建的时候就绑定当前循环，跨循环复用会报 attached to a different loop
 _sems: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
 
@@ -183,14 +183,16 @@ def create(kind_key: str, params: Dict[str, Any]) -> Dict[str, Any]:
     _write_json(jd / "meta.json", meta)
     _prune(base)
     task = asyncio.create_task(_run(jd, meta, kind))
-    _tasks[job_id] = task
-    task.add_done_callback(lambda _t, jid=job_id: _tasks.pop(jid, None))
+    _tasks[jd] = task
+    task.add_done_callback(lambda _t: _tasks.pop(jd, None))
     return meta
 
 
 async def wait(job_id: str) -> Optional[Dict[str, Any]]:
     """等一个任务跑完（给智能体桥接用：同步拿报告）。"""
-    task = _tasks.get(job_id)
+    if not valid_id(job_id):
+        return None
+    task = _tasks.get(root_dir() / job_id)
     if task:
         try:
             await asyncio.shield(task)
@@ -235,7 +237,9 @@ def get(job_id: str) -> Optional[Dict[str, Any]]:
 
 
 def cancel(job_id: str) -> bool:
-    task = _tasks.get(job_id)
+    if not valid_id(job_id):
+        return False
+    task = _tasks.get(root_dir() / job_id)
     if task and not task.done():
         task.cancel()
         return True
@@ -245,10 +249,10 @@ def cancel(job_id: str) -> bool:
 def delete(job_id: str) -> bool:
     if not valid_id(job_id):
         return False
-    cancel(job_id)
     jd = root_dir() / job_id
     if not jd.is_dir():
         return False
+    cancel(job_id)
     shutil.rmtree(jd, ignore_errors=True)
     return True
 

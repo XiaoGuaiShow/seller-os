@@ -625,6 +625,31 @@ def _principal_info(info: dict[str, Any]) -> tuple[str, bool]:
     return str(info.get("email") or info.get("id") or ""), (info.get("role") == "admin")
 
 
+def session_principal(info: dict[str, Any], session_id: str = "") -> str:
+    """Resolve the caller before touching either the native or external session."""
+    principal, is_admin = _principal_info(info)
+    if not principal or (session_id and not console_sessions.can_access(session_id, principal, is_admin)):
+        raise ServiceError(403, "无权访问这条会话")
+    return principal
+
+
+def native_sessions(info: dict[str, Any], limit: int) -> dict[str, Any]:
+    principal = session_principal(info)
+    if info.get("role") == "admin":
+        return _call(svc.chat_sessions, limit)
+    owned = console_sessions.owned_sessions(principal, False)
+    result = _call(svc.chat_sessions, _SESSION_SCAN)
+    rows = [row for row in result.get("sessions", []) if row.get("id") in owned]
+    return {"ok": result["ok"], "sessions": rows[:limit]}
+
+
+def record_created_session(result: dict[str, Any], owner: str, workspace: str = "",
+                           source: str = "console") -> None:
+    sid = result.get("session_id") or (result.get("session") or {}).get("id")
+    if sid and result.get("ok") is not False:
+        console_sessions.register_session(sid, owner, workspace, source)
+
+
 class ConsoleSessionPatch(BaseModel):
     title: str | None = Field(default=None, max_length=120)
     workspace: str | None = Field(default=None, max_length=120)
@@ -1263,7 +1288,14 @@ def console_session_import(body: ConsoleImportBody, info: dict[str, Any]) -> dic
     前缀还顺带把导入来的 id 和 agent 自己生成的（时间戳-毫秒-随机）分开，
     互相撞不上。
     """
-    principal, _is_admin = _principal_info(info)
+    principal = session_principal(info)
+    uid = info.get("id")
+    if info.get("role") == "admin":
+        owner_key = "admin"
+    elif isinstance(uid, int) and uid > 0:
+        owner_key = f"u{uid}"
+    else:
+        raise ServiceError(403, "无法确认导入账号")
     imported: list[str] = []
     skipped = 0
     for item in body.sessions:
@@ -1271,7 +1303,10 @@ def console_session_import(body: ConsoleImportBody, info: dict[str, Any]) -> dic
         if not msgs:
             skipped += 1
             continue
-        sid = f"imp-{body.source}-{item.id}"
+        # Reuse an old ID only when the existing index proves who imported it.
+        # New IDs have a separate prefix, even for simultaneous first imports.
+        legacy = f"imp-{body.source}-{item.id}"
+        sid = legacy if console_sessions.can_access(legacy, principal, False) else f"{owner_key}-{legacy}"
         payload: dict[str, Any] = {"id": sid, "messages": msgs}
         if item.created > 0:
             payload["created"] = item.created

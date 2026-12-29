@@ -81,6 +81,7 @@ class LoginBody(BaseModel):
 
 
 class LoginOk(BaseModel):
+    account_id: str
     username: str
     role: str
     permissions: List[str] = []
@@ -99,7 +100,7 @@ def login(body: LoginBody, response: Response, request: Request) -> LoginOk:
     if account == settings.admin_user and verify_password(body.password, effective_hash):
         _login_ok(key)
         _set_cookie(response, issue_session(ADMIN_ID, "admin"))
-        return LoginOk(username=settings.admin_user, role="admin")
+        return LoginOk(account_id="admin", username=settings.admin_user, role="admin")
 
     # Registered-user path (email + password, must be active).
     try:
@@ -110,6 +111,7 @@ def login(body: LoginBody, response: Response, request: Request) -> LoginOk:
     _login_ok(key)
     _set_cookie(response, issue_session(u["id"], u.get("role", "user")))
     return LoginOk(
+        account_id=str(u["id"]),
         username=u["email"],
         role=u.get("role", "user"),
         permissions=u.get("permissions", []) or [],
@@ -148,6 +150,7 @@ def logout(response: Response) -> dict:
 @router.get("/me", response_model=LoginOk)
 def me(cu: dict = Depends(require_user_info)) -> LoginOk:
     return LoginOk(
+        account_id=str(cu["id"]),
         username=cu.get("display_email", cu["email"]),
         role=cu.get("role", "user"),
         permissions=cu.get("permissions", []) or [],

@@ -82,6 +82,7 @@ class TradeLogin(unittest.TestCase):
         self.assertIsNone(security.verify_session(token, module="agents"))
         self.assertEqual(self.client.get("/api/auth/admin/users").status_code, 403)
         me = self.client.get("/api/auth/me").json()
+        self.assertEqual(me["account_id"], str(uid))
         self.assertEqual((me["role"], me["username"]), ("user", self.identity["email"]))
         self.assertEqual(security.verify_session(token), f"tradeos:{uid}")
         with self.assertRaises(ValueError):

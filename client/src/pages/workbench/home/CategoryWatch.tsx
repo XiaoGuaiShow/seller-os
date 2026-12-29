@@ -1,3 +1,4 @@
+import { accountLocal } from "../../../lib/accountStorage";
 import { useEffect, useRef, useState } from "react";
 import { fetchCategory, fetchCategoryCached, type CategoryResult } from "../../../api/home";
 import { amazonAsinImage, amazonDp } from "../../../lib/marketplaces";
@@ -20,8 +21,8 @@ type Status = "idle" | "loading" | "ok" | "err";
 type Mode = "category" | "keyword";
 
 export default function CategoryWatch({ marketplace, dataSource }: { marketplace: string; dataSource: DataSourceId }) {
-  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(STORAGE_CAT + "-mode") as Mode) || "category");
-  const [input, setInput] = useState(() => localStorage.getItem(STORAGE_CAT) || "");
+  const [mode, setMode] = useState<Mode>(() => (accountLocal.getItem(STORAGE_CAT + "-mode") as Mode) || "category");
+  const [input, setInput] = useState(() => accountLocal.getItem(STORAGE_CAT) || "");
   const [status, setStatus] = useState<Status>("idle");
   const [result, setResult] = useState<CategoryResult | null>(null);
   const [cachedTs, setCachedTs] = useState<number | null>(null);
@@ -41,7 +42,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
       setCachedTs(Date.now());
       setStatus(res.error ? "err" : "ok");
       if (res.error) setErrMsg(res.error);
-      localStorage.setItem(STORAGE_CAT, query);
+      accountLocal.setItem(STORAGE_CAT, query);
     } catch (e: any) {
       setStatus("err");
       setErrMsg(e?.message || "请求失败");
@@ -65,7 +66,7 @@ export default function CategoryWatch({ marketplace, dataSource }: { marketplace
     } catch { /* ignore */ }
   };
 
-  useEffect(() => { localStorage.setItem(STORAGE_CAT + "-mode", mode); }, [mode]);
+  useEffect(() => { accountLocal.setItem(STORAGE_CAT + "-mode", mode); }, [mode]);
   useEffect(() => { loadCache(input); /* eslint-disable-next-line */ }, [marketplace, mode, dataSource]);
 
   const maxBand = result ? Math.max(1, ...result.bands.map(b => b.count)) : 1;

@@ -12,6 +12,9 @@ import pytest
 from app.core.errors import ServiceError
 
 
+ADMIN = {"id": "admin", "role": "admin", "email": "admin@example.test"}
+
+
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("SELLER_OS_SECRET", "test-secret")
@@ -42,7 +45,7 @@ def test_model_is_forwarded_when_chosen(ctx, monkeypatch):
         return {"ok": True}
 
     monkeypatch.setattr(svc, "chat", _chat)
-    router.chat(router.ChatBody(message="你好", model="openrouter:x-ai/grok-4.6"), FakeRequest())
+    router.chat(router.ChatBody(message="你好", model="openrouter:x-ai/grok-4.6"), FakeRequest(), info=ADMIN)
     assert seen["p"]["model"] == "openrouter:x-ai/grok-4.6"
 
 
@@ -56,7 +59,7 @@ def test_model_is_dropped_when_not_chosen(ctx, monkeypatch):
         return {"ok": True}
 
     monkeypatch.setattr(svc, "chat", _chat)
-    router.chat(router.ChatBody(message="你好"), FakeRequest())
+    router.chat(router.ChatBody(message="你好"), FakeRequest(), info=ADMIN)
     assert "model" not in seen["p"]
 
 

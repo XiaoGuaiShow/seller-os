@@ -33,6 +33,7 @@ const AsinDetail = lazyRetry(() => import("./pages/workbench/AsinDetail"));
 const Inbox = lazyRetry(() => import("./pages/workbench/Inbox"));
 const BiPage = lazyRetry(() => import("./pages/workbench/bi/BiPage"));
 import { me } from "./api/client";
+import { bindAccount, watchAccountChanges } from "./lib/accountStorage";
 import { getSetupStatus, type SetupChecks } from "./api/setup";
 
 // ---------------------------------------------------------------------------
@@ -70,6 +71,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   const [auth, setAuth] = useState<{ role: Role; username: string; permissions: string[] }>({ role: "user", username: "", permissions: [] });
 
   const [attempt, setAttempt] = useState(0);
+  useEffect(watchAccountChanges, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +88,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
     meWithRetry()
       .then(async (u) => {
         if (cancelled) return;
+        bindAccount(u);
         setAuth({ role: u.role, username: u.username, permissions: u.permissions || [] });
         // First-run wizard is admin-only; registered users skip it.
         if (u.role !== "admin") {

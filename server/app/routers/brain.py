@@ -143,11 +143,11 @@ async def ingest_url(body: IngestUrlBody) -> dict[str, Any]:
 
 
 @router.post("/chat/migrate-to-agent")
-def chat_migrate_to_agent() -> dict[str, Any]:
+def chat_migrate_to_agent(info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
     """One-time, idempotent migration of legacy brain_chat transcripts into the
     agent's native session store so the dock and workbench share one history.
     Safe to call repeatedly — already-migrated sessions are skipped via a marker."""
-    return _svc.chat_migrate_to_agent()
+    return _svc.chat_migrate_to_agent(info)
 
 
 @router.get("/chat/status")
@@ -186,7 +186,7 @@ async def chat_message_stream(session_id: str, body: ChatStreamBody,
                               info: dict[str, Any] = Depends(require_user_info)):
     """Stream an answer token-by-token over SSE（事件见 brain_front.chat_stream_events）。"""
     events = chat_stream_events(session_id, body.content, regenerate=body.regenerate,
-                                category=body.category, principal=str(info.get("id") or ""))
+                                category=body.category, principal=_svc.chat_owner(info))
     return StreamingResponse(
         sse_encode(events),
         media_type="text/event-stream",

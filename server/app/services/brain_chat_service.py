@@ -35,9 +35,21 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _chat_path() -> Path:
+    from app.core.security import current_user, user_data_dir
+
+    actor = current_user.get()
+    if actor is None or actor.get("role") == "admin":
+        return DB_PATH  # startup and the existing administrator database
+    if not isinstance(actor.get("id"), int) or actor["id"] <= 0:
+        raise BrainChatError("无法确认知识对话的归属")
+    return user_data_dir() / "brain_chat.sqlite3"
+
+
 def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    path = _chat_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
