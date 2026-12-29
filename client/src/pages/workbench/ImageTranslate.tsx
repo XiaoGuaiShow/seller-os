@@ -102,6 +102,7 @@ export default function ImageTranslate() {
   const [batches, setBatches] = useState<BatchGroup[]>([]);
   const [msg, setMsg] = useState<string>("");
   const [preview, setPreview] = useState<string>("");
+  const closePreviewRef = useRef<HTMLButtonElement>(null);
   const [dragId, setDragId] = useState<string>("");
   const [dropKey, setDropKey] = useState<string>("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -130,9 +131,15 @@ export default function ImageTranslate() {
   useEffect(() => {
     if (!preview) return;
     const release = lockBodyScroll();
+    const previous = document.activeElement;
+    closePreviewRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPreview(""); };
     window.addEventListener("keydown", onKey);
-    return () => { release(); window.removeEventListener("keydown", onKey); };
+    return () => {
+      release();
+      window.removeEventListener("keydown", onKey);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
   }, [preview]);
 
   const visible = workspace.filter((w) =>
@@ -300,7 +307,10 @@ export default function ImageTranslate() {
                     <div key={img.id} draggable onDragStart={() => setDragId(img.id)} onClick={() => toggleSelect(img.id)}
                       title={img.source === "translation" ? `翻译结果（${stripFlagEmoji(langOf(img.lang)?.label || img.lang || "")}）` : (img.original_name || "")}
                       className={"itx-tile" + (isSel ? " on" : "")}>
-                      <img src={img.url} alt="" loading="lazy" />
+                      <button className="itx-select" type="button" aria-pressed={isSel}
+                        aria-label={`选择${img.original_name || badge}`}>
+                        <img src={img.url} alt="" loading="lazy" />
+                      </button>
                       <span className="itx-tile-tag">
                         {badge}{img.source === "translation" && img.lang ? ` ${img.lang}` : ""}
                       </span>
@@ -339,7 +349,12 @@ export default function ImageTranslate() {
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {Array.from(selectedIds).map((id) => {
                     const w = workspace.find((x) => x.id === id); if (!w) return null;
-                    return <img key={id} src={w.url} alt="" onClick={() => setPreview(w.url)} style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 4, border: "1px solid var(--b)", cursor: "zoom-in" }} />;
+                    return (
+                      <button key={id} className="itx-preview itx-source" type="button"
+                        aria-label={`预览源图 ${w.original_name || ""}`} onClick={() => setPreview(w.url)}>
+                        <img src={w.url} alt="" />
+                      </button>
+                    );
                   })}
                 </div>
               )}
@@ -369,31 +384,44 @@ export default function ImageTranslate() {
                 : <>一键翻译<span className="itx-go-n dsx-num">{selectedIds.size} 张 × {picked.size} 种语言 = {selectedIds.size * picked.size} 张</span></>}
             </Button>
             {translating && <Notice tone="neutral" icon="schedule">每张图大约 1–3 分钟，逐张处理中，先别关页面。</Notice>}
-            {msg && <div className="itx-none">{msg}</div>}
+            {msg && <div className="itx-none" role="status">{msg}</div>}
 
             {/* results grouped by source */}
             {batches.map((g) => (
-              <div key={g.sourceId} style={{ borderTop: "1px solid var(--b)", paddingTop: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  {g.sourceUrl && <img src={g.sourceUrl} alt="" onClick={() => setPreview(g.sourceUrl)} style={{ width: 32, height: 32, objectFit: "cover", borderRadius: 4, border: "1px solid var(--b)", cursor: "zoom-in" }} />}
-                  <span style={{ fontSize: "var(--type-body)", color: "var(--t3)" }}>翻译结果（已自动存入工作区）</span>
+              <section className="itx-batch" key={g.sourceId}>
+                <div className="itx-batch-head">
+                  {g.sourceUrl && (
+                    <button type="button" className="itx-preview" aria-label="预览原图" onClick={() => setPreview(g.sourceUrl)}>
+                      <img src={g.sourceUrl} alt="" />
+                    </button>
+                  )}
+                  <strong>翻译结果</strong>
+                  {g.results.some(r => r.url) && <span>成功的图片已存入工作区</span>}
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 8 }}>
-                  {g.results.map((r) => (
-                    <div key={r.code} style={{ border: "1px solid var(--b)", borderRadius: 6, overflow: "hidden", background: "var(--bg2)" }}>
-                      <div style={{ fontSize: "var(--type-label)", padding: "4px 6px", color: "var(--t)", borderBottom: "1px solid var(--b)" }}>{stripFlagEmoji(langOf(r.code)?.label || r.code)}</div>
-                      {r.url ? (
-                        <>
-                          <img src={r.url} alt="" onClick={() => setPreview(r.url!)} style={{ width: "100%", display: "block", aspectRatio: "1", objectFit: "cover", cursor: "zoom-in" }} />
-                          <a href={r.url} download style={{ display: "block", fontSize: "var(--type-label)", textAlign: "center", padding: "4px 0", color: "var(--acc)", textDecoration: "none" }}>下载</a>
-                        </>
-                      ) : (
-                        <div style={{ fontSize: "var(--type-label)", color: "#dc2626", padding: 8 }}>{r.error || "失败"}</div>
-                      )}
-                    </div>
-                  ))}
+                <div className="itx-results">
+                  {g.results.map(({ code, url, error }) => {
+                    const label = stripFlagEmoji(langOf(code)?.label || code);
+                    return (
+                      <div key={code} className={`itx-result${url ? "" : " failed"}`}>
+                        <div className="itx-result-head">
+                          <strong>{label}</strong>
+                          <span>{url ? "已完成" : "未完成"}</span>
+                        </div>
+                        {url ? (
+                          <>
+                            <button className="itx-preview" type="button" onClick={() => setPreview(url)} aria-label={`预览${label}站图片`}>
+                              <img src={url} alt="" />
+                            </button>
+                            <a href={url} download aria-label={`下载${label}站图片`}>下载</a>
+                          </>
+                        ) : (
+                          <p>{error || "翻译失败"}</p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
+              </section>
             ))}
           </div>
         </div>
@@ -401,9 +429,9 @@ export default function ImageTranslate() {
 
       {/* Lightbox */}
       {preview && (
-        <div className="vs-lightbox" onClick={() => setPreview("")}>
+        <div className="vs-lightbox" role="dialog" aria-label="图片预览" onClick={() => setPreview("")}>
           <img src={preview} alt="" />
-          <button aria-label="关闭"><Icon name="x" size={20} /></button>
+          <button ref={closePreviewRef} type="button" aria-label="关闭"><Icon name="x" size={20} /></button>
         </div>
       )}
     </div>

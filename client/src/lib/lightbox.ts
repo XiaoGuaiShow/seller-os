@@ -26,7 +26,7 @@ function ensureStyle(): void {
   el.textContent = `
 .ivl-mask{position:fixed;inset:0;z-index:${Z};display:flex;align-items:center;justify-content:center;
   background:rgba(12,14,18,.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  opacity:0;transition:opacity .16s ease;touch-action:none;overscroll-behavior:contain}
+  opacity:0;transition:opacity .16s ease;overscroll-behavior:contain}
 .ivl-mask.ivl-in{opacity:1}
 .ivl-img{max-width:92vw;max-height:88vh;object-fit:contain;border-radius:6px;
   box-shadow:0 24px 80px rgba(0,0,0,.55);cursor:zoom-in;user-select:none;-webkit-user-drag:none;
@@ -45,10 +45,6 @@ function ensureStyle(): void {
 .ivl-meta{position:fixed;left:0;right:0;bottom:14px;display:flex;justify-content:center;pointer-events:none;z-index:${Z + 1}}
 .ivl-meta span{max-width:82vw;padding:5px 12px;border-radius:999px;background:rgba(0,0,0,.5);
   color:rgba(255,255,255,.86);font-size:var(--type-caption);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:640px){
-  .ivl-nav{width:38px;height:38px}
-  .ivl-img{max-width:96vw;max-height:80vh}
-}
 @media (prefers-reduced-motion:reduce){
   .ivl-mask,.ivl-img{transition:none}
 }`;

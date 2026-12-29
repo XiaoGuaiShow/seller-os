@@ -16,8 +16,6 @@ type CommitHistoryItemProps = {
   commit: GitCommitSummary;
   isExpanded: boolean;
   diff?: string;
-  isMobile: boolean;
-  wrapText: boolean;
   onToggle: () => void;
 };
 
@@ -25,8 +23,6 @@ export default function CommitHistoryItem({
   commit,
   isExpanded,
   diff,
-  isMobile,
-  wrapText,
   onToggle,
 }: CommitHistoryItemProps) {
   const fileSummary = useMemo(() => {
@@ -141,7 +137,7 @@ export default function CommitHistoryItem({
             )}
 
             {/* Diff viewer */}
-            <GitDiffViewer diff={diff} isMobile={isMobile} wrapText={wrapText} />
+            <GitDiffViewer diff={diff} />
           </div>
         </div>
       )}

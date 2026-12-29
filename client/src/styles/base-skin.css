@@ -66,10 +66,6 @@ html[data-family="ivy"] .main > .content:not(.content-fullpage) {
 }
 html[data-family="ivy"] .cc-dock { border-top: none !important; }
 
-
-/* ── ③ L2 控件：默认无形，触碰才显形 ──────────────────────────────────────
-   这是 Apple 那套语汇里最值得抄的一条 —— iOS 的按钮本身就是纯文字，边界只在
-   按下时以背景的形式出现。 */
 html[data-family="ivy"] .tbtn,
 html[data-family="ivy"] .cs-btn,
 html[data-family="ivy"] .cc-chip,
@@ -108,7 +104,6 @@ html[data-family="ivy"] .cc-tobottom {
   background: var(--bg1) !important;
   box-shadow: 0 1px 8px rgb(0 0 0 / .08);
 }
-
 
 /* ── ④ 白名单：有意保留边框 ──────────────────────────────────────────────
    这不是漏网，是判断。简约不能吃掉三类信号：能填的、要处理的、有风险的。 */
@@ -203,7 +198,6 @@ html[data-family="ivy"] .tv-kbd {
   border-radius: 10px !important;
 }
 
-
 /* ── ⑤ L1 容器：去框，靠留白和表面色差分组 ──────────────────────────────── */
 html[data-family="ivy"] .card,
 html[data-family="ivy"] .hs-section,
@@ -217,7 +211,6 @@ html[data-family="ivy"] .cs-timeline.cs-open { border-color: transparent !import
 html[data-family="ivy"] .cc-rail,
 html[data-family="ivy"] .cc-rail-panel { border-left-color: transparent !important; }
 html[data-family="ivy"] .cc-rail-title { border-bottom: none !important; }
-
 
 /* ── ⑥ 任务台对话流 ──────────────────────────────────────────────────────
    用户读的是**内容**，不是承载内容的那个盒子。这一段把盒子全部拿掉，只留
@@ -302,12 +295,6 @@ html[data-family="ivy"] .cc-stats { gap: 4px 18px; opacity: .8; }
 html[data-family="ivy"] .cc-hero { gap: 22px; }
 html[data-family="ivy"] .cc-hero-brand { gap: 16px; }
 html[data-family="ivy"] .cc-hero-title { font-size: var(--type-hero); letter-spacing: -.015em; }
-/* 上面这条没有限定宽度，特异性又比 workbench.css 的手机档(24px)高，手机上照样是
-   32px；标题左边还有 logo，400px 宽放不下这 9 个字，最后一个字被挤到第二行。
-   这里把手机档还回来。keep-all：窄屏下只在逗号处断开。 */
-@media (max-width: 900px) {
-  html[data-family="ivy"] .cc-hero-title { font-size: var(--type-metric-compact); word-break: keep-all; }
-}
 /* 悬浮球面板里的 Hero 只要一行小字（见 ivyea-agent-dock.css），同理会被上面的 32px 盖掉。 */
 html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--type-section); }
 html[data-family="ivy"] .cc-hero-composer { max-width: 760px; }
@@ -348,10 +335,6 @@ html[data-family="ivy"] .cc-scene:hover {
   color: var(--t) !important;
   transform: none !important;
 }
-@media (max-width: 640px) {
-  html[data-family="ivy"] .cc-scenes { max-width: 100%; }
-}
-
 
 /* ── ⑦ Markdown 正文：让层级由字重和留白表达，不由线条 ────────────────────
    基线样式（含类名定义）在 workbench.css 的「Markdown 报告」一节。 */
@@ -377,7 +360,6 @@ html[data-family="ivy"] .md-hr { border-top-color: var(--b) !important; }
 html[data-family="ivy"] .md-gap { height: 15px; }
 html[data-family="ivy"] .md-li { line-height: 1.8; margin: 3px 0; }
 html[data-family="ivy"] .md-quote { margin: 10px 0; padding: 2px 0 2px 14px; }
-
 
 /* ── ⑧ 侧栏项：选中态由左侧色条改为整块淡底 ──────────────────────────────
    一条 2px 的竖线在无边框语境里显得很突兀（它是"线条风"的语汇）；整块淡底

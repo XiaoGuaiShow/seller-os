@@ -71,18 +71,6 @@
 :root .ins-report .ins-md :is(.md-p, .md-li) { font-size: var(--type-body); line-height: 1.75; color: var(--x-ink-2); }
 .sel-hbar-track i.is-warn { background: var(--x-warn); }
 
-@media (max-width: 640px) {
-  .ins-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ins-stat { padding: 10px 12px; }
-  .ins-stat-value { font-size: var(--type-title); }
-  .ins-tbl td { max-width: 320px; }
-  .ins-tbl td.ins-long { min-width: 13em; }
-  /* 报告头：「在任务台追问」挪到下一行占满，不和标题抢宽度 */
-  .ins-report .sel-head > .sel-head-main > .dsx-btn { grid-column: 1 / -1; grid-row: 4; justify-content: center; }
-  /* 没有返回键（市场调研 / 打法推荐直接显示报告）：副标题别给返回键空着那一格 */
-  .ins-report .sel-head > .sel-head-main:not(:has(.sel-back)) .sel-head-kicker { grid-column: 1 / -1; }
-}
-
 /* 市场调研 / 打法推荐历史抽屉：当前打开的那份 */
 .market-history-item.is-on { border-color: var(--x-brand-line); background: var(--x-brand-soft); }
 
@@ -110,11 +98,3 @@
 .ins-row-meta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 10px; font-size: var(--type-label); color: var(--x-ink-3); }
 .ins-row-del { flex-shrink: 0; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--x-ink-3); cursor: pointer; opacity: .6; }
 .ins-row-del:hover { opacity: 1; color: var(--x-bad); background: var(--x-bad-soft); }
-
-@media (max-width: 640px) {
-  .ins-form, .ins-recent { padding: 14px 14px; }
-  .ins-asin-opt { flex: 1 1 140px; }
-  .ins-row { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .ins-row-title { max-width: 100%; }
-  .ins-row-meta { flex-wrap: wrap; gap: 8px; }
-}

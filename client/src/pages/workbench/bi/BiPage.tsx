@@ -157,7 +157,7 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
   );
 
   return (
-    <div className="bi-page dsx-enter" data-single-store={sids.length === 1 || undefined}>
+    <div className="bi-page dsx-enter">
       <PageHeader<Tab>
         title="经营分析"
         meta={status && <SyncMeta status={status} />}

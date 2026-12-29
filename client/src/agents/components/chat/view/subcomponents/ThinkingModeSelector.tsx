@@ -48,9 +48,9 @@ function ThinkingModeSelector({ selectedMode, onModeChange, onClose, className =
     }
 
     const triggerRect = trigger.getBoundingClientRect();
-    const viewportPadding = window.innerWidth < 640 ? 12 : 16;
+    const viewportPadding = 16;
     const spacing = 8;
-    const width = Math.min(window.innerWidth - viewportPadding * 2, window.innerWidth < 640 ? 320 : 256);
+    const width = Math.min(window.innerWidth - viewportPadding * 2, 256);
     let left = triggerRect.left + triggerRect.width / 2 - width / 2;
     left = Math.max(viewportPadding, Math.min(left, window.innerWidth - width - viewportPadding));
 

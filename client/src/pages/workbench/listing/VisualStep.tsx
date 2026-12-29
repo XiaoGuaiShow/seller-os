@@ -247,8 +247,8 @@ export default function VisualStep({ state }: { state: ListingState }) {
 
       <header className="vs-header">
         <div>
-          <h2>一张白底图，直出整套品牌视觉</h2>
-          <p>自动吸收采集洞察与 Listing 文案；生成、质检、自动重画全在服务端后台跑，随时可以离开页面。</p>
+          <h2>生成与质检</h2>
+          <p>沿用采集洞察与 Listing 文案。生成、质检和自动重画都在后台进行，可随时离开。</p>
         </div>
         {plan?.quality && (
           <div className={`vs-quality ${plan.quality.issues.some((i) => i.severity === "error") ? "has-error" : "is-ready"}`}>

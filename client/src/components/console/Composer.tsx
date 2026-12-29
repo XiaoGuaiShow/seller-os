@@ -549,7 +549,7 @@ export default function Composer({
         onDragOver={(e) => e.preventDefault()}
         onBlur={() => window.setTimeout(() => setMenu(null), 120)}
       />
-      {/* 左侧是本轮任务的设置，右侧是模型和发送操作。窄屏允许整组换行。 */}
+      {/* 左侧是本轮任务的设置，右侧是模型和发送操作。空间不足时整组换行。 */}
       <div className="cc-bar">
         <div className="cc-bar-left">
           <button

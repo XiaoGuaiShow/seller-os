@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LLMProvider } from '../../../types/app';
@@ -17,6 +18,7 @@ type OnboardingProps = {
 };
 
 export default function Onboarding({ onComplete }: OnboardingProps) {
+  const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(0);
   const [gitName, setGitName] = useState('');
   const [gitEmail, setGitEmail] = useState('');
@@ -88,12 +90,12 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
     }
 
     if (!gitName.trim() || !gitEmail.trim()) {
-      setErrorMessage('Both git name and email are required.');
+      setErrorMessage(t('onboarding.missing', 'Both git name and email are required.'));
       return;
     }
 
     if (!gitEmailPattern.test(gitEmail)) {
-      setErrorMessage('Please enter a valid email address.');
+      setErrorMessage(t('onboarding.invalid', 'Please enter a valid email address.'));
       return;
     }
 
@@ -148,15 +150,16 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
 
   return (
     <>
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <div className="w-full max-w-2xl">
+      <div className="flex h-full overflow-auto bg-background p-panel">
+        <div className="m-auto w-full max-w-xl">
           <OnboardingStepProgress currentStep={currentStep} />
 
-          <div className="rounded-lg border border-border bg-card p-8 shadow-lg">
+          <div className="rounded-lg border border-border bg-card p-6">
             {currentStep === 0 ? (
               <GitConfigurationStep
                 gitName={gitName}
                 gitEmail={gitEmail}
+                emailInvalid={!!gitEmail.trim() && !gitEmailPattern.test(gitEmail)}
                 isSubmitting={isSubmitting}
                 onGitNameChange={setGitName}
                 onGitEmailChange={setGitEmail}
@@ -174,14 +177,14 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
               </div>
             )}
 
-            <div className="mt-8 flex items-center justify-between border-t border-border pt-6">
+            <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
               <button
                 onClick={handlePreviousStep}
                 disabled={currentStep === 0 || isSubmitting}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 h-control px-3 text-label font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ChevronLeft className="h-4 w-4" />
-                Previous
+                {t('onboarding.previous', 'Previous')}
               </button>
 
               <div className="flex items-center gap-3">
@@ -189,16 +192,16 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                   <button
                     onClick={handleNextStep}
                     disabled={!isCurrentStepValid || isSubmitting}
-                    className="flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-medium text-white transition-colors duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
+                    className="flex items-center gap-2 h-control rounded-md bg-primary px-4 text-label font-medium text-white transition-colors duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
                   >
                     {isSubmitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Saving...
+                        {t('onboarding.saving', 'Saving...')}
                       </>
                     ) : (
                       <>
-                        Next
+                        {t('onboarding.next', 'Next')}
                         <ChevronRight className="h-4 w-4" />
                       </>
                     )}
@@ -207,17 +210,17 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                   <button
                     onClick={handleFinish}
                     disabled={isSubmitting}
-                    className="flex items-center gap-2 rounded-lg bg-green-600 px-6 py-3 font-medium text-white transition-colors duration-200 hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-green-400"
+                    className="flex items-center gap-2 h-control rounded-md bg-primary px-4 text-label font-medium text-white transition-colors duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
                   >
                     {isSubmitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Completing...
+                        {t('onboarding.completing', 'Completing...')}
                       </>
                     ) : (
                       <>
                         <Check className="h-4 w-4" />
-                        Complete Setup
+                        {t('onboarding.finish', 'Complete Setup')}
                       </>
                     )}
                   </button>

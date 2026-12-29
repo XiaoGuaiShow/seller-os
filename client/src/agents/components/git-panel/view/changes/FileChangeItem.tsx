@@ -6,30 +6,24 @@ import GitDiffViewer from '../shared/GitDiffViewer';
 type FileChangeItemProps = {
   filePath: string;
   status: FileStatusCode;
-  isMobile: boolean;
   isExpanded: boolean;
   isSelected: boolean;
   diff?: string;
-  wrapText: boolean;
   onToggleSelected: (filePath: string) => void;
   onToggleExpanded: (filePath: string) => void;
   onOpenFile: (filePath: string) => void;
-  onToggleWrapText: () => void;
   onRequestFileAction: (filePath: string, status: FileStatusCode) => void;
 };
 
 export default function FileChangeItem({
   filePath,
   status,
-  isMobile,
   isExpanded,
   isSelected,
   diff,
-  wrapText,
   onToggleSelected,
   onToggleExpanded,
   onOpenFile,
-  onToggleWrapText,
   onRequestFileAction,
 }: FileChangeItemProps) {
   const statusLabel = getStatusLabel(status);
@@ -37,13 +31,13 @@ export default function FileChangeItem({
 
   return (
     <div className="border-b border-border last:border-0">
-      <div className={`flex items-center transition-colors hover:bg-accent/50 ${isMobile ? 'px-2 py-1.5' : 'px-3 py-2'}`}>
+      <div className="flex items-center transition-colors hover:bg-accent/50 px-3 py-2">
         <input
           type="checkbox"
           checked={isSelected}
           onChange={() => onToggleSelected(filePath)}
           onClick={(event) => event.stopPropagation()}
-          className={`rounded border-border bg-background text-primary checked:bg-primary focus:ring-primary/40 ${isMobile ? 'mr-1.5' : 'mr-2'}`}
+          className="rounded border-border bg-background text-primary checked:bg-primary focus:ring-primary/40 mr-2"
         />
 
         <div className="flex min-w-0 flex-1 items-center">
@@ -52,14 +46,14 @@ export default function FileChangeItem({
               event.stopPropagation();
               onToggleExpanded(filePath);
             }}
-            className={`cursor-pointer rounded p-0.5 hover:bg-accent ${isMobile ? 'mr-1' : 'mr-2'}`}
+            className="cursor-pointer rounded p-0.5 hover:bg-accent mr-2"
             title={isExpanded ? 'Collapse diff' : 'Expand diff'}
           >
             <ChevronRight className={`h-3 w-3 transition-transform duration-200 ease-in-out ${isExpanded ? 'rotate-90' : 'rotate-0'}`} />
           </button>
 
           <span
-            className={`flex-1 truncate ${isMobile ? 'text-xs' : 'text-sm'} cursor-pointer hover:text-primary hover:underline`}
+            className="flex-1 truncate text-sm cursor-pointer hover:text-primary hover:underline"
             onClick={(event) => {
               event.stopPropagation();
               onOpenFile(filePath);
@@ -76,11 +70,10 @@ export default function FileChangeItem({
                   event.stopPropagation();
                   onRequestFileAction(filePath, status);
                 }}
-                className={`${isMobile ? 'px-2 py-1 text-xs' : 'p-1'} flex items-center gap-1 rounded font-medium text-destructive hover:bg-destructive/10`}
+                className="p-1 flex items-center gap-1 rounded font-medium text-destructive hover:bg-destructive/10"
                 title={status === 'U' ? 'Delete untracked file' : 'Discard changes'}
               >
                 <Trash2 className="h-3 w-3" />
-                {isMobile && <span>{status === 'U' ? 'Delete' : 'Discard'}</span>}
               </button>
             )}
 
@@ -105,22 +98,10 @@ export default function FileChangeItem({
             </span>
             <span className="text-sm font-medium text-foreground">{statusLabel}</span>
           </span>
-          {isMobile && (
-            <button
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleWrapText();
-              }}
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-              title={wrapText ? 'Switch to horizontal scroll' : 'Switch to text wrap'}
-            >
-              {wrapText ? 'Scroll' : 'Wrap'}
-            </button>
-          )}
         </div>
 
         <div className="max-h-96 overflow-y-auto">
-          {diff && <GitDiffViewer diff={diff} isMobile={isMobile} wrapText={wrapText} />}
+          {diff && <GitDiffViewer diff={diff} />}
         </div>
       </div>
     </div>

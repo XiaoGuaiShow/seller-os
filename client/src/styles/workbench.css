@@ -1,20 +1,11 @@
 /* SellerOS 工作台 */
 
 *{margin:0;padding:0;box-sizing:border-box}
-/* Slim scrollbars on desktop (mouse) — the native (~15px) bar is too chunky for
-   this theme. Scoped to fine-pointer/hover devices ONLY: on touch screens this
-   would turn the OS's auto-hiding overlay scrollbars into always-visible bars,
-   so phones keep their native scroll-then-fade behaviour. Containers with their
-   own ::-webkit-scrollbar rule (higher specificity) keep their custom size.
-   NB: do NOT set scrollbar-width/scrollbar-color here — in Chrome that would
-   disable the ::-webkit-scrollbar sizing/colour below. */
-@media (any-pointer:fine){
-  ::-webkit-scrollbar{width:6px;height:6px}
-  ::-webkit-scrollbar-track{background:transparent}
-  ::-webkit-scrollbar-thumb{background:var(--b2);border-radius:4px}
-  ::-webkit-scrollbar-thumb:hover{background:var(--t3)}
-  ::-webkit-scrollbar-corner{background:transparent}
-}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--b2);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:var(--t3)}
+::-webkit-scrollbar-corner{background:transparent}
 
 .brand-logo{display:inline-flex;flex-shrink:0;line-height:0;vertical-align:middle}
 
@@ -47,27 +38,26 @@ html{height:100%;background:var(--bg);color:var(--t);font-family:var(--font);ove
 body{height:100%;
      background-color:var(--bg);
      color:var(--t);font-family:var(--font);font-size:var(--type-body);overflow:hidden}
-/* 跟随手机地址栏伸缩后的可见高度，旧浏览器回退到 vh。 */
 #root{height:100vh;height:100dvh;background:transparent;color:var(--t);font-family:var(--font);font-size:var(--type-body);overflow:hidden}
 
 /* --- APP SHELL --- */
 .app{display:flex;height:100%}
 
 /* --- SIDEBAR --- */
-.sb{position:relative;width:196px;min-width:196px;background:var(--bg1);box-shadow:inset -1px 0 0 0 var(--b);display:flex;flex-direction:column;transition:width .22s ease,min-width .22s ease}
+.sb{position:relative;width:224px;min-width:224px;background:var(--bg1);box-shadow:inset -1px 0 0 0 var(--b);display:flex;flex-direction:column;transition:width .22s ease,min-width .22s ease}
 /* 拖宽时关掉宽度过渡，否则每一帧都在追一个 220ms 的缓动，手感变成"面条" */
 .sb.sb-dragging{transition:none}
 /* 品牌区。原来和普通导航项一样是 12px 常规字重，混在一起看不出是个牌子 ——
    参考图里 ChatGPT / deepseek 的左上角都明显更重更大。这里加高、加粗、收字距，
    并去掉那条分隔线（靠留白分区，线是上一代的做法）。 */
-.sb-logo{height:52px;padding:0 10px 0 14px;display:flex;align-items:center;gap:9px;flex-shrink:0}
+.sb-logo{height:var(--wb-toolbar);padding:0 10px 0 14px;display:flex;align-items:center;gap:9px;flex-shrink:0}
 .sb-logo-name{flex:1;display:flex;align-items:center;gap:9px;color:var(--t);min-width:0;overflow:hidden}
 .sb-logo-icon{color:var(--acc);font-size:var(--type-body);flex-shrink:0;width:14px;text-align:center}
 /* 左上角品牌位：原来是一个字符 ◆，换成真的 logo（参考图里左上角同样是品牌标） */
-.sb-logo-img{width:22px;height:22px;object-fit:contain;flex-shrink:0;display:block}
+.sb-logo-img{width:24px;height:24px;object-fit:contain;flex-shrink:0;display:block}
 .sb-logo-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   font-size:var(--type-title);font-weight:650;letter-spacing:-.015em;color:var(--t)}
-.sb-toggle{background:transparent;border:1px solid var(--b);border-radius:var(--r);color:var(--t3);cursor:pointer;font-size:var(--type-caption);padding:2px 6px;font-family:var(--font);flex-shrink:0;transition:all .1s}
+.sb-toggle{display:grid;place-items:center;width:28px;height:28px;background:transparent;border:1px solid var(--b);border-radius:var(--r);color:var(--t3);cursor:pointer;font-size:var(--type-caption);padding:2px 6px;font-family:var(--font);flex-shrink:0;transition:all .1s}
 .sb-toggle:hover{color:var(--t);border-color:var(--b2)}
 /* 固定新建任务，工具、会话和收藏在同一滚动区。 */
 .sb-nav-console{display:flex;flex:1;flex-direction:column;overflow:hidden auto;padding:6px 0}
@@ -109,10 +99,10 @@ body{height:100%;
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 
 /* Sidebar collapsed state — icons only, 52px wide */
-.sb.collapsed{width:52px;min-width:52px}
+.sb.collapsed{width:60px;min-width:60px}
 .sb.collapsed .sb-logo{padding:0;justify-content:center}
 .sb.collapsed .sb-logo-name{display:none}
-.sb.collapsed .sb-toggle{padding:3px 8px;font-size:var(--type-body)}
+.sb.collapsed .sb-toggle{padding:0;font-size:var(--type-body)}
 .sb.collapsed .ni{justify-content:center;padding:8px 0;margin:1px 6px;gap:0;border-left-width:0;border-right:2px solid transparent}
 .sb.collapsed .ni.active{border-left-width:0;border-right-color:var(--acc)}
 .sb.collapsed .ni-label{display:none}
@@ -147,46 +137,6 @@ body{height:100%;
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media (max-width: 900px){
-  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .g3{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .sb{width:0;min-width:0;overflow:hidden;border:none;position:absolute;background:var(--bg1)}
-}
-@media (max-width: 680px){
-  .sb{width:0;min-width:0;overflow:hidden;border:none;position:absolute;background:var(--bg1)}
-  .content{padding:10px 8px}
-  .content-fullpage{padding:4px}
-  .g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}
-  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* 手机端让表格在**自己**的盒子里横向滚，而不是把卡片顶宽。
-     AI 用量与账号那张七列的用量表 min-content 有 428px，塞进 330px 的卡片就会
-     把整块内容区顶出横向滚动条。display:block 让 table 变成可滚动的块容器，
-     行组自动包进匿名 table 里按 max-content 排 —— 桌面端（>680px）不受影响。 */
-  .tbl{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
-  .tbl thead,.tbl tbody{display:table;width:max-content;min-width:100%}
-  .tabs{overflow-x:auto;white-space:nowrap}
-  .tab{padding:6px 10px;flex-shrink:0}
-  .topbar{padding:0 10px;gap:8px}
-  .topbar .tb-time{display:none}      /* 手机端隐藏时钟，给板块名/按钮腾地方 */
-  .tb-r{gap:5px}
-  .met{padding:8px 10px}
-  .mv{font-size:var(--type-title)}
-  .card{padding:10px 11px}
-  .tbl{width:100%}
-  .tbl th,.tbl td{padding:5px 4px;font-size:var(--type-label)}
-  .tbl th:last-child,.tbl td:last-child{text-align:right}
-  .gauge-label{width:44px;font-size:var(--type-caption)}
-  .ptitle{font-size:var(--type-caption);margin-bottom:10px}
-  .chat-box{height:auto !important;min-height:320px}
-  .listing-layout{flex-direction:column !important}
-  .listing-sidebar{position:static !important;width:100% !important;max-height:none !important;flex-shrink:unset !important}
-  .listing-sidebar>.card{max-height:none;overflow:visible}
-  .listing-project-list{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:2px 0 4px;scrollbar-width:none}
-  .listing-project-list::-webkit-scrollbar{display:none}
-  .listing-project-list>div{min-width:120px;flex:0 0 auto}
-  .hide-mobile{display:none !important}
-  .g2{gap:8px}
-}
 .mb10{margin-bottom:10px}
 .mb14{margin-bottom:14px}
 
@@ -313,19 +263,6 @@ body{height:100%;
 .tab:hover{color:var(--t2)}
 .tab.active{color:var(--acc);border-bottom-color:var(--acc)}
 
-/* --- LOGIN SCREEN --- */
-.login-wrap{min-height:100%;height:100%;display:grid;place-items:center;background:var(--bg);font-family:var(--font)}
-.login-box{background:var(--bg1);border:1px solid var(--b);border-radius:var(--r);padding:24px;width:340px}
-.login-box .mark{font-size:var(--type-caption);color:var(--t3);letter-spacing:.14em;margin-bottom:6px}
-.login-box h1{font-size:var(--type-title);color:var(--t);font-weight:400;margin-bottom:18px}
-.login-box h1 b{color:var(--acc);font-weight:400}
-.login-box label{display:block;font-size:var(--type-caption);color:var(--t3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px;margin-top:12px}
-.login-box label:first-of-type{margin-top:0}
-.login-box .err{margin-top:12px;font-size:var(--type-label);color:var(--red);border:1px solid rgba(248,113,113,.3);background:rgba(248,113,113,.06);padding:6px 9px;border-radius:var(--r)}
-.login-box button{width:100%;margin-top:18px;padding:8px;background:transparent;border:1px solid var(--acc);color:var(--acc);font-family:var(--font);font-size:var(--type-body);cursor:pointer;border-radius:var(--r);letter-spacing:.08em;transition:background .1s}
-.login-box button:hover{background:color-mix(in srgb, var(--acc) 10%, transparent)}
-.login-box button:disabled{opacity:.5;cursor:not-allowed}
-
 /* --- AD AUDIT color cells / action badges / priority tags --- */
 /* Cell status (used on protected keyword status + inline pills) */
 .cell-good,.cell-warn,.cell-bad{display:inline-block;padding:1px 7px;border-radius:3px;font-size:var(--type-label);letter-spacing:.02em}
@@ -373,29 +310,15 @@ body{height:100%;
 .sess-row .sr-date{font-size:var(--type-caption);color:var(--t3);line-height:1.3;margin-top:1px}
 .sess-row .sr-tag{font-size:var(--type-caption);color:var(--t3);text-transform:uppercase;letter-spacing:.06em;flex-shrink:0;padding:1px 4px;border:1px solid var(--b);border-radius:3px}
 
-/* Session title (centre top bar) — merged header that holds the
-   drawer toggles, live dot, title, info toggle, and (on desktop) the
-   chat/cli tabs all in one 36px row. On mobile the tabs wrap to a
-   second row; see the @media block below. */
 .sess-head{display:flex;flex-direction:column;border-bottom:1px solid var(--b);background:var(--bg1);flex-shrink:0}
 .sess-head .sh-top{display:flex;align-items:center;gap:6px;padding:0 12px;height:36px}
 .sess-head .st-input{flex:1;background:transparent;border:none;outline:none;color:var(--t);font-size:var(--type-body);font-family:var(--font);min-width:0}
 .sess-head .st-input::placeholder{color:var(--t3)}
 /* Tabs default: inline at the right end of sh-top on desktop. */
 .sess-head .sh-tabs{display:flex;align-self:center;flex-shrink:0;margin-left:auto !important}
-@media (min-width: 681px){
-  .sess-head{flex-direction:row;align-items:center;height:36px}
-  .sess-head .sh-top{flex:1;height:auto;padding:0 0 0 12px;border:none}
-  .sess-head .sh-tabs{padding-right:6px}
-}
-
-/* Drawer toggle buttons — hidden on desktop, visible on mobile. The
-   tree toggle is plain (☰); the meta toggle uses the blue accent so
-   the two never visually merge with each other or with MainLayout's
-   global ☰ on the topbar. */
-.sess-head .drawer-btn{display:none}
-.sess-head .drawer-btn-meta{color:var(--blue);border-color:rgba(96,165,250,.35)}
-.sess-head .drawer-btn-meta:hover{color:var(--blue);border-color:var(--blue);background:rgba(96,165,250,.06)}
+.sess-head{flex-direction:row;align-items:center;height:36px}
+.sess-head .sh-top{flex:1;height:auto;padding:0 0 0 12px;border:none}
+.sess-head .sh-tabs{padding-right:6px}
 
 /* Right meta panel */
 .meta-section{padding:10px 12px;border-bottom:1px solid var(--b)}
@@ -422,13 +345,6 @@ body{height:100%;
 .empty-state .es-icon{font-size:32px;color:var(--b2);margin-bottom:8px;font-family:var(--font)}
 .empty-state .es-line{color:var(--t2);font-size:var(--type-body)}
 .empty-state .es-cta{margin-top:14px;padding:12px 24px;font-size:var(--type-body);font-weight:500}
-/* Show the "left side" copy on desktop, the "tap ☰" copy on mobile.
-   Saves rendering both at once when only one applies. */
-.empty-state .es-mobile{display:none}
-@media (max-width: 680px){
-  .empty-state .es-desktop{display:none}
-  .empty-state .es-mobile{display:block}
-}
 
 /* Agent picker cards (grid of choices) */
 .ap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
@@ -615,20 +531,6 @@ body{height:100%;
 .ws-toast .x-btn{background:transparent;border:none;color:inherit;cursor:pointer;font-size:var(--type-body);opacity:.7}
 .ws-toast .x-btn:hover{opacity:1}
 
-/* ─── Mobile bottom nav ─── */
-.ws-mobile-only{display:none}
-/* Bottom nav defaults to hidden — only the media query below brings it
- * back. Otherwise the `display:flex` on the base class would override
- * `.ws-mobile-only`'s `display:none` (same specificity, later rule wins),
- * causing the desktop layout to show a redundant nav that duplicates the
- * tab bar above. */
-.ws-bottom-nav{display:none;border-top:1px solid var(--b);background:var(--bg2);flex-shrink:0}
-.ws-bn-btn{flex:1;background:transparent;border:none;color:var(--t3);cursor:pointer;font-family:var(--font);padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:color .12s;border-top:2px solid transparent;min-width:0}
-.ws-bn-btn:active{background:var(--bg3)}
-.ws-bn-btn.active{color:var(--acc);border-top-color:var(--acc)}
-.ws-bn-glyph{font-size:var(--type-title);line-height:1}
-.ws-bn-label{font-size:var(--type-caption);letter-spacing:.05em}
-
 /* ─── Git panel ─── */
 .git-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg1)}
 .git-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--t3);font-size:var(--type-body);gap:6px;padding:20px;text-align:center}
@@ -709,11 +611,6 @@ body{height:100%;
 .git-composer-input:disabled{opacity:.6;cursor:not-allowed}
 .git-composer-foot{display:flex;align-items:center;justify-content:space-between;padding:6px 12px 8px;gap:10px}
 .git-composer-status{font-size:var(--type-label);color:var(--t3)}
-
-@media (max-width:760px){
-  .git-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .git-files{max-height:30dvh;border-right:none;border-bottom:1px solid var(--b)}
-}
 
 /* ─── Command palette (⌘K) ─── */
 .cmdk-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;z-index:60;padding:80px 16px 16px}
@@ -800,51 +697,6 @@ body{height:100%;
 
 .ws-cmdk-trigger{display:flex !important;align-items:center;gap:6px}
 .ws-kbd{font-family:var(--font);background:var(--bg1);border:1px solid var(--b);padding:1px 4px;border-radius:2px;color:var(--t3);font-size:var(--type-caption);letter-spacing:.04em}
-.ws-desktop-only{display:inline}
-@media (max-width:760px){
-  .ws-desktop-only{display:none}
-  .cmdk-backdrop{padding:16px}
-}
-
-/* ─── Mobile drawer / responsive ─── */
-.ws-sidebar-backdrop{display:none;position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:18;backdrop-filter:blur(2px)}
-/* Close button only visible on mobile (injected when onClose prop is set) */
-.ws-sidebar-close{display:none}
-
-@media (max-width:760px){
-  .ws-mobile-only{display:flex}
-  .ws-bottom-nav{display:flex}
-  .ws-page{grid-template-columns:1fr;position:relative}
-  /* Sidebar becomes an absolute drawer */
-  .ws-sidebar{position:absolute;left:0;top:0;bottom:0;width:86%;max-width:320px;z-index:20;border-right:1px solid var(--b);transform:translateX(-100%);transition:transform .24s cubic-bezier(.4,0,.2,1);box-shadow:6px 0 24px rgba(0,0,0,.5);max-height:none;border-radius:0 16px 16px 0}
-  .ws-page.sidebar-open .ws-sidebar{transform:translateX(0)}
-  .ws-page.sidebar-open .ws-sidebar-backdrop{display:block}
-  /* Suppress the desktop bottom-divider style we set in the previous rule */
-  .ws-sidebar{border-bottom:none}
-  .ws-topbar{height:44px}
-  /* Tab bar in main is redundant on mobile; let the bottom nav drive */
-  .ws-tabs-bar{display:none}
-
-  /* ── Sidebar inner: larger touch targets & readable text ── */
-  .ws-sidebar-close{display:flex}
-  .ws-sidebar-head{height:50px;padding:0 14px;gap:8px}
-  .ws-sidebar-title{font-size:var(--type-body);letter-spacing:.1em}
-  .ws-icon-btn{font-size:var(--type-section);padding:5px 9px}
-
-  .ws-project-row{padding:11px 14px;font-size:var(--type-body);gap:8px}
-  .ws-project-icon{font-size:var(--type-section)}
-  .ws-project-count{font-size:var(--type-label);padding:2px 8px;min-width:26px}
-  .ws-chevron{font-size:var(--type-label);width:10px}
-
-  .ws-session-row{padding:10px 14px 10px 34px;font-size:var(--type-body);gap:8px}
-  .ws-session-src{font-size:var(--type-label);padding:2px 6px;min-width:30px}
-  .ws-session-time{font-size:var(--type-label);min-width:36px}
-  .ws-session-del{width:24px;height:24px;font-size:var(--type-body);opacity:.6}
-  .ws-session-row:hover .ws-session-del{opacity:1}
-  .ws-session-empty{padding:8px 34px;font-size:var(--type-body)}
-  .ws-sidebar-empty{font-size:var(--type-body)}
-}
-
 
 /* ─── Tab bar + content area ─── */
 .ws-tabs-wrap{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg1)}
@@ -862,16 +714,6 @@ body{height:100%;
 .ws-tab-empty-extra{font-family:var(--font);background:var(--bg2);border:1px solid var(--b);padding:3px 8px;border-radius:3px;font-size:var(--type-label);color:var(--t2)}
 .ws-tabs-pending{padding:0 10px;font-size:var(--type-body);color:var(--amber);animation:ws-pulse 1s ease-in-out infinite}
 @keyframes ws-pulse{0%,100%{opacity:.4}50%{opacity:1}}
-
-/* Hide the top tab bar and show the bottom nav on phone/narrow viewports.
-   This rule MUST live after the `.ws-tabs-bar{display:flex}` base rule
-   above — same specificity means later wins, so an earlier media query
-   would be overridden by the base display:flex. 900px matches MainLayout's
-   mobile threshold so the two navs never appear at once. */
-@media (max-width:900px){
-  .ws-tabs-bar{display:none}
-  .ws-bottom-nav{display:flex}
-}
 
 /* ─── Transcript viewer ─── */
 .ws-transcript{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg1)}
@@ -923,7 +765,7 @@ body{height:100%;
 .agent-shell-status.err{color:var(--red)}
 .agent-shell-meta{color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .agent-shell-host{flex:1;min-height:0;overflow:hidden}
-.agent-shell-host .xterm-viewport{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.agent-shell-host .xterm-viewport{}
 .agent-shell.select-mode .agent-shell-host{cursor:text}
 .agent-shell.select-mode .xterm,
 .agent-shell.select-mode .xterm-screen,
@@ -1034,71 +876,6 @@ body{height:100%;
 
 /* Phone: 1 column; tree becomes a left-side drawer. The whole header
    collapses to the merged sess-head and a stacked tabs row. */
-@media (max-width: 680px){
-  .agent-hub{grid-template-columns:1fr;flex:1;min-height:0;border-radius:0;border-left:none;border-right:none}
-  .agent-hub .col-tree{
-    position:absolute;top:0;left:0;bottom:0;
-    width:70vw;max-width:260px;
-    background:var(--bg1);border-right:1px solid var(--b);
-    transform:translateX(-100%);transition:transform .22s ease;
-    z-index:5;display:flex;
-  }
-  .agent-hub.show-tree .col-tree{transform:translateX(0)}
-  .agent-hub.show-tree .agent-hub-backdrop{display:block}
-  /* Meta panel: slides down from top as a compact card, not a side drawer */
-  .agent-hub .col-meta{
-    position:absolute;top:0;left:0;right:0;
-    max-height:70vh;overflow-y:auto;
-    width:100%;max-width:100%;
-    background:var(--bg1);border-bottom:1px solid var(--b);
-    transform:translateY(-100%);transition:transform .22s ease;
-    z-index:5;display:flex;
-  }
-  .agent-hub.show-meta .col-meta{transform:translateY(0)}
-  .agent-hub.show-meta .agent-hub-backdrop{display:block}
-  /* Show both drawer toggles inside sess-head on phone. */
-  .sess-head .drawer-btn-tree{display:inline-flex;align-items:center;justify-content:center}
-  .sess-head .drawer-btn-meta{display:inline-flex;align-items:center;justify-content:center}
-
-  /* Merged header: stack the title row above the tabs row. */
-  .sess-head{flex-direction:column;height:auto}
-  .sess-head .sh-top{padding:0 8px;height:32px;border-bottom:1px solid var(--b)}
-  .sess-head .sh-tabs{display:flex;width:100%;border-top:none;margin:0 !important}
-  .sess-head .sh-tabs .tab{flex:1;text-align:center;padding:8px 0;font-size:var(--type-label)}
-  .sess-head .st-input{font-size:var(--type-body)}
-
-  /* Touch targets */
-  .sess-row{padding:10px 12px;font-size:var(--type-body)}
-  .meta-actions .tbtn{padding:10px 12px;font-size:var(--type-body)}
-  .agent-hub .drawer-btn{padding:4px 8px;font-size:var(--type-body)}
-
-  /* Composer on phone: ensure visible above system nav */
-  .composer-row{position:sticky;bottom:0;z-index:2;background:var(--bg1);padding-bottom:env(safe-area-inset-bottom, 8px)}
-  .composer-row textarea{padding:10px 12px;font-size:var(--type-body);min-height:38px}
-  .composer-row .send-btn{padding:0 18px;min-width:56px;font-size:var(--type-body);letter-spacing:.04em}
-
-  /* Chat density. */
-  .agent-msg{max-width:92%;padding:8px 11px;font-size:var(--type-body)}
-  .pane-bar{padding:6px 10px;font-size:var(--type-label)}
-
-  /* Meta panel compact layout */
-  .meta-section{padding:10px 12px}
-  .meta-row{flex-direction:column;align-items:flex-start;gap:2px;padding:4px 0;font-size:var(--type-body)}
-  .meta-row .mk{width:auto;font-size:var(--type-caption);letter-spacing:.06em;text-transform:uppercase}
-  .meta-row .mv{white-space:normal;overflow-wrap:anywhere;word-break:break-all;font-size:var(--type-body)}
-  .meta-row .mv.mono{font-family:var(--font);font-size:var(--type-label);color:var(--t)}
-
-  /* Modal density unchanged from before. */
-  .modal-card{width:96vw;max-height:92vh}
-  .modal-card .m-head{padding:10px 12px}
-  .modal-card .m-body{padding:12px}
-  .modal-card .m-foot{padding:9px 12px}
-  .ap-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
-  .ap-card{padding:10px 11px}
-  .chat-body{padding:10px 10px}
-  .agent-hub-head{height:36px;padding:0 10px}
-  .empty-state .es-icon{font-size:28px;margin-bottom:6px}
-}
 
 /* ─── Listing Generator ────────────────────────────────────────────────────── */
 .listing-wrap{display:flex;gap:14px}
@@ -1118,21 +895,6 @@ body{height:100%;
 .listing-project-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:2px;scrollbar-width:thin;scrollbar-color:var(--b2) transparent}
 .listing-project-list::-webkit-scrollbar{width:3px}.listing-project-list::-webkit-scrollbar-thumb{border-radius:3px;background:var(--b2)}
 .listing-workflow-tabs{display:flex;gap:4px;margin-bottom:9px;padding:4px;border:1px solid var(--b);border-radius:8px;background:var(--bg1)}.listing-workflow-tabs button{position:relative;flex:1;height:32px;border:0;border-radius:6px;background:transparent;color:var(--t3);font:550 var(--type-label)/1 var(--font);cursor:pointer;transition:background .15s,color .15s}.listing-workflow-tabs button:hover{color:var(--t);background:var(--bg2)}.listing-workflow-tabs button.active{background:color-mix(in srgb,var(--acc) 10%,var(--bg2));color:var(--acc);font-weight:700;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 24%,var(--b))}.listing-workflow-tabs button.active:after{content:"";position:absolute;left:28%;right:28%;bottom:2px;height:2px;border-radius:2px;background:var(--acc)}
-
-/* Listing 步骤条在手机上的适配。
-   桌面是四等分 + 写死 height:32px + line-height:1；手机上一格只有 ~84px，
-   「① 素材与洞察」放不下就换行，而固定高度加 line-height:1 会让换出去的那行
-   **直接溢出按钮盒子、和相邻的字叠在一起**（真机截图里就是这样）。
-   这里放开高度、给正常行高、字号降一档，四步仍然一屏可见。 */
-@media (max-width:760px){
-  .listing-workflow-tabs{gap:3px;padding:3px}
-  .listing-workflow-tabs button{height:auto;min-height:40px;padding:6px 3px;
-    font-size:var(--type-caption);line-height:1.3;white-space:normal;word-break:break-word}
-  .listing-workflow-tabs button.active:after{left:20%;right:20%}
-  /* 页面副标题在手机上占掉三四行，而它是说明性文字，不是操作 —— 收成两行。 */
-  .listing-page-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-    overflow:hidden}
-}
 
 /* ── Listing Visual Studio ─────────────────────────────────────────────── */
 .visual-studio{--vs-radius:10px;width:100%;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:12px;overflow-x:clip;color:var(--t)}
@@ -1225,49 +987,6 @@ body{height:100%;
 .spin{animation:vs-spin .8s linear infinite}@keyframes vs-spin{to{transform:rotate(360deg)}}
 
 @media (max-width:1200px){.vs-workspace{grid-template-columns:minmax(0,1fr) 300px}.vs-story-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:820px){.vs-header{align-items:flex-start;flex-direction:column}.vs-quality{width:100%;box-sizing:border-box}.vs-input-foundation{grid-template-columns:1fr}.vs-manual-brief>span{align-items:flex-start;flex-direction:column;gap:3px}.vs-manual-brief em{text-align:left}.vs-toolbar{align-items:stretch}.vs-segment{width:100%}.vs-segment button{flex:1;justify-content:center}.vs-compact-field{flex:1}.vs-compact-field select{width:100%}.vs-button{flex:1}.vs-strategy-strip{grid-template-columns:1fr}.vs-workspace{grid-template-columns:1fr}.vs-inspector{position:static;max-height:none}.vs-story-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vs-empty{min-height:280px;padding:28px 14px}.vs-empty-flow{flex-wrap:wrap;justify-content:center}}
-
-@media(max-width:680px){
-  .listing-wrap{flex-direction:column;gap:8px}
-  .listing-side{width:100%}
-  .listing-side .card{padding:8px 10px !important}
-  .listing-side .proj-list{display:flex;gap:6px;overflow-x:auto;padding:4px 0;-webkit-overflow-scrolling:touch}
-  .listing-side .proj-list>div{flex-shrink:0;min-width:120px;padding:8px 10px !important}
-  .listing-tabs{gap:1px;margin-bottom:10px}
-  .listing-tabs button{padding:10px 0;font-size:var(--type-body);font-weight:500;border-radius:4px}
-  .listing-main .card{padding:12px !important}
-  .listing-main input,.listing-main textarea,.listing-main select{font-size:var(--type-body) !important;padding:10px !important;border-radius:6px !important}
-  .listing-main button:where(:not(.lsx-step)){font-size:var(--type-body) !important;padding:10px 14px !important;border-radius:6px !important}
-  .listing-grid-2{grid-template-columns:1fr !important;gap:8px !important}
-  .listing-img-grid{grid-template-columns:1fr !important;gap:10px !important}
-  .listing-img-grid>div{padding:12px !important}
-}
-
-/* Visual Studio owns a denser mobile control system than the legacy listing
-   forms above. These scoped overrides prevent global button padding from
-   widening the sticky inspector beyond the viewport. */
-@media(max-width:680px){
-  .visual-studio{width:100%;max-width:100%;overflow-x:hidden}
-  .visual-studio .vs-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;width:100%}
-  .visual-studio .vs-segment{grid-column:1/-1;min-width:0;width:100%}
-  .visual-studio .vs-compact-field{min-width:0;width:100%}
-  .visual-studio .vs-button{min-width:0;height:36px;padding:0 8px !important;font-size:var(--type-label) !important;line-height:1.15;white-space:normal}
-  .visual-studio .vs-segment button{height:34px;padding:0 7px !important;font-size:var(--type-label) !important}
-  .visual-studio input,.visual-studio select{min-width:0;padding:0 8px !important;font-size:var(--type-body) !important}
-  .visual-studio textarea{min-width:0;padding:7px 8px !important;font-size:var(--type-body) !important}
-  .visual-studio .vs-workspace,.visual-studio .vs-board,.visual-studio .vs-inspector{width:100%;min-width:0;max-width:100%}
-  .visual-studio .vs-inspector{overflow-x:hidden;padding:10px}
-  .visual-studio .vs-inspector-actions{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;width:100%}
-  .visual-studio .vs-inspector-actions .vs-button{width:100%}
-  .visual-studio .vs-icon-button{width:40px;height:36px;padding:0 !important}
-  .visual-studio .vs-form-row{grid-template-columns:minmax(0,1fr)}
-  .visual-studio .vs-source-warning{width:100%;max-width:100%}
-  .visual-studio .vs-delivery-state strong{white-space:normal}
-}
-@media(max-width:520px){
-  .visual-studio .vs-story-grid{grid-template-columns:minmax(0,1fr)}
-  .visual-studio .vs-strategy-strip strong{white-space:normal}
-}
 
 /* ─── Marketplace Picker (legacy) ──────────────────────────────────────────── */
 .mkt-dropdown{position:absolute;top:100%;right:0;margin-top:4px;background:var(--bg);border:1px solid var(--brd);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.15);z-index:100;padding:4px;min-width:90px;animation:mkt-dd-in .15s ease-out}
@@ -1429,11 +1148,6 @@ body{height:100%;
 .market-history-item-meta{display:flex;gap:8px;font-size:var(--type-label);color:var(--t3);flex-wrap:wrap;align-items:center}
 .market-history-item-time{margin-left:auto;font-size:var(--type-caption);color:var(--t3)}
 
-/* Mobile */
-@media (max-width: 680px){
-  .market-history-drawer{width:min(90vw,300px)}
-  .market-history-btn{padding:5px 10px;font-size:var(--type-body)}
-}
 .market-report-body{flex:1;overflow-y:auto;background:var(--bg2);border-radius:var(--r);padding:10px 12px;font-size:var(--type-body);line-height:1.8;color:var(--t);font-family:var(--font);border:1px solid var(--b)}
 .market-report-body::-webkit-scrollbar{width:3px}
 .market-report-body::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
@@ -1448,54 +1162,6 @@ body{height:100%;
 .market-example-chip{padding:5px 13px;border-radius:999px;border:1px solid var(--b);background:var(--bg2);color:var(--t2);font-size:var(--type-body);cursor:pointer;font-family:var(--font);transition:all .15s;white-space:nowrap}
 .market-example-chip:hover{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb, var(--acc) 6%, transparent)}
 .market-empty-hint{font-size:var(--type-label);color:var(--t3);line-height:1.8;max-width:360px;margin-top:4px}
-
-/* Mobile bottom sheet — hidden on desktop */
-.show-mobile-picker{display:none}
-.hide-mobile-picker{display:block}
-
-@media (max-width: 680px) {
-  .market-page{padding:0;gap:8px}
-  .market-title{font-size:var(--type-body)}
-  .market-mode-btn{padding:4px 10px;font-size:var(--type-body)}
-
-  /* Input row: single row, compact */
-  .market-input-row{flex-wrap:nowrap;gap:6px;padding:6px 8px}
-  .market-query-input{flex:1;font-size:var(--type-body);padding:7px 10px;border-radius:5px}
-  .market-mkt-wrap{flex:0 0 auto}
-  .market-mkt-btn{width:auto;padding:7px 8px;border-radius:5px;font-size:var(--type-body)}
-  .market-mkt-flag{font-size:var(--type-section)}
-  .market-mkt-code{font-size:var(--type-body)}
-  .market-btn{padding:7px 12px;font-size:var(--type-body);border-radius:5px}
-
-  /* Hide desktop dropdown, show bottom sheet */
-  .hide-mobile-picker{display:none !important}
-  .show-mobile-picker{display:block}
-
-  /* Bottom sheet */
-  .market-sheet-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px);z-index:300}
-  .market-sheet{position:fixed;left:0;right:0;bottom:0;z-index:301;background:var(--bg1);border-radius:18px 18px 0 0;padding:0 0 calc(env(safe-area-inset-bottom,0px) + 20px);box-shadow:0 -8px 40px rgba(0,0,0,.4);animation:sheet-up .22s ease-out}
-  @keyframes sheet-up{from{transform:translateY(40%);opacity:.6}to{transform:translateY(0);opacity:1}}
-  .market-sheet-handle{width:40px;height:4px;border-radius:999px;background:rgba(255,255,255,.15);margin:12px auto 0}
-  .market-sheet-title{font-size:var(--type-body);color:var(--t3);letter-spacing:.1em;text-transform:uppercase;text-align:center;padding:12px 16px 8px}
-  .market-sheet-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:8px 16px 16px}
-  .market-sheet-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border-radius:10px;border:1px solid var(--b);background:var(--bg2);cursor:pointer;font-family:var(--font);transition:all .15s}
-  .market-sheet-item:hover,.market-sheet-item:active{background:var(--bg3)}
-  .market-sheet-item.active{border-color:var(--acc);background:color-mix(in srgb, var(--acc) 8%, transparent)}
-  .market-sheet-flag{font-size:24px;line-height:1}
-  .market-sheet-code{font-size:var(--type-body);font-weight:700;color:var(--t);letter-spacing:.04em}
-  .market-sheet-name{font-size:var(--type-label);color:var(--t3)}
-  .market-sheet-item.active .market-sheet-code{color:var(--acc)}
-
-  .market-progress-label{font-size:var(--type-label)}
-  .market-report-body{padding:12px 14px;font-size:var(--type-body);border-radius:6px}
-  .market-empty{justify-content:flex-start;padding-top:28px;gap:8px}
-  .market-empty-icon{font-size:26px;margin-bottom:0}
-  .market-empty-title{font-size:var(--type-body)}
-  .market-example-chip{font-size:var(--type-body);padding:5px 12px}
-  .market-empty-hint{font-size:var(--type-label);margin-top:0}
-  .market-live-badge{margin-left:0}
-  .market-report-meta{max-width:50%}
-}
 
 /* ── HubSettings page ── */
 .hs-page{max-width:720px;margin:0 auto;padding:24px 24px 60px;display:flex;flex-direction:column;gap:16px}
@@ -1575,7 +1241,7 @@ body{height:100%;
 .hs-test-btn{flex-shrink:0;padding:3px 9px;font-size:var(--type-label);font-family:var(--font);border:1px solid var(--b2);background:var(--bg2);color:var(--t2);border-radius:4px;cursor:pointer;transition:all .12s;white-space:nowrap}
 .hs-test-btn:hover:not(:disabled){color:var(--blue);border-color:var(--blue)}
 .hs-test-btn:disabled{opacity:.55;cursor:not-allowed}
-/* 结果条需有实际宽度，让窄屏上的长消息换行。 */
+/* 结果条需有实际宽度，让长消息换行。 */
 .hs-test-result{font-size:var(--type-label);line-height:1.5;padding:2px 8px;border-radius:3px;flex:1 1 200px;min-width:0;word-break:break-word}
 .hs-test-result.ok{color:var(--x-good);background:color-mix(in srgb, var(--x-good) 8%, transparent);border:1px solid color-mix(in srgb, var(--x-good) 25%, transparent)}
 .hs-test-result.err{color:var(--red);background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25)}
@@ -1600,7 +1266,6 @@ body{height:100%;
 .hs-input-num{flex:1;min-width:0}
 .hs-num-wrap{display:flex;align-items:center;min-width:0;gap:6px}
 .hs-unit{font-size:var(--type-body);color:var(--t3);white-space:nowrap}
-@media(max-width:600px){.hs-row3,.hs-row2,.hs-agent-grid{grid-template-columns:1fr}.hs-page{padding:16px 14px 48px}.hs-key-inline{flex-wrap:wrap}}
 
 /* ── GBrain chat: fill content height so input pins to bottom ── */
 .content:has(.brain-page-chat){overflow:hidden;display:flex;flex-direction:column}
@@ -1649,8 +1314,6 @@ body{height:100%;
 .hs-pw-msg.ok{color:var(--x-good)}
 .hs-pw-msg.err{color:var(--red)}
 .hs-section-link .hs-section-hd{border-bottom:none}
-@media(max-width:700px){.hs-health-grid{grid-template-columns:1fr 1fr}.hs-health-row:nth-last-child(2){border-bottom:1px solid var(--b)}}
-@media(max-width:480px){.hs-health-grid{grid-template-columns:1fr}}
 
 /* ── Pulse / Keyword Monitor Dashboard ───────────────────────────────────── */
 .pulse-page{display:flex;flex-direction:column;gap:12px;padding:16px 20px;height:100%;overflow-y:auto;box-sizing:border-box}
@@ -1728,24 +1391,6 @@ body{height:100%;
 .pulse-examples{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .pulse-example-btn{background:var(--bg2);border:1px solid var(--b);color:var(--t3);font-family:var(--font);font-size:var(--type-body);padding:4px 12px;border-radius:20px;cursor:pointer;transition:all .15s}
 .pulse-example-btn:hover{color:var(--acc);border-color:var(--acc)}
-@media(max-width:900px){
-  .pulse-input{width:110px}
-  .pulse-input:focus{width:160px}
-  .pulse-matrix-legend{display:none}
-}
-@media(max-width:680px){
-  .pulse-page{padding:10px 12px;gap:10px}
-  .pulse-insights{grid-template-columns:1fr}
-  .pulse-summary-val{font-size:var(--type-title)}
-  .pulse-summary-item{padding:10px 6px}
-  .pulse-grid{grid-template-columns:1fr 1fr}
-  .pulse-card{padding:9px 10px 8px}
-  .pulse-vol{font-size:var(--type-body)}
-  .pulse-metric-val{font-size:var(--type-body)}
-}
-@media(max-width:400px){
-  .pulse-grid{grid-template-columns:1fr}
-}
 
 /* ─── Home cockpit shell ─────────────────────────────────────────────────────── */
 .home-cockpit{display:flex;flex-direction:column;min-height:100%}
@@ -1799,13 +1444,9 @@ body{height:100%;
    （height:100%;overflow:hidden）会被裁掉下半截 —— 促销/广告自带 .cp-page 会自己滚，
    它们没有，所以在这里补一个滚动容器。 */
 .home-ops-scroll{flex:1;min-height:0;overflow-y:auto;padding:12px 20px 24px}
-@media (max-width:760px){.home-ops-scroll{padding:10px 12px 20px}}
 
 /* ─── ASIN watch cards ───────────────────────────────────────────────────────── */
 .asin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
-/* min-width:0 is essential: as a grid item, the card would otherwise expand to
-   its content's min-content width (the nowrap product title), overflowing the
-   track and the viewport on mobile. */
 .asin-card{background:var(--bg2);border:1px solid var(--b);border-radius:8px;padding:11px 12px 9px;display:flex;flex-direction:column;gap:9px;min-width:0}
 .asin-card-hd{display:flex;align-items:flex-start;gap:9px}
 .asin-thumb{width:38px;height:38px;border-radius:6px;object-fit:cover;background:var(--bg3);flex-shrink:0;border:1px solid var(--b)}
@@ -1817,8 +1458,6 @@ body{height:100%;
 .asin-link:hover{color:var(--acc)}
 .asin-brand{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asin-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 4px}
-/* min-width:0 lets the 1fr tracks shrink so long labels can't force the card
-   wider than the viewport (which caused horizontal scrolling on mobile). */
 .asin-metric{display:flex;flex-direction:column;gap:1px;min-width:0}
 .asin-metric-val{font-size:var(--type-body);font-weight:600;color:var(--t);display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
 .asin-metric-label{font-size:var(--type-caption);color:var(--t3);letter-spacing:.04em}
@@ -1925,90 +1564,8 @@ body{height:100%;
 .trendc-tip-name{color:var(--t2)}
 .trendc-tip-val{margin-left:auto;color:var(--t);font-weight:600}
 
-@media(max-width:680px){
-  .home-topbar{padding:10px 12px 8px}
-  .home-alerts{padding:0 12px 8px}
-  /* 2px here + the tab's own 10px padding-left lands the first tab icon at 12px,
-     aligning it with the header / data-source / ⚡ / chart content edge above. */
-  .home-tabs{padding:0 2px;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap}
-  .home-tab{padding:8px 10px;font-size:var(--type-body);flex-shrink:0}
-  .home-tab-label{display:inline}
-  /* Mobile: one card per row, full width — no horizontal scrolling. */
-  .asin-grid{grid-template-columns:1fr;gap:8px}
-  .cat-summary{grid-template-columns:repeat(2,1fr)}
-  .cat-band-label{width:78px}
-  .cat-band-count{width:auto}
-}
-
-/* ══════ IDEA-SKILL / SKILL-TOOLS / DEEP-ANALYSIS MOBILE (≤640px) ══════ */
-@media (max-width: 640px){
-  /* ── Shared input rows ── */
-  .market-input-row{flex-wrap:wrap;gap:6px;padding:6px 8px}
-  .market-query-input{font-size:var(--type-body);padding:6px 8px;min-width:0}
-  .market-btn{padding:5px 10px;font-size:var(--type-label)}
-  .market-btn-submit{width:100%;text-align:center}
-
-  /* ── IdeaSkill ── */
-  .idea-skill-textarea{min-height:80px;font-size:var(--type-body)}
-  .idea-skill-preview pre{font-size:var(--type-caption);max-height:250px;padding:8px}
-
-  /* ── SkillTools: cards ── */
-  .skill-tool-card{padding:10px 12px}
-  .skill-tool-card .icon{font-size:var(--type-title)}
-
-  /* ── DeepAnalysis: sub-panel forms ── */
-  .da-form-row{flex-direction:column;gap:6px}
-  .da-form-row input,.da-form-row select{width:100%;flex:none}
-
-  /* ── Result tables ── */
-  .da-result-table{font-size:var(--type-caption)}
-  .da-result-table th,.da-result-table td{padding:3px 5px}
-
-  /* ── Streaming output ── */
-  .stream-output{font-size:var(--type-label);line-height:1.6;padding:8px;max-height:60vh}
-}
 
 /* ══════ DEEP-ANALYSIS / SKILL-TOOLS / IDEA-SKILL FORM FIXES (≤640px) ══════ */
-@media (max-width: 640px){
-  /* Force all form inputs to full-width on mobile */
-  .market-input-row .market-query-input{
-    flex:1 1 100% !important;
-    min-width:0 !important;
-  }
-  .market-input-row .market-btn-submit{
-    flex:1 1 100%;
-  }
-
-  /* DeepAnalysis result cards */
-  .da-card{padding:8px 10px}
-  .da-card .da-title{font-size:var(--type-body)}
-  .da-card .da-desc{font-size:var(--type-label)}
-
-  /* SkillTools: make tool cards single column */
-  .skill-tools-grid .card{
-    padding:10px 12px;
-  }
-
-  /* IdeaSkill: textarea and preview */
-  textarea.market-query-input{
-    min-height:70px;
-    font-size:var(--type-body);
-  }
-
-  /* Streaming output blocks */
-  div[style*="white-space: pre-wrap"]{
-    font-size:var(--type-label) !important;
-    max-height:50vh;
-    overflow-y:auto;
-    padding:8px !important;
-  }
-
-  /* Result tables scroll horizontally */
-  .da-result-table-wrap{
-    overflow-x:auto;
-    -webkit-overflow-scrolling:touch;
-  }
-}
 
 /* ── SkillHub: hide child component headers when rendered inside tabs ── */
 .skill-hub-tab > div > .ptitle{display:none}
@@ -2098,21 +1655,6 @@ body{height:100%;
   animation:sb-label-in .24s var(--ease-out) .07s both;
 }
 
-/* ============================================================================
-   手机端关闭所有遮罩的 backdrop-filter:blur
-   移动 GPU 实时全屏模糊极卡（弹层弹出/滑动时尤甚）；改用纯色暗遮罩，
-   更快、视觉几乎无损。桌面(>680px)保留磨砂质感。
-   ============================================================================ */
-@media (max-width: 680px){
-  .modal-bd, .cmdk-backdrop, .onb-backdrop,
-  .ws-sidebar-backdrop, .market-sheet-backdrop,
-  .asst-page .market-history-backdrop{
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-}
-
-/* ============ SheetSelect 通用选择器（替代原生 <select>，桌面浮层 + 手机抽屉） ============ */
 .xsel-wrap{display:inline-flex;align-items:center;gap:6px;cursor:pointer;position:relative;user-select:none;box-sizing:border-box}
 .xsel-wrap[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .xsel-flag{display:inline-flex;line-height:0;flex:0 0 auto}
@@ -2123,13 +1665,13 @@ body{height:100%;
 .xsel-compact{flex:0 0 auto}
 .xsel-compact .xsel-label{flex:0 0 auto}
 .xsel-compact .xsel-caret{margin-left:2px}
-/* 领星 ERP 两栏布局：窄屏竖直堆叠，避免详情被挤成一条 */
+/* 领星 ERP 两栏布局 */
 .lx-split{display:flex;gap:12px}
 .lx-main{flex:1;min-width:0}
 .lx-side{flex-shrink:0}
-/* ① 标签栏：窄屏横向滑动一排（不换行） */
+/* 标签栏按可用宽度换行 */
 .lx-tabs{display:flex;gap:2px;margin-bottom:10px;flex-wrap:wrap}
-/* ③ 表头粘性 */
+/* 固定表头 */
 .lx-table thead th{position:sticky;top:0;background:var(--bg2);z-index:1}
 /* tab 徽标：待确认工单数（实心）/ 复核中（弱化描边） */
 .lx-badge{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 4px;margin-left:6px;border-radius:8px;font-size:var(--type-caption);font-weight:700;line-height:1;background:var(--red);color:var(--on-acc);vertical-align:middle}
@@ -2138,20 +1680,12 @@ body{height:100%;
 .lx-spin-dot{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;border:1.5px solid var(--amber);border-top-color:transparent;vertical-align:middle;animation:lx-spin .7s linear infinite}
 @keyframes lx-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.lx-spin-dot{animation:none;border-top-color:var(--amber);opacity:.6}}
-@media (max-width: 680px){
-  .lx-split{flex-direction:column}
-  .lx-side{width:100% !important;max-width:100% !important}
-  .lx-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .lx-tabs::-webkit-scrollbar{display:none}
-  .lx-tabs>button{flex:0 0 auto;white-space:nowrap}
-  /* ② 状态条更紧凑 */
-  .lx-statusbar{padding:6px 8px !important;gap:6px !important}
-}
 
 /* 下拉层挂在 body，层级要高于设置对话框、确认框和图片灯箱。 */
 .xsel-dropdown{position:absolute;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;max-width:280px;max-height:320px;overflow-y:auto;background:var(--bg1);border:1px solid var(--b);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:10050;padding:4px;animation:mkt-dd-in .15s ease-out}
 .xsel-option{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border-radius:5px;border:none;background:transparent;color:var(--t2);cursor:pointer;font-size:var(--type-body);font-family:var(--font);text-align:left;transition:background .1s;white-space:nowrap}
 .xsel-option:hover{background:var(--bg2);color:var(--t)}
+.xsel-option:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .xsel-option.active{background:color-mix(in srgb, var(--acc) 10%, transparent);color:var(--acc)}
 .xsel-option-flag{width:16px;height:12px;border-radius:2px;object-fit:cover;flex:0 0 auto}
 .xsel-option-label{font-weight:600;flex:1 1 auto}
@@ -2163,30 +1697,6 @@ body{height:100%;
    任务台的档位浮层（.cc-sheet）才需要它 —— 那里的"当前选中"必须一眼看到。 */
 .xsel-option-check{display:none}
 
-@media (max-width: 680px){
-  /* 手机抽屉同理：它也是 portal 到 body 的，1000 会被 9000 的设置弹窗压住。 */
-  .xsel-sheet-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px);z-index:10050}
-  .xsel-sheet{position:fixed;left:0;right:0;bottom:0;z-index:10051;background:var(--bg1);border-radius:18px 18px 0 0;padding:0 0 calc(env(safe-area-inset-bottom,0px) + 16px);box-shadow:0 -8px 40px rgba(0,0,0,.4);animation:sheet-up .22s ease-out;max-height:72vh;display:flex;flex-direction:column}
-  .xsel-sheet-handle{width:40px;height:4px;border-radius:999px;background:rgba(255,255,255,.15);margin:12px auto 0;flex:0 0 auto}
-  .xsel-sheet-title{font-size:var(--type-body);color:var(--t3);letter-spacing:.1em;text-align:center;padding:12px 16px 8px;flex:0 0 auto}
-  .xsel-sheet-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:8px 16px 16px;overflow-y:auto}
-  .xsel-sheet-cell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border-radius:10px;border:1px solid var(--b);background:var(--bg2);cursor:pointer;font-family:var(--font);transition:all .15s}
-  .xsel-sheet-cell:active{background:var(--bg3)}
-  .xsel-sheet-cell.active{border-color:var(--acc);background:color-mix(in srgb, var(--acc) 8%, transparent)}
-  .xsel-sheet-cell-flag{width:28px;height:21px;border-radius:3px;object-fit:cover}
-  .xsel-sheet-cell-code{font-size:var(--type-body);font-weight:700;color:var(--t);letter-spacing:.04em}
-  .xsel-sheet-cell-name{font-size:var(--type-label);color:var(--t3)}
-  .xsel-sheet-cell.active .xsel-sheet-cell-code{color:var(--acc)}
-  .xsel-sheet-list{display:flex;flex-direction:column;padding:6px 12px 12px;overflow-y:auto;gap:2px}
-  .xsel-sheet-row{display:flex;align-items:center;gap:10px;width:100%;padding:14px;border-radius:10px;border:1px solid transparent;background:var(--bg2);color:var(--t2);cursor:pointer;font-family:var(--font);font-size:var(--type-section);text-align:left;transition:all .12s}
-  .xsel-sheet-row:active{background:var(--bg3)}
-  .xsel-sheet-row.active{border-color:var(--acc);background:color-mix(in srgb, var(--acc) 8%, transparent);color:var(--acc)}
-  .xsel-sheet-row-label{flex:0 1 auto;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .xsel-sheet-row-sub{font-size:var(--type-body);color:var(--t3)}
-  .xsel-sheet-row-check{margin-left:auto;color:var(--acc);font-weight:700}
-  .xsel-sheet-cell:disabled,.xsel-sheet-row:disabled{opacity:.4;cursor:not-allowed}
-}
-
 /* 帮助文档 Markdown：修复有序/无序列表序号跑出左边框、紧凑段距 */
 .lx-help ul,.lx-help ol{padding-left:1.6em;margin:6px 0}
 .lx-help li{margin:3px 0}
@@ -2194,7 +1704,6 @@ body{height:100%;
 .lx-help p{margin:8px 0}
 .lx-help li>p{margin:2px 0}
 
-/* 一键图片翻译：手机端改为上下滚动，避免两栏布局撑出横向滚动。 */
 .image-translate-page,
 .image-translate-layout,
 .image-translate-panel{min-width:0;max-width:100%}
@@ -2202,71 +1711,6 @@ body{height:100%;
    标题只剩下半截（2026-12-10 用户截图）。clip 只裁横向、不成滚动容器 */
 .image-translate-page{overflow-x:clip}
 .image-translate-primary-action{white-space:normal;line-height:1.45}
-
-@media (max-width: 720px){
-  .image-translate-page{
-    height:100% !important;
-    padding:12px 0 !important;
-    overflow-y:auto;
-    overflow-x:hidden;
-    -webkit-overflow-scrolling:touch;
-  }
-  .image-translate-layout{
-    flex:0 0 auto !important;
-    display:grid !important;
-    grid-template-columns:minmax(0,1fr) !important;
-    gap:12px !important;
-    min-height:auto !important;
-    width:100%;
-  }
-  .image-translate-panel{
-    min-height:0 !important;
-    width:100%;
-  }
-  .image-translate-workspace{
-    height:58vh;
-    min-height:360px !important;
-  }
-  .image-translate-controls{
-    min-height:420px !important;
-  }
-  .image-translate-scroll{
-    min-height:0;
-  }
-  .image-translate-panel-head{
-    gap:8px;
-    align-items:flex-start !important;
-  }
-  .image-translate-panel-head .tbtn{
-    flex-shrink:0;
-  }
-  .image-translate-folder-bar{
-    max-height:118px;
-    overflow-y:auto;
-    align-content:flex-start;
-  }
-  .image-translate-drag-hint{
-    display:none;
-  }
-}
-
-@media (max-width: 420px){
-  .image-translate-page{
-    padding:10px 0 !important;
-    gap:10px !important;
-  }
-  .image-translate-workspace{
-    height:60vh;
-    min-height:340px !important;
-  }
-  .image-translate-controls{
-    min-height:400px !important;
-  }
-  .image-translate-primary-action{
-    padding:9px 8px !important;
-    font-size:var(--type-body) !important;
-  }
-}
 
 /* ─── 通用 toast（components/toast.tsx，右下角堆叠） ─── */
 :is(.wb-toasts,.lst-toasts){position:fixed;right:16px;bottom:16px;z-index:10000;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px))}
@@ -2289,9 +1733,6 @@ body{height:100%;
 
 /* ── 新外壳的侧边栏增补（一级项 / 全部工具入口 / 工作区占位）─────────────── */
 /* .ni 原本只给 <a>，这里让 <button> 也能长成同一副样子。 */
-/* **不能是 width:100%**：.ni 有左右外边距，而百分比宽度不含外边距，两者相加
-   一定超出容器 —— 手机抽屉里实测导航项右边缘比抽屉还宽 8px。
-   用 auto + stretch：由 flex/block 布局去算，永远等于"容器减掉外边距"。 */
 button.ni{width:auto;align-self:stretch;background:transparent;border:none;border-left:2px solid transparent;
   font-family:var(--font);font-size:var(--type-body);text-align:left;line-height:inherit}
 /* ── 「新建任务」：抬成一块独立的卡片按钮（对标 DeepSeek Harness 的「新会话」）──
@@ -2311,7 +1752,7 @@ button.ni{width:auto;align-self:stretch;background:transparent;border:none;borde
  * 而这是要读的按钮文字，不是装饰。 */
 .sb-nav-top .ni.ni-action{
   justify-content:center;gap:8px;
-  margin:2px 8px 6px;padding:9px 12px;
+  margin:2px 8px 6px;padding:0 12px;
   border:1px solid var(--b) !important;border-radius:10px;
   background:var(--bg1);color:var(--t);font-weight:600;text-align:center;
   box-shadow:0 1px 2px rgba(0,0,0,.05);
@@ -2365,7 +1806,7 @@ button.ni{width:auto;align-self:stretch;background:transparent;border:none;borde
 .cc-hero-composer .cc-bar{margin-top:10px;gap:7px}
 .cc-hero-composer .cc-send{width:38px;height:38px;font-size:var(--type-body)}
 
-/* 标准六个入口排 3 × 2，窄屏排两列。可见入口随权限变化，末行居中。 */
+/* 标准六个入口排 3 × 2，空间不足时换行。可见入口随权限变化，末行居中。 */
 .cc-scenes{display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:center;
   width:min(100%,452px);margin-top:2px;align-self:center}
 .cc-scenes:has(> :nth-child(4):last-child){width:min(100%,312px)}
@@ -2498,10 +1939,6 @@ button.ni{width:auto;align-self:stretch;background:transparent;border:none;borde
 .ld-t-doing{color:var(--t)}
 .ld-t-doing i{color:var(--ivy)}
 .ld-t-todo{color:var(--t2)}
-@media (max-width:640px){
-  /* 窄屏先舍弃"接下来"和步数，保住"在干什么"和停止键。 */
-  .ld-next,.ld-tail span:not(.ld-caret):not(.ld-count){display:none}
-}
 .cc-user{display:flex;justify-content:flex-end}
 /* 我发的图 + 我打的字是一列，整列靠右。图在上、字在下 —— 和输入框里的排布一致。 */
 .cc-user-col{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(78%,640px)}
@@ -2939,9 +2376,6 @@ button.af-line:hover{background:var(--bg2)}
   flex-wrap:nowrap;min-width:0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;
   margin-top:8px;font-size:var(--type-caption);scrollbar-width:none}
 .cc-dock-meta::-webkit-scrollbar{height:0}
-/* 居中用两侧 auto 外边距，而不是 justify-content:center。
-   两者在装得下时效果一样，但**溢出时不一样**：居中的 flex 会把开头那一截推到
-   滚动区外面、永远够不着（手机竖屏 + 七项统计就会到这一步），auto 外边距不会。 */
 .cc-dock-meta > :first-child{margin-left:auto}
 .cc-dock-meta > :last-child{margin-right:auto}
 .cc-ctx{position:relative;display:inline-flex;align-items:center;flex:0 0 auto}
@@ -3000,7 +2434,7 @@ button.af-line:hover{background:var(--bg2)}
   line-height:14px;text-align:center}
 /* 250px 是"报告/待办"那几格够用的宽度；「文件」那格要同时放下
    动作标签 + 文件名 + 状态 + 两颗按钮，实测 250 会把文件名挤成「广…」，
-   而名字恰恰是扫读时唯一要看的东西。窄屏另有一套规则在下面覆盖。 */
+   而名字恰恰是扫读时唯一要看的东西。 */
 .cc-rail-panel{width:288px;border-left:1px solid var(--b);padding:10px 12px;overflow-y:auto;
   font-size:var(--type-body);color:var(--t2)}
 .cc-rail-title{display:flex;align-items:center;font-size:var(--type-caption);color:var(--t3);letter-spacing:.1em;
@@ -3021,18 +2455,6 @@ button.af-line:hover{background:var(--bg2)}
 .cc-rail-meta{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;margin:0;font-size:var(--type-label)}
 .cc-rail-meta dt{color:var(--t3)}
 .cc-rail-meta dd{margin:0;color:var(--t2);word-break:break-all}
-
-@media (max-width:900px){
-  /* 手机上标题小一档，行高给足 —— 1.25 时中文的行盒比 clientHeight 高 3px，
-     会被裁掉一线笔画。 */
-  .cc-hero-title{font-size:var(--type-metric-compact);line-height:1.35;word-break:keep-all}
-  .cc-rail{display:none}           /* 手机端不挤会话区 */
-  .cc-thread{padding:12px 10px 6px}
-  .cc-dock{padding:14px 10px 10px}
-  .cc-bubble{max-width:88%}
-  .cc-ai,.cc-followups{max-width:100%}
-  .cs-detail{max-width:130px}
-}
 
 /* ── 任务台步骤流补充：拦截态 + 规划步折叠（P1 结构化事件）───────────────── */
 .cs-blocked{color:var(--amber)}
@@ -3096,9 +2518,6 @@ button.af-line:hover{background:var(--bg2)}
 .cap-check input{margin-top:2px;accent-color:var(--acc)}
 .cap-form-actions{display:flex;gap:8px}
 .cap-note{font-size:var(--type-label);color:var(--t3);line-height:1.7}
-@media (max-width:680px){
-  .cap-grid{grid-template-columns:1fr}
-}
 
 /* ── 侧边栏：工作区 + 会话列表（components/console/SessionRail.tsx）──────── */
 .sb-ws-head{display:flex;align-items:center;gap:2px}
@@ -3145,7 +2564,7 @@ button.af-line:hover{background:var(--bg2)}
 /* 会话行。标题走**正文色**而不是次级色 —— 这是一列"要读的东西"，不是元信息；
    对比 ChatGPT 的会话列表，它的条目就是近黑。行高也松一档（4→6px）：一屏三十
    条挤在 29px 行距里，扫起来是一片糊。 */
-.sb-sess{display:flex;align-items:center;gap:6px;padding:6px 12px 6px var(--sess-indent);cursor:pointer;
+.sb-sess{position:relative;display:flex;align-items:center;gap:6px;padding:6px 12px 6px var(--sess-indent);cursor:pointer;
   color:var(--t);font-size:var(--type-label);border-left:2px solid transparent;
   transition:color var(--dur) var(--ease),background-color var(--dur) var(--ease)}
 .sb-sess:hover{color:var(--t);background:var(--bg2)}
@@ -3155,12 +2574,11 @@ button.af-line:hover{background:var(--bg2)}
 /* 会话时间：纯日期数字，比 --t3 再弱一档，并用等宽数字让它们竖着对成一列 ——
    一屏几十条时，这一列本来就不该跟标题抢注意力。 */
 
-
 /* 「全部工具」折叠组 */
 .ni-caret{margin-left:4px;color:var(--t3);transition:transform .15s;display:inline-block}
 .ni-caret.open{transform:rotate(90deg)}
 .sb-tools-tree{padding:2px 0 6px}
-.sb-tools-tree .ni{padding-left:26px;font-size:var(--type-body)}
+.sb-tools-tree .ni{padding-left:22px;font-size:var(--type-label)}
 .sb-tools-group{padding:8px 18px 3px;font-size:var(--type-caption);color:var(--t3);letter-spacing:.08em}
 /* 知识库工作台页头一行：这个库现在什么样。原来这几个数字自己占一个「概览」标签，
    而看一眼数字不值得切一次标签。 */
@@ -3201,11 +2619,6 @@ button.af-line:hover{background:var(--bg2)}
 .app-dialog-nav-item.active{background:var(--bg3);color:var(--t);font-weight:600}
 .app-dialog-nav-empty{padding:8px 10px;font-size:var(--type-label);color:var(--t3)}
 /* 右侧内容 */
-/* min-height:0 是必须的，不是保险起见。窄屏下 .app-dialog 会翻成 flex-direction:column
-   （见下面的 720px 断点），这一层就成了**纵向** flex 子项 —— 默认的 min-height:auto
-   让它拒绝收缩到内容以下，于是撑到整份设置页那么高（实测 6115px），里层那个
-   overflow-y:auto 的滚动区 clientHeight == scrollHeight，压根没有可滚的东西，
-   表现就是"手机上打开系统配置划不动"。桌面端是 row，高度由 stretch 决定，碰不到。 */
 .app-dialog-main{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
 .app-dialog-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:14px 20px 10px;
   border-bottom:1px solid var(--b)}
@@ -3220,28 +2633,16 @@ button.af-line:hover{background:var(--bg2)}
 /* 领星工具（数据浏览 / 审计 / 配置）同理：三个面板都是普通流式内容、谁也不自管
    高度，滚动就得在这一层开。少了它，.app-dialog-body 的 overflow:hidden 会把
    超出的部分直接切掉且滚不动 —— 配置页最长，"③ 总开关"往下全部够不着。
-   min-height:0 的理由见上面 .app-dialog-main 那段：窄屏翻成纵向 flex 时不写它，
-   这一层会撑到内容那么高，滚动区自己没有可滚的东西。 */
+   min-height:0 让内容在可用高度内滚动。 */
 .lx-tools-body{flex:1 1 auto;overflow-y:auto;padding:16px 20px 28px;min-height:0}
-/* 窄屏：目录收成顶部一条横向滚动，别把内容挤没 */
-@media (max-width:720px){
-  .app-dialog-backdrop{padding:0}
-  .app-dialog{height:100%;border-radius:0;flex-direction:column}
-  .app-dialog.app-dialog-plain{height:auto;width:calc(100% - 24px);border-radius:12px;max-height:calc(100dvh - 32px)}
-  .app-dialog-nav{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;overflow-x:auto;
-    border-right:none;border-bottom:1px solid var(--b);padding:8px 10px}
-  .app-dialog-nav-list{flex-direction:row;gap:6px}
-  .app-dialog-nav-item{flex:0 0 auto}
-  .app-dialog-close{margin:0 6px 0 0}
-  .app-dialog-plain .app-dialog-close-inline{margin:0 0 0 auto}
-}
-.sb-sess-time{font-size:var(--type-caption);color:var(--t3);opacity:.62;flex-shrink:0;
+.sb-sess-time{min-width:20px;text-align:right;font-size:var(--type-caption);color:var(--t3);opacity:.62;flex-shrink:0;
   font-variant-numeric:tabular-nums;letter-spacing:.02em}
-.sb-sess-del{opacity:0;font-size:var(--type-caption);color:var(--t3);flex-shrink:0;padding:0 2px;
-  transition:opacity var(--dur) var(--ease)}
-.sb-sess:hover .sb-sess-del{opacity:1}
+/* 删除操作和时间共用同一位置，悬停不会推挤标题或来源标记。 */
+.sb-sess-del{position:absolute;right:9px;top:50%;transform:translateY(-50%);visibility:hidden;
+  display:grid;place-items:center;width:20px;height:20px;color:var(--t3)}
+.sb-sess:hover .sb-sess-del{visibility:visible}
 .sb-sess-del:hover{color:var(--red)}
-.sb-sess:hover .sb-sess-time{display:none}
+.sb-sess:hover .sb-sess-time{visibility:hidden}
 /* 外边距挪到外层：图标要相对整个框绝对定位，输入框自己带 margin 会让两者错位。 */
 .sb-sess-search-wrap{position:relative;margin:0 8px 6px;font-size:var(--sb-input-fs)}
 .sb-sess-search{margin:0;width:100%;padding-left:calc(1em + 18px)}
@@ -3296,10 +2697,6 @@ button.af-line:hover{background:var(--bg2)}
 .fp-hidden{display:inline-flex;align-items:center;gap:5px;color:var(--t3);font-size:var(--type-label);
   cursor:pointer;white-space:nowrap}
 .fp-spacer{flex:1}
-@media (max-width:680px){
-  .fp-foot{flex-wrap:wrap}
-  .fp-spacer{flex-basis:100%}
-}
 
 .sb-sess-more{display:block;width:calc(100% - 16px);margin:4px 8px 8px;padding:4px 8px;
   border:1px dashed var(--b);border-radius:var(--r);background:transparent;color:var(--t3);
@@ -3445,48 +2842,6 @@ button.af-line:hover{background:var(--bg2)}
 .cc-followups.off{padding:2px 0 6px}
 .cc-followups.off .cc-followup-toggle{margin-left:0}
 
-/* ── 触摸设备的点击靶区 ──────────────────────────────────────────────────────
- * 这套界面在桌面上是**刻意做紧凑**的（按钮 21–24px 高），鼠标点没问题；
- * 到了手机上，低于 28px 的目标就不是"紧凑"而是点不中了。
- *
- * 只在 pointer:coarse 下放大，桌面密度一个像素都不动 —— 直接把全局按钮改高，
- * 等于为了手机把桌面的信息密度赔进去。
- *
- * 用 min-height 而不是加 padding：padding 会把图标挤离视觉中心，
- * 而这些按钮里不少是单字符图标（▶ ↻ ☰ +）。
- */
-@media (pointer: coarse) {
-  .tbtn,
-  .sb-toggle,
-  .sb-ws-add,
-  .sb-src-chip,
-  .sb-sess-more,
-  .cs-btn,
-  .cc-chip,
-  .cc-followup-toggle,
-  .xsel-wrap.cc-chip {
-    min-height: 32px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  /* 输入框单行时也要够高，不然光标落点很难对准 */
-  .cc-input { min-height: 32px; }
-  /* 账户行、账户菜单项、全部工具浮层里的分类和卡片：**只补高度，不动排布**。
-     上面那条规则带 justify-content:center，套到这几个"图标+标签+尾巴"的左对齐
-     行上会把内容挤到中间，inline-flex 还会让 width:100% 失效。 */
-  .sb-acct,
-  .sb-menu-item,
-  .tv-cat,
-  .tv-card { min-height: 34px; }
-  /* AI 问答页的按钮是内联样式写的 —— 内联样式吃不到媒体查询，
-     所以那两个图标按钮单挂了个类名，靶区在这里补。 */
-  .asst-icon-btn { min-width: 32px; min-height: 32px; }
-  .market-btn { min-height: 32px; }
-  /* 芯片行放大后更容易挤爆一行，允许换行而不是把页面撑宽 */
-  .cc-chips { flex-wrap: wrap; }
-}
-
 /* 套用中的人设：可见 + 可摘。不给它做成下拉，它不是选择器，是一个"当前状态"。 */
 .cc-chip-preset{display:inline-flex;align-items:center;gap:4px;
   color:var(--acc);border-color:color-mix(in srgb,var(--acc) 40%,transparent);
@@ -3528,7 +2883,6 @@ button.af-line:hover{background:var(--bg2)}
 .cr-file-size{color:var(--t3)}
 .cr-file-gone{color:var(--amber)}
 
-
 /* 预览弹层：正文区自己滚，头部与元信息钉住 —— 一份 500 行的 md 不该把
  * 文件名和下载按钮顶出视口 */
 .cfp-bd{position:fixed;inset:0;z-index:1000;display:flex;justify-content:flex-end;background:rgba(0,0,0,.42)}
@@ -3539,7 +2893,6 @@ button.af-line:hover{background:var(--bg2)}
 .cfp-drawer .m-head{flex:0 0 auto;gap:10px;display:flex;align-items:center;padding:11px 16px;border-bottom:1px solid var(--b)}
 .cfp-drawer .m-head .m-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--type-body);color:var(--t)}
 .cfp-drawer .m-head .cs-btn{text-decoration:none}
-@media(max-width:760px){.cfp-drawer{width:100%;border-left:none}}
 
 /* 回答底下的产物卡片 */
 .caf{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
@@ -3559,7 +2912,6 @@ button.af-line:hover{background:var(--bg2)}
   border-left:1px solid var(--b);color:var(--t3);text-decoration:none;transition:color .12s,background .12s}
 .caf-dl:hover{color:var(--t);background:var(--bg)}
 .caf-card.gone .caf-dl{pointer-events:none}
-@media(max-width:600px){.caf-card{width:100%}.caf-main{flex:1}.caf-name{max-width:none}}
 .cfp-meta{flex:0 0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   padding:6px 16px;border-bottom:1px solid var(--b);font-size:var(--type-caption);color:var(--t3)}
 .cfp-meta code{font-family:var(--mono);
@@ -3601,10 +2953,6 @@ button.af-line:hover{background:var(--bg2)}
   border-bottom-left-radius:0}
 .cs-row.cs-subagent .cs-title{white-space:normal}
 
-
-/* ── 待审批（手机优先）────────────────────────────────────────────────────
-   这一页是单手在手机上点的，所以：按钮 44px 起（iOS 的可点区下限），
-   拒绝在左、同意在右，卡片之间留足间距 —— 误触的代价是放行一个本该被拦的操作。 */
 .ap-wrap{padding:0;margin:0}
 .ap-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
 .ap-head b{font-size:var(--type-title);color:var(--t)}
@@ -3630,14 +2978,9 @@ button.af-line:hover{background:var(--bg2)}
 .ap-state{margin-top:11px;font-size:var(--type-body);color:var(--t2)}
 .ap-link{margin-top:10px;background:none;border:0;padding:0;cursor:pointer;
   font-size:var(--type-body);color:var(--t3)}
-@media (min-width:760px){
-  .ap-actions{justify-content:flex-end}
-  .ap-btn{flex:none;min-width:110px}
-}
+.ap-actions{justify-content:flex-end}
+.ap-btn{flex:none;min-width:110px}
 
-/* ── 社区市场（独立页）──────────────────────────────────────────────────
-   卡片式，手机上单列。B 类卡片左侧留一道警示条 —— 「含可执行代码」这件事
-   必须在扫读时就看得见，而不是等用户点进详情才发现。 */
 .mk-wrap{padding:16px;max-width:1180px;margin:0 auto}
 /* 作为「能力市场」的 tab 内嵌时，外层已经有页边距和标题，这里就不再叠一层 */
 .mk-wrap-embed{padding:0;max-width:none}
@@ -3708,10 +3051,6 @@ button.af-line:hover{background:var(--bg2)}
 .mk-modal-md{font-size:var(--type-body);line-height:1.85;color:var(--t2);white-space:pre-wrap;
   overflow-wrap:anywhere;background:var(--bg2);border:1px solid var(--b);
   border-radius:8px;padding:14px 16px;margin:0;max-width:72ch}
-@media (max-width:760px){
-  .mk-grid{grid-template-columns:1fr}
-  .mk-search{margin-left:0;width:100%}
-}
 
 /* 被筛空时的"清除筛选"。做成显眼的可点项 —— 用户看到的是"我的会话不见了"，
    得让他一眼知道是筛选造成的、并且一键就能撤销。 */
@@ -3756,6 +3095,7 @@ button.af-line:hover{background:var(--bg2)}
 /* 侧栏可缩窄，菜单保留独立宽度。*/
 .sb-menu{position:absolute;left:8px;bottom:calc(100% - 2px);z-index:600;
   min-width:248px;width:max-content;max-width:min(320px,calc(100vw - 24px));
+  max-height:calc(100dvh - 76px);overflow-y:auto;overscroll-behavior:contain;
   background:var(--bg1);border:1px solid var(--b2);border-radius:10px;padding:5px;
   display:flex;flex-direction:column;gap:1px;
   box-shadow:0 10px 34px rgba(0,0,0,.28);
@@ -3763,6 +3103,12 @@ button.af-line:hover{background:var(--bg2)}
 @keyframes sb-menu-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 /* 收起态下菜单不能跟着缩到 52px —— 那样一行字都放不下。脱离侧栏宽度自己撑开。 */
 .sb.collapsed .sb-menu{left:6px}
+.sb-density{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 9px;color:var(--x-ink-2);font-size:var(--type-label)}
+.sb-density>div{display:flex;gap:2px;padding:2px;border-radius:var(--r-sm);background:var(--lc-sink)}
+.sb-density button{border:0;border-radius:var(--r-xs);color:inherit;background:transparent;padding:0 10px;
+  height:calc(var(--wb-control) - 4px);font:inherit;cursor:pointer}
+.sb-density button[aria-checked=true]{color:var(--lc-brand-text);background:var(--x-card);font-weight:600;box-shadow:0 0 0 1px var(--lc-brand-line)}
+.sb-density button:hover{color:var(--lc-brand-text)}
 .sb-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;
   border:none;border-radius:7px;background:transparent;color:var(--t2);
   font-family:var(--font);font-size:var(--type-body);line-height:1.6;cursor:pointer;text-align:left;
@@ -3813,9 +3159,6 @@ button.af-line:hover{background:var(--bg2)}
 .md-figure:hover .md-img-pick,.md-img-wrap:hover .md-img-pick,
 .md-img-pick:focus-visible{opacity:1}
 .md-img-pick:hover{background:rgba(18,20,26,.86)}
-@media (hover:none){                       /* 触屏没有 hover，角标常驻 */
-  .cc-answer .md-img-pick,.cc-narration .md-img-pick{opacity:.9}
-}
 .md-a{color:var(--acc);text-decoration:none;border-bottom:1px solid transparent}
 .md-a:hover{border-bottom-color:var(--acc)}
 .md-table-wrap{overflow-x:auto;margin:10px 0}
@@ -3825,23 +3168,20 @@ button.af-line:hover{background:var(--bg2)}
 .md-tr{border-bottom:1px solid var(--b)}
 .md-td{padding:6px 12px;color:var(--t2);vertical-align:top}
 
-
 /* ── 侧栏拖宽把手 ────────────────────────────────────────────────────────
    196px 下会话标题几乎条条被截断（"广告怎么优化…"），光看列表分不出哪条是哪条。
    把手是一条 5px 的透明热区贴在右缘：**平时完全看不见**（一条常驻竖线正是
    这套皮肤要去掉的东西），指针悬上去或正在拖时才显出一条强调色细线。 */
+.sb-resizer:focus-visible{outline:2px solid var(--lc-brand);outline-offset:-2px}
 .sb-resizer{position:absolute;top:0;right:-2px;width:5px;height:100%;z-index:5;
   cursor:col-resize;background:transparent;
   transition:background-color var(--dur,.14s) var(--ease,ease)}
 .sb-resizer:hover{background:color-mix(in srgb,var(--acc) 55%,transparent)}
 .sb.sb-dragging .sb-resizer{background:var(--acc)}
-/* 触摸设备没有 hover，热区放宽到 12px 才点得中 */
-@media (pointer:coarse){ .sb-resizer{width:12px;right:-6px} }
 
 /* ── Hero 品牌行（对标 DeepSeek Harness）───────────────────────────────── */
 .cc-hero-brand{display:flex;align-items:center;gap:14px}
 .cc-hero-logo{width:44px;height:44px;object-fit:contain;flex-shrink:0}
-@media (max-width:640px){ .cc-hero-logo{width:30px;height:30px} }
 
 /* ── 模型选择器（任务台输入框右侧那枚芯片）────────────────────────────────
    为什么不复用 .xsel-dropdown：那是个扁平列表，而中转商一家就能列出 90+ 个模型。
@@ -3854,8 +3194,6 @@ button.af-line:hover{background:var(--bg2)}
   border-color:color-mix(in srgb,var(--acc) 38%,transparent);
   background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .cc-chip-model.mp-overridden:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
-
-
 
 /* ── 系统配置：模型名可选清单 + 「沿用某某账号」 ──────────────────────────
    模型名此前是纯手输，用户得背 "Qwen/Qwen3-VL-30B-A3B-Instruct" 这种字符串。
@@ -3921,7 +3259,6 @@ button.af-line:hover{background:var(--bg2)}
 .sl-x{border:none;background:transparent;color:var(--t3);cursor:pointer;
   font-size:var(--type-label);font-family:var(--font)}
 .sl-x:hover{color:var(--t)}
-/* 设备码要**大**：用户拿着手机在另一台设备上照着输，小字号就是在刁难人。 */
 .sl-code-row{display:flex;align-items:center;gap:10px}
 .sl-code{font-family:var(--mono);font-size:var(--type-metric-compact);letter-spacing:.14em;
   font-weight:700;color:var(--t);background:var(--bg1);border:1px solid var(--b);
@@ -3995,89 +3332,6 @@ button.af-line:hover{background:var(--bg2)}
 /* 说明一收，字段之间原本靠说明撑开的呼吸感就没了 —— 把行间距补回来一点。 */
 .hs-quiet .hs-fields{gap:14px}
 
-/* ── 用户管理：手机端把表格折成卡片 ──────────────────────────────────────
-   六列表格 min-content 有 640px，塞进 330px 的容器只能横向滚 —— 实测「状态」
-   被挤成「已启/用」两行，「操作」那一列整个滚到屏幕外，等于手机上根本管不了
-   用户。宽度不够时表格就不该还是表格：一行一张卡，列名由 td::before 打出来
-   （值来自 JSX 里的 data-label）。
-
-   **必须挂 .cat-table-cards 才生效**：.cat-table 是公用类，「类目大盘」那张表
-   也在用，而它的 td 没有 data-label —— 不限定的话那边会平白多出一列空白。 */
-@media (max-width: 680px){
-  .cat-table-cards{display:block;width:100%}
-  .cat-table-wrap:has(.cat-table-cards){overflow-x:visible;border:none;border-radius:0}
-  .cat-table-cards thead{display:none}
-  .cat-table-cards tbody{display:block}
-  .cat-table-cards tr{display:block;margin-bottom:10px;padding:10px 12px;
-    border:1px solid var(--b);border-radius:8px;background:var(--bg1)}
-  /* 栅格而不是 flex：一格里常有两个并列的 span（职位 + 已授权板块），做成 flex
-     子项会各自被压到最小宽度 ——「运营负责人」实测被压成一列五个字的竖条。
-     栅格把列名钉在第一列、把所有值赶进第二列，值就按正常文本流换行。 */
-  .cat-table-cards td{display:grid;grid-template-columns:76px minmax(0,1fr);gap:2px 10px;
-    align-items:baseline;max-width:none!important;padding:4px 0;border-bottom:none;
-    font-size:var(--type-body);color:var(--t2)}
-  .cat-table-cards td::before{content:attr(data-label);grid-column:1;
-    color:var(--t3);font-size:var(--type-label);line-height:1.5}
-  .cat-table-cards td > *{grid-column:2;min-width:0}
-  /* 操作格：按钮要横着排、排不下换行，所以它退回 flex，列名独占一行。 */
-  .cat-table-cards td:last-child{display:flex;flex-wrap:wrap;gap:6px;
-    padding-top:8px;margin-top:4px;border-top:1px dashed var(--b)}
-  .cat-table-cards td:last-child::before{flex:0 0 100%;margin-bottom:2px}
-}
-
-/* ── 打法推荐 / 市场调研：手机端顶栏 ─────────────────────────────────────
-   原来三个元素挤在一条 flex-wrap 里：标题、模式切换、右浮的「历史」。窄屏下
-   标题把行挤爆换行，剩下模式切换（202px）和贴右的历史按钮（margin-left:auto）
-   之间空出 74px 的洞，两个控件高度还差 1px、圆角一方一圆 —— 看着就是没对齐。
-   手机端改成：标题独占一行；第二行模式切换吃满剩余宽度、历史按钮紧跟其后并
-   拉伸到同高，两端齐平。 */
-@media (max-width: 680px){
-  .market-header{gap:8px}
-  .market-title{flex:0 0 100%}
-  .market-mode-toggle{flex:1 1 auto;min-width:0;align-self:stretch}
-  .market-mode-btn{flex:1 1 0;text-align:center;white-space:nowrap}
-  .market-history-btn{margin-left:0;align-self:stretch}
-}
-
-/* ── 运营驾驶舱：手机端顶栏 ──────────────────────────────────────────────
-   .home-topbar 是一条 flex-wrap，标题带 margin-right:auto 把右边的控件推到行尾。
-   窄屏下换行后那个 auto 失效，两个下拉（数据源 173px + 站点 76px）就左对齐挤在
-   一起，整行只有 257px 而卡片有 330px —— 右边空 49px，标题行、控件行、卡片
-   三条右缘全不齐，看着就是歪的。手机端让两个下拉平分整行、右缘与卡片对齐。
-   [data-tour=home-source] 是那两个下拉的容器（它在 JSX 里是内联样式，没有类名）。 */
-@media (max-width: 680px){
-  .home-topbar{padding:12px 12px 10px;gap:8px}
-  .home-title{margin-right:0;flex:0 0 100%;min-width:0;white-space:normal}
-  .home-topbar > [data-tour="home-source"]{flex:1 1 100%;min-width:0}
-  .home-topbar > [data-tour="home-source"] > *{flex:1 1 0;min-width:0}
-  .home-topbar .market-mkt-wrap{flex-shrink:1}
-  .home-topbar .market-mkt-btn{width:100%;justify-content:center}
-}
-
-/* ── 运营驾驶舱面板顶栏：手机端 ──────────────────────────────────────────
-   实测 390px 下这一块是散的：
-   · 「↗ 大盘流量」在 tab 条里已经写过一次，面板里又写一次；
-   · .pulse-input 定死 width:150px，被挤成 110px，placeholder 截成
-     「添加类目基丝」；
-   · 三个动作按钮（+添加基线 / 导入历史 / 立即记录）挤不下，第三个孤零零掉到
-     第二行左边；
-   · 日/周/月 那个分段控件是块级 flex 容器，默认撑满整行 306px，一个三档开关
-     长得比图表标题还壮。
-   手机端改成：标题让位、输入框独占一行、动作按钮平分一行、分段控件收成内容宽。 */
-@media (max-width: 680px){
-  .pulse-page{padding:12px}
-  .pulse-header{gap:6px}
-  /* tab 条已经指明在哪一栏，面板里这行标题是重复的；日期还留着。 */
-  .pulse-header-title{display:none}
-  .pulse-input-wrap{flex:1 1 100%;gap:6px}
-  .pulse-input{width:auto;flex:1 1 auto;min-width:0}
-  .pulse-input:focus{width:auto}
-  .pulse-header > .tbtn{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap}
-  /* 分段控件按内容收宽，别再占满整行。 */
-  .pulse-page .market-mode-toggle{width:fit-content;max-width:100%}
-  .pulse-page .market-mode-btn{flex:0 0 auto}
-}
-
 /* ── 飞书配置向导 ─────────────────────────────────────────────────────────
    步骤条的 ✓ 由**可核实的状态**点亮（凭据在不在、relay 跑没跑、测试发出去没有），
    不由"用户点过下一步"点亮 —— 后者只会让人以为配好了。 */
@@ -4097,9 +3351,6 @@ button.af-line:hover{background:var(--bg2)}
 .hs-pick-item{display:flex;flex-direction:column;align-items:flex-start;gap:1px;font-family:var(--font);font-size:var(--type-label);color:var(--t2);background:var(--bg2);border:1px solid var(--b);border-radius:6px;padding:5px 10px;cursor:pointer;transition:border-color .12s,color .12s}
 .hs-pick-item:hover{border-color:var(--acc);color:var(--t)}
 .hs-pick-item em{font-style:normal;color:var(--t3);font-size:var(--type-caption)}
-/* 手机端：能力芯片只留结论。理由不是嫌挤——380px 下"点按钮改领星"这四个字会被
-   后面那句阻塞原因挤成两行，反而看不清哪几项是通的。完整原因仍在 title 里。 */
-@media(max-width:600px){.hs-cap em{display:none}}
 /* 巡检档位：一档一块，把"多久一次"和"这一档在管什么"放在一起。
    五档排成一行会挤到看不清各自管什么，所以按最小宽度自动换行。 */
 .hs-tiers{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
@@ -4108,9 +3359,8 @@ button.af-line:hover{background:var(--bg2)}
 .hs-tier .hs-toggle-line{min-height:22px;font-weight:600;color:var(--t)}
 .hs-tier-desc{font-size:var(--type-label);color:var(--t3);line-height:1.5}
 .hs-tier-every{margin-top:4px}
-/* 亚马逊站点表：一行一个站点，窄屏堆叠。 */
+/* 亚马逊站点表：一行一个站点。 */
 .hs-mkt-row{display:grid;grid-template-columns:90px 1fr 1fr 1fr auto;gap:8px;align-items:center;margin-bottom:6px}
-@media(max-width:700px){.hs-mkt-row{grid-template-columns:1fr 1fr}}
 /* 缺件提醒条：不是"提示"，是"点这里补上"。所以按钮和话放在同一条里，
    用红边把它和普通 hint 区分开 —— 用户漏装这两样的后果是功能静默失灵。 */
 .hs-callout{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;
@@ -4286,10 +3536,8 @@ button.af-line:hover{background:var(--bg2)}
 .cp-drawer{width:min(520px,100%);max-height:86vh;overflow-y:auto;background:var(--bg1);
   border:1px solid var(--b2);border-bottom:none;border-radius:10px 10px 0 0;padding:14px 16px 18px;
   display:flex;flex-direction:column;gap:10px}
-@media(min-width:720px){
-  .cp-drawer-backdrop{align-items:center}
-  .cp-drawer{border-radius:10px;border-bottom:1px solid var(--b2)}
-}
+.cp-drawer-backdrop{align-items:center}
+.cp-drawer{border-radius:10px;border-bottom:1px solid var(--b2)}
 .cp-drawer-hd{display:flex;align-items:center;justify-content:space-between}
 .cp-drawer-title{font-size:var(--type-body);font-weight:600;color:var(--t)}
 .cp-drawer-x{border:none;background:transparent;color:var(--t3);font-size:var(--type-title);cursor:pointer;line-height:1}
@@ -4332,12 +3580,6 @@ button.af-line:hover{background:var(--bg2)}
 .cp-review.ok{border-color:color-mix(in srgb,var(--x-good) 30%,transparent)}
 .cp-review.bad{border-color:color-mix(in srgb,var(--red) 35%,transparent)}
 .cp-review p{margin:4px 0 0;line-height:1.6}
-
-@media(max-width:640px){
-  .cp-page{padding:10px 12px 20px}
-  .cp-list{grid-template-columns:1fr}
-}
-
 
 /* ══════════════════════════════════════════════════════════════════════════
  * 跑着的时候也能说话 —— 追加指令 / 选项卡 / 时刻 / 正在跑
@@ -4448,9 +3690,7 @@ button.af-line:hover{background:var(--bg2)}
 /* 轮次跑到一半时用户补的那句话。它是"用户说过的话"，所以常驻显示、不折叠 —— 
    执行过程那一栏只留最近几行，长任务里它几秒钟就被折进"展开更早的 N 行"。 */
 .cc-injected{display:flex;flex-direction:column;gap:4px;max-width:min(92%,860px)}
-/* **必须能换行。** 右边那截「19:59 · 收到追加指令，已插入本轮」是不可压缩的，
-   窄屏下它会把左边的正文挤到一个字宽 —— 实测 390px 时那句话被压成竖着的一列字
-   （一行一个字）。所以：放不下就让时间戳整条掉到下一行，正文永远占满一行宽。 */
+/* 空间不足时将时间与状态整组移到下一行，给正文留出足够宽度。 */
 .cc-injected-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;
   padding:5px 10px;border-radius:8px;
   background:color-mix(in srgb,var(--acc) 7%,var(--bg1));
@@ -4484,7 +3724,6 @@ button.af-line:hover{background:var(--bg2)}
 /* 状态坞计划列表里的「正在做」。和它上下的 ✓、○ 同宽同心，才排得成一列。 */
 .ld-doing-mark{width:8px;height:8px}
 
-
 /* 活动行里"这条记忆没关系"的小叉。默认几乎看不见，鼠标移到那一行才浮出来 ——
    它是纠错入口，不该和正文抢注意力。 */
 .af-mem{white-space:nowrap}
@@ -4493,7 +3732,6 @@ button.af-line:hover{background:var(--bg2)}
   font-size:var(--type-label);line-height:1;cursor:pointer;opacity:0;transition:opacity .15s,color .15s}
 .af-line:hover .af-mem-x{opacity:.7}
 .af-mem-x:hover{color:var(--red,#e5484d);opacity:1}
-@media (hover:none){.af-mem-x{opacity:.6}}
 
 /* 一键收起执行过程。跟同一行的进度条/统计条同一套观感：小、安静、不抢视线，
    但必须点得着 —— 上一版把单块折叠做成 9px 箭头时用户根本没认出那是开关。 */
@@ -4631,7 +3869,6 @@ button.af-line:hover{background:var(--bg2)}
 .cds-map-row code{font-size:var(--type-label);color:var(--t3);min-width:112px;text-align:right;flex:none}
 .cds-step-row{display:grid;grid-template-columns:1fr 1fr 2fr auto;gap:6px;align-items:start}
 .cds-result{margin:0;max-height:240px;overflow:auto;background:var(--bg);border:1px solid var(--b);border-radius:4px;padding:8px;font-size:var(--type-label);color:var(--t2);line-height:1.5}
-@media(max-width:760px){.cds-grid{grid-template-columns:1fr}.cds-step-row{grid-template-columns:1fr}.cds-map-row code{min-width:0;text-align:left}}
 /* 自定义数据源：自动配置为主的默认视图 + 折叠的高级区 */
 .cds-primary{background:var(--acc,#2563eb);border:1px solid var(--acc,#2563eb);color:#fff;font-family:var(--font);font-size:var(--type-body);padding:7px 14px;border-radius:4px;cursor:pointer;transition:opacity .12s}
 .cds-primary:hover:not(:disabled){opacity:.88}
@@ -4691,16 +3928,12 @@ button.af-line:hover{background:var(--bg2)}
 .rc-bar-track i{position:absolute;top:0;bottom:0;background:var(--viz-sales);border-radius:0 4px 4px 0;min-width:1px}
 .rc-bar-track i.neg{background:var(--ds-series-3,#d9792b);border-radius:4px 0 0 4px}
 .rc-bar-val{color:var(--t);white-space:nowrap}
-@media (max-width:640px){.rc-hd,.rc-ft{padding:8px 10px}.rc-t :is(th,td){padding:7px 9px}.rc-chart{padding:8px 10px}
-  .rc-t td.txt{max-width:150px}}
 
-/* 任务台 · 回到这里（鼠标移上去或键盘聚焦才显形；触屏常显）*/
 .cc-user-time{display:flex;align-items:center;justify-content:flex-end;gap:10px}
 .cc-rewind{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:2px 0;font:inherit;color:var(--t3);
   cursor:pointer;opacity:0;transition:opacity .12s}
 .cc-user:hover .cc-rewind,.cc-rewind:focus-visible{opacity:1}
 .cc-rewind:hover{color:var(--acc)}
-@media (hover:none){.cc-rewind{opacity:1}}
 /* 自定义数据源：常用预设 + 登录授权（ADR-0058） */
 .cds-presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .cds-preset{font:inherit;font-size:var(--type-label);padding:4px 12px;border:1px solid var(--x-line,#e5e7eb);border-radius:999px;background:var(--x-card,#fff);color:var(--x-ink,#1f2329);cursor:pointer}

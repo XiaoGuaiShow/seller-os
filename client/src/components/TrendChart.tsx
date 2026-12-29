@@ -229,7 +229,7 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
   const yOf = (v: number) => T + PH - ((v - sc.lo) / (sc.hi - sc.lo)) * PH;
   const y0 = yOf(0);
 
-  // 指定业务日轴时尊重用户选择的柱图，窄屏相应收细柱宽。
+  // 指定业务日轴时尊重用户选择的柱图，图表宽度不足时收细柱宽。
   const slot = n > 0 ? PW / n : PW;
   const barW = dayAxis && slot < 4 ? slot * 0.55 : Math.min(20, slot - Math.max(2, slot * 0.45));
   const asBar = n > 0 && (dayAxis ? kind === "bar" : (kind === "bar" || allZero) && slot >= 4);
@@ -246,7 +246,7 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
   const slots = dayAxis ? Math.max(1, Math.min(7, Math.floor(PW / 64))) : w < 420 ? 4 : 7;
   const step = Math.max(1, Math.ceil(n / slots));
   // 末尾那个刻度总要画（最新一天）；按像素算让位：离它不到一个日期宽（「11-01」约 34px，居中对齐再留空隙）的等距刻度不画，
-  // 窄屏上按格数算会让「05-01」「11-01」叠在一起
+  // 图表宽度不足时按格数算会让「05-01」「11-01」叠在一起
   const xLabels = days.map((d, i) => ({ i, d }))
     .filter(({ i }) => i === n - 1 || (i % step === 0 && xAt(n - 1) - xAt(i) >= (dayAxis ? 64 : 58)));
 
@@ -285,7 +285,7 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
       ) : (
         <svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} className="lc-svg"
           onMouseMove={(e) => onMove(e.clientX)} onMouseLeave={() => setHover(null)}
-          onTouchStart={(e) => onMove(e.touches[0].clientX)} onTouchMove={(e) => onMove(e.touches[0].clientX)}>
+        >
           <defs>
             {rendered.map(({ s, si }) => (
               <linearGradient key={si} id={`tcg${gid}-${si}`} x1="0" y1="0" x2="0" y2="1">
@@ -429,7 +429,6 @@ export default function TrendChart({ series, height: heightProp = 220, legend = 
 
 /**
  * 两个量纲不同的指标：并排两张小图，各自一条 Y 轴（代替双轴图）。
- * 窄屏自动上下排。
  */
 export function TrendPair({ left, right, height = 200 }: {
   left: { title: string; series: TrendSeries[] };

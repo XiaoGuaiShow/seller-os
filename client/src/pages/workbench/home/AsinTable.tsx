@@ -57,7 +57,7 @@ function Change({ v, kind }: { v?: number; kind: "price" | "rank" | "count" }) {
   return <span className={"amx-chg " + tone}><Icon name={up ? "trend-up" : "trend-down"} size={12} strokeWidth={2} />{mag}</span>;
 }
 
-/** data-label：手机上表头藏起来，每个数字前面靠它写「价格」「月销」。 */
+/** data-label：容器内分行显示时保留「价格」「月销」等字段名。 */
 function Num({ label, children, change }: { label: string; children: React.ReactNode; change?: React.ReactNode }) {
   return <td className="amx-num" data-label={label}><span className="dsx-num">{children}</span>{change}</td>;
 }

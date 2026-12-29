@@ -124,7 +124,7 @@ function ConsoleInner({ embedded, entry, catalog }: {
   /** 点开预览的那个产物。抽屉只有一个，和 SourceViewer 同理。 */
   const [previewFile, setPreviewFile] = useState<ConsoleFile | null>(null);
 
-  // ── 跟随滚动 ── 判据在 lib/useStickToBottom：**按用户意图（wheel/touch/键）判，不按滚动位置判**。
+  // ── 跟随滚动 ── 判据在 lib/useStickToBottom：**按用户意图（wheel/键）判，不按滚动位置判**。
   const bodyRef = useRef<HTMLDivElement>(null);
   const { atBottom, scrollToBottom, scrollTo, setFollow } = useStickToBottom(bodyRef, [turns, follow.items]);
 

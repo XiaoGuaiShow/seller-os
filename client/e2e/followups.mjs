@@ -90,11 +90,8 @@ async function run() {
     await waitFor(send, `document.body.innerText.includes("收到追加指令")`,
                   "时间线上留下「收到追加指令」", 20_000);
 
-    // 窄屏：这一行必须换行，不能把正文挤成一列字。
-    // （实测栽过：右边"20:34 · 收到追加指令，已插入本轮"是不可压缩的，390px 下
-    //  左边那句话被压到一个字宽，竖着排下来一整列。）
     await send("Emulation.setDeviceMetricsOverride",
-               { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+               { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
     await delay(300);
     const narrow = await evaluate(send, `(() => {
       const t = document.querySelector(".cc-injected-text");
@@ -103,8 +100,8 @@ async function run() {
                clientW: document.documentElement.clientWidth };
     })()`);
     assert.ok(narrow.w !== null && narrow.w > 120,
-              `窄屏下追加指令的正文被挤没了（宽 ${narrow.w}px）`);
-    assert.ok(narrow.scrollW <= narrow.clientW, "窄屏下不该出现横向滚动");
+              `缩小窗口后追加指令的正文被挤没了（宽 ${narrow.w}px）`);
+    assert.ok(narrow.scrollW <= narrow.clientW, "缩小窗口后不该出现横向滚动");
     await send("Emulation.setDeviceMetricsOverride",
                { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await delay(300);

@@ -1,0 +1,212 @@
+/* This setup screen is shared by the desktop workspace and its isolated harness. */
+.setup-wizard {
+  display: flex;
+  height: 100%;
+  padding: 20px;
+  overflow: auto;
+  color: var(--lc-ink);
+  background: var(--lc-canvas);
+}
+
+.setup-wizard__card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 820px);
+  min-width: 680px;
+  max-height: 100%;
+  min-height: 340px;
+  margin: auto;
+  background: var(--lc-paper);
+  border: 1px solid var(--lc-hair);
+  border-radius: 10px;
+}
+
+.setup-wizard__header {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  height: var(--wb-toolbar);
+  padding: 0 24px;
+  font-size: var(--type-body);
+  color: var(--lc-muted);
+  border-bottom: 1px solid var(--lc-hair);
+}
+
+.setup-wizard__header strong {
+  padding-right: 12px;
+  font-size: 16px;
+  line-height: 18px;
+  color: var(--lc-ink);
+  border-right: 1px solid var(--lc-rule);
+}
+
+.setup-wizard__header [role="status"] {
+  margin-left: auto;
+  font-size: var(--type-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--lc-faint);
+}
+
+.setup-wizard__steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 18px 24px;
+  margin: 0;
+  list-style: none;
+  background: var(--lc-wash);
+  border-bottom: 1px solid var(--lc-hair);
+}
+
+.setup-wizard__steps li {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  align-items: center;
+  font-size: var(--type-body);
+  color: var(--lc-faint);
+  white-space: nowrap;
+}
+
+.setup-wizard__steps li:last-child { flex: none; }
+.setup-wizard__steps li + li { margin-left: 12px; }
+.setup-wizard__steps li:not(:last-child)::after {
+  flex: 1;
+  height: 1px;
+  margin-left: 5px;
+  content: "";
+  background: var(--lc-rule);
+}
+
+.setup-wizard__steps span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--lc-paper);
+  border: 1px solid var(--lc-rule);
+  border-radius: 50%;
+}
+
+.setup-wizard__steps li[aria-current] { font-weight: 600; color: var(--lc-brand-text); }
+.setup-wizard__steps li[aria-current] span {
+  color: var(--lc-paper);
+  background: var(--lc-brand);
+  border-color: var(--lc-brand);
+}
+
+.setup-wizard__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 24px 24px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px 78px;
+}
+
+.setup-wizard__panel:focus-visible {
+  outline: 2px solid var(--lc-brand-soft);
+  outline-offset: -2px;
+}
+
+.setup-wizard__panel > * { flex-shrink: 0; }
+.setup-wizard__panel > :last-child { padding-bottom: 18px; }
+
+.setup-wizard__title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.setup-wizard__tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.setup-wizard__tools li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: var(--wb-panel);
+  font-size: var(--type-body);
+  border: 1px solid var(--lc-hair);
+  border-radius: 8px;
+}
+
+.setup-wizard__tools li > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--lc-brand-text);
+  background: var(--lc-brand-soft);
+  border-radius: 8px;
+}
+
+.setup-wizard__tools p {
+  margin: 3px 0 0;
+  font-size: var(--type-label);
+  color: var(--lc-faint);
+}
+
+.setup-wizard__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  justify-content: end;
+  padding-top: 16px;
+  margin-top: 22px;
+  background: var(--lc-paper);
+  border-top: 1px solid var(--lc-hair);
+}
+
+.setup-wizard__button,
+.setup-wizard__input {
+  min-height: var(--wb-control);
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--lc-muted);
+  background: var(--lc-paper);
+  border: 1px solid var(--lc-rule);
+  border-radius: 6px;
+}
+
+.setup-wizard__input { width: 100%; }
+.setup-wizard__button { font-weight: 500; cursor: pointer; }
+.setup-wizard__button:hover:enabled { color: var(--lc-brand-text); border-color: var(--lc-brand); }
+.setup-wizard__button--primary {
+  color: var(--lc-paper);
+  background: var(--lc-brand);
+  border-color: var(--lc-brand);
+}
+
+.setup-wizard__button--primary:hover:enabled {
+  color: var(--lc-paper);
+  background: var(--lc-brand-text);
+  border-color: var(--lc-brand-text);
+}
+
+.setup-wizard__button:disabled { cursor: default; opacity: 0.65; }
+.setup-wizard__button:focus-visible,
+.setup-wizard__input:focus {
+  outline: 2px solid var(--lc-brand);
+  outline-offset: 2px;
+}
+
+.setup-wizard__done { margin-bottom: 12px; color: var(--lc-ok); }

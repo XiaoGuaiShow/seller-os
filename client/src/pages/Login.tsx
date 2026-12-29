@@ -1,21 +1,14 @@
 import { BRAND } from "../lib/brand";
-import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { completeTradeLogin, login, me, register, tradeLoginStatus } from "../api/client";
 import { errText } from "../lib/errText";
 import Icon from "../components/Icon";
-import Flag from "../components/Flag";
 import BrandLogo from "../components/BrandLogo";
+import "../styles/login.css";
 
-const LOGIN_SLOGAN = <>看清生意，<em>找准下一步</em></>;
-
-const ART_CHIPS = [
-  { label: "经营分析", icon: "bi", tone: "var(--viz-sales)" },
-  { label: "广告优化", icon: "store", tone: "var(--viz-ads)" },
-  { label: "市场看板", icon: "home", tone: "var(--viz-traffic)" },
-  { label: "Listing", icon: "listing", tone: "var(--viz-refund)" },
-] as const;
-const ART_BARS = [34, 42, 38, 50, 46, 58, 54, 62, 57, 70, 66, 78, 74, 88];
+// 点阵地球来自官网自制插画，陆地轮廓采用公有领域的 Natural Earth 1:110m land 4.1.0。
+const loginWorld = new URL("../assets/login-world.webp", import.meta.url).href;
 
 type Mode = "login" | "register";
 
@@ -91,104 +84,89 @@ export default function Login() {
 
   const isReg = mode === "register";
 
+  const heading = isReg ? "注册本地账号" : local ? "本地账号登录" : "欢迎回来";
+  const description = isReg ? "注册后需要管理员审批才能登录。"
+    : showTrade ? "使用 TradeOS 账号进入 SellerOS。"
+    : "使用本站的账号和密码登录 SellerOS。";
+
   return (
-    <div className="login-wrap">
-      {/* 品牌区：仅宽屏显示（refine.css §v4.1f）。纯装饰，读屏跳过。
-          右下那组浮卡是「工作台长什么样」的示意图，数字是示意，不对应任何真实店铺。 */}
-      <aside className="login-art" aria-hidden>
-        <div className="login-art-brand"><BrandLogo />{BRAND.name}</div>
-        <div className="login-art-copy">
-          <div className="login-art-title">{LOGIN_SLOGAN}</div>
-          <div className="login-art-sub">{BRAND.tagline}</div>
-          <ul className="login-art-chips">
-            {ART_CHIPS.map((c) => (
-              <li key={c.label} style={{ "--tone": c.tone } as CSSProperties}><Icon name={c.icon} size={14} />{c.label}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="login-art-stage">
-          <div className="la-card la-main">
-            <div className="la-hd"><span className="la-ic"><Icon name="bi" size={14} /></span>销售额<span className="la-sub">近 30 天</span></div>
-            <div className="la-num">¥128,460<span className="la-pill"><Icon name="arrow-up" size={11} />12.4%</span></div>
-            <div className="la-bars">{ART_BARS.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div>
-          </div>
-          <div className="la-card la-ads">
-            <div className="la-hd"><span className="la-ic ads"><Icon name="gauge" size={14} />
-            </span>ACOS</div>
-            <div className="la-ring">
-              <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" className="trk" /><circle cx="32" cy="32" r="26" className="val" pathLength={100} strokeDasharray="24.6 100" /></svg>
-              <b>24.6%</b>
-            </div>
-          </div>
-          <div className="la-card la-flags">
-            {["us", "gb", "de", "jp", "ca", "fr"].map((c) => <Flag key={c} code={c} size={22} />)}
-          </div>
-          <div className="la-card la-task">
-            <span className="la-check"><Icon name="check" size={14} /></span>
-            <div><b>广告浪费诊断</b><span>已完成 · 3 条建议</span></div>
-          </div>
-        </div>
-      </aside>
-      <form className="login-box" onSubmit={onSubmit}>
+    <main className="login-wrap">
+      <aside className="login-art" aria-hidden="true">
         <div className="login-brand">
           <BrandLogo className="login-logo" />
           <span>{BRAND.name}</span>
         </div>
-        <h1>{isReg ? "注册账号" : "欢迎回来"}</h1>
-        <p className="login-sub">{isReg ? "注册后需要管理员审批才能登录。" : <>
-          <span className="login-compact-slogan">{LOGIN_SLOGAN}</span>
-          <span className="login-tagline">{BRAND.tagline}</span>
-        </>}</p>
+        <div className="login-art-copy">
+          <p className="login-art-title">跨境电商运营工作台</p>
+          <p>对比店铺销售与广告表现，在任务台继续分析。</p>
+        </div>
+        <picture>
+          <source media="(min-width: 900px)" srcSet={loginWorld} />
+          <img className="login-world" src={BRAND.logo} width={1080} height={911}
+               draggable={false} alt="" />
+        </picture>
+      </aside>
+
+      <form className="login-box" onSubmit={onSubmit} aria-labelledby="login-title">
+        <div className="login-brand">
+          <BrandLogo className="login-logo" />
+          <span>{BRAND.name}</span>
+        </div>
+        <h1 id="login-title">{heading}</h1>
+        {!checking && !returning && <p className="login-sub">{description}</p>}
 
         {!checking && !showTrade && !returning && <>
-          <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
-          <input
-            id="login-user"
-            className="inp"
-            autoFocus
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder={isReg ? "you@company.com" : ""}
-            autoComplete={isReg ? "email" : "username"}
-          />
-
-          <label htmlFor="login-pass">密码{isReg && "（至少 8 位）"}</label>
-          <input
-            id="login-pass"
-            className="inp"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={isReg ? "new-password" : "current-password"}
-          />
+          <div className="login-field">
+            <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
+            <input
+              id="login-user"
+              autoFocus
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder={isReg ? "you@example.com" : "请输入账号或邮箱"}
+              autoComplete={isReg ? "email" : "username"}
+            />
+          </div>
+          <div className="login-field">
+            <label htmlFor="login-pass">密码{isReg && "（至少 8 位）"}</label>
+            <input
+              id="login-pass"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="请输入密码"
+              autoComplete={isReg ? "new-password" : "current-password"}
+            />
+          </div>
         </>}
 
         {error && <div className="err" role="alert">{error}</div>}
         {notice && <div className="login-notice" role="status">{notice}</div>}
 
-        {returning || checking ? <p role="status">{returning ? "正在核验 TradeOS 登录…" : "正在加载登录方式…"}</p> : <>
-          <button type="submit" disabled={loading || (!showTrade && (!username.trim() || !password))}>
+        {returning || checking ? <p className="login-progress" role="status">{returning ? "正在核验 TradeOS 登录…" : "正在加载登录方式…"}</p> : <>
+          <button className="login-submit" type="submit" disabled={loading || (!showTrade && (!username.trim() || !password))}>
             {showTrade ? "使用 TradeOS 登录" : loading
-              ? <><span className="spin" style={{ marginRight: 8 }} />{isReg ? "提交中…" : "登录中…"}</>
+              ? <><span className="spin" aria-hidden="true" />{isReg ? "提交中…" : "登录中…"}</>
               : (isReg ? "注册" : "登录")}
+            {showTrade && <Icon name="arrow-right" size={18} />}
           </button>
 
           <div className="login-switch">
             {trade?.available ? (
               showTrade ? <>
+                <a className="login-alternate" href="/login" onClick={(e) => { e.preventDefault(); setLocal(true); setError(null); }}>本地账号登录</a>
                 <a href="/api/auth/tradeos/start?register=true">注册 TradeOS 账号</a>
-                {" · "}
-                <a href="/login" onClick={(e) => { e.preventDefault(); setLocal(true); setError(null); }}>本地账号登录</a>
               </> : <a href="/login" onClick={(e) => { e.preventDefault(); setLocal(false); setPassword(""); setError(null); }}>返回统一登录</a>
             ) : trade?.enabled !== false ? null : isReg ? (
-              <>已有账号？<a role="button" tabIndex={0} onClick={() => { setMode("login"); setError(null); }}>去登录</a></>
+              <>已有账号？<button type="button" onClick={() => { setMode("login"); setError(null); }}>去登录</button></>
             ) : (
-              <>没有账号？<a role="button" tabIndex={0} onClick={() => { setMode("register"); setError(null); setNotice(null); }}>注册一个</a></>
+              <>没有账号？<button type="button" onClick={() => { setMode("register"); setError(null); setNotice(null); }}>注册本地账号</button></>
             )}
             {error && callback.current && <div><a href="/">返回 SellerOS 工作台</a></div>}
           </div>
         </>}
+        <p className="login-device-note">请在电脑上使用工作台。</p>
       </form>
-    </div>
+    </main>
   );
 }

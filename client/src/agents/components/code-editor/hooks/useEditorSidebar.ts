@@ -5,13 +5,11 @@ import type { CodeEditorDiffInfo, CodeEditorFile } from '../types/types';
 
 type UseEditorSidebarOptions = {
   selectedProject: Project | null;
-  isMobile: boolean;
   initialWidth?: number;
 };
 
 export const useEditorSidebar = ({
   selectedProject,
-  isMobile,
   initialWidth = 600,
 }: UseEditorSidebarOptions) => {
   const [editingFile, setEditingFile] = useState<CodeEditorFile | null>(null);
@@ -49,16 +47,12 @@ export const useEditorSidebar = ({
 
   const handleResizeStart = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (isMobile) {
-        return;
-      }
-
       // After first drag interaction, the editor width is user-controlled.
       setHasManualWidth(true);
       setIsResizing(true);
       event.preventDefault();
     },
-    [isMobile],
+    [],
   );
 
   useEffect(() => {

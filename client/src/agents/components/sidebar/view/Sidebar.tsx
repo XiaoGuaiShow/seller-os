@@ -1,14 +1,12 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useDeviceSettings } from '../../../hooks/useDeviceSettings';
 import { useUiPreferences } from '../../../hooks/useUiPreferences';
 import { useSidebarController } from '../hooks/useSidebarController';
 import { useTaskMaster } from '../../../contexts/TaskMasterContext';
 import { usePaletteOps, usePaletteOpsRegister } from '../../../contexts/PaletteOpsContext';
-import { useTasksSettings } from '../../../contexts/TasksSettingsContext';
 import type { Project, LLMProvider } from '../../../types/app';
-import type { MCPServerStatus, SidebarProps } from '../types/types';
+import type { SidebarProps } from '../types/types';
 
 import SidebarCollapsed from './subcomponents/SidebarCollapsed';
 import SidebarContent from './subcomponents/SidebarContent';
@@ -17,7 +15,6 @@ import type { SidebarProjectListProps } from './subcomponents/SidebarProjectList
 
 type TaskMasterSidebarContext = {
   setCurrentProject: (project: Project) => void;
-  mcpServerStatus: MCPServerStatus;
 };
 
 function Sidebar({
@@ -37,14 +34,11 @@ function Sidebar({
   showSettings,
   settingsInitialTab,
   onCloseSettings,
-  isMobile,
 }: SidebarProps) {
   const { t } = useTranslation(['sidebar', 'common']);
-  const { isPWA } = useDeviceSettings({ trackMobile: false });
   const { preferences, setPreference } = useUiPreferences();
   const { sidebarVisible } = preferences;
-  const { setCurrentProject, mcpServerStatus } = useTaskMaster() as TaskMasterSidebarContext;
-  const { tasksEnabled } = useTasksSettings();
+  const { setCurrentProject } = useTaskMaster() as TaskMasterSidebarContext;
   const paletteOps = usePaletteOps();
 
   const {
@@ -107,7 +101,6 @@ function Sidebar({
     selectedProject,
     selectedSession,
     isLoading,
-    isMobile,
     t,
     onRefresh,
     onProjectSelect,
@@ -122,15 +115,6 @@ function Sidebar({
 
   const openCreate = useCallback(() => setShowNewProject(true), [setShowNewProject]);
   usePaletteOpsRegister({ createProject: openCreate });
-
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return;
-    }
-
-    document.documentElement.classList.toggle('pwa-mode', isPWA);
-    document.body.classList.toggle('pwa-mode', isPWA);
-  }, [isPWA]);
 
   // 加完就进去，不用再去列表里找一遍
   const handleProjectCreated = (project?: Record<string, unknown>) => {
@@ -156,8 +140,6 @@ function Sidebar({
     editingSession,
     editingSessionName,
     deletingProjects,
-    tasksEnabled,
-    mcpServerStatus,
     getProjectSessions,
     loadingMoreProjects,
     isProjectStarred,
@@ -218,8 +200,6 @@ function Sidebar({
       ) : (
         <>
         <SidebarContent
-            isPWA={isPWA}
-            isMobile={isMobile}
             isLoading={isLoading}
             projects={projects}
             archivedProjects={archivedProjects}

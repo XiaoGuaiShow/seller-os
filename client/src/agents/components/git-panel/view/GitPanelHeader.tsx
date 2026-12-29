@@ -4,7 +4,6 @@ import type { ConfirmationRequest, GitRemoteStatus } from '../types/types';
 import NewBranchModal from './modals/NewBranchModal';
 
 type GitPanelHeaderProps = {
-  isMobile: boolean;
   currentBranch: string;
   branches: string[];
   remoteStatus: GitRemoteStatus | null;
@@ -29,7 +28,6 @@ type GitPanelHeaderProps = {
 };
 
 export default function GitPanelHeader({
-  isMobile,
   currentBranch,
   branches,
   remoteStatus,
@@ -116,16 +114,16 @@ export default function GitPanelHeader({
   return (
     <>
       {/* Branch row + action buttons */}
-      <div className={`flex items-center justify-between border-b border-border/60 ${isMobile ? 'px-3 py-2' : 'px-4 py-3'}`}>
+      <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
         {/* Branch selector */}
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={() => setShowBranchDropdown((prev) => !prev)}
-            className={`flex items-center rounded-lg transition-colors hover:bg-accent ${isMobile ? 'space-x-1 px-2 py-1' : 'space-x-2 px-3 py-1.5'}`}
+            className="flex items-center rounded-lg transition-colors hover:bg-accent space-x-2 px-3 py-1.5"
           >
-            <GitBranch className={`text-muted-foreground ${isMobile ? 'h-3 w-3' : 'h-4 w-4'}`} />
+            <GitBranch className="text-muted-foreground h-4 w-4" />
             <span className="flex items-center gap-1">
-              <span className={`font-medium ${isMobile ? 'text-xs' : 'text-sm'}`}>{currentBranch}</span>
+              <span className="font-medium text-sm">{currentBranch}</span>
               {remoteStatus?.hasRemote && (
                 <span className="flex items-center gap-0.5 text-xs">
                   {aheadCount > 0 && (
@@ -182,7 +180,7 @@ export default function GitPanelHeader({
         </div>
 
         {/* Action buttons */}
-        <div className={`flex items-center ${isMobile ? 'gap-1' : 'gap-2'}`}>
+        <div className="flex items-center gap-2">
           {remoteStatus?.hasRemote && (
             <>
               {!remoteStatus.hasUpstream ? (
@@ -193,7 +191,7 @@ export default function GitPanelHeader({
                   title={`发布 "${currentBranch}" to ${remoteName}`}
                 >
                   <Upload className={`h-3 w-3 ${isPublishing ? 'animate-pulse' : ''}`} />
-                  {!isMobile && <span>{isPublishing ? '发布中…' : '发布'}</span>}
+                  <span>{isPublishing ? '发布中…' : '发布'}</span>
                 </button>
               ) : (
                 <>
@@ -205,7 +203,7 @@ export default function GitPanelHeader({
                     title={`获取 from ${remoteName}`}
                   >
                     <RefreshCw className={`h-3 w-3 ${isFetching ? 'animate-spin' : ''}`} />
-                    {!isMobile && <span>{isFetching ? '拉取中…' : '获取'}</span>}
+                    <span>{isFetching ? '拉取中…' : '获取'}</span>
                   </button>
 
                   {behindCount > 0 && (
@@ -216,7 +214,7 @@ export default function GitPanelHeader({
                       title={`Pull ${behindCount} from ${remoteName}`}
                     >
                       <Download className={`h-3 w-3 ${isPulling ? 'animate-pulse' : ''}`} />
-                      {!isMobile && <span>{isPulling ? '拉取中…' : `Pull ${behindCount}`}</span>}
+                      <span>{isPulling ? '拉取中…' : `Pull ${behindCount}`}</span>
                     </button>
                   )}
 
@@ -228,7 +226,7 @@ export default function GitPanelHeader({
                       title={`Push ${aheadCount} to ${remoteName}`}
                     >
                       <Upload className={`h-3 w-3 ${isPushing ? 'animate-pulse' : ''}`} />
-                      {!isMobile && <span>{isPushing ? '推送中…' : `Push ${aheadCount}`}</span>}
+                      <span>{isPushing ? '推送中…' : `Push ${aheadCount}`}</span>
                     </button>
                   )}
                 </>
@@ -239,21 +237,21 @@ export default function GitPanelHeader({
           <button
             onClick={requestRevertLocalCommitConfirmation}
             disabled={isRevertingLocalCommit}
-            className={`rounded-lg transition-colors hover:bg-accent disabled:opacity-50 ${isMobile ? 'p-1' : 'p-1.5'}`}
+            className="rounded-lg transition-colors hover:bg-accent disabled:opacity-50 p-1.5"
             title="撤销最近本地提交"
           >
             <RotateCcw
-              className={`text-muted-foreground ${isRevertingLocalCommit ? 'animate-pulse' : ''} ${isMobile ? 'h-3 w-3' : 'h-4 w-4'}`}
+              className={`text-muted-foreground ${isRevertingLocalCommit ? 'animate-pulse' : ''} h-4 w-4`}
             />
           </button>
 
           <button
             onClick={onRefresh}
             disabled={isLoading}
-            className={`rounded-lg transition-colors hover:bg-accent ${isMobile ? 'p-1' : 'p-1.5'}`}
+            className="rounded-lg transition-colors hover:bg-accent p-1.5"
             title="刷新 Git 状态"
           >
-            <RefreshCw className={`text-muted-foreground ${isLoading ? 'animate-spin' : ''} ${isMobile ? 'h-3 w-3' : 'h-4 w-4'}`} />
+            <RefreshCw className={`text-muted-foreground ${isLoading ? 'animate-spin' : ''} h-4 w-4`} />
           </button>
         </div>
       </div>

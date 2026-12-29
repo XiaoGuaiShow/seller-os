@@ -69,7 +69,7 @@ try {
   assert.equal(await color(".content"), canvas);
   assert.equal(await color(".content", "backgroundImage"), "none");
   assert.equal(await color(".dsx-head"), white);
-  assert.equal(await color(".dsx-tab.on"), canvas);
+  assert.equal(await color(".dsx-tab.on", "borderBottomColor"), indigo);
   assert.equal(await color(".dsx-tab.on", "color"), "rgb(48, 68, 184)");
   assert.equal(await color(".dsx-ftile.on"), selected);
   assert.equal(await color(".dsx-head-meta .dsx-dot.good"), "rgb(8, 113, 78)");
@@ -82,6 +82,34 @@ try {
   assert.equal(await color(".bi-daily"), white);
   assert.equal(await color(".bi-daily", "backgroundImage"), "none");
   assert.equal(await color(".dsx-delta.good", "color"), "rgb(8, 113, 78)");
+
+  const dimensions = () => read(`[
+    document.documentElement.dataset.density, document.querySelector(".sb").offsetWidth,
+    document.querySelector(".sb-logo").offsetHeight, document.querySelector(".sb-logo-img").offsetWidth,
+    document.querySelector(".sb-toggle").offsetWidth, document.querySelector(".ni-action").offsetHeight,
+    document.querySelector(".dsx-head").offsetHeight, document.querySelector(".dsx-range").offsetHeight,
+    document.querySelector(".bi-store-summary th").offsetHeight,
+    getComputedStyle(document.querySelector(".bi-store-summary td")).fontSize
+  ]`);
+  assert.deepEqual(await dimensions(), ["standard", 224, 52, 24, 28, 36, 52, 32, 40, "13px"]);
+  await click(".sb-acct");
+  await click(".sb-density button:last-child");
+  await waitFor(send, 'document.documentElement.dataset.density === "compact"', "切换紧凑布局");
+  assert.deepEqual(await dimensions(), ["compact", 224, 52, 24, 28, 36, 52, 28, 34, "13px"]);
+  await open("/bi");
+  await waitFor(send, "!!document.querySelector('.bi-store-summary th')", "刷新后恢复密度");
+  assert.equal((await dimensions())[0], "compact");
+  await click(".sb-acct");
+  await click(".sb-density button:first-child");
+  await waitFor(send, 'document.documentElement.dataset.density === "standard"', "恢复标准布局");
+  await click(".sb-toggle");
+  await waitFor(send, 'document.querySelector(".sb").offsetWidth === 60', "侧栏收起后保留展开按钮");
+  await click(".sb-toggle");
+  await waitFor(send, 'document.querySelector(".sb").offsetWidth === 224', "展开后恢复宽度");
+  await read('document.querySelector(".sb-resizer").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))');
+  await waitFor(send, 'document.querySelector(".sb").offsetWidth === 232', "用键盘拓宽侧栏");
+  await read('document.querySelector(".sb-resizer").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
+  await waitFor(send, 'document.querySelector(".sb").offsetWidth === 224', "双击恢复默认宽度");
 
   // 旧版配色与经典布局不再生效。侧栏、分组仍按设备保存。
   for (const [prefix, old, version] of [
@@ -126,6 +154,9 @@ try {
   // 混排标签、长提示和组合输入框共用一行时，检查实际边框和键盘焦点。
   await click("#image .hsf-hd");
   await waitFor(send, "!!document.querySelector('#image .hs-model-row input')", "生图设置");
+  // 入场缩放会改变 getBoundingClientRect() 的读数。等弹窗动画结束，再精确核对 32px。
+  await waitFor(send, `document.querySelector(".hs-in-dialog").closest(".app-dialog")
+    .getAnimations().every(a => a.animationName !== "app-dialog-in" || a.playState === "finished")`, "系统配置入场完成");
   const imageLayout = () => read(`(() => {
     const rect = selector => document.querySelector("#image " + selector).getBoundingClientRect();
     const url = rect(".hs-field > input"), key = rect(".hs-secret-row"), model = rect(".hs-model-row");
@@ -138,7 +169,7 @@ try {
     };
   })()`);
   const desktopForm = {
-    aligned: true, stacked: false, heights: [36, 36, 36], fullRow: true, buttonFits: true,
+    aligned: true, stacked: false, heights: [32, 32, 32], fullRow: true, buttonFits: true,
   };
   assert.deepEqual(await imageLayout(), desktopForm);
   for (const row of ["#image .hs-model-row", "#image .hs-secret-row"]) {
@@ -169,28 +200,37 @@ try {
   assert.ok(await read(`(() => {
     const row = document.querySelector(".cnx-panel .hs-row3");
     const boxes = [...row.querySelectorAll(".hs-field > :is(.hs-input, .hs-control)")].map(el => el.getBoundingClientRect());
-    return boxes.length === 3 && boxes.every(box => box.height === 36 && Math.abs(box.top - boxes[0].top) < 1);
+    return boxes.length === 3 && boxes.every(box => box.height === 32 && Math.abs(box.top - boxes[0].top) < 1);
   })()`), "必填标记或下拉框导致三栏错位");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await waitFor(send, "window.innerWidth === 390", "切换到手机宽度");
-  assert.deepEqual(await imageLayout(), {
-    aligned: false, stacked: true, heights: [36, 36, 36], fullRow: true, buttonFits: true,
-  });
-  await open();
-  await click('[aria-label="打开侧边栏"]');
-  await waitFor(send, "document.querySelector('.sb').getBoundingClientRect().left === 0", "手机抽屉展开");
-  assert.deepEqual(await appearance(), defaults);
-  assert.equal(await color(".sb"), white);
-  assert.equal(await color(".ni-action"), indigo);
   await send("Page.navigate", { url: ORIGIN + "/?r=/login&as=anon" });
   await waitFor(send, "!!document.querySelector('.login-box button[type=submit]')", "登录页");
-  assert.equal(await color(".login-wrap"), canvas);
-  assert.equal(await color(".login-wrap", "backgroundImage"), "none");
-  const slogan = "看清生意，找准下一步";
-  assert.equal(await read("document.querySelector('.login-sub').innerText"), slogan);
+  assert.equal(await color(".login-wrap"), white);
+  assert.ok(await read(`(() => {
+    const hint = getComputedStyle(document.querySelector(".login-field input"), "::placeholder");
+    return hint.opacity === "1" && hint.color === getComputedStyle(document.querySelector(".login-sub")).color;
+  })()`), "登录占位文字使用完整的不透明提示色");
+  for (const width of [320, 390, 430]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: true });
+    await waitFor(send, "window.innerWidth === " + width, "登录窗口调整");
+    assert.ok(await read(`(() => {
+      const wrap = document.querySelector(".login-wrap");
+      const controls = [...wrap.querySelectorAll("input, button, a")];
+      return !wrap.querySelector(".login-art").offsetWidth &&
+        wrap.querySelector(".login-box .login-logo").offsetWidth > 0 &&
+        wrap.scrollWidth === innerWidth && controls.some(el => el.type === "submit") &&
+        controls.every(el => {
+          const r = el.getBoundingClientRect();
+          return r.height >= 44 && r.left >= 0 && r.right <= innerWidth;
+        });
+    })()`), "登录页入口、表单和标志适应 " + width + "px");
+  }
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  assert.equal(await read("document.querySelector('.login-art-title').innerText"), slogan);
-  assert.notEqual(await read("document.querySelector('.login-sub').innerText"), slogan);
+  await waitFor(send, 'document.querySelector(".login-world")?.naturalWidth > 0', "品牌地球加载");
+  assert.deepEqual(await read(`[".login-art", ".login-box", ".login-submit"].map(s =>
+    document.querySelector(s).offsetWidth)`), [720, 400, 400]);
+  assert.equal(await color(".login-world", "mixBlendMode"), "screen");
+  assert.equal(await color(".login-submit", "borderRadius"), "10px");
   console.log("workbench-defaults: OK", indigo);
 } finally {
   chrome?.kill("SIGTERM");

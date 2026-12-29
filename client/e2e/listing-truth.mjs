@@ -6,7 +6,7 @@
  *   2. 把另一张设为主图：角标挪过去，原主图自动变成「其他角度」
  *   3. AI 分析区把「看图没做全」的原因照实列出，看图结果可展开
  *   4. 文案页：竞品 ASIN 默认带上上次拆过的；拆解面板列出每家标题长度（超 75 标红）、空白点、没做成的部分
- *   5. 乱填 ASIN 有提示；手机宽度不横向溢出
+ *   5. 乱填 ASIN 有提示
  *   0. 采集只拿到 1 张图时，提示里写出每一层失败的原因
  *
  * 跑：HARNESS_PORT=5299 node e2e/listing-truth.mjs
@@ -98,15 +98,6 @@ async function run() {
     })()`);
     await waitFor(send, `(document.querySelector(".lst-extra-notes .lst-ct-over")?.innerText || "").includes("没认出 ASIN")`, "乱填有提示");
 
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    await delay(400);
-    const overflow = await evaluate(send, `[...document.querySelectorAll(".lst-ct, .lst-ct *, .lst-extra-notes, .lst-extra-notes *")]
-      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.className || el.tagName).slice(0, 5)`);
-    assert.deepEqual(overflow, [], "手机宽度溢出：" + overflow.join(", "));
-    await writeFile(path.join(shots, "listing-truth-mobile.png"),
-      Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
-
-    // 共享提示组件仍在 Listing 内独立挂载，手机右下角各留 10px。
     await evaluate(send, `(() => {
       const el = document.querySelector(".lst-rail-create input");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "B0TEST0001");
@@ -119,7 +110,7 @@ async function run() {
       const el = document.querySelector('.lst-toasts[role="status"][aria-live="polite"]');
       const style = getComputedStyle(el);
       return [style.right, style.bottom];
-    })()`), ["10px", "10px"]);
+    })()`), ["16px", "16px"]);
     await evaluate(send, `document.querySelector(".lst-toast-success").click()`);
     await waitFor(send, `!document.querySelector(".lst-toast-success")`, "提示点击关闭");
 

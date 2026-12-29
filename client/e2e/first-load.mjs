@@ -49,6 +49,8 @@ async function check(browser, role, ready) {
       body = { username: "tester", role: role === "user" ? "user" : "admin", permissions: [] };
     } else if (path === setup) {
       body = { needs_setup: role === "setup", checks: { password_set: false, agents: {} } };
+    } else if (path === "/api/settings" && role === "setup") {
+      body = { settings: {} };
     } else if (path === status) {
       if (role === "expired") res.statusCode = 401;
       body = { master_enabled: true, openapi_configured: true };
@@ -75,6 +77,12 @@ async function check(browser, role, ready) {
   try {
     const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
     const send = (method, params) => cdp.send(method, params, sessionId);
+    if (role === "setup") {
+      await send("Page.enable");
+      await send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'localStorage.setItem("seller-os.density", "compact")',
+      });
+    }
     await send("Page.navigate", { url: origin + "/store?tab=ads" });
     await waitFor(send, ready, role);
     assert.equal(authBeforeEntry, true, "下载入口脚本时已带凭证校验登录");
@@ -87,6 +95,21 @@ async function check(browser, role, ready) {
     if (role === "retry") {
       assert.equal(authAttempts, 2, "网络错误须重新验证，不能误判登出");
       assert.ok(!requests.includes("/login"));
+      return;
+    }
+    if (role === "setup") {
+      assert.ok(!requests.some(p => /^\/api\/(lingxing|cockpit)\//.test(p)));
+      assert.equal(await evaluate(send, 'document.querySelectorAll(".setup-wizard__steps li").length'), 6);
+      const action = 'document.querySelector(".setup-wizard__actions")';
+      const labels = ["开始配置", "下一步", "下一步", "跳过", "跳过", "进入工作台"];
+      for (const [i, label] of labels.entries()) {
+        const button = `[...${action}.querySelectorAll("button")].find(b => b.textContent.includes("${label}"))`;
+        await waitFor(send, `document.querySelector('.setup-wizard__steps li:nth-child(${i + 1})[aria-current="step"]') && !!(${button})`, label);
+        assert.equal(await evaluate(send, `${button}.offsetHeight`), 28, "向导沿用紧凑密度");
+        if (i > 0) assert.ok(await evaluate(send, 'document.activeElement.matches(".setup-wizard__panel")'));
+        if (i < labels.length - 1) await evaluate(send, `${button}.click()`);
+      }
+      assert.ok(!requests.includes("/api/setup/complete"), "预览完成页不提交配置");
       return;
     }
     if (role !== "admin") {

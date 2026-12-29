@@ -23,6 +23,7 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
   const { confirm, prompt, notify } = useDialogs();
   const { role } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [expandedUser, setExpandedUser] = useState<ManagedUser["id"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [catalog, setCatalog] = useState<PermissionsCatalog | null>(null);
@@ -121,23 +122,20 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
       ) : (
         <section className="dsx-card usx-card">
           <div className="dsx-table-wrap">
-          <table className="dsx-table cat-table-cards">
+          <table className="dsx-table">
             <thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>职位 / 已授权板块</th><th>注册时间</th><th>操作</th></tr></thead>
             <tbody>
               {users.map(u => (
-                /* data-label：手机端这张表会被 CSS 折成一张张卡片，列头整行消失，
-                   每格的名字改由 td::before 打出来 —— 没有它，卡片上就是一串
-                   没有标题的值。桌面端 ::before 不渲染，完全不受影响。 */
                 <tr key={u.id}>
-                  <td data-label="邮箱">
+                  <td>
                     <span className="usx-user">
                       <span className="usx-avatar">{u.email.slice(0, 1).toUpperCase()}</span>
                       <span className="usx-email">{u.email}</span>
                     </span>
                   </td>
-                  <td data-label="角色">{u.role === "admin" ? <Pill tone="brand">管理员</Pill> : <Pill>成员</Pill>}</td>
-                  <td data-label="状态"><Pill dot tone={u.status === "active" ? "good" : u.status === "pending" ? "warn" : u.status === "suspended" ? "bad" : "neutral"}>{STATUS_LABEL[u.status] || u.status}</Pill></td>
-                  <td data-label="职位 / 已授权板块" className="usx-perm">
+                  <td>{u.role === "admin" ? <Pill tone="brand">管理员</Pill> : <Pill>成员</Pill>}</td>
+                  <td><Pill dot tone={u.status === "active" ? "good" : u.status === "pending" ? "warn" : u.status === "suspended" ? "bad" : "neutral"}>{STATUS_LABEL[u.status] || u.status}</Pill></td>
+                  <td className="usx-perm">
                     {u.position && <b>{u.position}</b>}
                     <span>
                       {(u.permissions && u.permissions.length)
@@ -145,13 +143,24 @@ export default function Users({ embedded = false }: { embedded?: boolean } = {})
                         : "（仅基础板块）"}
                     </span>
                   </td>
-                  <td data-label="注册时间" className="muted dsx-num">{fmt(u.created_at)}</td>
-                  <td data-label="操作" className="usx-act">
-                    {u.status !== "active" && <Button size="sm" kind="primary" onClick={() => setStatus(u, "active")}>{u.status === "pending" ? "通过" : "启用"}</Button>}
-                    <Button size="sm" onClick={() => openEdit(u)}>授权</Button>
-                    {u.status === "active" && <Button size="sm" kind="ghost" onClick={() => setStatus(u, "suspended")}>停用</Button>}
-                    <Button size="sm" kind="ghost" onClick={() => resetPw(u)}>重置密码</Button>
-                    <Button size="sm" kind="ghost" className="usx-del" onClick={() => del(u)}>删除</Button>
+                  <td className="muted dsx-num">{fmt(u.created_at)}</td>
+                  <td className="usx-act">
+                    <div className="usx-actions">
+                      {u.status !== "active" && <Button size="sm" kind="primary" onClick={() => setStatus(u, "active")}>{u.status === "pending" ? "通过" : "启用"}</Button>}
+                      <Button size="sm" onClick={() => openEdit(u)}>授权</Button>
+                      <button type="button" className="dsx-btn ghost sm usx-more" aria-label={u.email + " 的更多操作"}
+                              aria-expanded={expandedUser === u.id}
+                              onClick={() => setExpandedUser(expandedUser === u.id ? null : u.id)}>
+                        {expandedUser === u.id ? "收起" : "更多"}
+                      </button>
+                    </div>
+                    {expandedUser === u.id && (
+                      <div className="usx-more-actions" role="group" aria-label={u.email + " 的账号操作"}>
+                        {u.status === "active" && <Button size="sm" kind="ghost" onClick={() => setStatus(u, "suspended")}>停用</Button>}
+                        <Button size="sm" kind="ghost" onClick={() => resetPw(u)}>重置密码</Button>
+                        <Button size="sm" kind="ghost" className="usx-del" onClick={() => del(u)}>删除</Button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

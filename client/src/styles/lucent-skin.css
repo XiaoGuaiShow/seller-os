@@ -1,31 +1,3 @@
-/* 常春藤材质、阴影和动效。依赖 base-skin.css 在本文件之前加载。
- * 分四段：① 半径刻度 ② 材质 ③ 高度 ④ 动效
- *
- * ── 一件必须先说清楚的事：材质不是到处都能用 ─────────────────────────────
- * `backdrop-filter` 模糊的是**元素背后已经画好的东西**。而在这套布局里：
- *
- *     .app  ├─ .sb        侧栏 ┐
- *           └─ .main      ├─ .topbar   顶栏 ├─ 全是 flex 流内元素，
- *                         └─ .content  内容 ┘   彼此**不重叠**
- *
- * 流内元素背后只有 body 的纯色底。给它们加模糊，模糊的是一块纯色 —— 结果和
- * 直接填一个不透明色一模一样，只是白白多出一个强制合成层。
- * 所以这一层的材质**只发给真正浮在内容之上的面**：
- *
- *     ✓ 账户菜单 / 全部工具浮层 / 模态 / 确认框 / ⌘K / 快捷弹层 / toast
- *     ✓ 移动端（≤900px）的侧栏 —— 它在那里是 position:absolute，真的盖在内容上
- *     ✗ 桌面的侧栏 / 顶栏 / 输入底座 —— 它们在流内，没有可模糊的东西
- *
- * 桌面外壳改用厚度的另一半语言：材质色（比内容面冷一档的灰）+ 0.5px 高光边
- * + 高度令牌。**不假装那里有玻璃。**
- *
- * ── 一件本可以做、但没做的事 ─────────────────────────────────────────────
- * 让对话流从输入底座下面滚过去（ChatGPT 那样），是这个界面里材质最能发挥的
- * 地方。没做的原因：`.cc-dock` 是流内的兄弟节点，要浮起来就得给 `.cc-thread`
- * 补一个**等于底座实际高度**的 padding-bottom，而底座高度随输入框行数变。
- * 写死一个值的后果是"正文被输入框挡住"—— 那是功能回归，不是审美问题。
- * 要做得对需要 JS 量高度，属于另一件事。
- * ============================================================================ */
 
 
 /* ── ① 半径刻度 ──────────────────────────────────────────────────────────
@@ -68,7 +40,6 @@ html[data-family="ivy"] .cc-chip,
 html[data-family="ivy"] .cc-scene  { border-radius: 999px !important; }
 html[data-family="ivy"] .tv-kbd    { border-radius: var(--r-xs) !important; }
 
-
 /* ── ② 材质 ──────────────────────────────────────────────────────────────
  *
  * 四档的配方和归属在 lucent-tokens.css。这里只做分发，**名单就是全部** ——
@@ -105,16 +76,6 @@ html[data-family="ivy"] .wb-toast {
   box-shadow: var(--e3), var(--lc-mat-edge) !important;
 }
 
-/* 2.3 thick —— 移动端侧栏。**只有在这里它才真的盖在内容上**（见顶部说明）。 */
-@media (max-width: 900px) {
-  html[data-family="ivy"] .sb {
-    background: var(--lc-mat-thick) !important;
-    -webkit-backdrop-filter: var(--lc-blur-thick);
-    backdrop-filter: var(--lc-blur-thick);
-    box-shadow: var(--e4) !important;
-  }
-}
-
 /* 2.4 遮罩。原值是 rgba(0,0,0,.55)+blur(2~4px)：在浅色主题下那是一块纯黑幕布，
    把整页压成夜里。玻璃语汇里遮罩应该是**把底下洗淡**，不是盖黑 —— 用页面底色
    的半透明 + 更大的模糊，深色主题下它自然还是深的（--lc-c-canvas 本来就近黑）。 */
@@ -126,21 +87,9 @@ html[data-family="ivy"] .mcp-backdrop {
   backdrop-filter: saturate(140%) blur(12px);
 }
 
-/* 2.5 桌面外壳：不假装有玻璃，改用色差 + 一条高光边。
-   侧栏与内容区的分界在静谧那里是"paper 微灰 vs canvas 纯白"，琉璃保留这一点，
-   只补一条 0.5px 的亮边 —— 光从左上来，侧栏的右沿是背光面，内容区的左沿被照亮。
-   这是"两块板子有厚度"最省的表达，比一条 1px 灰线诚实。
-
-   **必须裹在 min-width 里。** 不裹的话它和上面 2.3 那条移动端规则特异性相同、
-   位置更靠后，于是抽屉的 --e4 投影会被这条 inset 发丝线顶掉 —— 表现是移动端
-   侧栏浮在内容上却没有影子，看着像"贴在页面上"而不是"盖住页面"。
-   实测撞过一次（computed 读出来 box-shadow 是 inset 那条），不是假设。 */
-@media (min-width: 901px) {
-  html[data-family="ivy"] .sb {
-    box-shadow: inset -.5px 0 0 0 rgb(var(--lc-c-ink) / .06) !important;
-  }
+html[data-family="ivy"] .sb {
+  box-shadow: inset -.5px 0 0 0 rgb(var(--lc-c-ink) / .06) !important;
 }
-
 
 /* ── ③ 高度 ──────────────────────────────────────────────────────────────
  *
@@ -197,7 +146,6 @@ html[data-family="ivy"] .cc-hero-composer .cc-composer:focus-within {
   box-shadow: var(--e3), 0 0 0 4px rgb(var(--lc-c-brand) / .10) !important;
 }
 
-
 /* ── ④ 动效 ──────────────────────────────────────────────────────────────
  *
  * 三条：**按压有反馈**、**出现从 .96 起而不是从 0 起**、**焦点环只给键盘**。
@@ -223,9 +171,6 @@ html[data-family="ivy"] .hs-agent-card {
               transform var(--d-fast) var(--ease-out);
 }
 
-/* 4.2 按压反馈。iOS 的按钮按下去是**整体缩一点**，不是变个色就完事 ——
-   这是"我按到了"最直接的确认，尤其在没有边框的控件上（否则按下去毫无反应）。
-   .97 是量出来的下限，再小就变成"弹一下"了。 */
 html[data-family="ivy"] .tbtn:active,
 html[data-family="ivy"] .cs-btn:active:not(:disabled),
 html[data-family="ivy"] .cc-chip:active,
@@ -292,9 +237,6 @@ html[data-family="ivy"] .wb-toast {
   html[data-family="ivy"] .hs-agent-card:hover { transform: none !important; }
 }
 
-
-
-
 /* ── ⑥ 对话与文档 ── */
 /* 6.1 正文回墨色。点名的都是**成段落读**的地方，不是元信息。 */
 html[data-family="ivy"] .cc-answer,
@@ -343,13 +285,6 @@ html[data-family="ivy"] .cc-hero-title {
   letter-spacing: .01em !important;
 }
 /* 给左侧标志和间距留出空间。放大界面时优先在逗号处换行。 */
-@media (max-width: 900px) {
-  html[data-family="ivy"] .cc-hero-title {
-    font-size: var(--type-metric-compact) !important;
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-  }
-}
 /* 悬浮球面板里的 Hero 只要一行小字（见 ivyea-agent-dock.css）。 */
 html[data-family="ivy"] .ivyea-agent-body .cc-hero-title { font-size: var(--type-section) !important; }
 /* 卡片/分组的小标题：不靠字号，靠字重和墨色站住（尺寸留给大标题）。 */
@@ -376,7 +311,6 @@ html[data-family="ivy"] .ws-tr-msg-role,
 html[data-family="ivy"] .cmdk-row-kind,
 html[data-family="ivy"] .ws-src-chip { letter-spacing: .07em !important; }
 
-
 /* ── ⑦ 侧栏：选中态是**染色**，不是灰底 ──────────────────────────────────
  *
  * 静谧的选中态是一块中性灰底（--bg3）。这在"这一项被选中了"和"鼠标正悬在
@@ -385,7 +319,7 @@ html[data-family="ivy"] .ws-src-chip { letter-spacing: .07em !important; }
  * 一眼就能分清"选中"（有颜色）和"悬停"（只是浅一层灰）。
  */
 html[data-family="ivy"] .ni {
-  padding: 9px 12px;              /* 行更高一档，接近触控尺度 */
+  padding: 9px 12px;
   margin: 2px 8px;
   border-radius: var(--r-sm) !important;
   font-weight: 500;
@@ -421,7 +355,6 @@ html[data-family="ivy"] .sb-sess {
   margin: 1px 8px;
 }
 
-
 /* ── ⑧ 分组列表：一张卡片里一行行，分隔线内缩 ────────────────────────────
  *
  * 这是设置类界面的招牌形态：**若干行装在一张圆角卡里，行与行之间是一条
@@ -445,14 +378,12 @@ html[data-family="ivy"] .hs-section-hd {
 html[data-family="ivy"] .hs-section-body,
 html[data-family="ivy"] .hs-section > div:not(.hs-section-hd) { padding-left: 18px; padding-right: 18px; }
 
-
 /* ── ⑨ 内容区留白 ────────────────────────────────────────────────────────
    静谧是 20/24。字号整体涨了一档之后，边距不跟着涨会显得字顶到边上。 */
 html[data-family="ivy"] .main > .content:not(.content-fullpage) {
   padding: 26px 30px;
 }
 html[data-family="ivy"] .hs-page { max-width: 780px; gap: 20px; }
-
 
 /* ── ⑩ 侧栏导航项：和会话标题同一个墨色 ──────────────────────────────────
  *

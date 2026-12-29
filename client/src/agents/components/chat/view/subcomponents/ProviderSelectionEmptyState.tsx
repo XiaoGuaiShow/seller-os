@@ -30,7 +30,7 @@ import {
 } from "../../../../shared/view/ui";
 
 const MOD_KEY =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+  typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 type ProviderSelectionEmptyStateProps = {
   selectedSession: ProjectSession | null;

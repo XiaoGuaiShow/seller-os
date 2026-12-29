@@ -70,8 +70,7 @@ export interface HostPlacement { className: string; style: CSSProperties }
  * - **球不在这页**（任务台 / 外部智能体本身就是对话页）：小标自己站到球的位置上。
  * 横向不居中：小标比球宽（「5h 83% | 周 56%」），居中会伸出屏幕边 —— 球在右半边 → 右缘和球对齐、往左长；左半边反过来。
  *
- * 没拖过时的默认位置交给 CSS（.fab-acc-host.is-default，见 fab-accessories.css）：球的大小和边距在手机上不一样，
- * 还要让开底部工具条和安全区，写死像素必然和球对不齐。
+ * 没拖过时的默认位置交给 CSS（.fab-acc-host.is-default，见 fab-accessories.css）。
  */
 export function hostPlacement(pos: FabPos | null, vw: number, vh: number, present = true,
                               size = FAB_SIZE): HostPlacement {

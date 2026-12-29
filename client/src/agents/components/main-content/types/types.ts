@@ -44,8 +44,6 @@ export type MainContentProps = {
   ws: WebSocket | null;
   sendMessage: (message: unknown) => void;
   latestMessage: unknown;
-  isMobile: boolean;
-  onMenuClick: () => void;
   isLoading: boolean;
   onInputFocusChange: (focused: boolean) => void;
   onSessionActive: SessionLifecycleHandler;
@@ -65,21 +63,12 @@ export type MainContentHeaderProps = {
   selectedProject: Project;
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
-  isMobile: boolean;
-  onMenuClick: () => void;
 };
 
 export type MainContentStateViewProps = {
   mode: 'loading' | 'empty';
   projects: Project[];
   onOpenProject: (project: Project) => void;
-  isMobile: boolean;
-  onMenuClick: () => void;
-};
-
-export type MobileMenuButtonProps = {
-  onMenuClick: () => void;
-  compact?: boolean;
 };
 
 export type TaskMasterPanelProps = {

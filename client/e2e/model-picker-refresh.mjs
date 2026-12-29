@@ -35,14 +35,14 @@ try {
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params = {}) => cdp.send(method, params, sessionId);
   await send("Page.enable");
-  for (const [width, reduced] of [[1440, false], [360, false], [360, true]]) {
+  for (const [width, reduced] of [[1440, false], [1024, false], [1024, true]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }] });
     await send("Page.navigate", { url: ORIGIN + "/?r=/console" });
     await waitFor(send, '!!document.querySelector(".cc-chip-model .cc-chip-chev")', "任务台模型入口", 45000);
     await click(send, ".cc-chip-model");
     await waitFor(send, '!!document.querySelector(".pop-model .pop-hd button")', "模型来源");
-    const state = await evaluate(send, "(" + measureRefresh.toString() + ")(" + (width === 360) + ")");
+    const state = await evaluate(send, "(" + measureRefresh.toString() + ")(" + (width === 1024) + ")");
     console.log(width, state);
     assert.equal(state.label, "刷新中…");
     assert.equal(state.disabled, true);

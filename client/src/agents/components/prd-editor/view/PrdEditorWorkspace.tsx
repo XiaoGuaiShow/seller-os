@@ -52,18 +52,18 @@ export default function PrdEditorWorkspace({
   return (
     <div
       className={cn(
-        'fixed inset-0 z-[200] agent-scrim md:flex md:items-center md:justify-center',
-        isFullscreen ? 'md:p-0' : 'md:p-4',
+        'fixed inset-0 z-[200] agent-scrim flex items-center justify-center',
+        isFullscreen ? 'p-0' : 'p-4',
       )}
     >
       <div
         className={cn(
           'bg-white shadow-2xl flex flex-col',
           !isFullscreen && 'agent-workspace',
-          'w-full h-full md:rounded-lg md:shadow-2xl',
+          'w-full',
           isFullscreen
-            ? 'md:w-full md:h-full md:rounded-none'
-            : 'md:w-full md:max-w-6xl md:h-[85vh] md:max-h-[85vh]',
+            ? 'h-full rounded-none'
+            : 'rounded-lg max-w-6xl h-[85vh] max-h-[85vh]',
         )}
       >
         {loadError && (

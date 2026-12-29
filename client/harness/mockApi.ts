@@ -242,7 +242,7 @@ const SEL_SOURCE_CFG: Record<string, any> = {
                        option: key === "category_insight" ? "category_insight" : key === "voc" ? "asin_reviews" : null })),
     notes: ["机会池的月销是整个类目的（不只 Top100）", "类目评价分析只含分布。评论原文需单独勾选，按星级展示样本，不代表所有买家的意见",
             "没有 1688 货源和专利检索"],
-    // 文案与 server/app/services/selection/sources.py 登记的一字不差（手机端排版按真实长度验）
+    // 文案与 server/app/services/selection/sources.py 登记的一字不差
     options: [{ key: "category_insight", label: "类目洞察", cost: 550,
                 desc: "整个类目（不只 Top100）的品牌 / 商品集中度、新品份额、评分门槛、季节性，类目关键词改用按类目相关度的那份。每个类目先生成一次洞察资源（500 积分），再查五项（约 50 积分）" },
               { key: "asin_reviews", label: "买家评论原文（VIP）", cost: 0,
@@ -1455,8 +1455,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 知识库工作台：页头统计 + 四个标签。
   // 字段名照抄 client.ts 的 BrainFileItem —— 这里原来写的是 `title`，组件读的是
   // `name`，于是文件名整列都是空的（渲染出来只剩一个删除叉），漏验了一整块。
-  // **名字必须掺进真实的长条目**：手机端窄栏里"长到放不下的标题/路径"才是会撑破
-  // 布局的那一类，清一色四个字的短名字什么都验不出来。
+  // 保留足够长的标题和路径，用于检查列表是否溢出。
   ["/brain/files", { root: "~/brain", total: 5, files: [
     { path: "amazon/ads/negative.md", name: "否词护栏", category: "ads", size: 2048, mtime: 1755300000, summary: "低效搜索词批量否定" },
     { path: "amazon/ads/sp-structure-cold-start-playbook.md", name: "SP 广告投放结构与冷启动打法（美国站 2026 版）", category: "ads", size: 8192, mtime: 1755301000, summary: "冷启动分阶段预算与竞价" },
@@ -2250,9 +2249,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   }],
   // 图片翻译：独立 axios 实例（baseURL /api/image-translate）。
   ["/image-translate/langs", { image_ready: !personalBi, image_endpoint: personalBi ? "https://api.apimart.ai/v1" : "", image_model: "", langs: [
-    { code: "de", lang: "German", locale: "de-DE", label: "德国" },
-    { code: "fr", lang: "French", locale: "fr-FR", label: "法国" },
-    { code: "ja", lang: "Japanese", locale: "ja-JP", label: "日本" },
+    { code: "DE", lang: "German", locale: "de-DE", label: "德国" },
+    { code: "FR", lang: "French", locale: "fr-FR", label: "法国" },
+    { code: "JP", lang: "Japanese", locale: "ja-JP", label: "日本" },
   ] }],
   ["/image-translate/workspace", { images: [] }],
   ["/image-translate/folders", { folders: [], unfiled_count: 0 }],

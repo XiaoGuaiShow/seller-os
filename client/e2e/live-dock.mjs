@@ -8,7 +8,7 @@
  *   · 人翻上去看历史：叙述被滚出视口了 —— 这时状态坞顶上来，接着告诉他在干什么。
  *
  * 另外三件事：
- *   · 思考态是常春藤在长（品牌绿），不是那个转圈的紫星号
+ *   · 思考态显示三个依次亮起的点
  *   · "接下来"读的是 Agent 自己排的计划（todos 事件），计划推进时它跟着换
  *   · 这一轮结束，状态坞收掉 —— 它是"正在跑"的信号，跑完还挂着就是撒谎
  *
@@ -68,7 +68,9 @@ async function run() {
     await waitFor(send, `!!document.querySelector(".cc-input")`, "任务台输入框", 60_000);
     assert.equal(await evaluate(send, `!!document.querySelector(".ld")`), false,
                  "没在跑的时候不该有状态坞");
-    await send("Page.navigate", { url: `${ORIGIN}/console?session=s3` });
+    // 验证台的模拟流始终以 s-live 作为会话 ID。先打开同一会话的历史，
+    // 否则首个 start 事件就会跳到另一条会话，把正在检查的历史和过程换掉。
+    await send("Page.navigate", { url: `${ORIGIN}/console?session=s-live` });
     await waitFor(send, `document.querySelectorAll(".cc-bubble").length > 0`,
                   "历史会话载入", 30_000);
 
@@ -76,6 +78,7 @@ async function run() {
 
     // ── 1. 人在底部：叙述看得见，状态坞不出现（不说两遍同一句话）────────────
     await waitFor(send, `!!document.querySelector(".af")`, "执行叙述", 15_000);
+    assert.equal(await evaluate(send, `new URL(location.href).searchParams.get("session")`), "s-live", "叙述仍在原会话中");
     await waitFor(send, `!!document.querySelector(".af .thinking-dots")`,
                   "思考态是三个点依次亮", 15_000);
     const feedVisible = await inViewport(send, ".af");

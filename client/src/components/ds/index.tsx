@@ -95,7 +95,7 @@ export function TabStrip({ className, value, children, navigation = false }: {
  *
  * 以前是三段式（标题行 → 标签行 → 工具行），各页又各自决定固定几段：经营分析固定三行、
  * 我的店铺固定两行加页内四行、其余整页滚 —— 同一个产品里顶部高度有三四种，而且光页头就吃掉
- * 200px。现在全站只有一种：这一行吸顶，其余全部随内容滚。放不下时（窄屏）工具组整组换到
+ * 200px。现在全站只有一种：这一行吸顶，其余全部随内容滚。放不下时工具组整组换到
  * 下一行，标题和标签不挤。
  *
  * `toolbar` / `toolbarEnd` 保留原来的含义（管全页的日期、店铺、视图切换），只是并进了这一行
@@ -108,7 +108,6 @@ export function TabStrip({ className, value, children, navigation = false }: {
  *   fit-2  页头操作按钮只留图标（文字进 title），选择器标签截短
  *   fit-3  仍放不下时状态按项换行，标签单独贴在页头底边
  * 直接改 class、同步量（强制一次布局），不走 React state：量 → 改 → 再量 在同一帧里完成，不闪。
- * 手机（≤900）本来就按折行排（见 ds-craft §2），这里不管。
  */
 const FIT_LEVELS = ["fit-1", "fit-2", "fit-3"];
 
@@ -116,7 +115,6 @@ function useHeaderFit(ref: React.RefObject<HTMLDivElement>) {
   useLayoutEffect(() => {
     const row = ref.current;
     if (!row || typeof ResizeObserver === "undefined") return;
-    const narrow = window.matchMedia("(max-width: 900px)");
     let busy = false;
     const fit = () => {
       if (busy) return;
@@ -126,25 +124,23 @@ function useHeaderFit(ref: React.RefObject<HTMLDivElement>) {
         strip, left: strip.scrollLeft,
       }));
       row.classList.remove(...FIT_LEVELS);
-      if (!narrow.matches) {
-        const main = row.querySelector<HTMLElement>(".dsx-head-main");
-        const meta = row.querySelector<HTMLElement>(".dsx-head-meta");
-        const end = row.querySelector<HTMLElement>(":scope > .dsx-head-end");
-        // 标题区是可收缩的：挤到标题被盖住也算放不下；右侧工具栏在自己那一栏里溢出也算
-        // 带标签页时右栏使用剩余宽度，工具溢出不一定会撑宽整行，见 browser-tabs.css。
-        const tolerance = row.parentElement?.classList.contains("has-tabs") ? 0 : 1;
-        const over = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + tolerance;
-        // 单行测量时每个状态项都保留完整宽度，包括最后的接入状态、未读数或操作链接。
-        for (const lv of FIT_LEVELS) {
-          if (!over(row) && !over(main) && !over(meta) && !over(end)) break;
-          row.classList.add(lv);
-        }
-        if (row.classList.contains("fit-2") && !row.classList.contains("fit-3")) {
-          // 只剩图标的按钮：把原来的字放进悬停提示，别让人猜
-          row.querySelectorAll<HTMLElement>(".dsx-head-actions .dsx-btn").forEach((b) => {
-            if (!b.title && b.textContent?.trim()) b.title = b.textContent.trim();
-          });
-        }
+      const main = row.querySelector<HTMLElement>(".dsx-head-main");
+      const meta = row.querySelector<HTMLElement>(".dsx-head-meta");
+      const end = row.querySelector<HTMLElement>(":scope > .dsx-head-end");
+      // 标题区是可收缩的：挤到标题被盖住也算放不下；右侧工具栏在自己那一栏里溢出也算
+      // 带标签页时右栏使用剩余宽度，工具溢出不一定会撑宽整行，见 browser-tabs.css。
+      const tolerance = row.parentElement?.classList.contains("has-tabs") ? 0 : 1;
+      const over = (el: HTMLElement | null) => !!el && el.scrollWidth > el.clientWidth + tolerance;
+      // 单行测量时每个状态项都保留完整宽度，包括最后的接入状态、未读数或操作链接。
+      for (const lv of FIT_LEVELS) {
+        if (!over(row) && !over(main) && !over(meta) && !over(end)) break;
+        row.classList.add(lv);
+      }
+      if (row.classList.contains("fit-2") && !row.classList.contains("fit-3")) {
+        // 只剩图标的按钮：把原来的字放进悬停提示，别让人猜
+        row.querySelectorAll<HTMLElement>(".dsx-head-actions .dsx-btn").forEach((b) => {
+          if (!b.title && b.textContent?.trim()) b.title = b.textContent.trim();
+        });
       }
       for (const { strip, left } of strips) {
         if (left && strip.scrollLeft !== left) strip.scrollLeft = left;
@@ -157,12 +153,12 @@ function useHeaderFit(ref: React.RefObject<HTMLDivElement>) {
     // 右侧工具的宽度会变（选了店铺、日期换了），子树变了也要重量
     const mo = new MutationObserver(fit);
     mo.observe(row, { childList: true, subtree: true, characterData: true });
-    narrow.addEventListener?.("change", fit);
+
     // 数字字体（Inter）晚到会把右侧工具撑宽，但行本身尺寸不变、子树也没变：上面两个观察者都不会响
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     fonts?.addEventListener?.("loadingdone", fit);
     return () => {
-      ro.disconnect(); mo.disconnect(); narrow.removeEventListener?.("change", fit);
+      ro.disconnect(); mo.disconnect();
       fonts?.removeEventListener?.("loadingdone", fit);
     };
   }, [ref]);
@@ -529,7 +525,7 @@ export function Sparkline({ values, color, width = 64, height = 22 }: { values: 
 
 /**
  * 指标面板：左列指标（数值 + 环比），选中哪个右边就画哪个。KPI 和图表是同一件东西，
- * 不再「上面一排数字、下面图表又一排芯片」。窄屏时指标在图表上方按可用宽度换行。
+ * 不再「上面一排数字、下面图表又一排芯片」。工作台容器不足 720px 时指标在图表上方按可用宽度换行。
  */
 export function MetricBoard({ items, selected, onSelect, chartTitle, chartAside, children, footnote, fill = true }: {
   items: MetricItem[];
@@ -800,7 +796,7 @@ export function Thumb({ image, size = 40, label }: { image?: string | null; size
   );
 }
 
-/** 触屏常显复制入口。剪贴板不可用时选中文字，方便手动复制。 */
+/** 剪贴板不可用时选中文字，方便手动复制。 */
 export function CopyCode({ text }: { text: string }) {
   const value = useRef<HTMLSpanElement>(null);
   const [feedback, setFeedback] = useState("");
@@ -866,9 +862,9 @@ export function Notice({ tone = "neutral", children, action, icon }: {
 /** 「这个数是怎么算的」——问号图标 + 悬停说明。代替页面上一句句散落的口径说明。 */
 export function InfoTip({ children }: { children: ReactNode }) {
   /*
-   * 说明浮层只在悬停 / 聚焦（平板上是点按）时渲染，挂到 body、固定定位，按图标位置算坐标并夹在屏幕内。
+   * 说明浮层只在悬停 / 聚焦时渲染，挂到 body、固定定位，按图标位置算坐标并夹在屏幕内。
    * 以前常驻在图标旁、只用 opacity 藏起来：图标靠右时这个 300px 的隐形浮层伸出内容区，
-   * 把整页撑宽、平板上能左右滑；真显示时也会被屏幕边缘截掉。
+   * 把整页撑宽；真显示时也会被屏幕边缘截掉。
    */
   const id = useId();
   const anchor = useRef<HTMLSpanElement | null>(null);

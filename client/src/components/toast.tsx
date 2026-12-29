@@ -1,5 +1,5 @@
 // 轻量 toast：右下角堆叠、自动消退、按语气着色。
-// Listing 保留自己的类名和手机边距，各 Provider 的消息队列独立。
+// Listing 保留自己的类名，各 Provider 的消息队列独立。
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";

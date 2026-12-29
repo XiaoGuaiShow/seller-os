@@ -16,7 +16,7 @@
  */
 import { type CSSProperties, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, ChevronDown, History, Loader2, Maximize2, Minimize2, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowUpRight, History, Loader2, Maximize2, Minimize2, SquarePen, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   ivyeaChatSessionDelete,
@@ -204,11 +204,6 @@ export default function IvyeaAgentDock() {
         {statusTone !== "ok" && <span className="ivyea-agent-fab-dot" />}
       </button>
 
-      {mounted && open && (
-        // 手机上的遮罩（电脑上不显示：窗口是非模态的，页面照常可用）
-        <div className="ivyea-agent-scrim" onClick={() => setOpen(false)} aria-hidden />
-      )}
-
       {mounted && (
         <section
           className={"ivyea-agent-panel" + (wide ? " is-wide" : "")}
@@ -216,7 +211,6 @@ export default function IvyeaAgentDock() {
           aria-hidden={!open}
           style={open ? undefined : { display: "none" }}
         >
-          <span className="ivyea-agent-grab" aria-hidden />
           <header className="ivyea-agent-head">
             <div className="ivyea-agent-brand">
               <BrandLogo className="ivyea-agent-logo" />
@@ -237,7 +231,7 @@ export default function IvyeaAgentDock() {
               <button className="ivyea-agent-icon-btn" onClick={newSession} title="新对话" aria-label="新对话">
                 <SquarePen size={16} />
               </button>
-              <button className="ivyea-agent-icon-btn only-desk" onClick={toggleWide}
+              <button className="ivyea-agent-icon-btn" onClick={toggleWide}
                       title={wide ? "还原" : "展开"} aria-label={wide ? "还原" : "展开"}>
                 {wide ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
@@ -245,8 +239,7 @@ export default function IvyeaAgentDock() {
                 <ArrowUpRight size={17} />
               </button>
               <button className="ivyea-agent-icon-btn" onClick={() => setOpen(false)} title="收起" aria-label="收起">
-                <X size={17} className="only-desk" />
-                <ChevronDown size={18} className="only-mobile" />
+                <X size={17} />
               </button>
             </div>
           </header>

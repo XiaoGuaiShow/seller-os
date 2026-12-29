@@ -161,14 +161,6 @@
 .lst-final-actions button:disabled{opacity:.6;cursor:progress}
 
 /* ── 响应式 ───────────────────────────────────────────────────────────── */
-@media (max-width: 900px){
-  .lst-section-head{flex-direction:column;gap:8px}
-  .lst-section-actions{width:100%}
-  .lst-section-actions .lst-btn{flex:1;justify-content:center;height:34px}
-  .lst-form-grid{grid-template-columns:1fr}
-  .lst-copy-stages{margin:8px 0}
-  .lst-toasts{right:10px;bottom:10px}
-}
 
 /* ── 竞品拆解 ─────────────────────────────────────────────────────────── */
 .lst-ct-row{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid var(--b)}

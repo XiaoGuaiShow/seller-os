@@ -97,12 +97,3 @@
   .kg-metrics { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
   .kg-changes-layout { grid-template-columns: minmax(220px, .65fr) minmax(0, 1.35fr); }
 }
-@media (max-width: 760px) {
-  .kg-head { align-items: stretch; flex-direction: column; }.kg-head-actions { justify-content: space-between; }
-  .kg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kg-grid-2, .kg-changes-layout { grid-template-columns: 1fr; }
-  .kg-change-list-card { position: static; }.kg-change-list { max-height: 280px; }
-  .kg-list, .kg-draft-fields { grid-template-columns: 1fr; }.kg-draft-fields .kg-wide { grid-column: auto; }
-  .kg-evidence-preview-grid { grid-template-columns: 1fr; }
-  .kg-card { padding: 9px; }.kg-nav button { padding: 6px 8px; }
-}

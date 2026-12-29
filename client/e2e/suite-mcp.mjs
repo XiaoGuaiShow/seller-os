@@ -32,7 +32,7 @@ try {
   for (const text of ["Amazon Tools Suite", "只读", "系统同步", "重新检测"]) assert.ok(suite.includes(text));
   assert.doesNotMatch(suite, /移除|免审批|ats_mcp_/);
   assert.match(await evaluate(send, table + ".querySelector('tbody tr:nth-child(2)').innerText"), /sellersprite.*免审批.*移除/s);
-  for (const width of [1440, 1080, 390, 320]) {
+  for (const width of [1440, 1080]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 940, deviceScaleFactor: 1, mobile: false });
     const visible = await evaluate(send, `(async () => {
       await document.fonts.ready;

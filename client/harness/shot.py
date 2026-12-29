@@ -3,18 +3,14 @@
 
     python3 harness/shot.py <url> <宽> <高> <out.png|-> ["JS 表达式"] [表达式后再等几秒] ["等待后再跑的 JS"]
 
-    python3 harness/shot.py "http://127.0.0.1:5199/?r=/console" 390 844 mob.png \
+    python3 harness/shot.py "http://127.0.0.1:5199/?r=/console" 1366 800 console.png \
         "JSON.stringify({w:document.documentElement.clientWidth, sw:document.documentElement.scrollWidth})"
 
-**为什么不能直接用 `google-chrome --headless --window-size=390,844 --screenshot`**：
-Chrome 的窗口有最小宽度（Linux 上约 500px），你要 390 它给 500 —— 于是布局按
-500px 排、图片按 390px 裁，截出来右边少一块，看着像"手机端横向溢出"，其实是
-量错了。实测踩过：据此报了一个根本不存在的溢出 bug。这里走 CDP 的
-Emulation.setDeviceMetricsOverride，宽度是真的。
+使用 CDP 设置准确的视口尺寸，避免浏览器最小窗口宽度影响截图。
 """
 import json, tempfile, subprocess, sys, time, urllib.request, websocket, base64, os, signal
 
-def main(url, w, h, out, expr=None, mobile=True, wait=3.5, after=1.0, late=None):
+def main(url, w, h, out, expr=None, wait=3.5, after=1.0, late=None):
     port = 9333
     prof = os.path.join(tempfile.gettempdir(), "seller-os-harness-cdp-profile")
     p = subprocess.Popen(["google-chrome","--headless","--disable-gpu","--no-sandbox",
@@ -39,7 +35,7 @@ def main(url, w, h, out, expr=None, mobile=True, wait=3.5, after=1.0, late=None)
                 if m.get("id") == i[0]: return m.get("result", {})
         send("Page.enable"); send("Runtime.enable")
         send("Emulation.setDeviceMetricsOverride", width=w, height=h,
-             deviceScaleFactor=1, mobile=mobile, screenWidth=w, screenHeight=h)
+             deviceScaleFactor=1, mobile=False, screenWidth=w, screenHeight=h)
         send("Page.navigate", url=url)
         time.sleep(wait)
         if expr:

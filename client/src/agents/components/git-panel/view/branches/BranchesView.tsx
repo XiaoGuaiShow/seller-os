@@ -4,7 +4,6 @@ import type { ConfirmationRequest, GitRemoteStatus } from '../../types/types';
 import NewBranchModal from '../modals/NewBranchModal';
 
 type BranchesViewProps = {
-  isMobile: boolean;
   isLoading: boolean;
   currentBranch: string;
   localBranches: string[];
@@ -27,17 +26,14 @@ type BranchRowProps = {
   isRemote: boolean;
   aheadCount: number;
   behindCount: number;
-  isMobile: boolean;
   onSwitch: () => void;
   onDelete: () => void;
 };
 
-function BranchRow({ name, isCurrent, isRemote, aheadCount, behindCount, isMobile, onSwitch, onDelete }: BranchRowProps) {
+function BranchRow({ name, isCurrent, isRemote, aheadCount, behindCount, onSwitch, onDelete }: BranchRowProps) {
   return (
     <div
-      className={`group flex items-center gap-3 border-b border-border/40 px-4 transition-colors hover:bg-accent/40 ${
-        isMobile ? 'py-2.5' : 'py-3'
-      } ${isCurrent ? 'bg-primary/5' : ''}`}
+      className={`group flex items-center gap-3 border-b border-border/40 px-4 transition-colors hover:bg-accent/40 py-3 ${isCurrent ? 'bg-primary/5' : ''}`}
     >
       {/* Branch icon */}
       <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
@@ -125,7 +121,6 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // ---------------------------------------------------------------------------
 
 export default function BranchesView({
-  isMobile,
   isLoading,
   currentBranch,
   localBranches,
@@ -195,7 +190,6 @@ export default function BranchesView({
                 isRemote={false}
                 aheadCount={branch === currentBranch ? aheadCount : 0}
                 behindCount={branch === currentBranch ? behindCount : 0}
-                isMobile={isMobile}
                 onSwitch={() => requestSwitch(branch)}
                 onDelete={() => requestDelete(branch)}
               />
@@ -214,7 +208,6 @@ export default function BranchesView({
                 isRemote={true}
                 aheadCount={0}
                 behindCount={0}
-                isMobile={isMobile}
                 onSwitch={() => requestSwitch(branch)}
                 onDelete={() => requestDelete(branch)}
               />

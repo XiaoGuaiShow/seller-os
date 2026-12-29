@@ -57,11 +57,11 @@ try {
   await click("刷新行情");
   const bad = await expectError("未查询到该 ASIN");
   assert.deepEqual(await read("window.calls"), [["/api/home/pulse", { asin: "B0DEMO0001", marketplace: "US", data_source: "sellersprite" }]]);
-  for (const width of [390, 320]) {
+  for (const width of [1024, 1280]) {
     await resize(width);
     assert.ok(await read(`[...document.querySelectorAll(".adx-actions button")].every(b => {
       const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 0;
-    })`), "窄屏可操作 " + width);
+    })`), "窗口内可操作 " + width);
   }
 
   await resize(1366);

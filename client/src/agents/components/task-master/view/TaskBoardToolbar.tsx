@@ -154,7 +154,7 @@ export default function TaskBoardToolbar({
             )}
           >
             <Filter className="h-4 w-4" />
-            <span className="hidden sm:inline">{t('filters.button')}</span>
+            <span className="inline ">{t('filters.button')}</span>
             <ChevronDown className={cn('w-4 h-4 transition-transform', showFilters && 'rotate-180')} />
           </button>
 
@@ -177,11 +177,11 @@ export default function TaskBoardToolbar({
                       title={t('buttons.prdsAvailable', { count: existingPrds.length })}
                     >
                       <FileText className="h-4 w-4" />
-                      <span className="hidden sm:inline">{t('buttons.prds')}</span>
+                      <span className="inline ">{t('buttons.prds')}</span>
                       <span className="min-w-5 rounded-full bg-purple-500 px-1.5 py-0.5 text-center text-xs">
                         {existingPrds.length}
                       </span>
-                      <ChevronDown className={cn('w-3 h-3 transition-transform hidden sm:block', isPrdDropdownOpen && 'rotate-180')} />
+                      <ChevronDown className={cn('w-3 h-3 transition-transform block ', isPrdDropdownOpen && 'rotate-180')} />
                     </button>
 
                     {isPrdDropdownOpen && (
@@ -224,7 +224,7 @@ export default function TaskBoardToolbar({
                     title={t('buttons.addPRD')}
                   >
                     <FileText className="h-4 w-4" />
-                    <span className="hidden sm:inline">{t('buttons.addPRD')}</span>
+                    <span className="inline ">{t('buttons.addPRD')}</span>
                   </button>
                 )}
               </div>
@@ -236,7 +236,7 @@ export default function TaskBoardToolbar({
                   title={t('buttons.addTask')}
                 >
                   <Plus className="h-4 w-4" />
-                  <span className="hidden sm:inline">{t('buttons.addTask')}</span>
+                  <span className="inline ">{t('buttons.addTask')}</span>
                 </button>
               )}
             </>

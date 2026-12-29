@@ -90,7 +90,7 @@ function Titled({ title, muted, first, children }: { title?: string; muted?: str
   );
 }
 
-/** 统计格：说明文字直接显示在数字下面（不是只在悬停时出现 —— 手机上没有悬停，而说明里常有对照数）。
+/** 统计格：说明文字直接显示在数字下面，便于查看对照数。
  *  值是一句话（「Top3 商品 28%、自营 51%…」）时整组降一档字号：20px 粗体在窄格里会挤成四五行；
  *  按整组判断，同一行的格子字号一致。格子越多越窄，门槛越低。 */
 function Stats({ items, cols, first }: { items: Stat[]; cols: number; first?: boolean }) {
@@ -136,7 +136,7 @@ function TableBlock({ b: full, first }: { b: TableB; first?: boolean }) {
                 <tr key={ri}>
                   {r.map((raw, ci) => {
                     const c = cellOf(raw);
-                    // 长文本格（评论原文、五点）给个最小宽度：手机上宁可表格横滑，也别把一段话挤成一词一行
+                    // 长文本格（评论原文、五点）给个最小宽度：宁可表格横滑，也别把一段话挤成一词一行
                     const cls = [num.has(ci) ? "num" : "", nowrap.has(ci) ? "ins-nowrap" : "", c.tone ? "ins-t-" + c.tone : "",
                                  c.v.length > 40 ? "ins-long" : c.v.length > 10 ? "ins-mid" : ""]
                       .filter(Boolean).join(" ");
