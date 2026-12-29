@@ -99,6 +99,9 @@ class Settings:
     dev_mode: bool = os.getenv("SELLER_OS_DEV", "0") == "1"
 
     # --- Security ---
+    tradeos_enabled: bool = os.getenv("TRADEOS_SSO_ENABLED") == "1"
+    tradeos_issuer: str = os.getenv("TRADEOS_SSO_ISSUER", "")
+    tradeos_origin: str = os.getenv("TRADEOS_SSO_SELLER_ORIGIN", "")
     # On first run if SELLER_OS_SECRET is absent we generate an ephemeral one.
     # For production: set it in .env so sessions survive process restarts.
     secret_key: str = os.getenv("SELLER_OS_SECRET", "") or secrets.token_urlsafe(32)

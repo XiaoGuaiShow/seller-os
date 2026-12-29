@@ -505,18 +505,12 @@ if settings.dev_mode:
 
 @app.middleware("http")
 async def _user_context(request: Request, call_next):
-    """Set the current-user contextvar in the request's async context so it
-    reliably reaches async streaming endpoints (e.g. AI synthesis must be
-    HTTP-only for non-admin users). Best-effort: never raises — real auth
-    enforcement stays in the require_user/require_admin dependencies."""
+    """Resolve the cookie once in the async context. Public login/logout stay accessible."""
+    from app.core.security import request_identity
+
     token = session_token(request.cookies, settings.session_cookie_name)
-    if token:
-        try:
-            from app.core.security import _resolve_session_principal, current_user
-            current_user.set(_resolve_session_principal(token))
-        except Exception:
-            logger.debug("current_user.set 失败（旁路，已忽略）", exc_info=True)
-    return await call_next(request)
+    async with request_identity(token):
+        return await call_next(request)
 
 
 @app.middleware("http")

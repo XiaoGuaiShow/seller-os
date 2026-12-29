@@ -55,14 +55,32 @@ class ChatWriter:
             logger.debug("self._ws.send_text 失败（旁路，已忽略）", exc_info=True)
 
 
-def _authed(websocket: WebSocket) -> bool:
+async def _authed(websocket: WebSocket) -> bool:
     token = session_token(websocket.cookies, settings.session_cookie_name)
-    return bool(token and verify_session(token))
+    from starlette.concurrency import run_in_threadpool
+    return bool(token and await run_in_threadpool(verify_session, token, module="agents"))
+
+
+async def _receive(websocket: WebSocket) -> str:
+    # Recheck even idle sockets. Busy streams are checked at the same interval.
+    loop = asyncio.get_running_loop()
+    while True:
+        now = loop.time()
+        deadline = getattr(websocket.state, "auth_deadline", now)
+        if deadline <= now:
+            if not await _authed(websocket):
+                await websocket.close(code=1008)
+                raise WebSocketDisconnect(1008)
+            deadline = websocket.state.auth_deadline = now + 15
+        try:
+            return await asyncio.wait_for(websocket.receive_text(), deadline - now)
+        except asyncio.TimeoutError:
+            continue
 
 
 @router.websocket("/ws")
 async def chat_ws(websocket: WebSocket) -> None:
-    if not _authed(websocket):
+    if not await _authed(websocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
@@ -70,7 +88,7 @@ async def chat_ws(websocket: WebSocket) -> None:
     tasks: set[asyncio.Task] = set()
     try:
         while True:
-            raw = await websocket.receive_text()
+            raw = await _receive(websocket)
             try:
                 data = json.loads(raw)
             except (ValueError, TypeError):
@@ -225,7 +243,7 @@ async def _handle_chat_message(data: dict, writer: ChatWriter, ws: WebSocket,
 
 @router.websocket("/shell")
 async def shell_ws(websocket: WebSocket) -> None:
-    if not _authed(websocket):
+    if not await _authed(websocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
@@ -244,14 +262,14 @@ async def shell_ws(websocket: WebSocket) -> None:
         # reconnect repeatedly. Just idle until the client closes.
         try:
             while True:
-                await websocket.receive_text()
+                await _receive(websocket)
         except WebSocketDisconnect:
             return
         return
     conn = ShellConnection(websocket)
     try:
         while True:
-            raw = await websocket.receive_text()
+            raw = await _receive(websocket)
             try:
                 data = json.loads(raw)
             except (ValueError, TypeError):

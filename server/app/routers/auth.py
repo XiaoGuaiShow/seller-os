@@ -20,7 +20,10 @@ from app.core.security import (
 )
 from app.core import users as users_service
 
+from app.routers import tradeos
+
 router = APIRouter()
+router.include_router(tradeos.router)
 
 # ── Login brute-force throttle (in-memory, per client IP) ────────────────────
 # Single-worker app, so a process-local dict is enough. Caps repeated failed
@@ -66,7 +69,7 @@ def _set_cookie(response: Response, token: str) -> None:
         max_age=settings.session_max_age_seconds,
         httponly=True,
         samesite="lax",
-        secure=bool(settings.cookie_domain),
+        secure=settings.tradeos_enabled or bool(settings.cookie_domain),
         path="/",
         domain=settings.cookie_domain or None,
     )
@@ -121,6 +124,8 @@ class RegisterBody(BaseModel):
 
 @router.post("/register")
 def register(body: RegisterBody) -> dict:
+    if settings.tradeos_enabled:
+        raise HTTPException(403, "请使用 TradeOS 注册。")
     try:
         users_service.create_user(body.email, body.password)
     except ValueError as e:
@@ -130,6 +135,7 @@ def register(body: RegisterBody) -> dict:
 
 @router.post("/logout")
 def logout(response: Response) -> dict:
+    tradeos.clear_flow(response)
     response.delete_cookie(LEGACY_COOKIE, path="/", domain=settings.cookie_domain or None)
     response.delete_cookie(
         key=settings.session_cookie_name,
@@ -142,7 +148,7 @@ def logout(response: Response) -> dict:
 @router.get("/me", response_model=LoginOk)
 def me(cu: dict = Depends(require_user_info)) -> LoginOk:
     return LoginOk(
-        username=cu["email"],
+        username=cu.get("display_email", cu["email"]),
         role=cu.get("role", "user"),
         permissions=cu.get("permissions", []) or [],
         position=cu.get("position", ""),

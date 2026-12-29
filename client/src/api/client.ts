@@ -32,6 +32,16 @@ export function isRequestInterrupted(error: unknown): boolean {
 
 // 会话探测由 RequireAuth 和登录页处理。这里再改 location 会让未登录访问重载整个网页。
 const SESSION_URL = "/auth/me";
+
+export async function tradeLoginStatus() {
+  const { data } = await api.get<{ enabled: boolean; available: boolean }>("/auth/tradeos/status");
+  return data;
+}
+
+export async function completeTradeLogin(code: string, state: string) {
+  await api.post("/auth/tradeos/callback", { code, state });
+}
+
 api.interceptors.response.use(
   (resp) => resp,
   (err) => {
