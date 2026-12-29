@@ -18,11 +18,11 @@ HTTP 一层；业务与存储在 app.services.image_translate。
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, SecretStr
 
-from app.core.security import require_personal_workspace, require_user
+from app.core.security import require_personal_workspace, require_user, require_user_info
 from app.services import image_model
 from app.services.image_translate import (
     FolderReq,
@@ -42,18 +42,32 @@ def list_langs(_u: str = Depends(require_user)):
     return _svc.list_langs()
 
 
+def require_image_connection(user: dict = Depends(require_user_info)) -> None:
+    if not {"image-translate", "listing"}.intersection(user.get("permissions", [])):
+        raise HTTPException(403, "需要图片翻译或 Listing 权限")
+
+
+# Both products share one personal connection. Listing alone grants no access to translations.
+connection_router = APIRouter(dependencies=[Depends(require_personal_workspace), Depends(require_image_connection)])
+
+
+@connection_router.get("/connection")
+def connection() -> dict:
+    return image_model.personal_status()
+
+
 class PersonalImageConnection(BaseModel):
     model_config = {"extra": "forbid"}
     api_key: SecretStr
     model: str
 
 
-@router.put("/connection", dependencies=[Depends(require_personal_workspace)])
+@connection_router.put("/connection")
 def set_connection(body: PersonalImageConnection) -> dict:
     return image_model.set_personal_connection(body.api_key.get_secret_value().strip(), body.model.strip())
 
 
-@router.delete("/connection", dependencies=[Depends(require_personal_workspace)])
+@connection_router.delete("/connection")
 def disconnect() -> dict:
     return image_model.set_personal_connection("", "", disconnect=True)
 

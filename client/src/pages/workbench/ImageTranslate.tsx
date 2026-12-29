@@ -1,10 +1,11 @@
 import { useDialogs } from "../../components/ConfirmDialog";
+import PersonalImageSettings, { type Connection } from "./settings/PersonalImageSettings";
 import Icon from "../../components/Icon";
 import { Button, EmptyState, MetaItem, Notice, PageHeader } from "../../components/ds";
 import { FLAG_URL } from "../../lib/marketplaces";
 import { useEffect, useRef, useState } from "react";
 import {
-  listLangs, saveImageConnection, removeImageConnection, listWorkspace, uploadToWorkspace, deleteWorkspaceImage, translateImage,
+  listLangs, listWorkspace, uploadToWorkspace, deleteWorkspaceImage, translateImage,
   listFolders, createFolder, renameFolder, deleteFolder, moveImage,
 } from "../../api/imageTranslate";
 import { lockBodyScroll } from "../../lib/scrollLock";
@@ -27,62 +28,6 @@ const SOURCE_BADGE: Record<string, string> = { upload: "上传", listing: "Listi
 // 服务端的语言标签带国旗 emoji（「德国 🇩🇪」）—— Windows 不画国旗 emoji，只显示两个字母。
 // 这里剥掉 emoji，国旗改用本地打包的 PNG（lib/marketplaces 的 FLAG_URL）。
 const stripFlagEmoji = (label: string) => label.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "").trim();
-
-type Connection = { image_endpoint: string; image_model: string; image_ready: boolean };
-
-function PersonalImageSettings({ connection, saved, busy }: {
-  connection: Connection;
-  saved: (next: Connection) => void;
-  busy: boolean;
-}) {
-  const { confirm } = useDialogs();
-  const [open, setOpen] = useState(false);
-  const [key, setKey] = useState("");
-  const [model, setModel] = useState(connection.image_model);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  async function update(remove = false) {
-    if (saving || busy) return;
-    if (remove && !await confirm({ title: "移除我的生图密钥", message: "图片翻译和 Listing 生图都会停用，已保存的图片仍可查看。", confirmText: "移除", danger: true })) return;
-    setError("");
-    setSaving(true);
-    try {
-      const next: Connection = remove ? await removeImageConnection() : await saveImageConnection(key.trim(), model.trim());
-      saved(next);
-      setModel(next.image_model);
-      setOpen(false);
-    } catch (e) {
-      setError(errText(e, "未能保存生图设置"));
-    } finally {
-      setKey("");
-      setSaving(false);
-    }
-  }
-
-  return <div className="schx-form">
-    <Button size="sm" disabled={saving || busy} onClick={() => { setKey(""); setError(""); setOpen(!open); setModel(connection.image_model); }}>
-      {open ? "取消" : connection.image_ready ? "管理我的生图接口" : "配置我的生图接口"}
-    </Button>
-    {open && <>
-      <small>图片翻译和 Listing 生图共用本账号的 APIMart 密钥。实际生成会向 {connection.image_endpoint} 发送提示词和图片，并使用你的额度。保存时不会试生成。</small>
-      <label className="schx-field">
-        <span>模型名称</span>
-        <input className="dsx-input" maxLength={120} value={model} onChange={e => setModel(e.target.value)} placeholder="填写服务商提供的生图模型名称" />
-      </label>
-      <label className="schx-field">
-        <span>APIMart 密钥</span>
-        <input className="dsx-input" type="password" autoComplete="new-password" maxLength={512}
-          value={key} onChange={e => setKey(e.target.value)} placeholder="只保存到我的账号" />
-      </label>
-      {error && <Notice tone="bad">{error}</Notice>}
-      <div className="schx-form-foot">
-        {connection.image_ready && <Button kind="ghost" disabled={saving || busy} onClick={() => void update(true)}>移除密钥</Button>}
-        <Button kind="primary" disabled={saving || busy || !model.trim() || !key.trim()} onClick={() => void update()}>保存接口</Button>
-      </div>
-    </>}
-  </div>;
-}
 
 export default function ImageTranslate() {
   const { confirm, prompt, notify } = useDialogs();
@@ -108,6 +53,16 @@ export default function ImageTranslate() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const langOf = (code: string) => langs.find((l) => l.code === code);
+
+  useEffect(() => {
+    function refresh(event: Event) {
+      const next = (event as CustomEvent<Connection>).detail;
+      setConnection(next);
+      setImageReady(next.image_ready);
+    }
+    window.addEventListener("seller-os:image-connection", refresh);
+    return () => window.removeEventListener("seller-os:image-connection", refresh);
+  }, []);
 
   async function refreshWorkspace() { try { setWorkspace((await listWorkspace()) ?? []); } catch { /* ignore */ } }
   async function refreshFolders() {

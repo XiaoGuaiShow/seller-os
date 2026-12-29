@@ -3,6 +3,7 @@ import axios from "axios";
 const api = axios.create({ baseURL: "/api/image-translate", withCredentials: true });
 
 export const listLangs = async () => (await api.get("/langs")).data;
+export const readImageConnection = async () => (await api.get("/connection")).data;
 export const saveImageConnection = async (api_key, model) =>
     (await api.put("/connection", { api_key, model })).data;
 export const removeImageConnection = async () => (await api.delete("/connection")).data;

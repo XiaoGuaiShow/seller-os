@@ -77,10 +77,14 @@ export default function AccountMenu(props: AccountMenuProps) {
             </div>
           </div>
           <div className="sb-menu-sep" />
+          <button role="menuitem" className="sb-menu-item" onClick={run(() => openSettings("personal"))}>
+            <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
+            <span className="sb-menu-label">个人配置</span>
+          </button>
           {isAdmin && (
-            <button role="menuitem" className="sb-menu-item" onClick={run(() => openSettings())}>
-              <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
-              <span className="sb-menu-label">系统配置</span>
+            <button role="menuitem" className="sb-menu-item" data-settings="host" onClick={run(() => openSettings("host"))}>
+              <i className="sb-menu-ic"><Icon name="agents" size={15} /></i>
+              <span className="sb-menu-label">主机管理</span>
             </button>
           )}
           <button role="menuitem" className="sb-menu-item" onClick={run(onManual)}>

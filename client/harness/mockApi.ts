@@ -2623,11 +2623,13 @@ const LST_COPY = {
 /** 装上假适配器。必须在 render 之前调用。 */
 export function installMockApi(): void {
   let granted = ["chat", "bi"];
+  let personalModel = { provider: "", model: "" };
   let personalAddress = "";
   let personalSynced = false;
   let imageModel = "";
   let memory = { text: "", revision: "0".repeat(64) };
-  let sorftimeReady = harnessQuery.get("source") === "ready";
+  const marketReady: Record<string, boolean> = { sorftime: harnessQuery.get("source") === "ready", sif: false, sellersprite: false };
+  let sifConnected = false;
   // 只在验证台模拟服务端持久化，重载时由账号和标签页取回自己的模拟会话。
   const key = "harness.chat." + accountType;
   const saved = JSON.parse(sessionStorage.getItem(key) || "{}");
@@ -2648,6 +2650,14 @@ export function installMockApi(): void {
     {
       const method = String((config as { method?: string }).method).toLowerCase();
       const ok = (data: unknown) => ({ data, status: 200, headers: {}, config } as never);
+      if (full === "/personal-model") {
+        if (method === "put") personalModel = { provider: body.provider, model: body.model };
+        if (method === "delete") personalModel = { provider: "", model: "" };
+        return ok({ ...personalModel, configured: !!personalModel.model, invalid: false, providers: [
+          { id: "deepseek", label: "DeepSeek", endpoint: "https://api.deepseek.com" },
+          { id: "openai", label: "OpenAI", endpoint: "https://api.openai.com/v1" },
+        ] });
+      }
       if (full === "/auth/permissions") return ok({
         modules: { chat: "任务台对话", schedules: "个人自动化", bi: "经营分析", store: "店铺看板",
           analysis: "分析工具", listing: "Listing", "image-translate": "图片翻译", brain: "知识库", mail: "来信" },
@@ -2668,10 +2678,16 @@ export function installMockApi(): void {
         query: body.query, mode: body.mode, sampled: 4, total: 5, raw: "",
         items: [{ slug: "notes/intro.md", title: "售后流程", snippet: "记录退货原因和日期。", score: 1 }],
       });
-      if (full === "/amazon/source") {
-        if (method === "put") sorftimeReady = !!body.key;
-        if (method === "delete") sorftimeReady = false;
-        return ok({ configured: sorftimeReady });
+      if (full === "/amazon/source" || full === "/amazon/source/sif/connect") {
+        const provider = (config as { params?: { provider?: string } }).params?.provider || "sorftime";
+        if (full.endsWith("/connect")) sifConnected = marketReady.sif;
+        if (method === "put" || method === "delete") {
+          marketReady[provider] = method === "put" && !!body.key;
+          if (provider === "sif") sifConnected = false;
+        }
+        return ok(provider === "all" || full.endsWith("/connect")
+          ? { configured: { ...marketReady }, sif_surfaces: sifConnected ? ["home", "market", "playbook"] : [] }
+          : { configured: marketReady[provider] });
       }
       if (full.startsWith("/bi/store/")) {
         if (!personalConnection.verified) throw new Error("请核验店铺");
@@ -2724,7 +2740,7 @@ export function installMockApi(): void {
         return ok(post ? { run } : { runs: [run] });
       }
       if (full === "/image-translate/connection") {
-        imageModel = method === "delete" ? "" : body.model;
+        if (method !== "get") imageModel = method === "delete" ? "" : body.model;
         return ok({ image_ready: !!imageModel, image_endpoint: "https://api.apimart.ai/v1", image_model: imageModel });
       }
     }

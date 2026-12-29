@@ -93,7 +93,12 @@ export default function Inbox() {
   useEffect(() => {
     void load();
     const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60000);
-    return () => window.clearInterval(t);
+    const onChange = () => { void load(); };
+    window.addEventListener(INBOX_CHANGED_EVENT, onChange);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener(INBOX_CHANGED_EVENT, onChange);
+    };
   }, [load]);
 
   const items = useMemo(() => (data?.items || []).filter((it) =>
@@ -120,7 +125,6 @@ export default function Inbox() {
     try {
       await markInboxAllRead();
       announce();
-      await load();
     } catch (e) {
       setErr(errText(e, "操作失败"));
     }
@@ -160,7 +164,7 @@ export default function Inbox() {
     return (
       <MailView id={mailId}
         onBack={() => { params.delete("mail"); setParams(params, { replace: true }); void load(); }}
-        onChanged={() => { announce(); void load(); }} />
+        onChanged={announce} />
     );
   }
 
@@ -191,7 +195,7 @@ export default function Inbox() {
         }
       />
 
-      {canUseMail && showMailbox && <PersonalMailbox onSynced={() => { announce(); void load(); }} />}
+      {canUseMail && showMailbox && <PersonalMailbox onSynced={announce} />}
       {incomplete && (
         <Notice tone={err ? "bad" : "warn"} action={<Button size="sm" onClick={() => void load()}>重新读取</Button>}>
           {err ? <>{err}{data && "当前显示上次读取的结果。"}</>

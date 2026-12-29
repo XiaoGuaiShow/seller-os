@@ -14,10 +14,11 @@ import asyncio
 import logging
 from typing import Any, Dict, Optional
 
+from app.services.custom_source_registry import SIF
+
 logger = logging.getLogger("seller_os.services.auto_wire_sources")
 
-SIF = {"id": "sif-mcp", "name": "SIF", "url": "https://mcp.sif.com/mcp", "transport": "http"}
-_SAMPLE = {"sample_keyword": "yoga mat", "sample_asin": "B0BDHWDR12", "marketplace": "US"}
+SIF_SAMPLE = {"sample_keyword": "yoga mat", "sample_asin": "B0BDHWDR12", "marketplace": "US"}
 _running: Dict[str, "asyncio.Task"] = {}
 
 
@@ -41,7 +42,7 @@ async def wire_sif(key: str) -> Optional[Dict[str, Any]]:
         return None
     cfg = registry.hydrate({**SIF, "enabled": True, "auth": {"mode": "header", "name": "secret-key", "value": key}})
     try:
-        out = await auto.autoconfigure(cfg, _SAMPLE["sample_keyword"], _SAMPLE["sample_asin"], _SAMPLE["marketplace"])
+        out = await auto.autoconfigure(cfg, SIF_SAMPLE["sample_keyword"], SIF_SAMPLE["sample_asin"], SIF_SAMPLE["marketplace"])
     except mcp.CustomSourceError as exc:
         report = {"ok": False, "error": str(exc), "capabilities": []}
         logger.info("SIF 自动接入失败：%s", exc)
