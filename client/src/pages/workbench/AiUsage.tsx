@@ -378,7 +378,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
         </div>
       </div>
 
-      <div className="g2 mb14">
+      <div className="g2 mb14 smx-token-grid">
         {/* Chart + Table */}
         <div className="card">
           <div className="ct">每日 Token 使用量</div>
@@ -403,34 +403,36 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
             </div>
           </div>
 
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <thead>
-              <tr>
-                <th>{tab === "daily" ? "日期" : tab === "weekly" ? "周" : "月份"}</th>
-                <th className="num">输入</th>
-                <th className="num">输出</th>
-                <th className="num">缓存</th>
-                <th className="num">总计</th>
-                <th className="num">费用</th>
-                <th className="num">会话</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.slice(0, 10).map((row: any, i: number) => (
-                <tr key={i}>
-                  <td className="dsx-num" style={{ whiteSpace: "nowrap" }}>{row[labelKey]}</td>
-                  <td className="num">{fmtTokens(row.input_tokens)}</td>
-                  <td className="num">{fmtTokens(row.output_tokens)}</td>
-                  <td className="num">
-                    {fmtTokens((row.cache_read_tokens || 0) + (row.cache_write_tokens || 0))}
-                  </td>
-                  <td className="num" style={{ fontWeight: 500, color: "var(--x-good, var(--acc))" }}>{fmtTokens(row.total_tokens)}</td>
-                  <td className="num" style={{ color: "var(--x-warn, var(--amber))" }}>${(row.cost_usd || 0).toFixed(2)}</td>
-                  <td className="num">{row.sessions}</td>
+          <div className="dsx-table-wrap">
+            <table className="tbl" style={{ marginTop: 6 }}>
+              <thead>
+                <tr>
+                  <th>{tab === "daily" ? "日期" : tab === "weekly" ? "周" : "月份"}</th>
+                  <th className="num">输入</th>
+                  <th className="num">输出</th>
+                  <th className="num">缓存</th>
+                  <th className="num">总计</th>
+                  <th className="num">费用</th>
+                  <th className="num">会话</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {list.slice(0, 10).map((row: any, i: number) => (
+                  <tr key={i}>
+                    <td className="dsx-num" style={{ whiteSpace: "nowrap" }}>{row[labelKey]}</td>
+                    <td className="num">{fmtTokens(row.input_tokens)}</td>
+                    <td className="num">{fmtTokens(row.output_tokens)}</td>
+                    <td className="num">
+                      {fmtTokens((row.cache_read_tokens || 0) + (row.cache_write_tokens || 0))}
+                    </td>
+                    <td className="num" style={{ fontWeight: 500, color: "var(--x-good, var(--acc))" }}>{fmtTokens(row.total_tokens)}</td>
+                    <td className="num" style={{ color: "var(--x-warn, var(--amber))" }}>${(row.cost_usd || 0).toFixed(2)}</td>
+                    <td className="num">{row.sessions}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Model breakdown */}
@@ -451,7 +453,7 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
                   </div>
                 );
               })}
-              <div style={{ borderTop: "1px solid var(--b)", marginTop: 10, paddingTop: 8 }}>
+              <div className="dsx-table-wrap" style={{ borderTop: "1px solid var(--b)", marginTop: 10, paddingTop: 8 }}>
                 <table className="tbl">
                   <thead>
                     <tr><th>模型</th><th>会话</th><th>Token</th><th>费用</th></tr>
@@ -539,22 +541,24 @@ function TokenUsagePanel({ data }: { data: TokenUsageData }) {
       {data.coverage && data.coverage.length > 0 && (
         <div className="card" style={{ marginTop: 10 }}>
           <div className="ct">统计数据源覆盖</div>
-          <table className="tbl">
-            <thead>
-              <tr><th>来源</th><th>状态</th><th className="num">会话</th><th className="num">Token</th><th className="num">Credits</th></tr>
-            </thead>
-            <tbody>
-              {data.coverage.map((row) => (
-                <tr key={`${row.source}-${row.path}`}>
-                  <td title={row.path}>{agentLabel(row.source)}</td>
-                  <td><CoverageStatus status={row.status} /></td>
-                  <td className="num">{row.sessions}</td>
-                  <td className="num" style={{ color: row.total_tokens ? "var(--x-good, var(--acc))" : "var(--t3)" }}>{fmtTokens(row.total_tokens || 0)}</td>
-                  <td className="num" style={{ color: row.credits ? "var(--x-warn, var(--amber))" : "var(--t3)" }}>{fmtCredits(row.credits)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="dsx-table-wrap">
+            <table className="tbl">
+              <thead>
+                <tr><th>来源</th><th>状态</th><th className="num">会话</th><th className="num">Token</th><th className="num">Credits</th></tr>
+              </thead>
+              <tbody>
+                {data.coverage.map((row) => (
+                  <tr key={`${row.source}-${row.path}`}>
+                    <td title={row.path}>{agentLabel(row.source)}</td>
+                    <td><CoverageStatus status={row.status} /></td>
+                    <td className="num">{row.sessions}</td>
+                    <td className="num" style={{ color: row.total_tokens ? "var(--x-good, var(--acc))" : "var(--t3)" }}>{fmtTokens(row.total_tokens || 0)}</td>
+                    <td className="num" style={{ color: row.credits ? "var(--x-warn, var(--amber))" : "var(--t3)" }}>{fmtCredits(row.credits)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </>

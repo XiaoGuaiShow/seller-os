@@ -83,7 +83,6 @@ type UseSidebarControllerArgs = {
   selectedProject: Project | null;
   selectedSession: ProjectSession | null;
   isLoading: boolean;
-  isMobile: boolean;
   t: TFunction;
   onRefresh: () => Promise<void> | void;
   onProjectSelect: (project: Project) => void;
@@ -102,7 +101,6 @@ export function useSidebarController({
   selectedProject,
   selectedSession: _selectedSession,
   isLoading,
-  isMobile,
   t,
   onRefresh,
   onProjectSelect,
@@ -146,7 +144,7 @@ export function useSidebarController({
   const migrationStartedRef = useRef(false);
   const onRefreshRef = useRef(onRefresh);
 
-  const isSidebarCollapsed = !isMobile && !sidebarVisible;
+  const isSidebarCollapsed = !sidebarVisible;
 
   useEffect(() => {
     const timer = setInterval(() => {

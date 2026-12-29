@@ -442,9 +442,6 @@ export function LLMModelBlock({
       />
 
       {provider && (
-        /* 用 .hs-row2 而不是内联 grid：这一页别处的两列都靠它，而它带着
-           `@media(max-width:600px)` 收成单列的规则 —— 内联样式媒体查询管不着，
-           手机上就会挤成一个 70px 宽的模型名输入框。 */
         <div className="hs-row2" style={{ marginTop: 10 }}>
           {/* 有清单可挑时不再列「可用：……」——那串名字比输入框还长，右边的按钮就是清单 */}
           <Field label="模型名称" hint={slot ? undefined : info?.examples ? `可用：${info.examples}` : (info?.defaultModel ? `推荐：${info.defaultModel}` : undefined)}>

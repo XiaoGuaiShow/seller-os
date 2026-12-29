@@ -75,12 +75,10 @@ const COMPACT_N = 6;
 export default function SessionRail({
   collapsed,
   activeSessionId,
-  onNavigate,
   compact = false,
 }: {
   collapsed: boolean;
   activeSessionId: string;
-  onNavigate?: () => void;
   /**
    * 不在任务台时为 true：每组只列最近 {@link COMPACT_N} 条，底下一个「全部会话」。
    * 侧栏仍是全局的同一份会话列表（不给板块接管，见 MainLayout），只是在别的页面
@@ -222,7 +220,6 @@ export default function SessionRail({
     const path = SOURCE_PATH[src] || "/console";
     const id = src === "brain" ? row.id.replace(/^imp-brain-/, "") : row.id;
     navigate(`${path}?session=${encodeURIComponent(id)}`);
-    onNavigate?.();
   };
 
   const pickSource = (key: "" | ConsoleSource) => {
@@ -518,7 +515,7 @@ export default function SessionRail({
           「加载更多（已显示 60 / 211）」—— 点了什么都不会变，因为多出来的会话全落进
           那个折叠的组里。判据改成"有没有哪个展开的组还没加载完"。 */}
       {compact && !debouncedQ && rows.length > COMPACT_N && (
-        <button className="sb-sess-more" onClick={() => { navigate("/console"); onNavigate?.(); }}>
+        <button className="sb-sess-more" onClick={() => navigate("/console")}>
           全部会话（{total || rows.length}）
         </button>
       )}

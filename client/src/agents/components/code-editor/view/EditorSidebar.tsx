@@ -17,7 +17,6 @@ function EditorLoading() {
 
 type EditorSidebarProps = {
   editingFile: CodeEditorFile | null;
-  isMobile: boolean;
   editorExpanded: boolean;
   editorWidth: number;
   hasManualWidth: boolean;
@@ -36,7 +35,6 @@ const MIN_EDITOR_WIDTH = 280;
 
 export default function EditorSidebar({
   editingFile,
-  isMobile,
   editorExpanded,
   editorWidth,
   hasManualWidth,
@@ -53,7 +51,7 @@ export default function EditorSidebar({
 
   // Adjust editor width when container size changes to ensure buttons are always visible
   useEffect(() => {
-    if (!editingFile || isMobile || poppedOut) return;
+    if (!editingFile || poppedOut) return;
 
     const updateWidth = () => {
       if (!containerRef.current) return;
@@ -90,13 +88,13 @@ export default function EditorSidebar({
       window.removeEventListener('resize', updateWidth);
       resizeObserver.disconnect();
     };
-  }, [editingFile, isMobile, poppedOut, editorWidth]);
+  }, [editingFile, poppedOut, editorWidth]);
 
   if (!editingFile) {
     return null;
   }
 
-  if (isMobile || poppedOut) {
+  if (poppedOut) {
     return (
       <Suspense fallback={<EditorLoading />}>
         <CodeEditor

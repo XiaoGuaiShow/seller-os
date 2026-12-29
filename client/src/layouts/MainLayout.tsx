@@ -1,11 +1,10 @@
 import { BRAND } from "../lib/brand";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { lazyRetry } from "../lib/lazyRetry";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../api/client";
 import { useAuth } from "../App";
 import { resetBodyScrollLock } from "../lib/scrollLock";
-import { usePanelFocus } from "../lib/panelFocus";
 import {
   CONSOLE_NEW_EVENT,
   KEEP_ALIVE_PATHS,
@@ -64,9 +63,6 @@ const KEEP_ALIVE_BOARDS: Record<string, () => ReactElement> = {
 const PERSISTENT_BOARDS: Record<string, () => ReactElement> = {
   "/agents": () => <Agents />,
 };
-
-/** 手机抽屉宽度。桌面默认 264，手机窄一点但要装得下导航项。 */
-const MOBILE_SB_W = 272;
 
 const HIDDEN_STYLE: CSSProperties = {
   position: "absolute", width: 0, height: 0, overflow: "hidden", opacity: 0, pointerEvents: "none",
@@ -131,21 +127,22 @@ export default function MainLayout() {
   }, [personal]);
 
   const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1" || window.innerWidth <= 680,
+    () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1",
   );
 
   // ── 侧栏拖宽 ──────────────────────────────────────────────────────────
-  // 会话标题动辄十几个字，196px 下几乎每一条都被截成"广告怎么优化…"，
-  // 光看列表分不出哪条是哪条。宽度是每个人自己的取舍（屏幕宽度、会话命名习惯
-  // 都不一样），所以做成可拖 + 记住，而不是我替所有人挑一个数。
   const SB_MIN = 200;
+  const SB_DEFAULT = 224;
   const SB_MAX = 420;
   const [sbWidth, setSbWidth] = useState(() => {
     const v = parseInt(localStorage.getItem("seller-os.sidebar.width") || "", 10);
-    // 默认 264：196 是"能放下字"的宽度，不是"读着舒服"的宽度 —— 参考图里
-    // ChatGPT / deepseek 的侧栏都在 260~330，会话标题基本不截断。
-    return Number.isFinite(v) && v >= SB_MIN && v <= SB_MAX ? v : 264;
+    return Number.isFinite(v) && v >= SB_MIN && v <= SB_MAX ? v : SB_DEFAULT;
   });
+  const commitWidth = (width: number) => {
+    const next = Math.min(SB_MAX, Math.max(SB_MIN, width));
+    setSbWidth(next);
+    try { localStorage.setItem("seller-os.sidebar.width", String(next)); } catch { /* 本次仍可调整 */ }
+  };
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
@@ -177,32 +174,11 @@ export default function MainLayout() {
       document.body.style.cursor = "";
     };
   }, [dragging]);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  // **实际**是不是收起态。移动端 collapsed 默认就是 true（宽度 ≤680），但抽屉一打开
-  // 侧边栏是按展开呈现的 —— 内容却还在按 collapsed 渲染，于是会话列表直接 return
-  // null、分组标题也不显示。结果就是移动端抽屉里**从来没有过会话列表**。
-  // 侧边栏内部的所有渲染判断都该用这个，而不是裸 collapsed。
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 900);
-  const sidebar = useRef<HTMLElement>(null);
-  const closeMenu = useCallback(() => setMobileMenu(false), []);
-  useLayoutEffect(() => {
-    if (sidebar.current) sidebar.current.inert = isMobile && !mobileMenu;
-    if (!isMobile) setMobileMenu(false);
-  }, [isMobile, mobileMenu]);
-  usePanelFocus(sidebar, isMobile && mobileMenu, closeMenu);
-
-  useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth <= 900);
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
-
   // 板块总数 —— 「全部工具」按钮上带着它，是"板块一个都没丢"的凭据。
   const toolCount = useMemo(
     () => toolGroups.reduce((n, s) => n + s.items.length, 0),
     [toolGroups],
   );
-  const railCollapsed = collapsed && !mobileMenu;
 
   // 去过的板块记一笔，供「全部工具」浮层的「最近」用。
   useEffect(() => {
@@ -291,7 +267,6 @@ export default function MainLayout() {
   };
 
   const startNewTask = () => {
-    if (isMobile) setMobileMenu(false);
     if (location.pathname !== "/console") navigate("/console");
     // Console listens for this and opens a fresh turn even when already there.
     window.dispatchEvent(new CustomEvent(CONSOLE_NEW_EVENT));
@@ -352,8 +327,7 @@ export default function MainLayout() {
         : b.to}
       end={b.to === "/"}
       className={({ isActive }) => "ni" + (isActive ? " active" : "")}
-      title={railCollapsed ? b.label : undefined}
-      onClick={() => isMobile && setMobileMenu(false)}
+      title={collapsed ? b.label : undefined}
     >
       <i className="ic"><Icon name={b.icon} /></i>
       <span className="ni-label">{b.label}</span>
@@ -370,7 +344,7 @@ export default function MainLayout() {
   const pinnedGroup = (pinnedTools.length > 0 || pinnedBoardItems.length > 0) && (
     <div>
       {divider}
-      {!railCollapsed && <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", padding: "4px 16px 2px", letterSpacing: ".08em" }}>我的工具</div>}
+      {!collapsed && <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", padding: "4px 16px 2px", letterSpacing: ".08em" }}>我的工具</div>}
       {pinnedBoardItems.map(renderNavItem)}
       {pinnedTools.map((pt) => {
         const to = `/skill-tools?tool=${encodeURIComponent(pt.name)}`;
@@ -381,8 +355,7 @@ export default function MainLayout() {
             key={pt.name}
             to={to}
             className={"ni" + (active ? " active" : "")}
-            title={railCollapsed ? pt.label : undefined}
-            onClick={() => isMobile && setMobileMenu(false)}
+            title={collapsed ? pt.label : undefined}
           >
             <i className="ic">{pt.icon}</i>
             <span className="ni-label">{pt.label}</span>
@@ -395,21 +368,11 @@ export default function MainLayout() {
   return (
     <div className="app">
       {/* SIDEBAR */}
-      {isMobile && mobileMenu && <div className="mobile-sidebar-mask" style={{ position: "fixed", inset: 0, zIndex: 998 }} onClick={() => setMobileMenu(false)} />}
       <aside
-        id="workbench-sidebar" ref={sidebar} tabIndex={isMobile ? -1 : undefined}
-        role={isMobile && mobileMenu ? "dialog" : undefined} aria-modal={isMobile && mobileMenu || undefined}
+        id="workbench-sidebar"
         aria-label="侧边栏"
-        className={"sb" + (collapsed && !mobileMenu ? " collapsed" : "") + (dragging ? " sb-dragging" : "")}
-        style={isMobile
-          // 手机抽屉：**宽度和隐藏位移必须联动**。原来写死 196px 配 -200px 位移，
-          // 桌面字号上调之后这个宽度装不下导航项（实测右边缘 204 > 196，溢出 8px），
-          // 而位移一旦和宽度对不上，抽屉收起时还会露出一条边。
-          // 用 -100% 而不是具体像素，宽度以后再改也不会脱节。
-          ? { position: "fixed", zIndex: 999, height: "100%", width: MOBILE_SB_W, minWidth: MOBILE_SB_W, overflow: "auto", left: 0, transform: mobileMenu ? "translateX(0)" : "translateX(-100%)", transition: "transform .22s cubic-bezier(.4,0,.2,1)", willChange: "transform" }
-          // 收起态的宽度归 CSS 的 .collapsed 管，这里只在展开时给宽度，
-          // 否则拖过的宽度会把 52px 的收起态顶开。
-          : (railCollapsed ? undefined : { width: sbWidth, minWidth: sbWidth })}
+        className={"sb" + (collapsed ? " collapsed" : "") + (dragging ? " sb-dragging" : "")}
+        style={collapsed ? undefined : { width: sbWidth, minWidth: sbWidth }}
       >
         <div className="sb-logo">
           <div className="sb-logo-name" title={BRAND.name}>
@@ -418,11 +381,11 @@ export default function MainLayout() {
           </div>
           <button
             className="sb-toggle"
-            onClick={isMobile ? closeMenu : toggleSidebar}
-            title={isMobile ? "关闭侧边栏" : collapsed ? "展开侧边栏" : "收起侧边栏"}
-            aria-label={isMobile ? "关闭侧边栏" : collapsed ? "展开侧边栏" : "收起侧边栏"}
+            onClick={toggleSidebar}
+            title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
           >
-            <Icon name={isMobile ? "x" : collapsed ? "panel-open" : "panel-close"} size={15} />
+            <Icon name={collapsed ? "panel-open" : "panel-close"} size={15} />
           </button>
         </div>
         <nav data-tour="sidebar" className="sb-nav-console">
@@ -443,7 +406,7 @@ export default function MainLayout() {
             <button
               className="ni ni-action"
               onClick={startNewTask}
-              title={railCollapsed ? "新建任务" : undefined}
+              title={collapsed ? "新建任务" : undefined}
               data-tour="console-new"
             >
               <i className="ic"><Icon name="new-task" /></i>
@@ -463,21 +426,21 @@ export default function MainLayout() {
                   ref={toolsBtn}
                   className={"ni ni-group" + (toolsExpanded ? " open" : "")}
                   onClick={() => {
-                    if (railCollapsed) { setToolsFromRail(true); setToolsOverlay((v) => !v); return; }
+                    if (collapsed) { setToolsFromRail(true); setToolsOverlay((v) => !v); return; }
                     setToolsExpanded((v) => { localStorage.setItem(TOOLS_OPEN_KEY, v ? "0" : "1"); return !v; });
                   }}
-                  title={railCollapsed ? `全部工具（${toolCount}）` : "全部工具"}
+                  title={collapsed ? `全部工具（${toolCount}）` : "全部工具"}
                 >
                   <i className="ic"><Icon name="all-tools" /></i>
                   <span className="ni-label">全部工具</span>
-                  {!railCollapsed && (
+                  {!collapsed && (
                     <>
                       <span className="ni-count">{toolCount}</span>
                       <span className={"ni-caret" + (toolsExpanded ? " open" : "")}><Icon name="chev-right" size={14} /></span>
                     </>
                   )}
                 </button>
-                {toolsExpanded && !railCollapsed && (
+                {toolsExpanded && !collapsed && (
                   <div className="sb-tools-tree">
                     {toolGroups.map((g) => (
                       <div key={g.title}>
@@ -492,9 +455,8 @@ export default function MainLayout() {
 
             {/* 主侧边栏始终展示任务台会话。 */}
             {!personal && <SessionRail
-              collapsed={railCollapsed}
+              collapsed={collapsed}
               activeSessionId={activeSessionId}
-              onNavigate={() => isMobile && setMobileMenu(false)}
               compact={location.pathname !== "/console"}
             />}
 
@@ -504,23 +466,34 @@ export default function MainLayout() {
           </div>
         </nav>
         <AccountMenu
-          collapsed={railCollapsed}
+          collapsed={collapsed}
           username={username}
           isAdmin={isAdmin}
           onManual={() => setManualOpen(true)}
           onTour={hasTour(location.pathname) ? () => setTourOn(true) : null}
           onLogout={handleLogout}
-          onNavigated={() => isMobile && setMobileMenu(false)}
         />
-        {/* 拖宽把手。只在展开态出现 —— 收起态是固定的 52px 图标条，拖它没有意义。
+        {/* 拖宽把手。只在展开态出现 —— 收起态是固定的图标条，拖它没有意义。
             双击回默认宽度：拖歪了不用一点点试回去。 */}
-        {!railCollapsed && !isMobile && (
+        {!collapsed && (
           <div
             className="sb-resizer"
             onMouseDown={(e) => { e.preventDefault(); setDragging(true); }}
-            onDoubleClick={() => {
-              setSbWidth(196);
-              try { localStorage.setItem("seller-os.sidebar.width", "196"); } catch { /* ignore */ }
+            onDoubleClick={() => commitWidth(SB_DEFAULT)}
+            tabIndex={0}
+            aria-label="侧栏宽度"
+            aria-controls="workbench-sidebar"
+            aria-valuemin={SB_MIN}
+            aria-valuemax={SB_MAX}
+            aria-valuenow={sbWidth}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") commitWidth(sbWidth - 8);
+              else if (event.key === "ArrowRight") commitWidth(sbWidth + 8);
+              else if (event.key === "Home") commitWidth(SB_MIN);
+              else if (event.key === "End") commitWidth(SB_MAX);
+              else if (event.key === "Enter") commitWidth(SB_DEFAULT);
+              else return;
+              event.preventDefault();
             }}
             title="拖动调整宽度，双击恢复默认"
             role="separator"
@@ -531,12 +504,6 @@ export default function MainLayout() {
 
       {/* MAIN */}
       <div className="main">
-        {isMobile && (
-          <div className="topbar">
-            <button className="tbtn" onClick={() => setMobileMenu(!mobileMenu)} aria-expanded={mobileMenu} aria-controls="workbench-sidebar"
-                    style={{ marginRight: 4, display: "inline-flex", alignItems: "center", justifyContent: "center" }} aria-label="打开侧边栏"><Icon name="menu" size={20} /></button>
-          </div>
-        )}
         <div className={"content" + (!personal && isFullPage(location.pathname) ? " content-fullpage" : "")}>
           {/* Persistent boards (agents) are always mounted after their
               first visit but hidden when not active, so their WebSocket and

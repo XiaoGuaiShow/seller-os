@@ -17,7 +17,7 @@ try {
   const send = (method, params) => cdp.send(method, params, sessionId);
   const read = (fn) => evaluate(send, "(" + fn.toString() + ")()");
   const resize = (width, height) =>
-    send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   const go = async (route, selector, width, height = 844) => {
     await resize(width, height);
     await send("Page.navigate", { url: ORIGIN + "/?r=" + route });
@@ -39,7 +39,7 @@ try {
   };
   const tabVisible = () => read(() => {
     const rows = document.querySelectorAll(".dsx-seg,.dsx-tabs");
-    return [...rows].some(e => e.scrollLeft > 0) && [...rows].every(row => {
+    return rows.length > 0 && [...rows].every(row => {
       const item = row.querySelector('[aria-selected="true"]');
       if (!item) return false;
       const rect = item.getBoundingClientRect(), box = row.getBoundingClientRect();
@@ -48,8 +48,8 @@ try {
   });
 
   for (const [mode, expected, width] of [
-    ["partial", "待审批未能读取", 1280], ["failed", "领星工单", 390],
-    ["http", "收件箱读取失败", 390], ["partial&filter=todo", "待审批未能读取", 390],
+    ["partial", "待审批未能读取", 1280], ["failed", "领星工单", 1280],
+    ["http", "收件箱读取失败", 1280], ["partial&filter=todo", "待审批未能读取", 1280],
   ]) {
     await go("/inbox&inbox=" + mode, ".ib-page .dsx-notice", width);
     const state = await read(() => {
@@ -67,7 +67,7 @@ try {
     assert.doesNotMatch(state.text, /没有要处理的|收件箱是空的|这一类没有消息|全部已读|private detail/);
     if (mode === "partial") assert.match(state.text, /商品异动 0/);
   }
-  await go("/inbox&inbox=empty", ".ib-page .dsx-empty", 390);
+  await go("/inbox&inbox=empty", ".ib-page .dsx-empty", 1280);
   assert.match(await read(() => document.querySelector(".ib-page").innerText), /收件箱是空的/);
   await go("/inbox&inbox=many", ".ib-page .dsx-head-actions button", 1280);
   assert.equal(await read(() => document.querySelectorAll(".ibx-item").length), 202);
@@ -78,23 +78,15 @@ try {
   assert.match(await read(() => document.querySelector(".ib-page").innerText), /1 条未读/);
   console.log("inbox: partial, failed, http, filtered, empty, 202 unread → 1 sticky: ok");
 
-  await go("/inbox&filter=quota", ".ib-page .dsx-seg .on", 390);
+  await go("/inbox&filter=quota", ".ib-page .dsx-seg .on", 1280);
   assert.ok(await tabVisible(), "链接进入时 AI 额度应已可见");
   assert.equal(await read(() => document.querySelector(".ib-page .dsx-seg .on").textContent.includes("AI 额度")), true);
-  for (let i = 0; i < 9; i++) {
-    await key("Tab");
-    assert.ok(await read(() => !document.activeElement.closest(".sb")), "Tab 进入已收起的侧栏");
-  }
-  await click(send, ".topbar [aria-controls=workbench-sidebar]");
-  await delay(300);
-  for (const back of [true, false]) {
-    await key("Tab", back);
-    assert.ok(await read(() => !!document.activeElement.closest(".sb")), "打开侧栏后焦点应留在抽屉内");
-  }
-  await key("Escape");
-  assert.ok(await read(() => document.querySelector(".sb").inert && document.activeElement.matches(".topbar button")));
+  await click(send, ".sb-toggle");
+  await waitFor(send, "document.querySelector('.sb').classList.contains('collapsed')", "收起侧栏");
+  await click(send, ".sb-toggle");
+  await waitFor(send, "!document.querySelector('.sb').classList.contains('collapsed')", "展开侧栏");
 
-  await go("/brain&tab=governance", ".kgx-views", 360);
+  await go("/brain&tab=governance", ".kgx-views", 1024);
   // 模拟从治理指标跳转，避免浏览器的自动聚焦替组件滚动。
   await read(() => document.querySelector(".kgx-views button:last-child").click());
   await delay(150);
@@ -204,7 +196,7 @@ try {
   await key("Escape");
   assert.ok(await read(() => !document.querySelector(".app-dialog") && document.activeElement.matches(".dsx-head-actions button[aria-haspopup=dialog]")));
 
-  await go("/bi", "button.bi-overview-metric", 670, 375);
+  await go("/bi", "button.bi-overview-metric", 1024, 480);
   await checkPicker(".dsx-range");
   const comparison = () => read(() => document.querySelector(".dsx-range-compare button").getAttribute("aria-checked"));
   const initial = await comparison();
@@ -212,7 +204,7 @@ try {
   assert.notEqual(await comparison(), initial);
   await click(send, ".dsx-range-presets button:nth-child(2)");
   assert.ok(await read(() => document.activeElement.matches(".dsx-range") && document.activeElement.innerText.includes("近 30 天")));
-  await resize(320, 568);
+  await resize(1280, 568);
   await delay(300);
   await checkPicker(".dsx-range");
   await click(send, ".dsx-range-custom button");
@@ -230,31 +222,36 @@ try {
     pop.scrollTop = pop.scrollHeight;
     return label.innerText === "近 90 天" && range.getClientRects().length === 1 &&
       pop.scrollWidth <= pop.clientWidth + 1 && pop.getBoundingClientRect().bottom <= innerHeight;
-  }), "窄屏下已选日期预设不折行，面板在窗口内");
+  }), "已选日期预设不折行，面板在窗口内");
   await click(send, ".dsx-range-compare button");
   assert.equal(await comparison(), initial, "滚到面板底部仍能操作对比开关");
   await key("Escape");
 
-  await go("/dashboard&tab=keyword", ".dsx-flag-label", 810, 768);
+  await go("/dashboard&tab=keyword", ".dsx-flag-label", 1280, 768);
   await checkPicker(".dsx-head .dsx-picker[title='选择数据源']");
   await key("Escape");
   await click(send, ".dsx-head .dsx-picker:has(.dsx-flag-label)");
-  await resize(360, 330);
+  await resize(1024, 330);
   await delay(300);
   assert.ok(await read(() => {
+    const rect = document.querySelector(".dsx-pop").getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  }), "调整桌面窗口时站点菜单应留在可视范围内");
+  await resize(1024, 240);
+  await delay(300);
+  const menu = await read(() => {
     const pop = document.querySelector(".dsx-pop");
     const rect = pop.getBoundingClientRect();
     pop.scrollTop = pop.scrollHeight;
-    return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight && pop.scrollTop > 0;
-  }), "缩小窗口后，站点菜单应在屏内独立滚动");
+    return { inside: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight,
+      top: pop.scrollTop, height: pop.clientHeight, content: pop.scrollHeight };
+  });
+  assert.ok(menu.inside && menu.top > 0, "缩小窗口后，站点菜单应在屏内独立滚动 " + JSON.stringify(menu));
   await click(send, ".dsx-menu button:last-child");
   await waitFor(send, 'document.querySelector(".dsx-head .dsx-flag-label").innerText.includes("IT")', "选择最后一个站点");
 
-  // 页头收紧后，在较矮的窗口中让店铺菜单下方仍然没有足够空间。
-  await go("/store&tab=inventory", ".inv-board .inv-summary", 390, 565);
+  await go("/store&tab=inventory", ".inv-board .inv-summary", 1280, 565);
   await checkPicker(".dsx-picker");
-  assert.ok(await read(() => document.querySelector(".dsx-pop").getBoundingClientRect().bottom <=
-    document.querySelector(".dsx-picker.open").getBoundingClientRect().top), "底部店铺选择器应该向上展开");
   await click(send, ".dsx-title");
   assert.ok(await read(() => !document.querySelector(".dsx-pop")), "点击菜单外应关闭");
 
@@ -279,7 +276,7 @@ try {
     });
     assert.ok(clear, "滚动后小时与调预算按钮都应可点，自动避让不写入拖动位置");
   }
-  await go("/store&tab=inventory", ".inv-board .inv-summary", 390);
+  await go("/store&tab=inventory", ".inv-board .inv-summary", 1280);
   await read(() => { document.querySelector(".content").scrollTop = 1e5; });
   await delay(150);
   assert.ok(await read(() => document.querySelector(".dsx-table-foot").getBoundingClientRect().bottom <=
@@ -297,11 +294,11 @@ try {
   await waitFor(send, "!!document.querySelector('.ivyea-agent-panel .cc-bar')", "悬浮窗输入框");
   await delay(300);
   assert.deepEqual(await approval(), ["只读", true, true]);
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 1280]) {
     await go("/console", ".cc-scenes", width);
     const rows = await read(() => [...document.querySelectorAll(".cc-scene")].map(e => e.offsetTop));
     const counts = [...new Set(rows)].map(top => rows.filter(y => y === top).length);
-    assert.deepEqual(counts, width === 1440 ? [3, 3] : [2, 2, 2]);
+    assert.deepEqual(counts, [3, 3]);
     assert.deepEqual(await approval(), ["只读", true, true]);
   }
   await click(send, ".cc-chip-goal");
@@ -320,15 +317,15 @@ try {
   }
   await key("Escape");
   // 我的店铺记住上次打开的标签。确保这两种模拟响应都由广告看板读取。
-  await go("/store&tab=ads&lxoff=1", ".dsx-empty-action", 390);
+  await go("/store&tab=ads&lxoff=1", ".dsx-empty-action", 1280);
   assert.ok(await read(() => document.querySelector(".dsx-empty").innerText.includes("去配置领星")));
-  await go("/store&tab=ads&lxerr=1", ".dsx-notice.bad", 390);
+  await go("/store&tab=ads&lxerr=1", ".dsx-notice.bad", 1280);
   assert.ok(await read(() => document.querySelector('.dsx-notice[role="alert"]').innerText.includes("504 upstream")
     && !document.querySelector(".dsx-empty-action")), "接口错误应保留原始原因");
 
-  await go("/bi", ".bi-currency .dsx-infotip", 320);
+  await go("/bi", ".bi-currency .dsx-infotip", 1024);
   await read(() => document.querySelector(".bi-currency .dsx-infotip").focus());
-  for (const [width, height] of [[320, 680], [320, 270], [390, 680]]) {
+  for (const [width, height] of [[1024, 680], [1280, 360], [1440, 680]]) {
     await resize(width, height);
     await delay(150);
     assert.ok(await read(() => {

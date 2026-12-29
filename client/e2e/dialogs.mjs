@@ -37,14 +37,14 @@ try {
       return [r.left >= 0, r.top >= 0, r.right <= innerWidth + 1, r.bottom <= innerHeight + 1,
         el.scrollWidth <= el.clientWidth + 1, getComputedStyle(el).borderRadius];
     })()`);
-    assert.deepEqual(bounds, [true, true, true, true, true, "16px"], selector);
+    assert.deepEqual(bounds, [true, true, true, true, true, "10px"], selector);
   }
 
-  await resize(371, 254);
+  await resize(1024, 480);
   await open("/console&wn=fresh");
   await wait(".tour-count");
   await read("document.fonts.ready.then(() => true)");
-  for (const [width, height] of [[371, 254], [1440, 900], [390, 844], [320, 568], [371, 254]]) {
+  for (const [width, height] of [[1024, 480], [1440, 900], [1280, 720], [1024, 480]]) {
     await resize(width, height);
     await waitFor(send, `Math.abs(document.querySelector('.tour-card').getBoundingClientRect().x * 2 +
       document.querySelector('.tour-card').offsetWidth - innerWidth) < 2 &&
@@ -83,6 +83,9 @@ try {
   await escape();
   await waitFor(send, "!document.querySelector('.provider-options')", "关闭服务商列表");
   await click("#users > .hsf-hd");
+  assert.equal(await read("!!document.querySelector('.usx-del')"), false);
+  await click(".usx-more");
+  await wait(".usx-more[aria-expanded=true]");
   await click(".usx-del");
   await checkCard(".confirm-card");
   assert.equal(await read("document.querySelector('.confirm-title').innerText"), "删除用户");
@@ -92,7 +95,7 @@ try {
   await waitFor(send, "!document.querySelector('.confirm-shell')", "取消删除");
   await click(".usx-act button:first-child");
   await checkCard(".app-dialog-plain");
-  await resize(320, 568);
+  await resize(1024, 568);
   await checkCard(".app-dialog-plain");
   await escape();
   await waitFor(send, "!document.querySelector('.permission-body')", "关闭授权");

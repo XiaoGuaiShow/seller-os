@@ -12,8 +12,3 @@
 .brx-company-source .brx-company-bar { margin-bottom: 8px; }
 .brx-company-source + .brx-prev .brx-preview { max-height: 65vh; overflow-wrap: anywhere; }
 .brx-files .brx-file-name, .brx-files .brx-file-sum { max-width: 100%; }
-@media (max-width: 600px) {
-  .brx-company-box { padding: 12px; }
-  .brx-company-row { gap: 8px; }
-  .brx-company-row .brx-dim { font-size: var(--type-caption); }
-}

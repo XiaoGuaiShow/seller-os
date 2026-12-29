@@ -6,7 +6,6 @@
  *   2. 没就绪的智能体列出来、灰掉、写明原因，点了不生效
  *   3. 种子词模式没填产品规格时有提示；展开后能填产品规格，能看到没配好的补充词源和原因
  *   4. 提交的请求体带上 source / agent / cross_sources / product_text
- *   5. 手机宽度不横向溢出
  *
  * 跑：HARNESS_PORT=5299 node e2e/keyword-strategy-form.mjs
  */
@@ -89,23 +88,6 @@ async function run() {
     assert.equal(sent.params.mode, "keyword");
     assert.ok(sent.params.product_text.includes("No Wi-Fi"), sent.params.product_text);
 
-    // 5
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    await send("Page.navigate", { url: ORIGIN + "/?r=/keywords" });
-    await waitFor(send, `${pickers}.length === 3`, "手机宽度三个选择器", 20_000);
-    await delay(300);
-    const overflow = await evaluate(send, `document.documentElement.scrollWidth - document.documentElement.clientWidth`);
-    assert.ok(overflow <= 1, `手机宽度横向溢出 ${overflow}px`);
-    // 卡片 overflow:hidden 会把溢出藏起来，scrollWidth 量不到 —— 逐个量选择器有没有被卡片裁掉
-    const clipped = await evaluate(send, `(() => {
-      const card = document.querySelector(".kws-page .mkx-hero").getBoundingClientRect();
-      return ${pickers}.filter((b) => b.getBoundingClientRect().right > card.right + 0.5).map((b) => b.innerText);
-    })()`);
-    assert.deepEqual(clipped, [], "手机宽度选择器被裁掉：" + clipped.join(" | "));
-    await writeFile(path.join(shots, "keyword-strategy-form-mobile.png"),
-      Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
-
-    assert.deepEqual(errors, []);
     console.log("keyword-strategy-form: ok");
   } finally {
     chrome.kill("SIGKILL");

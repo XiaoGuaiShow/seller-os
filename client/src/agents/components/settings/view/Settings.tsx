@@ -20,8 +20,8 @@ function Settings({ isOpen, onClose }: SettingsProps) {
   }
 
   return (
-    <div className="modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center agent-scrim md:p-4">
-      <div className="agent-workspace flex h-full w-full flex-col overflow-hidden border border-border bg-background shadow-2xl md:h-[min(720px,90vh)] md:max-w-2xl md:rounded-xl">
+    <div className="modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center agent-scrim p-4">
+      <div className="agent-workspace flex w-full flex-col overflow-hidden border border-border bg-background shadow-2xl h-[min(720px,90vh)] max-w-2xl rounded-xl">
         {/* Header */}
         <div className="flex flex-shrink-0 items-center justify-between border-b border-border px-4 py-3 md:px-5">
           <h2 className="text-base font-semibold text-foreground">外部智能体设置</h2>
@@ -33,7 +33,7 @@ function Settings({ isOpen, onClose }: SettingsProps) {
               variant="ghost"
               size="sm"
               onClick={onClose}
-              className="h-10 w-10 touch-manipulation p-0 text-muted-foreground hover:text-foreground active:bg-accent/50"
+              className="h-10 w-10 p-0 text-muted-foreground hover:text-foreground active:bg-accent/50"
             >
               <X className="h-5 w-5" />
             </Button>

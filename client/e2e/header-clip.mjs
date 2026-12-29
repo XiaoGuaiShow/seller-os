@@ -3,7 +3,6 @@
  *
  * 2026-12-10 两次栽在这里：
  *   · 图片翻译页外框 overflow-x:hidden → 变成滚动容器，吸顶页头（负外边距贴顶）的上半截被裁；
- *   · 手机上带标签的页头改成 position:relative 却留着吸顶用的 top:-16px，整块再往上挪，标题被裁。
  *
  * 跑：HARNESS_PORT=5298 node e2e/header-clip.mjs
  */
@@ -75,8 +74,9 @@ async function run() {
     await Promise.all([send("Page.enable"), send("Runtime.enable")]);
     const bad = [];
     let checked = 0;
-    for (const [w, h, mobile] of [[1912, 820, false], [1440, 900, false], [390, 844, true]]) {
-      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+    for (const [width, height] of [[1912, 820], [1440, 900], [1280, 720]]) {
+      const w = width, h = height;
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       const routes = ROUTES.filter((x) => !NO_HEADER.has(x.split("?")[0]));
       if (w === 1912) routes.push("/users", "/hub-settings");
       for (const r of routes) {

@@ -31,13 +31,13 @@
   --type-body: 14px;
   --type-card: 15px;
   --type-section: 16px;
+  --type-brand: 17px;
   --type-title: 18px;
   --type-metric-compact: 20px;
   --type-metric: 26px;
   --type-display: 34px;
 
   --type-code: var(--type-label);
-  --type-touch: var(--type-section);
   --type-hero: var(--type-metric);
 }
 

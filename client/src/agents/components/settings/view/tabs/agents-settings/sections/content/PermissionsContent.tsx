@@ -130,7 +130,6 @@ function ClaudePermissions({
             className="h-10 px-4"
           >
             <Plus className="mr-2 h-4 w-4 sm:mr-0" />
-            <span className="sm:hidden">{t('permissions.actions.add')}</span>
           </Button>
         </div>
 
@@ -203,7 +202,6 @@ function ClaudePermissions({
             className="h-10 px-4"
           >
             <Plus className="mr-2 h-4 w-4 sm:mr-0" />
-            <span className="sm:hidden">{t('permissions.actions.add')}</span>
           </Button>
         </div>
 

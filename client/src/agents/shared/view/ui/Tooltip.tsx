@@ -38,7 +38,6 @@ function Tooltip({
   const [isVisible, setIsVisible] = useState(false);
   // Store the timer id without forcing re-renders while hovering.
   const timeoutRef = useRef<number | null>(null);
-  const longPressTriggeredRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const [tooltipStyle, setTooltipStyle] = useState<React.CSSProperties | null>(null);
@@ -101,23 +100,6 @@ function Tooltip({
     setIsVisible(false);
   };
 
-  const handleTouchStart = () => {
-    clearTooltipTimer();
-    longPressTriggeredRef.current = false;
-    timeoutRef.current = window.setTimeout(() => {
-      longPressTriggeredRef.current = true;
-      setIsVisible(true);
-    }, delay);
-  };
-
-  const handleTouchEnd = () => {
-    clearTooltipTimer();
-    if (longPressTriggeredRef.current) {
-      return;
-    }
-    setIsVisible(false);
-  };
-
   useEffect(() => {
     // Avoid delayed updates after unmount.
     return () => {
@@ -136,7 +118,6 @@ function Tooltip({
         return;
       }
       setIsVisible(false);
-      longPressTriggeredRef.current = false;
     };
 
     document.addEventListener('pointerdown', handlePointerDown, true);
@@ -172,9 +153,6 @@ function Tooltip({
       className="relative inline-block"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
     >
       {children}
       {isVisible && typeof document !== 'undefined' && createPortal(

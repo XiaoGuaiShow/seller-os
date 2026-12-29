@@ -573,8 +573,7 @@ export default function Brain() {
                           <span className="dsx-num brx-dim">{items.length}</span>
                         </button>
                         {!collapsed && (
-                          // minmax(0,1fr)：默认的 auto 轨道会按行的 max-content 定宽，文件名都是 nowrap，
-                          // 手机端会把卡片撑破、文件名被挤出屏幕。
+                          // minmax(0,1fr)：默认的 auto 轨道会按行的 max-content 定宽，文件名采用 nowrap 时需要限制宽度。
                           <div className="brx-cat-items">
                             {items.map((f) => (
                               <div key={f.path} data-file={f.path + " " + f.name} className={"brx-file" + (f.path === selectedFile?.path ? " on" : "")}>

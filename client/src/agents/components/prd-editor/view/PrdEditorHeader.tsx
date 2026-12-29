@@ -44,7 +44,7 @@ function HeaderIconButton({ title, onClick, icon, active = false }: HeaderIconBu
       onClick={onClick}
       title={title}
       className={cn(
-        'p-2 rounded-md min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center transition-colors',
+        'p-2 rounded-md min-w-0 min-h-0 flex items-center justify-center transition-colors',
         active
           ? 'text-purple-600 bg-purple-50'
           : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100',
@@ -138,7 +138,7 @@ export default function PrdEditorHeader({
         <HeaderIconButton
           title={previewMode ? 'Switch to edit mode' : 'Preview markdown'}
           onClick={onTogglePreview}
-          icon={<Eye className="h-5 w-5 md:h-4 md:w-4" />}
+          icon={<Eye className="h-4 w-4" />}
           active={previewMode}
         />
 
@@ -152,48 +152,48 @@ export default function PrdEditorHeader({
         <HeaderIconButton
           title="Download PRD"
           onClick={onDownload}
-          icon={<Download className="h-5 w-5 md:h-4 md:w-4" />}
+          icon={<Download className="h-4 w-4" />}
         />
 
         <button
           onClick={onOpenGenerateTasks}
           disabled={!canGenerateTasks}
           className={cn(
-            'px-3 py-2 rounded-md disabled:opacity-50 flex items-center gap-2 transition-colors text-sm font-medium text-white min-h-[44px] md:min-h-0',
+            'px-3 py-2 rounded-md disabled:opacity-50 flex items-center gap-2 transition-colors text-sm font-medium text-white min-h-0',
             'bg-purple-600 hover:bg-purple-700',
           )}
           title="Generate tasks from PRD content"
         >
           <Sparkles className="h-4 w-4" />
-          <span className="hidden md:inline">Generate Tasks</span>
+          <span className="inline ">Generate Tasks</span>
         </button>
 
         <button
           onClick={onSave}
           disabled={saving}
           className={cn(
-            'px-3 py-2 text-white rounded-md disabled:opacity-50 flex items-center gap-2 transition-colors min-h-[44px] md:min-h-0',
+            'px-3 py-2 text-white rounded-md disabled:opacity-50 flex items-center gap-2 transition-colors min-h-0',
             saveSuccess ? 'bg-green-600 hover:bg-green-700' : 'bg-purple-600 hover:bg-purple-700',
           )}
         >
           {saveSuccess ? (
             <>
-              <svg className="h-5 w-5 md:h-4 md:w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              <span className="hidden sm:inline">Saved!</span>
+              <span className="inline ">Saved!</span>
             </>
           ) : (
             <>
-              <Save className="h-5 w-5 md:h-4 md:w-4" />
-              <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save PRD'}</span>
+              <Save className="h-4 w-4" />
+              <span className="inline ">{saving ? 'Saving...' : 'Save PRD'}</span>
             </>
           )}
         </button>
 
         <button
           onClick={onToggleFullscreen}
-          className="hidden items-center justify-center rounded-md p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 md:flex"
+          className="flex items-center justify-center rounded-md p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 "
           title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
         >
           {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -202,7 +202,7 @@ export default function PrdEditorHeader({
         <HeaderIconButton
           title="Close"
           onClick={onClose}
-          icon={<X className="h-6 w-6 md:h-4 md:w-4" />}
+          icon={<X className="h-4 w-4" />}
         />
       </div>
     </div>

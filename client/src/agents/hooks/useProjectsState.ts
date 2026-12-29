@@ -16,7 +16,6 @@ type UseProjectsStateArgs = {
   sessionId?: string;
   navigate: NavigateFunction;
   latestMessage: AppSocketMessage | null;
-  isMobile: boolean;
   activeSessions: Set<string>;
 };
 
@@ -255,7 +254,6 @@ export function useProjectsState({
   sessionId,
   navigate,
   latestMessage,
-  isMobile,
   activeSessions,
 }: UseProjectsStateArgs) {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -271,7 +269,6 @@ export function useProjectsState({
     }
   }, [activeTab]);
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [loadingProgress, setLoadingProgress] = useState<LoadingProgress | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -699,11 +696,8 @@ export function useProjectsState({
       setSelectedSession(null);
       navigate('/');
 
-      if (isMobile) {
-        setSidebarOpen(false);
-      }
     },
-    [isMobile, navigate],
+    [navigate],
   );
 
   const handleSessionSelect = useCallback(
@@ -719,22 +713,9 @@ export function useProjectsState({
         sessionStorage.setItem('cursorSessionId', session.id);
       }
 
-      if (isMobile) {
-        // Sessions are tagged with the owning project's DB `projectId` when
-        // picked from the sidebar (see useSidebarController); compare against
-        // the current selection's `projectId` so we know whether to collapse
-        // the sidebar after navigation.
-        const sessionProjectId = session.__projectId;
-        const currentProjectId = selectedProject?.projectId;
-
-        if (sessionProjectId !== currentProjectId) {
-          setSidebarOpen(false);
-        }
-      }
-
       navigate(`/session/${session.id}`);
     },
-    [activeTab, isMobile, navigate, selectedProject?.projectId],
+    [activeTab, navigate],
   );
 
   const handleNewSession = useCallback(
@@ -745,11 +726,8 @@ export function useProjectsState({
       setNewSessionTrigger((previous) => previous + 1);
       navigate('/');
 
-      if (isMobile) {
-        setSidebarOpen(false);
-      }
     },
-    [isMobile, navigate],
+    [navigate],
   );
 
   const handleSessionDelete = useCallback(
@@ -941,7 +919,6 @@ export function useProjectsState({
       showSettings,
       settingsInitialTab,
       onCloseSettings: () => setShowSettings(false),
-      isMobile,
     }),
     [
       handleNewSession,
@@ -952,7 +929,6 @@ export function useProjectsState({
       handleSessionSelect,
       handleSidebarRefresh,
       isLoadingProjects,
-      isMobile,
       loadingProgress,
       projects,
       settingsInitialTab,
@@ -967,7 +943,6 @@ export function useProjectsState({
     selectedProject,
     selectedSession,
     activeTab,
-    sidebarOpen,
     isLoadingProjects,
     loadingProgress,
     isInputFocused,
@@ -976,7 +951,6 @@ export function useProjectsState({
     externalMessageUpdate,
     newSessionTrigger,
     setActiveTab,
-    setSidebarOpen,
     setIsInputFocused,
     setShowSettings,
     openSettings,

@@ -9,7 +9,6 @@ import type {
   ReactNode,
   RefObject,
   SetStateAction,
-  TouchEvent,
 } from 'react';
 import { ImageIcon, MessageSquareIcon, XIcon, ArrowDownIcon } from 'lucide-react';
 import type { PendingPermissionRequest, PermissionMode, Provider } from '../../types/types';
@@ -70,7 +69,7 @@ interface ChatComposerProps {
   isUserScrolledUp: boolean;
   hasMessages: boolean;
   onScrollToBottom: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement> | MouseEvent<HTMLButtonElement> | TouchEvent<HTMLButtonElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement> | MouseEvent<HTMLButtonElement>) => void;
   isDragActive: boolean;
   attachedImages: File[];
   onRemoveImage: (index: number) => void;
@@ -177,7 +176,7 @@ export default function ChatComposer({
   const hasPendingPermissions = pendingPermissionRequests.length > 0;
 
   return (
-    <div className="flex-shrink-0 p-2 pb-2 sm:p-4 sm:pb-4 md:p-4 md:pb-6">
+    <div className="agent-composer flex-shrink-0 p-panel">
       {!hasPendingPermissions && (
         <ClaudeStatus
           status={claudeStatus}
@@ -215,7 +214,7 @@ export default function ChatComposer({
             {filteredFiles.map((file, index) => (
               <div
                 key={file.path}
-                className={`cursor-pointer touch-manipulation border-b border-border/30 px-4 py-3 last:border-b-0 ${
+                className={`cursor-pointer border-b border-border/30 px-4 py-3 last:border-b-0 ${
                   index === selectedFileIndex
                     ? 'bg-primary/8 text-primary'
                     : 'text-foreground hover:bg-accent/50'
@@ -342,7 +341,7 @@ export default function ChatComposer({
             <PromptInputButton
               tooltip={{ content: t('input.attachImages') }}
               onClick={openImagePicker}
-              className="h-9 w-9 rounded-lg"
+              className="h-control w-control rounded-md"
             >
               <ImageIcon />
             </PromptInputButton>
@@ -350,7 +349,7 @@ export default function ChatComposer({
             <button
               type="button"
               onClick={onModeSwitch}
-              className={`inline-flex h-9 items-center rounded-lg border px-2.5 text-xs font-medium transition-all duration-200 ${
+              className={`inline-flex h-control items-center rounded-md border px-2.5 text-label font-medium transition-all duration-200 ${
                 permissionMode === 'default'
                   ? 'border-border/60 bg-muted/50 text-muted-foreground hover:bg-muted'
                   : permissionMode === 'acceptEdits'
@@ -377,7 +376,7 @@ export default function ChatComposer({
                             : 'bg-primary'
                   }`}
                 />
-                <span className="hidden whitespace-nowrap sm:inline">
+                <span className="whitespace-nowrap">
                   {permissionMode === 'default' && t('codex.modes.default')}
                   {permissionMode === 'acceptEdits' && t('codex.modes.acceptEdits')}
                   {permissionMode === 'auto' && t('codex.modes.auto')}
@@ -396,12 +395,12 @@ export default function ChatComposer({
             <PromptInputButton
               tooltip={{ content: t('input.showAllCommands') }}
               onClick={onToggleCommandMenu}
-              className="relative h-9 w-9 rounded-lg"
+              className="relative h-control w-control rounded-md"
             >
               <MessageSquareIcon />
               {slashCommandsCount > 0 && (
                 <span
-                  className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[length:var(--type-label)] font-bold text-primary-foreground"
+                  className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
                 >
                   {slashCommandsCount}
                 </span>
@@ -412,7 +411,7 @@ export default function ChatComposer({
               <PromptInputButton
                 tooltip={{ content: t('input.clearInput', { defaultValue: 'Clear input' }) }}
                 onClick={onClearInput}
-                className="hidden sm:No-flex"
+                className="h-control w-control rounded-md"
               >
                 <XIcon />
               </PromptInputButton>
@@ -420,9 +419,9 @@ export default function ChatComposer({
 
           </PromptInputTools>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div
-              className={`hidden text-xs text-muted-foreground/50 transition-opacity duration-200 lg:block ${
+              className={`agent-key-hint whitespace-nowrap text-xs text-muted-foreground transition-opacity duration-200 ${
                 input.trim() ? 'opacity-0' : 'opacity-100'
               }`}
             >
@@ -438,7 +437,8 @@ export default function ChatComposer({
               status="ready"
               disabled={!input.trim()}
               title={isLoading ? '追加给正在跑的这一轮（Enter）' : undefined}
-              className="h-10 w-10 sm:h-10 sm:w-10"
+              aria-label={isLoading ? '追加消息' : t('input.send')}
+              className="h-control w-control shrink-0 rounded-md"
             />
           </div>
         </PromptInputFooter>

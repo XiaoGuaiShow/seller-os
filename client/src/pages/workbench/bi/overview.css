@@ -3,7 +3,7 @@
   container: bi-overview / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--wb-gap);
 }
 .bi-overview-metrics {
   display: grid;
@@ -14,23 +14,23 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
-  padding: 13px 18px 14px;
+  gap: 8px;
+  padding: 12px 16px;
   min-width: 0;
   border: 1px solid var(--x-line);
-  border-radius: var(--x-r-card);
+  border-radius: var(--r-sm);
   background: var(--x-card);
-  box-shadow: var(--x-shadow);
   text-align: left;
   color: var(--x-ink);
   font: inherit;
   transition: border-color .15s, background-color .15s;
 }
 button.bi-overview-metric { cursor: pointer; }
-.bi-overview-metric:hover { border-color: color-mix(in srgb, var(--bi-accent) 45%, var(--x-line)); }
+button.bi-overview-metric[aria-pressed="false"]:hover { border-color: var(--lc-brand-line); background: var(--lc-wash); }
 .bi-overview-metric[aria-pressed="true"] {
-  border-color: var(--bi-accent);
-  background: color-mix(in srgb, var(--bi-accent) 5%, var(--x-card));
+  /* 选中状态走品牌色，左侧色条始终与当前趋势图对应。 */
+  border-color: var(--lc-brand);
+  background: var(--lc-brand-soft);
   box-shadow: inset 3px 0 var(--bi-accent);
 }
 .bi-overview-metric-top {
@@ -44,46 +44,48 @@ button.bi-overview-metric { cursor: pointer; }
   font-weight: 500;
   min-height: 20px;
 }
-.bi-overview-metric[aria-pressed="true"] .bi-overview-metric-top { color: var(--x-ink); font-weight: 600; }
+.bi-overview-metric[aria-pressed="true"] .bi-overview-metric-top { color: var(--lc-brand-text); font-weight: 600; }
 .bi-overview-metric strong { font-size: var(--type-metric); line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
 .bi-overview-metric:focus-visible, .bi-expand:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
 
 .bi-panels {
   display: grid;
   grid-template-columns: minmax(0, 13fr) minmax(350px, 7fr);
-  gap: 16px;
+  gap: var(--wb-gap);
 }
 .bi-panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; min-height: 30px; }
 .bi-panel-head h2 small { color: var(--x-ink-3); font-size: var(--type-caption); font-weight: 400; }
 .bi-panel-head .dsx-seg button { display: inline-flex; gap: 5px; align-items: center; }
-.bi-daily { padding: 14px 18px 12px; --ds-series-prev: var(--x-ink-3); }
+.bi-daily { padding: 12px 16px; --ds-series-prev: var(--x-ink-3); }
 .bi-daily .dsx-legend { margin: 4px 0 14px; font-size: var(--type-caption); gap: 4px 16px; }
 .bi-daily .dsx-foot { margin-top: 6px; font-size: var(--type-caption); }
 .bi-no-trend { display: grid; place-items: center; height: 224px; color: var(--x-ink-3); font-size: var(--type-label); }
-.bi-store-summary { padding: 14px 0 8px; }
-.bi-store-summary .bi-panel-head { padding: 0 18px; margin-bottom: 6px; }
+.bi-store-summary { padding: 12px 0 8px; }
+/* 销售额下方另有一条占比图，给图留出 7px，表格行高跟随密度。 */
+.bi-store-summary tbody { --wb-cell-y: 3px; }
+.bi-store-summary .bi-panel-head { padding: 0 16px; margin-bottom: 8px; }
 .bi-expand {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 0 4px 6px;
+  min-height: 32px;
+  padding: 4px 0 4px 8px;
   background: none;
   border: 0;
-  color: var(--x-brand);
+  color: var(--lc-brand-text);
   cursor: pointer;
   font-size: var(--type-label);
   font-weight: 500;
 }
 .bi-expand:hover { text-decoration: underline; }
 .bi-store-scroll { overflow: auto; max-height: 254px; scrollbar-width: thin; }
-.bi-store-summary table { width: 100%; border-spacing: 0; border-collapse: separate; font-size: var(--type-label); }
+.bi-store-summary table { width: 100%; border-spacing: 0; border-collapse: separate; font-size: var(--type-label); line-height: 20px; font-variant-numeric: tabular-nums; }
 .bi-store-summary th, .bi-store-summary td { text-align: right; padding: 0 8px; white-space: nowrap; }
-.bi-store-summary th { position: sticky; top: 0; z-index: 1; height: 32px; background: var(--x-card); }
-.bi-store-summary td { height: 44px; border-bottom: 1px solid var(--x-line); }
-.bi-store-summary tbody:has(tr:nth-child(6)) td { height: 37px; }
+.bi-store-summary th { position: sticky; top: 0; z-index: 1; height: var(--wb-row); background: var(--x-wash); }
+.bi-store-summary td { height: var(--wb-row); border-bottom: 1px solid var(--x-line); }
 .bi-store-summary tr:last-child td { border-bottom: 0; }
-.bi-store-summary :is(th, td):first-child { width: 100%; max-width: 0; padding-left: 18px; text-align: left; }
-.bi-store-summary :is(th, td):last-child { padding-right: 18px; }
+.bi-store-summary :is(th, td):first-child { width: 100%; max-width: 0; padding-left: 16px; text-align: left; }
+.bi-store-summary :is(th, td):last-child { padding-right: 16px; }
 .bi-store-summary .bi-store-cell { gap: 7px; }
 .bi-store-summary .bi-store-name { overflow: hidden; text-overflow: ellipsis; }
 .bi-store-summary .dsx-flag { flex-shrink: 0; }
@@ -95,20 +97,58 @@ button.bi-overview-metric { cursor: pointer; }
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
-  margin: 4px 18px 10px;
+  margin: 4px 16px 8px;
   padding-top: 16px;
   border-top: 1px solid var(--x-line);
   font-size: var(--type-label);
   color: var(--x-ink-3);
 }
 .bi-store-extra dd { margin: 3px 0 0; color: var(--x-ink); font-size: var(--type-section); font-weight: 600; overflow-wrap: anywhere; }
-.bi-store-split { margin: 4px 18px 8px; border-top: 1px solid var(--x-line); }
+.bi-store-split { margin: 4px 16px 8px; border-top: 1px solid var(--x-line); }
 .bi-store-split h3 { margin: 12px 0 8px; font-size: var(--type-label); font-weight: 500; color: var(--x-ink-2); }
 .bi-store-split .dsx-share { padding: 0; }
+/* 分类色明度不同，给百分比独立底色。文字和内边距不参与店铺占比宽度计算。 */
+.bi-store-split .dsx-share-part {
+  container: store-share / inline-size;
+  padding: 0;
+  justify-content: center;
+}
+.bi-store-split .dsx-share-part b {
+  padding-inline: 4px;
+  border-radius: 3px;
+  line-height: 18px;
+  color: var(--lc-ink);
+  background: var(--lc-paper);
+}
+@container store-share (width < 36px) {
+  .bi-store-split .dsx-share-part b { padding-inline: 0; }
+}
 .bi-store-split .dsx-share-legend { font-size: var(--type-caption); gap: 4px 12px; }
 .bi-store-split .dsx-share-key { overflow-wrap: anywhere; min-width: 0; }
 .bi-store-split .dsx-share-key i { flex-shrink: 0; }
 .bi-store-split .dsx-share-key b { display: none; }
+/* 低窗口内，默认助手和额度会与商品榜金额处在同一高度。
+   只从两张榜单均分一段留白，保持趋势图和指标区原宽。拖动助手后自动释放。 */
+@media (height < 960px) {
+  @container workbench (width >= 960px) {
+    body:has(.fab-acc-host.is-default.below) .bi-page .dsx-grid.c2:has(.bi-movers) {
+      /* 浏览器可单独放大最小字号，按数字实际宽度给额度百分比留位。 */
+      --bi-dock-space: max(148px, 12 * var(--type-caption), 16.5ch);
+      grid-template-columns: minmax(0, 1fr) minmax(0, calc(50% + var(--bi-dock-space) / 2));
+      .dsx-card:last-child .bi-movers { padding-inline-end: var(--bi-dock-space); }
+    }
+  }
+}
+/* 展开店铺明细时，低窗口的默认挂件会压到退款率和环比。
+   店铺列只放名称和旗标，无需预留商品列的缩略图空间。 */
+@media (height < 880px) {
+  @container workbench (width >= 960px) {
+    body:has(.fab-acc-host.is-default.below) #bi-store-details {
+      margin-inline-end: max(162px, 18.5ch);
+      .bi-first { min-width: 158px; }
+    }
+  }
+}
 .bi-daily .trendc-tip { width: max-content; max-width: 100%; }
 @container bi-overview (width < 1240px) {
   .bi-overview-metric strong { font-size: var(--type-metric-compact); }
@@ -118,16 +158,7 @@ button.bi-overview-metric { cursor: pointer; }
   .bi-overview-metrics { gap: 8px; }
   .bi-overview-metric { padding: 11px 12px; }
 }
-@container bi-overview (min-width: 600px) and (max-width: 800px) {
+@container bi-overview (max-width: 800px) {
   .bi-overview-metric strong { font-size: var(--type-section); }
   .bi-overview-metric-top { font-size: var(--type-caption); }
-}
-@container bi-overview (max-width: 599px) {
-  .bi-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bi-overview-metric strong { font-size: var(--type-title); }
-  .bi-overview-metric-top { font-size: var(--type-caption); }
-  .bi-overview-metric .dsx-delta { padding-inline: 5px; }
-  .bi-daily { padding: 12px; }
-  .bi-store-summary :is(th, td):first-child { padding-left: 12px; }
-  .bi-store-summary :is(th, td):last-child { padding-right: 12px; }
 }

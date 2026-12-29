@@ -21,9 +21,9 @@ try {
   const read = (expression) => evaluate(send, expression);
   const click = (selector) => read(`document.querySelector('${selector}').click()`);
   await send("Page.enable");
-  const open = async (mode, width) => {
-    await send("Emulation.setDeviceMetricsOverride", { width, height: 768, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: ORIGIN + "/?r=/bi&sb=collapsed&bi=" + mode });
+  const open = async (mode, width, height = 768, sidebar = "collapsed") => {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: ORIGIN + "/?r=/bi&sb=" + sidebar + "&bi=" + mode });
     await waitFor(send, `(() => {
       const svg = document.querySelector(".bi-daily .lc-svg");
       return svg && Math.abs(svg.viewBox.baseVal.width - svg.clientWidth) < 1;
@@ -45,7 +45,49 @@ try {
     };
   })()`);
 
+  for (const height of [768, 800]) {
+    await open("usd", 1366, height, "expanded");
+    await waitFor(send, '!!document.querySelector(".fab-acc-host.is-default.below .fab-acc-item")', "默认助手与额度");
+    assert.ok(await read(`(() => {
+      const box = el => el.getBoundingClientRect();
+      const dock = [".ivyea-agent-fab", ".fab-acc-host"].map(s => box(document.querySelector(s)));
+      const amounts = [...document.querySelectorAll(".bi-mover-v")].map(box);
+      return amounts.length >= 4 && amounts.every(r => dock.every(d => r.right <= d.left ||
+        r.bottom <= d.top || r.top >= d.bottom)) && document.documentElement.scrollWidth <= innerWidth;
+    })()`), "1366×" + height + " 默认助手与额度不遮挡榜单金额");
+    await click(".bi-expand");
+    await waitFor(send, 'document.querySelectorAll("#bi-store-details tbody tr").length === 2', "展开店铺明细");
+    assert.ok(await read(`(() => {
+      const wrap = document.querySelector("#bi-store-details .dsx-table-wrap");
+      const dock = [".ivyea-agent-fab", ".fab-acc-host"].map(s => document.querySelector(s).getBoundingClientRect());
+      const cells = [...wrap.querySelectorAll("tr > :last-child")].map(el => el.getBoundingClientRect());
+      return wrap.scrollWidth <= wrap.clientWidth && cells.length === 3 && cells.every(r =>
+        dock.every(d => r.right <= d.left || r.bottom <= d.top || r.top >= d.bottom));
+    })()`), "1366×" + height + " 展开店铺明细后完整显示末列");
+    await click(".bi-expand");
+  }
   await open("neg", 1366);
+  assert.deepEqual(await read(`[".dsx-title", ".dsx-range", ".dsx-btn.primary", ".bi-store-summary td"].map(s => {
+    const el = document.querySelector(".bi-page " + s);
+    return [getComputedStyle(el).fontSize, el.offsetHeight];
+  })`), [["18px", 26], ["13px", 32], ["13px", 32], ["13px", 40]], "标题、筛选、同步与店铺行采用统一尺寸");
+  assert.ok(await read(`(() => {
+    const segments = [...document.querySelectorAll(".bi-store-split .dsx-share-part")];
+    const total = segments.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0);
+    const luminance = rgb => {
+      const [r, g, b] = rgb.match(/\\d+/g).map(Number).map(v => v / 255)
+        .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return r * 0.2126 + g * 0.7152 + b * 0.0722;
+    };
+    return segments.length === 2 && segments.every(el => {
+      const label = el.querySelector("b");
+      const css = getComputedStyle(label);
+      const a = luminance(css.backgroundColor), b = luminance(css.color);
+      return css.backgroundColor.startsWith("rgb(") && css.color.startsWith("rgb(") &&
+        (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5 &&
+        Math.round(el.getBoundingClientRect().width / total * 100) + "%" === label.innerText;
+    });
+  })()`), "店铺占比文字对比度达到 4.5，条宽与百分比相符");
   assert.deepEqual(await layout(), { columns: 4, beside: true, compact: true, visible: true });
   assert.equal(await read('document.querySelector(".bi-currency .dsx-picker").innerText.trim()'), "USD");
   assert.ok(await read(`(() => {
@@ -68,15 +110,8 @@ try {
   await click(".bi-expand");
   assert.ok(await read('!document.querySelector("#bi-store-details")'));
 
-  await open("cny", 320);
-  assert.deepEqual(await layout(), { columns: 2, beside: false, compact: true, visible: true });
+  await open("cny", 1280);
   assert.equal(await read('document.querySelector(".bi-currency .dsx-picker").innerText.trim()'), "CNY");
-  assert.ok(await read(`(() => {
-    const head = document.querySelector(".bi-page .dsx-head");
-    const fields = [...head.querySelectorAll(".dsx-picker")].map(el => el.getBoundingClientRect());
-    return fields.length === 3 && fields.every((r, i) => r.top === fields[0].top && r.right <= innerWidth &&
-      (!i || fields[i - 1].right <= r.left)) && head.querySelector(".dsx-head-actions").getBoundingClientRect().bottom <= fields[0].top;
-  })()`), "手机上同步按钮独立于筛选行，日期、店铺和币种均可见");
   assert.match(await read('document.querySelector(".bi-overview-metric strong").innerText'), /[¥￥]/);
   // 旧安装切到尚未入仓的币种时，不得把人民币样本加上美元符号。
   await click(".bi-currency .dsx-picker");
@@ -87,7 +122,7 @@ try {
   assert.ok(await read('!document.querySelector(".bi-overview")'));
   assert.match(await read('document.querySelector(".bi-page").innerText'), /等待自动同步/);
 
-  // 同一浏览器切换到统一账号，验证个人只读连接、手机宽度与本地偏好。
+  // 同一浏览器切换到统一账号，验证个人只读连接与本地偏好。
   const originalPrefs = await read('localStorage.getItem("seller-os.bi.v1")');
   await send("Page.navigate", { url: ORIGIN + "/?r=/bi&as=workspace&sb=collapsed" });
   await waitFor(send, 'document.querySelector(".bi-page")?.innerText.includes("请先配置本账号")', "新账号使用空仓");
@@ -103,7 +138,7 @@ try {
       fields[i].dispatchEvent(new Event("input", { bubbles: true }));
     }
     return fields[1].type === "password" && panel.scrollWidth <= panel.clientWidth + 1;
-  })()`), "窄屏凭据表单没有横向溢出");
+  })()`), "凭据表单没有横向溢出");
   await press("保存并核验");
   await waitFor(send, 'document.querySelector(".bi-connection")?.innerText.includes("已核验 2 家店铺")', "核验店铺");
   assert.equal(await read('document.querySelector(".bi-connection input[type=password]").value'), "");
@@ -121,7 +156,7 @@ try {
     const timer = window.setTimeout;
     window.setTimeout = (fn, ms, ...args) => timer(fn, ms === 20000 || ms === 5000 ? 450 : ms, ...args);
   ` });
-  await open("zero", 390);
+  await open("zero", 1440);
   assert.ok(await read('!!document.querySelector(".bi-daily .lc-zero-note") && !document.querySelector(".lc-ghost")'));
   const advance = (stage) => read(`history.replaceState(history.state, "", "?r=/bi&bi=progress&done=${stage}")`);
   const progress = 'document.querySelector(".bi-sync-progress")';

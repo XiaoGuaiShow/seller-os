@@ -46,8 +46,6 @@ function MainContent({
   ws,
   sendMessage,
   latestMessage,
-  isMobile,
-  onMenuClick,
   isLoading,
   onInputFocusChange,
   onSessionActive,
@@ -80,7 +78,6 @@ function MainContent({
     handleResizeStart,
   } = useEditorSidebar({
     selectedProject,
-    isMobile,
   });
 
   useEffect(() => {
@@ -108,11 +105,11 @@ function MainContent({
   });
 
   if (isLoading) {
-    return <MainContentStateView mode="loading" projects={projects} onOpenProject={onOpenProject} isMobile={isMobile} onMenuClick={onMenuClick} />;
+    return <MainContentStateView mode="loading" projects={projects} onOpenProject={onOpenProject} />;
   }
 
   if (!selectedProject) {
-    return <MainContentStateView mode="empty" projects={projects} onOpenProject={onOpenProject} isMobile={isMobile} onMenuClick={onMenuClick} />;
+    return <MainContentStateView mode="empty" projects={projects} onOpenProject={onOpenProject} />;
   }
 
   return (
@@ -123,8 +120,6 @@ function MainContent({
         selectedProject={selectedProject}
         selectedSession={selectedSession}
         shouldShowTasksTab={shouldShowTasksTab}
-        isMobile={isMobile}
-        onMenuClick={onMenuClick}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -180,7 +175,7 @@ function MainContent({
           {activeTab === 'git' && (
             <div className="h-full overflow-hidden">
               <Suspense fallback={null}>
-                <GitPanel selectedProject={selectedProject} isMobile={isMobile} onFileOpen={handleFileOpen} />
+                <GitPanel selectedProject={selectedProject} onFileOpen={handleFileOpen} />
               </Suspense>
             </div>
           )}
@@ -208,7 +203,6 @@ function MainContent({
 
         <EditorSidebar
           editingFile={editingFile}
-          isMobile={isMobile}
           editorExpanded={editorExpanded}
           editorWidth={editorWidth}
           hasManualWidth={hasManualWidth}

@@ -20,7 +20,6 @@ type SidebarSessionItemProps = {
   onStartEditingSession: (sessionId: string, initialName: string) => void;
   onCancelEditingSession: () => void;
   onSaveEditingSession: (projectName: string, sessionId: string, summary: string, provider: LLMProvider) => void;
-  onProjectSelect: (project: Project) => void;
   onSessionSelect: (session: SessionWithProvider, projectName: string) => void;
   onDeleteSession: (
     projectName: string,
@@ -72,7 +71,6 @@ export default function SidebarSessionItem({
   onStartEditingSession,
   onCancelEditingSession,
   onSaveEditingSession,
-  onProjectSelect,
   onSessionSelect,
   onDeleteSession,
   processingSessions,
@@ -106,13 +104,6 @@ export default function SidebarSessionItem({
     return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [isEditing, onCancelEditingSession]);
 
-  // Sessions are owned by a project identified by `projectId` (DB primary key)
-  // after the projectName → projectId migration.
-  const selectMobileSession = () => {
-    onProjectSelect(project);
-    onSessionSelect(session, project.projectId);
-  };
-
   const saveEditedSession = () => {
     onSaveEditingSession(project.projectId, session.id, editingSessionName, session.__provider);
   };
@@ -140,64 +131,12 @@ export default function SidebarSessionItem({
         </div>
       )}
 
-      <div className="md:hidden">
-        <div
-          className={cn(
-            'p-2 mx-3 my-0.5 rounded-md bg-card border active:scale-[0.98] transition-all duration-150 relative',
-            isSelected ? 'bg-primary/5 border-primary/20' : '',
-            !isSelected && isRunning
-              ? 'border-green-500/30 bg-green-50/5'
-              : 'border-border/30',
-          )}
-          onClick={selectMobileSession}
-        >
-          <div className="flex items-center gap-2">
-            <div
-              className={cn(
-                'w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0',
-                isSelected ? 'bg-primary/10' : 'bg-muted/50',
-              )}
-            >
-              <SessionProviderLogo provider={session.__provider} className="h-3 w-3" />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <div className="truncate text-xs font-medium text-foreground">{sessionView.sessionName}</div>
-                {compactSessionAge && (
-                  <span className="ml-auto flex-shrink-0 text-sm text-muted-foreground">{compactSessionAge}</span>
-                )}
-              </div>
-              <div className="mt-0.5 flex items-center">
-                {sessionView.messageCount > 0 && (
-                  <Badge variant="secondary" className="px-1 py-0 text-xs">
-                    {sessionView.messageCount}
-                  </Badge>
-                )}
-              </div>
-            </div>
-
-            {!sessionView.isCursorSession && (
-              <button
-                className="ml-1 flex h-5 w-5 items-center justify-center rounded-md bg-red-50 opacity-70 transition-transform active:scale-95"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  requestDeleteSession();
-                }}
-              >
-                <Trash2 className="h-2.5 w-2.5 text-red-600" />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="hidden md:block">
+      <div className="block">
         <Button
           variant="ghost"
           className={cn(
             'w-full justify-start p-2 h-auto font-normal text-left hover:bg-accent/50 transition-colors duration-200',
-            isSelected && 'bg-primary/10 text-primary hover:bg-primary/15',
+            isSelected && 'bg-accent text-accent-foreground hover:bg-accent',
           )}
           onClick={() => onSessionSelect(session, project.projectId)}
         >
@@ -206,9 +145,10 @@ export default function SidebarSessionItem({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <div
+                  title={sessionView.sessionName}
                   className={cn(
-                    'truncate text-xs font-medium',
-                    isSelected ? 'text-primary' : 'text-foreground',
+                    'truncate text-label font-medium',
+                    isSelected ? 'text-accent-foreground' : 'text-foreground',
                   )}
                 >
                   {sessionView.sessionName}
@@ -216,8 +156,8 @@ export default function SidebarSessionItem({
                 {compactSessionAge && (
                   <span
                     className={cn(
-                      'ml-auto flex-shrink-0 text-sm text-muted-foreground transition-opacity duration-200',
-                      isEditing ? 'opacity-0' : 'group-hover:opacity-0',
+                      'ml-auto flex-shrink-0 text-xs text-muted-foreground transition-opacity duration-200',
+                      isEditing ? 'opacity-0' : 'group-hover:opacity-0 group-focus-within:opacity-0',
                     )}
                   >
                     {compactSessionAge}
@@ -235,7 +175,7 @@ export default function SidebarSessionItem({
           ref={editingContainerRef}
           className={cn(
             'absolute right-2 top-1/2 flex -translate-y-1/2 transform items-center gap-1 transition-all duration-200',
-            isEditing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+            isEditing ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
           )}
         >
             {isEditing ? (

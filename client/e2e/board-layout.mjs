@@ -18,7 +18,7 @@ try {
   const read = (fn) => evaluate(send, "(" + fn.toString() + ")()");
   const resize = async (width) => {
     await send("Emulation.setDeviceMetricsOverride", {
-      width, height: width < 600 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 600,
+      width, height: 900, deviceScaleFactor: 1, mobile: false,
     });
     await delay(300);
   };
@@ -92,10 +92,6 @@ try {
   await read(() => document.querySelector(".sb-toggle").click());
   await resize(901);
   await checkAdsStats(3);
-  await resize(390);
-  await checkAdsStats(2);
-  assert.equal(await statSize(), "20px", "主题不能覆盖窄卡片字号");
-  assert.equal(await actionsPinned(), false, "窄表给数据列留出空间");
 
   await read(() => document.querySelector(".ads-currency .dsx-picker").click());
   await waitFor(send, '!!document.querySelector(".ads-currency .dsx-menu-item")', "显示汇总币种");
@@ -111,7 +107,7 @@ try {
   await waitFor(send, 'document.querySelector(".dsx-stat .dsx-metric-value")?.innerText === "£902.1"', "单店本币");
   assert.equal(await read(() => !!document.querySelector(".ads-currency")), false);
   await open("/store&tab=ads&adswarm=1", ".ads-row");
-  await checkAdsStats(2);
+  await checkAdsStats(3);
   await open("/store&tab=ads&adsync=ok&adswarm=1", ".ads-asof");
   const adsState = () => read(() => [
     document.querySelector(".ads-asof")?.textContent.split(" · ")[0],
@@ -163,20 +159,6 @@ try {
   await waitFor(send, '!!document.querySelector(".dsx-ftile.bad[aria-selected=true]") && document.querySelectorAll(".inv-summary").length === ' + out, "筛选断货");
   await read(() => document.querySelector(".dsx-ftile.bad").click());
   await waitFor(send, '!!document.querySelector(".dsx-ftile:first-child[aria-selected=true]") && document.querySelectorAll(".inv-summary").length === ' + initial, "再次点击恢复全部库存");
-  for (const w of [390, 360]) {
-    await resize(w);
-    const visible = await read(() => {
-      const row = document.querySelector(".inv-summary");
-      const wrap = row.closest(".inv-wrap");
-      return getComputedStyle(row).display === "grid" && wrap.scrollWidth <= wrap.clientWidth + 1 &&
-        [".inv-product", 'td[data-label="采购未交"]', 'td[data-label="FBA 在途"]', ".inv-state", ".inv-mark"].every(sel => {
-          const box = row.querySelector(sel).getBoundingClientRect();
-          return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
-        });
-    });
-    assert.ok(visible, w + "px 库存卡片应显示商品、采购未交、在途、状态和跟进");
-    await noOverflow();
-  }
   await waitFor(send, '!!document.querySelector(".inv-expanded .inv-hero")', "默认展开首行");
   assert.equal(await read(() => document.querySelectorAll(".inv-nodes button").length), 6);
   await read(() => document.querySelector(".inv-toggle").click());
@@ -216,9 +198,8 @@ try {
   });
   assert.ok(opaque, "表头与冻结列需要不透明底色");
 
-  await resize(320);
   await open("/bi", "button.bi-overview-metric");
-  for (const [width, cols] of [[320, 2], [390, 2], [670, 4]]) {
+  for (const [width, cols] of [[1280, 4], [1440, 4]]) {
     await resize(width);
     const metrics = await read(() => {
       const rail = document.querySelector(".bi-overview-metrics");
@@ -263,7 +244,7 @@ try {
     })()`, code + " 排序后新表保留焦点");
   }
   await read(() => localStorage.setItem("seller-os.sidebar.width", "420"));
-  for (const w of [1440, 901, 390]) {
+  for (const w of [1440, 901]) {
     await resize(w);
     if (w === 901) {
       await open("/bi&tab=detail&bi=many", ".bi-tbl tbody tr:nth-child(30)");
@@ -319,9 +300,7 @@ try {
   await checkSteps(2);
   await open("/listing&lst=full", ".lst-project-card");
   await read(() => document.querySelector(".lst-project-card").click());
-  await waitFor(send, "!!document.querySelector('.lsx-step')", "窄屏 Listing 步骤");
-  await checkSteps(2);
-  await resize(390);
+  await waitFor(send, "!!document.querySelector('.lsx-step')", "分屏窗口内的 Listing 步骤");
   await checkSteps(2);
 
   const checkHeader = async () => {
@@ -330,7 +309,6 @@ try {
       const frame = row.getBoundingClientRect();
       const issues = [];
       const fields = row.querySelectorAll(".dsx-head-main,.dsx-head-meta,.dsx-meta-item,.dsx-head-end");
-      // 手机上标题和筛选可能拆到不同的行，display:contents 本身没有矩形，直接测它的子项。
       for (const e of [...fields].flatMap(el => getComputedStyle(el).display === "contents" ? [...el.children] : [el])) {
         const r = e.getBoundingClientRect();
         if (!r.width || r.left < frame.left - 1 || r.right > frame.right + 1 ||
@@ -358,21 +336,15 @@ try {
       const tabs = box(".dsx-tabs"), title = box(".dsx-head-main");
       const end = document.querySelector(".dsx-head-end");
       const active = getComputedStyle(document.querySelector(".dsx-head .dsx-tab.on"));
-      return box(".dsx-head-row").height === 56 && tabs.left >= title.right && tabs.left - title.right <= 24 &&
+      return box(".dsx-head-row").height === 52 && tabs.left >= title.right && tabs.left - title.right <= 24 &&
         (!end || tabs.right <= end.getBoundingClientRect().left) &&
         parseFloat(active.borderBottomWidth) > 0 && active.borderBottomColor !== "rgba(0, 0, 0, 0)";
     }), route + " 宽屏标题紧邻页签、选中项有底线、操作区无重叠");
-    await resize(320);
-    await checkHeader();
-    assert.ok(await read(() => {
-      const tabs = document.querySelector(".dsx-head .dsx-tabs").getBoundingClientRect();
-      return tabs.top >= document.querySelector(".dsx-head .dsx-title").getBoundingClientRect().bottom;
-    }), route + " 手机页签独占一行");
   }
   await resize(1440);
   await open("/brain&tab=governance", ".kgx-views");
   await checkHeader();
-  assert.equal(await read(() => document.querySelector(".dsx-head-row").offsetHeight), 56, "宽屏保留单行页头");
+  assert.equal(await read(() => document.querySelector(".dsx-head-row").offsetHeight), 52, "宽屏保留单行页头");
   await resize(1024);
   await checkHeader();
   await open("/bi", "button.bi-overview-metric");
@@ -383,13 +355,10 @@ try {
   await read(() => localStorage.setItem("seller-os.sidebar.width", "420"));
   await open("/bi&tab=detail&bi=many", ".bi-tbl tbody tr:nth-child(30)");
   await checkHeader();
-  await resize(320);
-  await checkHeader();
-  // 短标签在 320px 已经能全部放下。模拟加大字号，强制出现横滑，再检查重排后的位置。
-  await read(() => document.querySelector(".dsx-tabs").style.setProperty("--type-body", "20px"));
+  // 放大标签字号，检验日期面板关闭后选中项仍可见。
+  await read(() => document.querySelector(".dsx-tabs").style.setProperty("--type-label", "20px"));
   await delay(250);
   const scrollBefore = await read(() => document.querySelector(".dsx-tabs").scrollLeft);
-  assert.ok(scrollBefore > 0, "窄屏已横滑到选中标签");
   await read(() => document.querySelector(".dsx-range").click());
   await waitFor(send, '!!document.querySelector(".dsx-range-pop")', "日期面板打开");
   await read(() => document.querySelector(".dsx-range").click());
@@ -417,7 +386,7 @@ try {
     const label = document.querySelector(".dsx-multi .dsx-picker-label");
     return label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1 &&
       label.getBoundingClientRect().bottom <= label.parentElement.getBoundingClientRect().bottom;
-  }), "窄屏下示例账号、站点和编号不能丢失");
+  }), "示例账号、站点和编号不能丢失");
 
   await resize(901);
   await open("/dashboard&tab=market", ".cw-search");
@@ -432,16 +401,8 @@ try {
   await open("/tools", ".tlx-grid");
   await noOverflow();
 
-  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
-  await resize(320);
-  await open("/tools", ".tlx-grid");
-  await noOverflow();
   await open("/asin/B0DEMO0001&marketplace=US", ".adx-actions-row");
   await noOverflow();
-  assert.ok(await read(() => {
-    const copy = document.querySelector(".adx-meta .dsx-code-copy");
-    return getComputedStyle(copy).opacity === "1" && copy.offsetWidth >= 24 && copy.offsetHeight >= 24;
-  }), "触屏能直接看到复制按钮");
   await open("/store&tab=inventory", ".inv-board .inv-summary");
   await noOverflow();
   assert.ok(await read(() => {

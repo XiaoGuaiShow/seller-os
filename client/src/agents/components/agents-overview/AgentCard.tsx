@@ -38,12 +38,12 @@ export function AgentFix({ agent, onChanged }: { agent: AgentStatus; onChanged: 
   return (
     <div className="space-y-2">
       {agent.fix === 'install' && (
-        <Button size="sm" variant="outline" className="h-8" disabled={state === 'run'} onClick={install}>
+        <Button variant="outline" disabled={state === 'run'} onClick={install}>
           {state === 'run' ? '安装中…' : state === 'bad' ? '重试安装' : '安装'}
         </Button>
       )}
-      {agent.fix === 'login' && <Button size="sm" variant="outline" className="h-8" onClick={() => setLogin(true)}>{agent.id === 'hermes' ? '选模型' : '登录'}</Button>}
-      {agent.fix === 'settings' && <Button size="sm" variant="outline" className="h-8" onClick={() => goOps(agent.fix_link)}>去配置</Button>}
+      {agent.fix === 'login' && <Button variant="outline" onClick={() => setLogin(true)}>{agent.id === 'hermes' ? '选模型' : '登录'}</Button>}
+      {agent.fix === 'settings' && <Button variant="outline" onClick={() => goOps(agent.fix_link)}>去配置</Button>}
       {log.length > 0 && (
         <pre ref={logRef} className="max-h-32 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 text-left text-xs text-muted-foreground">{log.join('\n')}</pre>
       )}
@@ -76,10 +76,10 @@ export default function AgentCard({ agent, selected, onPick, onChanged }: {
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{agent.name}</span>
         <StatusDot agent={agent} />
       </span>
-      <span className="mt-2 block text-xs leading-relaxed text-muted-foreground">{agent.ready ? agentFacts(agent) || agent.desc : agent.problem}</span>
+      <span className="mt-2 block max-w-full break-words text-xs leading-relaxed text-muted-foreground">{agent.ready ? agentFacts(agent) || agent.desc : agent.problem}</span>
     </>
   );
-  const cls = cn('flex h-full w-full flex-col justify-start rounded-xl border bg-card p-3.5 text-left transition-colors', selected ? 'border-primary ring-1 ring-primary' : 'border-border');
+  const cls = cn('flex h-full w-full flex-col justify-start rounded-lg border bg-card p-panel text-left transition-colors', selected ? 'border-primary ring-1 ring-primary' : 'border-border');
   if (agent.ready && onPick) {
     return <button type="button" aria-pressed={!!selected} onClick={onPick} className={cn(cls, 'hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary')}>{body}</button>;
   }

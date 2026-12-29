@@ -1,14 +1,5 @@
 /**
- * 待审批 —— 手机上就能点同意/拒绝的那一页。
- *
- * 这一页是这个产品对 WorkBuddy「IM 远程下指令」的回答，而且是更安全的版本：
- * **只审批、不下达**。人不在电脑前时，能做的仅仅是对已经排到面前的操作说同意或
- * 拒绝，没法从手机上凭空发起一个新指令 —— 少了一整类"手滑把生产改了"的可能。
- *
- * 为什么要单独一页
- * ----------------
- * 审批此前只能按会话查：要处理一条，得先知道它在哪个会话、点进去、再在长长的
- * 对话里找到那张卡片。在电脑前还能忍，在手机上等于做不到。
+ * 待审批集中展示跨会话的操作请求，只能对现有请求作出决定。
  *
  * 决定走的是**和桌面端完全同一个接口**（`ivyeaChatPermission`）——那条路上有
  * 归属校验、有"另一个页签已经点过"的 409、有"agent 确认收下才留痕"。
@@ -90,7 +81,7 @@ export default function Approvals() {
       {items !== null && list.length === 0 && drafts.length === 0 && (
         <Card>
           <EmptyState icon="approval" title="没有等你确认的操作"
-            desc="Agent 要改投放、写文件或跑命令时，会先停在这里等你点头。手机上也能处理。" />
+            desc="Agent 要改投放、写文件或跑命令时，会先停在这里等你点头。" />
         </Card>
       )}
 
@@ -132,8 +123,7 @@ export default function Approvals() {
                 </div>
               ) : (
                 <div className="apx-actions">
-                  {/* 拒绝放左边、同意放右边，且同意不是默认焦点 —— 这一页是在
-                      手机上单手操作的，误触的代价是放行一个本该被拦的操作。 */}
+                  {/* 拒绝放左边、同意放右边，同意不是默认焦点。 */}
                   <Button disabled={!!busy} onClick={() => decide(a, "deny")}>拒绝</Button>
                   <Button kind="primary" disabled={!!busy} onClick={() => decide(a, "approve")}>
                     {busy === a.request_id ? "提交中…" : "同意"}

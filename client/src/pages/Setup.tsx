@@ -18,7 +18,10 @@
  *
  * On completion calls POST /api/setup/complete, then navigates to /.
  */
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useLayoutEffect, useRef, useState } from "react";
+import { useWorkbenchDensity } from "../hooks/useWorkbenchDensity";
+import Icon from "../components/Icon";
+import "../styles/setup-wizard.css";
 import { lazyRetry } from "../lib/lazyRetry";
 import { useNavigate } from "react-router-dom";
 import { completeSetup, installAgentStreamUrl, type SetupChecks } from "../api/setup";
@@ -27,72 +30,11 @@ import { BRAND } from "../lib/brand";
 import { ivyeaKnowledgeSearch } from "../api/ivyeaKnowledge";
 import { errText } from "../lib/errText";
 
-// ---------------------------------------------------------------------------
-// Tiny style helpers (inline, no extra CSS file needed)
-// ---------------------------------------------------------------------------
-
 const S = {
-  page: {
-    minHeight: "100%",
-    background: "var(--bg)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "24px 16px",
-  } as React.CSSProperties,
-  card: {
-    width: "100%",
-    maxWidth: 540,
-    background: "var(--bg1)",
-    border: "1px solid var(--b)",
-    borderRadius: 8,
-    padding: "32px 28px",
-  } as React.CSSProperties,
-  stepHeader: {
-    fontSize: "var(--type-caption)",
-    letterSpacing: ".12em",
-    color: "var(--t3)",
-    textTransform: "uppercase" as const,
-    marginBottom: 20,
-  },
   title: { fontSize: "var(--type-title)", fontWeight: 600, color: "var(--t)", marginBottom: 6 },
   sub: { fontSize: "var(--type-body)", color: "var(--t2)", lineHeight: 1.6, marginBottom: 24 },
   label: { fontSize: "var(--type-body)", color: "var(--t2)", marginBottom: 5, display: "block" },
-  input: {
-    width: "100%",
-    background: "var(--bg2)",
-    border: "1px solid var(--b)",
-    borderRadius: 4,
-    padding: "7px 10px",
-    color: "var(--t)",
-    fontSize: "var(--type-body)",
-    fontFamily: "var(--font)",
-    boxSizing: "border-box" as const,
-    outline: "none",
-  } as React.CSSProperties,
   hint: { fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 4, lineHeight: 1.5 },
-  row: { display: "flex", gap: 10, marginTop: 20, justifyContent: "flex-end" },
-  btnPrimary: {
-    padding: "7px 20px",
-    background: "var(--acc)",
-    color: "var(--on-acc, #fff)",
-    border: "none",
-    borderRadius: 4,
-    cursor: "pointer",
-    fontSize: "var(--type-body)",
-    fontFamily: "var(--font)",
-    fontWeight: 600,
-  } as React.CSSProperties,
-  btnSecondary: {
-    padding: "7px 16px",
-    background: "transparent",
-    color: "var(--t2)",
-    border: "1px solid var(--b)",
-    borderRadius: 4,
-    cursor: "pointer",
-    fontSize: "var(--type-body)",
-    fontFamily: "var(--font)",
-  } as React.CSSProperties,
   pill: (ok: boolean) => ({
     display: "inline-flex",
     alignItems: "center",
@@ -118,36 +60,22 @@ const S = {
     whiteSpace: "pre-wrap" as const,
     wordBreak: "break-all" as const,
   } as React.CSSProperties,
-  stepDots: {
-    display: "flex",
-    gap: 6,
-    marginBottom: 28,
-    justifyContent: "center",
-  } as React.CSSProperties,
 };
 
-function StepDots({ current, total }: { current: number; total: number }) {
+const setupSteps = ["欢迎", "检测服务", "连接", "图片生成", "试用", "完成"];
+
+function SetupProgress({ current }: { current: number }) {
   return (
-    <div style={S.stepDots}>
-      {Array.from({ length: total }).map((_, i) => (
-        <div
-          key={i}
-          style={{
-            width: i === current ? 18 : 6,
-            height: 6,
-            borderRadius: 3,
-            background: i === current ? "var(--acc)" : i < current ? "var(--x-good-line)" : "var(--b2)",
-            transition: "all .2s",
-          }}
-        />
+    <ol className="setup-wizard__steps" aria-label="设置进度">
+      {setupSteps.map((label, index) => (
+        <li key={label} aria-current={index === current ? "step" : undefined}>
+          <span>{index + 1}</span>
+          {label}
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Agent row component
-// ---------------------------------------------------------------------------
 
 type InstallState = "idle" | "installing" | "done" | "error";
 
@@ -216,12 +144,12 @@ function AgentRow({
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <span style={{ flex: 1, fontSize: "var(--type-body)", color: "var(--t)" }}>{label}</span>
-        <span style={S.pill(isOk)}>
-          {isOk ? "✓ 已就绪" : state === "installing" ? "⏳ 安装中…" : state === "error" ? "✗ 失败" : managed ? "未检测到本机服务" : "✗ 未安装"}
+        <span style={S.pill(isOk)} role="status">
+          {isOk ? "已就绪" : state === "installing" ? "安装中…" : state === "error" ? "安装失败" : managed ? "未检测到本机服务" : "未安装"}
         </span>
         {!managed && !isOk && state === "idle" && (
           <button
-            style={{ ...S.btnPrimary, padding: "4px 12px", fontSize: "var(--type-body)" }}
+            className="setup-wizard__button setup-wizard__button--primary"
             onClick={startInstall}
           >
             安装/修复
@@ -229,7 +157,7 @@ function AgentRow({
         )}
         {!isOk && state === "error" && (
           <button
-            style={{ ...S.btnSecondary, padding: "4px 10px", fontSize: "var(--type-body)" }}
+            className="setup-wizard__button"
             onClick={startInstall}
           >
             重试
@@ -240,7 +168,7 @@ function AgentRow({
       {/* Legacy installers are optional; failures do not block setup. */}
       {!isOk && name === "hermes" && (
         <div style={S.hint}>
-          将在线安装可选组件；如网络较慢或失败，可先跳过，稍后在系统配置或脚本中重试。
+          将在线安装可选组件。若网络较慢或安装失败，可先跳过，稍后在系统配置或脚本中重试。
         </div>
       )}
 
@@ -264,43 +192,27 @@ function AgentRow({
 function StepWelcome({ onNext }: { onNext: () => void }) {
   return (
     <>
-      <div style={S.title}>欢迎使用 SellerOS</div>
-      <div style={S.sub}>
-        SellerOS 是一个 AI 驱动的自托管电商运营平台，集成了 AI Agent、市场调研、广告审计、
-        Listing 生成、知识库等功能。<br /><br />
-        这个向导将帮你完成初始配置，只需 2 分钟。
-      </div>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 8,
-          marginBottom: 24,
-        }}
-      >
+      <h1 className="setup-wizard__title">欢迎使用 SellerOS</h1>
+      <p style={S.sub}>
+        先检测本机服务，再连接需要的数据源和模型。暂时跳过的项目可以在系统配置中补充。
+      </p>
+      <ul className="setup-wizard__tools">
         {([
-          [<img key="agent" src={BRAND.logo} width={20} height={20} alt="" />, BRAND.agentName, "对话、知识库和本地检索"],
-          ["🔍", "市场调研", "Sorftime 数据 + AI 分析"],
-          ["🖼", "Listing 生成", "图片 + 文案一体化"],
-          ["🧠", "知识库", "上传文档 + 本地检索"],
-        ] as const).map(([icon, name, desc]) => (
-          <div
-            key={name}
-            style={{
-              padding: "10px 12px",
-              background: "var(--bg2)",
-              border: "1px solid var(--b)",
-              borderRadius: 6,
-            }}
-          >
-            <div style={{ fontSize: "var(--type-title)", marginBottom: 4 }}>{icon}</div>
-            <div style={{ fontSize: "var(--type-body)", color: "var(--t)", fontWeight: 500 }}>{name}</div>
-            <div style={{ fontSize: "var(--type-label)", color: "var(--t3)", marginTop: 2 }}>{desc}</div>
-          </div>
+          ["agent", BRAND.agentName, "对话、知识库和本地检索"],
+          ["search", "市场调研", "Sorftime 数据与分析"],
+          ["imagegen", "Listing 生成", "生成商品图片和文案"],
+          ["brain", "知识库", "上传文档并检索内容"],
+        ] as const).map(([icon, name, description]) => (
+          <li key={name}>
+            <span aria-hidden="true">
+              {icon === "agent" ? <img src={BRAND.logo} width={20} height={20} alt="" /> : <Icon name={icon} size={19} />}
+            </span>
+            <div><strong>{name}</strong><p>{description}</p></div>
+          </li>
         ))}
-      </div>
-      <div style={S.row}>
-        <button style={S.btnPrimary} onClick={onNext}>
+      </ul>
+      <div className="setup-wizard__actions">
+        <button className="setup-wizard__button setup-wizard__button--primary" onClick={onNext}>
           开始配置 →
         </button>
       </div>
@@ -355,14 +267,14 @@ function StepAgents({
         />
       ))}
       <div style={{ ...S.hint, marginTop: 4 }}>
-        旧版 Hermes / GBrain / Ollama 链路保留为兼容组件；新部署无需额外配置。
+        旧版 Hermes / GBrain / Ollama 链路保留为兼容组件。新部署无需额外配置。
         需要云模型时，下一步连上「AI 模型」即可。
       </div>
-      <div style={S.row}>
-        <button style={S.btnSecondary} onClick={onNext}>
+      <div className="setup-wizard__actions">
+        <button className="setup-wizard__button" onClick={onNext}>
           跳过
         </button>
-        <button style={S.btnPrimary} onClick={onNext}>
+        <button className="setup-wizard__button setup-wizard__button--primary" onClick={onNext}>
           下一步 →
         </button>
       </div>
@@ -390,8 +302,8 @@ function StepConnect({ onNext }: { onNext: () => void }) {
       <Suspense fallback={<div style={S.sub}>加载中…</div>}>
         <SetupConnect />
       </Suspense>
-      <div style={S.row}>
-        <button style={S.btnPrimary} onClick={onNext}>
+      <div className="setup-wizard__actions">
+        <button className="setup-wizard__button setup-wizard__button--primary" onClick={onNext}>
           下一步 →
         </button>
       </div>
@@ -444,9 +356,10 @@ function StepApiKeys({
         ["image_model", "模型名称", "gpt-image-2", "照平台文档填它的生图模型名。", "text"],
       ] as const).map(([k, label, ph, hint, type]) => (
         <div key={k} style={{ marginBottom: 14 }}>
-          <label style={S.label}>{label}</label>
+          <label style={S.label} htmlFor={k}>{label}</label>
           <input
-            style={S.input}
+            id={k}
+            className="setup-wizard__input"
             type={type}
             value={img[k]}
             onChange={(e) => setImg((x) => ({ ...x, [k]: e.target.value }))}
@@ -473,11 +386,11 @@ function StepApiKeys({
         </div>
       )}
 
-      <div style={S.row}>
-        <button style={S.btnSecondary} onClick={onNext}>
+      <div className="setup-wizard__actions">
+        <button className="setup-wizard__button" onClick={onNext}>
           跳过
         </button>
-        <button style={S.btnPrimary} onClick={save} disabled={saving}>
+        <button className="setup-wizard__button setup-wizard__button--primary" onClick={save} disabled={saving}>
           {saving ? "保存中…" : "保存并继续 →"}
         </button>
       </div>
@@ -522,7 +435,7 @@ function StepTryIt({ onNext }: { onNext: () => void }) {
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "14px 0" }}>
         {DEMO_QUERIES.map((d) => (
-          <button key={d} style={{ ...S.btnSecondary, fontSize: "var(--type-body)", padding: "5px 10px" }}
+          <button key={d} className="setup-wizard__button"
                   disabled={busy} onClick={() => run(d)}>
             {d}
           </button>
@@ -564,8 +477,8 @@ function StepTryIt({ onNext }: { onNext: () => void }) {
         </>
       )}
 
-      <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <button style={S.btnPrimary} onClick={onNext}>
+      <div className="setup-wizard__actions">
+        <button className="setup-wizard__button setup-wizard__button--primary" onClick={onNext}>
           {rows ? "下一步 →" : "跳过 →"}
         </button>
       </div>
@@ -574,7 +487,7 @@ function StepTryIt({ onNext }: { onNext: () => void }) {
 }
 
 // ---------------------------------------------------------------------------
-// Step 3 — Done
+// Step 5 — Done
 // ---------------------------------------------------------------------------
 
 function StepDone({ onFinish }: { onFinish: () => void }) {
@@ -583,24 +496,24 @@ function StepDone({ onFinish }: { onFinish: () => void }) {
       <div
         style={{
           textAlign: "center",
-          padding: "20px 0",
+          paddingTop: 4,
         }}
       >
-        <div style={{ fontSize: 40, marginBottom: 16 }}>✓</div>
+        <div className="setup-wizard__done"><Icon name="circle-check" size={36} /></div>
         <div style={{ ...S.title, textAlign: "center" }}>配置完成</div>
         <div style={{ ...S.sub, textAlign: "center" }}>
-          SellerOS 已就绪。随时可以在「系统配置」页修改或补充任何设置。
+          可在「系统配置」中查看连接状态，补充跳过的设置。
         </div>
         <div
           style={{
             display: "grid",
             gridTemplateColumns: "1fr 1fr 1fr",
             gap: 8,
-            margin: "20px 0",
+            marginTop: 20,
           }}
         >
           {[
-            ["工作台", "在 /agents 管理 Agent 会话"],
+            ["外部智能体", "查看和管理智能体会话"],
             ["系统配置", "随时补充密钥和集成路径"],
             ["市场调研", "开始你的第一次 ASIN 分析"],
           ].map(([name, desc]) => (
@@ -619,7 +532,9 @@ function StepDone({ onFinish }: { onFinish: () => void }) {
             </div>
           ))}
         </div>
-        <button style={S.btnPrimary} onClick={onFinish}>
+      </div>
+      <div className="setup-wizard__actions">
+        <button className="setup-wizard__button setup-wizard__button--primary" onClick={onFinish}>
           进入工作台 →
         </button>
       </div>
@@ -634,7 +549,12 @@ function StepDone({ onFinish }: { onFinish: () => void }) {
 export default function Setup({ checks }: { checks: SetupChecks }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const TOTAL = 6;
+  const TOTAL = setupSteps.length;
+  const panel = useRef<HTMLElement>(null);
+  useWorkbenchDensity();
+  useLayoutEffect(() => {
+    if (step > 0) panel.current?.focus({ preventScroll: true });
+  }, [step]);
 
   const next = () => setStep((s) => Math.min(s + 1, TOTAL - 1));
 
@@ -647,24 +567,25 @@ export default function Setup({ checks }: { checks: SetupChecks }) {
     navigate("/", { replace: true });
   };
 
-  const STEP_LABELS = ["欢迎", "Agent", "连接", "图片生成", "试跑", "完成"];
-
   return (
-    <div style={S.page}>
-      {/* 连接那一步放的是卡片网格，540 宽挤成一列太长，放宽一些 */}
-      <div style={step === 2 ? { ...S.card, maxWidth: 760 } : S.card}>
-        <div style={S.stepHeader}>
-          设置向导 — {STEP_LABELS[step]} ({step + 1} / {TOTAL})
-        </div>
-        <StepDots current={step} total={TOTAL} />
-
-        {step === 0 && <StepWelcome onNext={next} />}
-        {step === 1 && <StepAgents checks={checks} onNext={next} />}
-        {step === 2 && <StepConnect onNext={next} />}
-        {step === 3 && <StepApiKeys checks={checks} onNext={next} />}
-        {step === 4 && <StepTryIt onNext={next} />}
-        {step === 5 && <StepDone onFinish={finish} />}
+    <main className="setup-wizard">
+      <div className="setup-wizard__card">
+        <header className="setup-wizard__header">
+          <img src={BRAND.logo} width={24} height={24} alt="" />
+          <strong>SellerOS</strong>
+          <span>设置向导</span>
+          <span role="status">第 {step + 1} 步，共 {TOTAL} 步</span>
+        </header>
+        <SetupProgress current={step} />
+        <section key={step} ref={panel} tabIndex={-1} className="setup-wizard__panel" aria-label={setupSteps[step]}>
+          {step === 0 && <StepWelcome onNext={next} />}
+          {step === 1 && <StepAgents checks={checks} onNext={next} />}
+          {step === 2 && <StepConnect onNext={next} />}
+          {step === 3 && <StepApiKeys checks={checks} onNext={next} />}
+          {step === 4 && <StepTryIt onNext={next} />}
+          {step === 5 && <StepDone onFinish={finish} />}
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

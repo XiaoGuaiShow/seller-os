@@ -57,11 +57,16 @@
 :root .content:not(.content-fullpage) {
   background: var(--ds-page) !important;
   /* 上 / 左右内边距写成变量：吸顶页头（ds-craft §2）要用负外边距吃掉它们，两处必须同值 */
-  --cpt: 28px; --cpx: 16px;
-  padding: var(--cpt) var(--cpx) 56px !important;
+  --cpt: 16px; --cpx: 16px;
+  padding: var(--cpt) var(--cpx) var(--wb-end-space, 56px) !important;
+  scroll-padding-block: var(--wb-toolbar) var(--wb-end-space, 56px);
   --r: var(--ds-r-card);
   font-size: var(--type-body);
   color: var(--ds-ink);
+}
+/* 默认悬浮助手与额度占用右下角。长表格和表单的末行要能滚到它们上方。 */
+body:has(.fab-acc-host.is-default.below) .content:not(.content-fullpage) {
+  --wb-end-space: calc(80px + var(--fab-reserve, 0px));
 }
 :root .content :is(*) { font-variant-numeric: tabular-nums; }
 
@@ -187,17 +192,17 @@
   color: var(--ds-ink-3) !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
-  padding: 10px 12px !important;
+  padding: var(--wb-cell-y) 12px !important;
   border-bottom: 1px solid var(--ds-line) !important;
   background: transparent !important;
   white-space: nowrap;
 }
 :root .content :is(.tbl, .ov-table, .cp-table, .lx-table) td {
-  font-size: var(--type-body) !important;
+  font-size: var(--type-label) !important;
   color: var(--ds-ink) !important;
-  padding: 11px 12px !important;
+  padding: var(--wb-cell-y) 12px !important;
   border-bottom: 1px solid var(--ds-line) !important;
-  height: 44px;
+  height: var(--wb-row);
 }
 :root .content :is(.tbl, .ov-table, .cp-table, .lx-table) tr:hover td { background: var(--ds-hover) !important; }
 :root .content :is(.ov-table, .bi-table) td.ov-neg, :root .content .ov-neg { color: var(--ds-bad) !important; }
@@ -423,18 +428,6 @@
 .ds-muted { font-size: var(--type-label); color: var(--ds-ink-3); }
 .ds-empty { padding: 36px 20px; text-align: center; color: var(--ds-ink-3); font-size: var(--type-body); }
 
-/* ── 15. 窄屏 ──────────────────────────────────────────────────────────────── */
-@media (max-width: 900px) {
-  .ds-grid.c3, .ds-grid.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
-  :root .content:not(.content-fullpage) { --cpt: 16px; padding: var(--cpt) var(--cpx) 40px !important; }
-  .ds-grid.c2, .ds-grid.c3, .ds-grid.c4 { grid-template-columns: 1fr; }
-  :root .content :is(.ptitle, .home-title, .market-title, .listing-page-title, .bi-title, .ib-title) { font-size: var(--type-title) !important; }
-  :root .content :is(.bi-kpi-v, .ov-kpi-v, .cp-kpi-v, .kg-metric-value, .pulse-summary-val) { font-size: var(--type-metric-compact) !important; }
-  :root .content .home-tabs { gap: 18px !important; overflow-x: auto; flex-wrap: nowrap !important; }
-}
-
 /* ── 16. 区块 = 卡片（标题在卡片顶部）────────────────────────────────────────
    各板块自己起名的「区块」容器统一成卡片。卡片之间 16px；区块标题 16/600 在卡片内顶部。 */
 :root .content :is(.bi-section, .ad-section, .cat-block, .cp-section, .ib-list-card, .ds-block, .ib-list) {
@@ -495,7 +488,6 @@
 .trendc-tip-val { color: var(--ds-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .trend-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .trend-pair-title { font-size: var(--type-label); color: var(--ds-ink-2); font-weight: 500; margin-bottom: 6px; }
-@media (max-width: 760px) { .trend-pair { grid-template-columns: 1fr; } }
 /* KPI 组和区块卡片放在可滚动的纵向弹性容器里（.cp-page / .pulse-page）时不能被压缩：
    overflow:hidden 会让弹性子项的最小高度变成 0，整组 KPI 被挤成 2px 高。 */
 :root .content :is(.bi-kpis, .ov-kpis, .cp-kpis, .kg-metrics, .pulse-summary,

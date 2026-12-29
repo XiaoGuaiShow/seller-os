@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { LLMProvider } from '../../../../types/app';
 import type { ProviderAuthStatusMap } from '../../../provider-auth/types';
 
@@ -50,12 +51,13 @@ export default function AgentConnectionsStep({
   providerStatuses,
   onOpenProviderLogin,
 }: AgentConnectionsStepProps) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       <div className="mb-6 text-center">
-        <h2 className="mb-2 text-2xl font-bold text-foreground">Connect Your AI Agents</h2>
+        <h2 className="mb-2 text-xl font-semibold text-foreground">{t('onboarding.agentsTitle', 'Connect Your AI Agents')}</h2>
         <p className="text-muted-foreground">
-          Login to one or more AI coding assistants. All are optional.
+          {t('onboarding.agentsHint', 'Login to one or more AI coding assistants. All are optional.')}
         </p>
       </div>
 
@@ -75,7 +77,7 @@ export default function AgentConnectionsStep({
       </div>
 
       <div className="pt-2 text-center text-sm text-muted-foreground">
-        <p>You can configure these later in Settings.</p>
+        <p>{t('onboarding.later', 'You can configure these later in Settings.')}</p>
       </div>
     </div>
   );

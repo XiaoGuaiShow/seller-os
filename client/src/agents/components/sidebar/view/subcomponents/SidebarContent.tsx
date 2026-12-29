@@ -108,8 +108,6 @@ function formatCompactArchivedAge(dateString: string | null): string {
 }
 
 type SidebarContentProps = {
-  isPWA: boolean;
-  isMobile: boolean;
   isLoading: boolean;
   projects: Project[];
   archivedProjects: ArchivedProjectListItem[];
@@ -141,8 +139,6 @@ type SidebarContentProps = {
 };
 
 export default function SidebarContent({
-  isPWA,
-  isMobile,
   isLoading,
   projects,
   archivedProjects,
@@ -175,13 +171,8 @@ export default function SidebarContent({
   const groupedArchivedSessions = groupArchivedSessionsByProject(archivedSessions);
 
   return (
-    <div
-      className="flex h-full flex-col bg-background/80 backdrop-blur-sm md:w-72 md:select-none"
-      style={{}}
-    >
+    <div className="flex h-full w-[clamp(240px,22vw,272px)] select-none flex-col bg-card">
       <SidebarHeader
-        isPWA={isPWA}
-        isMobile={isMobile}
         isLoading={isLoading}
         projectsCount={projects.length}
         archivedSessionsCount={archivedSessionsCount}
@@ -502,7 +493,6 @@ export default function SidebarContent({
         )}
       </ScrollArea>
 
-      <div aria-hidden="true" className="flex-shrink-0" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0)' }} />
     </div>
   );
 }

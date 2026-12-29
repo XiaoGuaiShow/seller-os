@@ -69,6 +69,23 @@ async function run() {
     await writeFile(path.join(process.env.SHOT_DIR || os.tmpdir(), "external-session.png"),
                     Buffer.from(shot.data, "base64"));
 
+    const point = await evaluate(send, `(() => {
+      const row = document.querySelector(".sb-sess .src-agent").closest(".sb-sess");
+      const r = row.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point, pointerType: "mouse" });
+    await waitFor(send, `(() => {
+      const source = document.querySelector(".sb-sess .src-agent");
+      const row = source.closest(".sb-sess");
+      const del = row.querySelector(".sb-sess-del");
+      const r = del.getBoundingClientRect();
+      return del.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+        && r.left >= source.getBoundingClientRect().right
+        && getComputedStyle(row.querySelector(".sb-sess-time")).visibility === "hidden";
+    })()`, "悬停时删除操作可点击且不挡住来源");
+    assert.equal(await evaluate(send, `document.querySelector(".sb-sess .src-agent").closest(".sb-sess")
+      .querySelector(".sb-sess-title").getBoundingClientRect().width`), tag.titleW, "悬停前后标题宽度一致");
     assert.deepEqual(errors, [], "页面不能抛异常");
     process.stdout.write("external session checks passed\n");
   } finally {

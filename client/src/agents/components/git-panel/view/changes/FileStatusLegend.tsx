@@ -2,10 +2,6 @@ import { ChevronDown, ChevronRight, Info } from 'lucide-react';
 import { useState } from 'react';
 import { getStatusBadgeClass } from '../../utils/gitPanelUtils';
 
-type FileStatusLegendProps = {
-  isMobile: boolean;
-};
-
 const LEGEND_ITEMS = [
   { status: 'M', label: '已修改' },
   { status: 'A', label: '已添加' },
@@ -13,12 +9,8 @@ const LEGEND_ITEMS = [
   { status: 'U', label: '未追踪' },
 ] as const;
 
-export default function FileStatusLegend({ isMobile }: FileStatusLegendProps) {
+export default function FileStatusLegend() {
   const [isOpen, setIsOpen] = useState(false);
-
-  if (isMobile) {
-    return null;
-  }
 
   return (
     <div className="border-b border-border/60">

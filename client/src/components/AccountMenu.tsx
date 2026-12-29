@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { openSettings } from "../lib/settingsNav";
+import { DENSITIES, useWorkbenchDensity, type Density } from "../hooks/useWorkbenchDensity";
 import BrandLogo from "./BrandLogo";
 
 /**
@@ -17,17 +18,18 @@ export type AccountMenuProps = {
   onManual: () => void;
   onTour: (() => void) | null;
   onLogout: () => void;
-  /** 移动端点任意菜单项后要把抽屉收掉 */
-  onNavigated?: () => void;
 };
 
 export default function AccountMenu(props: AccountMenuProps) {
   const {
-    collapsed, username, isAdmin, onManual, onTour, onLogout, onNavigated,
+    collapsed, username, isAdmin, onManual, onTour, onLogout,
   } = props;
 
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const focusSelection = () => wrapRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+  const { density, selectDensity } = useWorkbenchDensity();
 
   // 点击外部或按 Esc 收起。
   useEffect(() => {
@@ -35,7 +37,11 @@ export default function AccountMenu(props: AccountMenuProps) {
     const onDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -46,32 +52,49 @@ export default function AccountMenu(props: AccountMenuProps) {
 
   const run = (fn: () => void) => () => {
     setOpen(false);
-    onNavigated?.();
     fn();
   };
 
   return (
     <div className="sb-acct-wrap" ref={wrapRef}>
       {open && (
-        <div className="sb-menu" role="menu">
+        <div className="sb-menu" role="menu" aria-label="账户设置">
+          <div className="sb-density" role="group" aria-label="显示密度">
+            <span>显示密度</span>
+            <div onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              event.stopPropagation();
+              selectDensity(event.key === "ArrowLeft" ? "standard" : "compact");
+              requestAnimationFrame(focusSelection);
+            }}>
+              {(Object.keys(DENSITIES) as Density[]).map((value) => (
+                <button key={value} type="button" role="menuitemradio" aria-checked={density === value}
+                        onClick={() => selectDensity(value)}>
+                  {DENSITIES[value]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="sb-menu-sep" />
           {isAdmin && (
-            <button className="sb-menu-item" onClick={run(() => openSettings())}>
+            <button role="menuitem" className="sb-menu-item" onClick={run(() => openSettings())}>
               <i className="sb-menu-ic"><Icon name="settings" size={15} /></i>
               <span className="sb-menu-label">系统配置</span>
             </button>
           )}
-          <button className="sb-menu-item" onClick={run(onManual)}>
+          <button role="menuitem" className="sb-menu-item" onClick={run(onManual)}>
             <i className="sb-menu-ic"><Icon name="manual" size={15} /></i>
             <span className="sb-menu-label">使用手册</span>
           </button>
           {onTour && (
-            <button className="sb-menu-item" onClick={run(onTour)}>
+            <button role="menuitem" className="sb-menu-item" onClick={run(onTour)}>
               <i className="sb-menu-ic"><Icon name="help" size={15} /></i>
               <span className="sb-menu-label">本页引导</span>
             </button>
           )}
           <div className="sb-menu-sep" />
-          <button className="sb-menu-item" onClick={run(onLogout)}>
+          <button role="menuitem" className="sb-menu-item" onClick={run(onLogout)}>
             <i className="sb-menu-ic"><Icon name="logout" size={15} /></i>
             <span className="sb-menu-label">退出登录</span>
           </button>
@@ -79,8 +102,14 @@ export default function AccountMenu(props: AccountMenuProps) {
       )}
 
       <button
+        ref={trigger}
         className={"sb-acct" + (open ? " open" : "")}
-        onClick={() => setOpen((v) => !v)}
+        onClick={(event) => {
+          setOpen((v) => !v);
+          if (!open && event.detail === 0) {
+            requestAnimationFrame(focusSelection);
+          }
+        }}
         title={collapsed ? username || "账户" : "设置"}
         aria-haspopup="menu"
         aria-expanded={open}

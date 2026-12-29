@@ -11,9 +11,8 @@ import GitRepositoryErrorState from '../view/GitRepositoryErrorState';
 import GitViewTabs from '../view/GitViewTabs';
 import ConfirmActionModal from '../view/modals/ConfirmActionModal';
 
-export default function GitPanel({ selectedProject, isMobile = false, onFileOpen }: GitPanelProps) {
+export default function GitPanel({ selectedProject, onFileOpen }: GitPanelProps) {
   const [activeView, setActiveView] = useState<GitPanelView>('changes');
-  const [wrapText, setWrapText] = useState(true);
   const [hasExpandedFiles, setHasExpandedFiles] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmationRequest | null>(null);
 
@@ -88,7 +87,6 @@ export default function GitPanel({ selectedProject, isMobile = false, onFileOpen
   return (
     <div className="flex h-full flex-col bg-background">
       <GitPanelHeader
-        isMobile={isMobile}
         currentBranch={currentBranch}
         branches={branches}
         remoteStatus={remoteStatus}
@@ -126,14 +124,11 @@ export default function GitPanel({ selectedProject, isMobile = false, onFileOpen
           {activeView === 'changes' && (
             <ChangesView
               key={selectedProject.fullPath}
-              isMobile={isMobile}
               projectPath={selectedProject.fullPath}
               gitStatus={gitStatus}
               gitDiff={gitDiff}
               isLoading={isLoading}
-              wrapText={wrapText}
               isCreatingInitialCommit={isCreatingInitialCommit}
-              onWrapTextChange={setWrapText}
               onCreateInitialCommit={createInitialCommit}
               onOpenFile={openFile}
               onDiscardFile={discardChanges}
@@ -147,18 +142,15 @@ export default function GitPanel({ selectedProject, isMobile = false, onFileOpen
 
           {activeView === 'history' && (
             <HistoryView
-              isMobile={isMobile}
               isLoading={isLoading}
               recentCommits={recentCommits}
               commitDiffs={commitDiffs}
-              wrapText={wrapText}
               onFetchCommitDiff={fetchCommitDiff}
             />
           )}
 
           {activeView === 'branches' && (
             <BranchesView
-              isMobile={isMobile}
               isLoading={isLoading}
               currentBranch={currentBranch}
               localBranches={localBranches}

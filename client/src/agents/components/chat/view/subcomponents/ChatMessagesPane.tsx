@@ -17,7 +17,6 @@ import ProviderSelectionEmptyState from './ProviderSelectionEmptyState';
 interface ChatMessagesPaneProps {
   scrollContainerRef: RefObject<HTMLDivElement>;
   onWheel: () => void;
-  onTouchMove: () => void;
   isLoadingSessionMessages: boolean;
   chatMessages: ChatMessage[];
   selectedSession: ProjectSession | null;
@@ -71,7 +70,6 @@ interface ChatMessagesPaneProps {
 export default function ChatMessagesPane({
   scrollContainerRef,
   onWheel,
-  onTouchMove,
   isLoadingSessionMessages,
   chatMessages,
   selectedSession,
@@ -154,7 +152,6 @@ export default function ChatMessagesPane({
     <div
       ref={scrollContainerRef}
       onWheel={onWheel}
-      onTouchMove={onTouchMove}
       className="relative flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-0 py-3 sm:space-y-4 sm:p-4"
     >
       {isLoadingSessionMessages && chatMessages.length === 0 ? (
