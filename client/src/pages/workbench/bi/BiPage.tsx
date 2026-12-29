@@ -1,9 +1,11 @@
+import { accountLocal } from "../../../lib/accountStorage";
+import { PersonalConnection } from "./PersonalConnection";
 import { groupedStoreOptions } from "../../../lib/storeGroups";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  biExportUrl, biOverview, biTable,
+  biExportUrl, biOverview, biTable, setPersonalCurrency,
   type BiFilter, type BiOverview, type BiRow, type BiStatus, type BiTable,
 } from "../../../api/bi";
 import { isRequestInterrupted } from "../../../api/client";
@@ -62,7 +64,7 @@ function rangeOf(key: RangeKey, custom: { start: string; end: string }, lastDay?
 const LS = "seller-os.bi.v1";
 function readPrefs(): { range: RangeKey; sids: number[]; compare: boolean; custom?: { start: string; end: string } } {
   try {
-    const v = JSON.parse(localStorage.getItem(LS) || "{}");
+    const v = JSON.parse(accountLocal.getItem(LS) || "{}");
     const custom = v.custom?.start && v.custom?.end ? v.custom : undefined;
     const validRange = PRESETS.some((p) => p.key === v.range) && (v.range !== "custom" || custom);
     return { range: validRange ? v.range : "7", custom,
@@ -103,7 +105,7 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
   const [sids, setSids] = useState<number[]>(source?.sids ?? prefs.sids);
   const [compare, setCompare] = useState(source ? params.get("compare") !== "false" : prefs.compare);
   useEffect(() => {
-    if (!source) localStorage.setItem(LS, JSON.stringify({ range, custom, sids, compare }));
+    if (!source) accountLocal.setItem(LS, JSON.stringify({ range, custom, sids, compare }));
   }, [range, custom, sids, compare, source]);
 
   const [changingCurrency, setChangingCurrency] = useState(false);
@@ -120,13 +122,14 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
 
   const [currencyErr, setCurrencyErr] = useState("");
   const confirm = useConfirm();
+  const [connectionOpen, setConnectionOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const closeSync = useCallback(() => setSyncOpen(false), []);
   async function changeCurrency(next: BiStatus["currency"]) {
     if (!status || next === status.currency || changingCurrency || status.progress.running) return;
     const accepted = await confirm({
       title: `将经营分析从 ${status.currency} 切换到 ${next}？`,
-      message: `所有用户的经营分析、导出和后续同步都将使用 ${next}。切换只保存设置，原币种记录会隐藏。后续同步成功后，会替换同一店铺同一天的记录。` +
+      message: `当前账号的经营分析、导出和后续同步都将使用 ${next}。切换只保存设置，原币种记录会隐藏。后续同步成功后，会替换同一店铺同一天的记录。` +
         (status.enabled ? `自动同步已开启，将按最近 ${status.backfill_days} 天的范围分批更新。` : "手动同步前请重新核验店铺目录。"),
       confirmText: `切换为 ${next}`,
     });
@@ -134,8 +137,9 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
     setCurrencyErr("");
     setChangingCurrency(true);
     try {
-      const saved = await patchSettings({ bi_currency: next });
-      if (saved.settings.bi_currency !== next) throw new Error("币种未保存，请刷新后重试");
+      const saved = status.personal ? await setPersonalCurrency(next)
+        : (await patchSettings({ bi_currency: next })).settings.bi_currency;
+      if (saved !== next) throw new Error("币种未保存，请刷新后重试");
       // 重新读取服务端的币种和覆盖范围，避免旧报表套用新单位。
       reload();
     } catch (e) {
@@ -158,10 +162,17 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
         meta={status && <SyncMeta status={status} />}
         tabs={status ? TABS : undefined} tab={tab} onTab={setTab}
         actions={status && (
-          <Button kind="primary" icon="regenerate" title="同步数据" aria-label="同步数据"
-                  disabled={changingCurrency} aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
-            同步
-          </Button>
+          <>
+            {status.personal && (
+              <Button disabled={changingCurrency || status.progress.running} aria-haspopup="dialog"
+                      onClick={() => setConnectionOpen(true)}>领星连接</Button>
+            )}
+            <Button kind="primary" icon="regenerate" title="同步数据" aria-label="同步数据"
+                    disabled={changingCurrency || (!!status.personal && !status.lingxing_enabled)}
+                    aria-haspopup="dialog" onClick={() => setSyncOpen(true)}>
+              同步
+            </Button>
+          </>
         )}
         toolbar={status && (
           <>
@@ -175,12 +186,17 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
                 ? <span title="同步或保存期间不能切换币种">{changingCurrency ? "保存中…" : status.currency}</span>
                 : <Select<BiStatus["currency"]> value={status.currency} label={status.currency} onChange={changeCurrency}
                     options={[{ value: "USD", label: "美元 USD" }, { value: "CNY", label: "人民币 CNY" }]} />}
-              <InfoTip>领星按其汇率折算各店铺金额后汇总。切换币种会影响所有用户的经营分析和后续同步。比率按总和相除计算。</InfoTip>
+              <InfoTip>领星按其汇率折算各店铺金额后汇总。切换币种只影响当前账号的经营分析和后续同步。比率按总和相除计算。</InfoTip>
             </div>
           </>
         )}
       />
 
+      {connectionOpen && status?.personal && createPortal(
+        <PersonalConnection connection={status.personal} enabled={status.lingxing_enabled}
+          onClose={() => { setConnectionOpen(false); reload(); }} />,
+        document.body,
+      )}
       {syncOpen && status && createPortal(
         <AppDialog title="同步所选范围" width={780} onClose={closeSync}>
           <SyncScope status={status} filter={filter} storePicker={storePicker}
@@ -197,7 +213,10 @@ function BiView({ source }: { source?: { start: string; end: string; sids: numbe
       {statusErr && <Notice tone="bad">{statusErr}</Notice>}
       {!status && !statusErr && <Card><Skeleton rows={4} /></Card>}
       {status && needsDates && <Notice tone="warn">部分店铺的业务日无法确定，请核对店铺或自选历史日期。</Notice>}
-      {status && !needsDates && (
+      {status?.personal && !storeList.length && (
+        <EmptyState title={status.lingxing_enabled ? "请在领星连接中核验店铺目录" : "请先配置本账号的领星连接"} />
+      )}
+      {status && !needsDates && (!status.personal || storeList.length > 0) && (
         <div className="dsx-stack dsx-enter" key={tab + status.currency + JSON.stringify(filter)}>
           {tab === "overview" && <OverviewTab filter={filter} tick={tick} status={status} />}
           {tab === "sales" && <FocusTab filter={filter} tick={tick} status={status} focus="sales" />}
@@ -217,6 +236,7 @@ function SyncMeta({ status }: { status: BiStatus }) {
   const broken = status.connection.ok === false;
   const lasts = status.coverage.stores.map((s) => s.last).filter(Boolean).sort();
   const last = lasts[lasts.length - 1];
+  if (broken && status.personal) return <MetaItem tone="bad">连接失败，请重新核验</MetaItem>;
   if (broken) {
     return (
       <MetaItem tone="bad" title={`${status.connection.error}\n${status.connection.hint}`}>

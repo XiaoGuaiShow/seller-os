@@ -10,7 +10,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
 from app.routers import bi
 from app.services import automation, lingxing_data, lingxing_openapi, lingxing_service, seller_os_tools, store_accounts
 from app.services.bi import query, scope, source, sync, warehouse
@@ -32,9 +31,11 @@ def page(*rows):
 
 @pytest.fixture
 def local(tmp_path, monkeypatch):
+    from app.core.config import settings
+
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(scope, "_today", lambda tz: date(2026, 12, 16))
-    monkeypatch.setattr(sync, "_progress", {"running": False})
+    monkeypatch.setattr(sync, "_states", {})
     monkeypatch.setattr(sync, "_CALL_GAP_S", 0)
     monkeypatch.setattr(sync, "currency", lambda: "USD")
     monkeypatch.setattr(lingxing_openapi, "is_configured", lambda: True)
@@ -65,7 +66,7 @@ def local(tmp_path, monkeypatch):
     monkeypatch.setattr(lingxing_service, "call_openapi_read", fake)
     app = FastAPI()
     app.include_router(bi.router)
-    app.dependency_overrides[bi.require_admin] = lambda: True
+    app.dependency_overrides[bi.require_bi] = lambda: True
     with TestClient(app) as client:
         yield client, calls, failures, rows
 
@@ -78,7 +79,7 @@ def run(client, mode="missing", args=ARGS):
     if batch["total"]:
         res = client.post("/sync", json={**body, "preview_id": batch["preview_id"]})
         assert res.status_code == 200, res.text
-        client.portal.call(lambda: asyncio.shield(sync._manual_task))
+        client.portal.call(lambda: asyncio.shield(sync.current_state().manual_task))
     return batch
 
 
@@ -238,7 +239,7 @@ def test_concurrent_confirmation_and_interruption(local, monkeypatch):
         assert client.portal.call(sync.sync_once)["skipped"] == "running"
     finally:
         client.portal.call(gate.set)
-    client.portal.call(lambda: asyncio.shield(sync._manual_task))
+    client.portal.call(lambda: asyncio.shield(sync.current_state().manual_task))
     progress = client.get("/status").json()["progress"]
     assert calls == ["11"] and progress["failed"] == [[11, END]]
     assert len(progress["unattempted"]) == 13 and progress["done"] == 1

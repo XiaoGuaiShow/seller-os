@@ -97,7 +97,8 @@ def _read_principal(session: str) -> Dict[str, Any]:
     if "tradeos" in data:
         from app.core.tradeos import check_session
 
-        if u["role"] != "user" or u["email"].casefold() == settings.admin_user.strip().casefold():
+        if (u.get("auth_source") != "tradeos" or u["role"] != "user"
+                or u["email"].casefold() == settings.admin_user.strip().casefold()):
             raise HTTPException(403, "账号关联异常，请联系管理员。")
         try:
             check_session(data["tradeos"])
@@ -105,13 +106,16 @@ def _read_principal(session: str) -> Dict[str, Any]:
             raise HTTPException(exc.status_code, exc.detail) from None
     if u.get("status") != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号未激活或已停用")
+    permissions = list(u.get("permissions") or [])
+    if "tradeos" in data and "bi" not in permissions:
+        permissions.append("bi")
     return {
         "id": u["id"],
         "role": u.get("role", "user"),
         # Keep the legacy business owner key separate from the display address.
         "email": identity,
         "display_email": u["email"],
-        "permissions": u.get("permissions", []) or [],
+        "permissions": permissions,
         "position": u.get("position", ""),
     }
 
@@ -178,6 +182,27 @@ def user_data_dir():
         d.mkdir(parents=True, exist_ok=True)
         return d
     return settings.data_dir
+
+
+def workspace_id() -> Optional[int]:
+    """稳定业务身份由登录校验或任务所有者解析生成，不能取自请求参数。"""
+    cu = current_user.get()
+    if not cu or not str(cu.get("email", "")).startswith("tradeos:"):
+        return None
+    uid = cu.get("id")
+    if (cu.get("role") != "user" or type(uid) is not int or uid <= 0
+            or cu["email"] != f"tradeos:{uid}"):
+        raise HTTPException(403, "账号归属异常")
+    return uid
+
+
+def business_data_dir():
+    """保留本地部署原目录，统一账号只在已有的数字账号目录中存放业务资料。"""
+    from app.core.config import settings as config
+
+    if workspace_id() is None:
+        return config.data_dir
+    return user_data_dir()
 
 
 def _session_cookie(

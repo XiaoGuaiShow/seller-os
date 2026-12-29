@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core import hub_settings, marketplaces
+from app.core.security import workspace_id
 from app.services import lingxing_data as data
 from app.services import lingxing_openapi as api
 from app.services import lingxing_service as gateway
@@ -121,7 +122,7 @@ def selected(sids: list, end: str) -> tuple:
         raise ValueError("请按同一连接、同一站点分批同步")
     if any(end > s["last_day"] for s in stores):
         raise ValueError(f"只能同步已结束的业务日，最晚为 {stores[0]['last_day']}（{stores[0]['tz']}）")
-    return stores, _sign([current["binding"], current["stamp"], stores])
+    return stores, _sign([workspace_id(), current["binding"], current["stamp"], stores])
 
 
 def daily(sids: list, days: list, currency: str) -> list:

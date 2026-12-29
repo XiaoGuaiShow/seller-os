@@ -319,6 +319,8 @@ const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx",
 // ?bi=cny 模拟保存过人民币的旧安装。切换设置不会改写已入仓的样本。
 const sampleCurrency = new URLSearchParams(location.search).get("bi") === "cny" ? "CNY" : "USD";
 let biCurrency = sampleCurrency;
+const personalBi = new URLSearchParams(location.search).get("as") === "workspace";
+const personalConnection = { appid: "", enabled: false, verified: false };
 // ?bi=progress&done=4 模拟后台从最近一天起逐店入库。改地址参数即可推进批次，无需重载页面。
 function biBatch() {
   const params = new URLSearchParams(location.search);
@@ -831,7 +833,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // ?as=user —— 换成一个没被授予任何模块的注册用户。
   // 权限相关的界面（能力市场里哪些格子该出现）只有用非管理员身份打开才验得到：
   // require_module 对 admin 无条件放行，管理员视角下永远看不见问题。
-  ["/auth/me", () => (new URLSearchParams(location.search).get("as") === "user"
+  ["/auth/me", () => (personalBi
+    ? { account_id: "7", username: "demo", role: "user", permissions: ["bi"] }
+    : new URLSearchParams(location.search).get("as") === "user"
     ? { account_id: "2", username: "zhang", role: "user", permissions: [] }
     : { account_id: "admin", username: "admin", role: "admin", permissions: [] })],
   // ?setup=1 —— 装成首次安装，进首启向导（连接那一步用的是系统配置同一套连接卡）。
@@ -2037,9 +2041,12 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // ── 经营分析：?bi=off（没开同步）/ ?bi=broken（领星连不上、仓库空）/ 默认有 30 天数据 ──
   ["/bi/status", () => {
     const mode = new URLSearchParams(location.search).get("bi") || "";
-    const empty = mode === "off" || mode === "broken" || biCurrency !== sampleCurrency;
+    const empty = personalBi || mode === "off" || mode === "broken" || biCurrency !== sampleCurrency;
     return {
-      enabled: mode !== "off", lingxing_configured: true, lingxing_enabled: true,
+      enabled: !personalBi && mode !== "off",
+      lingxing_configured: !personalBi || !!personalConnection.appid,
+      lingxing_enabled: !personalBi || personalConnection.enabled,
+      personal: personalBi ? { appid: personalConnection.appid, has_secret: !!personalConnection.appid, bound: false } : undefined,
       connection: mode === "broken"
         ? { ok: false, error: "令牌接口错误 2001013: app authentication failed", checked_at: now / 1000,
             hint: "AppId / AppSecret 不对或已在领星后台被重置：到领星开放平台核对后，在「领星工具 → 配置」重新填写。" }
@@ -2050,7 +2057,8 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         stores: [{ sid: 101, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 },
                  { sid: 102, first: "2026-08-31", last: "2026-11-28", days: 90, synced_at: now / 1000 }],
         rows: 5400, currency: biCurrency, last_error: null },
-      stores: (new URLSearchParams(location.search).get("multi") === "1" ? [
+      stores: personalBi && !personalConnection.verified ? [] :
+        (new URLSearchParams(location.search).get("multi") === "1" ? [
         { sid: 101, name: "Demo-US", country: "US", currency: "USD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 102, name: "Demo-CA", country: "CA", currency: "CAD", group_name: "Ivyea", erp_name: "主账号" },
         { sid: 103, name: "欧洲-UK", country: "UK", currency: "GBP", group_name: "欧洲", erp_name: "主账号" },
@@ -2645,6 +2653,20 @@ export function installMockApi(): void {
     let body: any = {};
     try { body = JSON.parse(String(config.data || "{}")); } catch { /* 非 JSON 请求 */ }
     const post = String((config as any).method).toLowerCase() === "post";
+    if (personalBi && full === "/bi/connection") {
+      if (body.enabled) personalConnection.appid = body.appid;
+      personalConnection.enabled = body.enabled;
+      personalConnection.verified = false;
+      return { data: { enabled: body.enabled }, status: 200, headers: {}, config } as never;
+    }
+    if (personalBi && full === "/bi/catalog" && post) {
+      personalConnection.verified = true;
+      return { data: { verified: 2 }, status: 200, headers: {}, config } as never;
+    }
+    if (personalBi && full === "/bi/currency") {
+      biCurrency = body.currency;
+      return { data: { currency: biCurrency }, status: 200, headers: {}, config } as never;
+    }
     return {
       data: full === "/settings" && (config as any).method === "patch" && body.settings?.bi_currency
         ? { settings: { bi_currency: (biCurrency = body.settings.bi_currency) } }

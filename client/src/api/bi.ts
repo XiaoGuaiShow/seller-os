@@ -99,6 +99,7 @@ export interface BiTable {
 }
 
 export interface BiStatus {
+  personal?: { appid: string; has_secret: boolean; bound: boolean };
   enabled: boolean;
   lingxing_configured: boolean;
   lingxing_enabled: boolean;
@@ -121,6 +122,22 @@ export type BiFilter = { start: string; end: string; sids: number[]; compare: bo
 const qp = (f: BiFilter) => ({
   start: f.start, end: f.end, sids: f.sids.join(","), compare: f.compare,
 });
+
+export async function saveBiConnection(body: { enabled: false } | { enabled: true; appid: string; secret: string }) {
+  const { data } = await api.put<{ enabled: boolean }>("/bi/connection", body);
+  if (data.enabled !== body.enabled) throw new Error("未确认连接状态，请刷新核对");
+}
+
+export async function verifyBiCatalog() {
+  const { data } = await api.post<{ verified: number }>("/bi/catalog", {}, { timeout: 130000 });
+  if (!Number.isInteger(data.verified) || data.verified < 1) throw new Error("没有已核验的店铺");
+  return data.verified;
+}
+
+export async function setPersonalCurrency(currency: BiStatus["currency"]) {
+  const { data } = await api.patch<{ currency: BiStatus["currency"] }>("/bi/currency", { currency });
+  return data.currency;
+}
 
 export async function biStatus(signal?: AbortSignal) {
   const { data } = await api.get<BiStatus>("/bi/status", { signal });

@@ -36,7 +36,7 @@ import time
 from typing import Any, Dict, Iterable, List, Optional
 
 from app.core import hub_settings as _hs
-from app.core.config import settings
+from app.core.security import business_data_dir
 
 logger = logging.getLogger("seller_os.services.connections")
 
@@ -185,7 +185,7 @@ _lock = threading.Lock()
 
 
 def _state_path():
-    return settings.data_dir / "connections_state.json"
+    return business_data_dir() / "connections_state.json"
 
 
 def _load_state() -> Dict[str, Dict[str, Any]]:
@@ -201,8 +201,8 @@ def _save_result(cid: str, result: Dict[str, Any]) -> None:
         state = _load_state()
         state[cid] = result
         try:
-            settings.data_dir.mkdir(parents=True, exist_ok=True)
             p = _state_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
             tmp = p.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(state, ensure_ascii=False), "utf-8")
             tmp.replace(p)
