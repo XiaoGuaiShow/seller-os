@@ -162,6 +162,51 @@ def tradeos_user(issuer: str, subject: str, email: str, current_id=None) -> dict
         return _row(conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
 
 
+def linked_accounts(issuer: str, subjects: list[str]) -> dict[str, dict]:
+    """Return only platform metadata. Missing links and deleted users are distinct."""
+    result = {sub: {"status": "unopened"} for sub in subjects}
+    with _connect() as conn:
+        rows = conn.execute(
+            f"""SELECT l.subject, u.id, u.status, u.created_at, u.role,
+                       u.password_hash = ? AS external
+                FROM tradeos_links l LEFT JOIN users u ON l.user_id = u.id
+                WHERE l.issuer = ? AND l.subject IN ({",".join("?" for _ in subjects)})""",
+            (_EXTERNAL, issuer, *subjects),
+        )
+        for row in rows:
+            if row["id"] is None:
+                data = {"status": "deleted"}
+            elif not row["external"] or row["role"] != "user" or row["status"] not in ("active", "suspended"):
+                data = {"status": "restricted"}
+            else:
+                data = {"status": row["status"], "created_at": row["created_at"]}
+            result[row["subject"]] = data
+    return result
+
+
+def set_linked_access(issuer: str, subject: str, active: bool) -> bool:
+    """Set only an existing SSO user's status. Never provision or revive tombstones."""
+    with _connect() as conn:
+        updated = conn.execute(
+            """UPDATE users SET status = ? WHERE role = 'user' AND password_hash = ?
+               AND status IN ('active','suspended')
+               AND id = (SELECT user_id FROM tradeos_links WHERE issuer = ? AND subject = ?)""",
+            ("active" if active else "suspended", _EXTERNAL, issuer, subject),
+        )
+        return updated.rowcount == 1
+
+
+def linked_subject(uid: int, issuer: str) -> str | None:
+    with _connect() as conn:
+        row = conn.execute(
+            """SELECT subject FROM tradeos_links l JOIN users u ON u.id = l.user_id
+               WHERE l.issuer = ? AND u.id = ? AND u.status = 'active'
+               AND u.password_hash = ? AND u.role = 'user'""",
+            (issuer, uid, _EXTERNAL),
+        ).fetchone()
+        return row[0] if row else None
+
+
 def verify_login(email: str, password: str) -> Dict[str, Any]:
     """Return user dict on success. Raises ValueError with a user-facing reason
     (bad credentials / pending / suspended)."""

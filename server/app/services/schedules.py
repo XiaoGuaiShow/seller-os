@@ -516,6 +516,42 @@ def _agent_turn(svc: Any, payload: dict[str, Any], slot: dict[str, Any]) -> dict
     return out
 
 
+def platform_summary() -> dict[str, int] | None:
+    """Return aggregate counts only. Never initialize the scheduler during a probe."""
+    from contextlib import closing
+
+    try:
+        uri = _db_path().resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=1)) as conn:
+            enabled, running = conn.execute(
+                """SELECT (SELECT count(*) FROM scheduled_tasks WHERE enabled=1),
+                          (SELECT count(*) FROM scheduled_runs WHERE status='running')"""
+            ).fetchone()
+        return {"enabled": enabled, "running": running}
+    except (OSError, sqlite3.Error):
+        return None
+
+
+def _check_linked_owner(task: dict[str, Any], who: dict[str, Any]) -> str:
+    """No login session is needed for a job, but both accounts must be enabled."""
+    from app.core import tradeos, users
+    from app.core.errors import ServiceError
+
+    principal = task.get("principal") or ""
+    if not principal.startswith("tradeos:"):
+        return ""
+    uid = who.get("id")
+    if type(uid) is not int or principal != f"tradeos:{uid}" or who["role"] != "user":
+        return "SellerOS 账号已停用或关联无效，已跳过本次任务"
+    try:
+        subject = users.linked_subject(uid, settings.tradeos_issuer)
+        if subject and tradeos.task_account_active(subject):
+            return ""
+    except (ServiceError, sqlite3.Error):
+        return "无法核验统一账号，已跳过本次任务"
+    return "统一账号已停用或关联无效，已跳过本次任务"
+
+
 def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any]:
     """跑一次任务（阻塞）。返回本次 run 记录。
 
@@ -527,13 +563,20 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
     from app.services import automation_steps as automation
     from app.services import ivyea_agent_service as svc
 
+    who = _task_principal(task)
+    denied = _check_linked_owner(task, who)
+    if denied:
+        run_id = _start_run(task["id"], trigger)
+        _finish_run(run_id, task["id"], status="stopped", error=denied)
+        return get_run(run_id)
+
     # 模板任务走引擎（数据由代码算）。用户自己改过提示词的，原样交给 Agent。
     step_id = automation.engine_for(task)
     is_briefing = briefing.matches(task)
     if is_briefing:
         step_id = f"task:{task['id']}"
     if step_id:
-        token = current_user.set(_task_principal(task))
+        token = current_user.set(who)
         try:
             if is_briefing:
                 async def news(ctx, muted):
@@ -551,7 +594,6 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
     slot = _enter(task["id"])
     slot["progress"] = "Agent 在跑"
     run_id = slot["run_id"] = _start_run(task["id"], trigger)
-    who = _task_principal(task)
     token = current_user.set(who)
     try:
         payload: dict[str, Any] = {

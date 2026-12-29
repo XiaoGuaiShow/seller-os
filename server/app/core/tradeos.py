@@ -36,7 +36,7 @@ def challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
-def _request(endpoint: str, body: dict) -> dict:
+def _post(endpoint: str, body: dict) -> dict:
     if not configured():
         raise ServiceError(503, "统一登录暂不可用，请联系管理员。")
     try:
@@ -51,6 +51,19 @@ def _request(endpoint: str, body: dict) -> dict:
         data = response.json()
     except (httpx.HTTPError, ValueError):
         raise ServiceError(503, "暂时无法核验 TradeOS 登录，请稍后重试。") from None
+    return data
+
+
+def task_account_active(subject: str) -> bool:
+    """A scheduled job belongs to the account, independent of browser sessions."""
+    data = _post("account", {"sub": subject})
+    return (isinstance(data, dict) and data.get("active") is True
+            and data.get("sub") == subject and data.get("iss") == settings.tradeos_issuer
+            and data.get("aud") == "selleros")
+
+
+def _request(endpoint: str, body: dict) -> dict:
+    data = _post(endpoint, body)
     if not (isinstance(data, dict) and data.get("active") is True
             and data.get("iss") == settings.tradeos_issuer and data.get("aud") == "selleros"
             and all(isinstance(data.get(k), str) and TOKEN.fullmatch(data[k]) for k in ("sub", "sid"))):

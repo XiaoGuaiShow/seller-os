@@ -29,6 +29,22 @@ def snapshot() -> Path:
     return root() / "local-agents.json"
 
 
+def heartbeat(now: float) -> str:
+    """Observe the local worker without triggering a sync or returning its catalog."""
+    try:
+        if not endpoint().is_socket():
+            return "offline" if snapshot().is_file() else "unknown"
+        data = json.loads(snapshot().read_bytes())
+        if not isinstance(data, dict) or not isinstance(data.get("items"), dict):
+            return "unknown"
+        age = now - data["at"]
+        if age < -5:
+            return "unknown"
+        return "online" if age < FRESH else "offline"
+    except (OSError, KeyError, ValueError, TypeError):
+        return "unknown"
+
+
 def read() -> dict:
     try:
         if endpoint().is_socket():

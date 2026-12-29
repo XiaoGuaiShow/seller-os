@@ -447,6 +447,7 @@ async def lifespan(app: FastAPI):
         _scheduler_task = None
         logger.warning("agent scheduler skipped: %s", e)
 
+    app.state.selleros_scheduler = _scheduler_task
     yield
     # skip_bg 时这些任务压根没起，值是 None —— 统一按"有才取消/等待"处理，
     # 免得关停路径上冒 AttributeError（那会让每个测试的 teardown 都吐一堆噪音）。
@@ -520,6 +521,15 @@ async def _user_context(request: Request, call_next):
 async def _origin_guard(request: Request, call_next):
     # Only guard API writes; GETs and non-API routes (SPA) are unaffected.
     if request.method in _UNSAFE_METHODS and request.url.path.startswith("/api/"):
+        # The three platform operations authenticate a dedicated service key in
+        # _platform. Never exempt a browser session or other authentication routes.
+        if (request.method == "POST" and request.url.path in {
+            "/api/auth/tradeos/admin/accounts", "/api/auth/tradeos/admin/access",
+            "/api/auth/tradeos/admin/health",
+        } and request.headers.get("authorization", "").startswith("Bearer ")
+                and not any(name in request.headers for name in ("cookie", "origin", "referer"))):
+            return await call_next(request)
+
         # The IvyeaAgent↔Ops bridge is a server-to-server callback authenticated
         # by an explicit bridge token (not a cookie session), so it carries no
         # Origin/Referer and is NOT CSRF-vulnerable. Without this exemption the

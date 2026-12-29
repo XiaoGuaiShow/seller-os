@@ -1,15 +1,18 @@
 """SellerOS relying party. Only the browser that started the flow can finish it."""
 from __future__ import annotations
 
+import re
 import secrets
+import time
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
 
-from app.core import tradeos, users
+from app.core import secret_env, tradeos, users
+from app.core.version import app_version
 from app.core.errors import ServiceError
 from app.core.brand import LEGACY_COOKIE, session_token
 from app.core.config import settings
@@ -23,6 +26,60 @@ _HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 def _canonical(request: Request) -> bool:
     return request.headers.get("host", "").lower() == settings.tradeos_origin.removeprefix("https://")
+
+
+def _platform(request: Request, response: Response) -> None:
+    response.headers.update(_HEADERS)
+    key = secret_env.get("SELLER_OS_ADMIN_BRIDGE_SECRET")
+    if not (_canonical(request) and tradeos.configured()
+            and re.fullmatch(r"[a-zA-Z0-9_-]{43,128}", key)
+            and key not in (secret_env.get("TRADEOS_SSO_SECRET"), settings.secret_key)):
+        raise HTTPException(503, "平台管理未配置")
+    header = request.headers.get("authorization", "")
+    if ("cookie" in request.headers
+            or not secrets.compare_digest(header.encode(), ("Bearer " + key).encode())):
+        raise HTTPException(403, "平台认证失败")
+
+
+platform = APIRouter(prefix="/admin", dependencies=[Depends(_platform)])
+
+
+@platform.post("/accounts")
+def accounts(body: dict) -> dict:
+    subjects = body.get("subjects")
+    if (not isinstance(subjects, list) or not 1 <= len(subjects) <= 100
+            or any(not isinstance(s, str) or not tradeos.TOKEN.fullmatch(s) for s in subjects)
+            or len(set(subjects)) != len(subjects)):
+        raise HTTPException(400, "账号标识无效")
+    return {"accounts": users.linked_accounts(settings.tradeos_issuer, subjects)}
+
+
+@platform.post("/access")
+def access(body: dict) -> dict:
+    subject, active = body.get("subject"), body.get("active")
+    if (not isinstance(subject, str) or not tradeos.TOKEN.fullmatch(subject)
+            or not isinstance(active, bool)):
+        raise HTTPException(400, "账号标识或状态无效")
+    if not users.set_linked_access(settings.tradeos_issuer, subject, active):
+        raise HTTPException(409, "账号未开通或不可修改")
+    return {"subject": subject, "active": active}
+
+
+@platform.post("/health")
+def platform_health(request: Request) -> dict:
+    from app.services import schedules
+    from app.services.agent_backends import host_link
+
+    scheduler = getattr(request.app.state, "selleros_scheduler", None)
+    return {
+        "service": "SellerOS", "version": app_version(),
+        "worker": host_link.heartbeat(time.time()),
+        "scheduler": scheduler is not None and not scheduler.done(),
+        "tasks": schedules.platform_summary(),
+    }
+
+
+router.include_router(platform)
 
 
 @router.get("/status")
