@@ -24,9 +24,10 @@ import logging
 import json
 import sqlite3
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 import httpx
 
@@ -549,6 +550,11 @@ def _openapi_limiter_for(acct_id: str) -> "_RateLimiter":
 
 _openapi_limiters: Dict[str, "_RateLimiter"] = {}
 
+# 仅接管内置任务的上下文设置。排队、分页或请求返回时连接都可能已经改变。
+scheduled_read_check: ContextVar[Optional[Callable[[], Awaitable[None]]]] = ContextVar(
+    "scheduled_read_check", default=None,
+)
+
 
 async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str, kind: str,
                     acct: "_accts.Account", *, cursor_v2: bool = False) -> Any:
@@ -561,6 +567,11 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
     lim = _openapi_limiter_for(acct.id if owner is None else f"tradeos:{owner}:{acct.id}")
     lim._min = interval
     await lim.acquire()
+    check = scheduled_read_check.get()
+    if check is not None:
+        if kind != "read":
+            raise WriteNotSent("后台同步只允许读取")
+        await check()
     if kind != "read" and not is_operate_active():
         _audit(caller, route, kind, params, False, "blocked", "write switch expired while waiting")
         raise WriteNotSent("等待接口期间操作开关已关闭，本单未发送")
@@ -570,9 +581,13 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
         options = {"cursor_v2": True} if cursor_v2 else {}
         result = await _openapi.call(route, params, method=method, acct=acct, **options)
     except _openapi.LingXingOpenAPIError as e:
+        if check is not None:
+            await check()
         _audit(who, route, kind, params, False, "error", str(e),
                int((time.monotonic() - t0) * 1000))
         raise LingXingError(str(e) if acct.primary or not _accts.is_multi() else f"[{acct.name}] {e}") from e
+    if check is not None:
+        await check()
     _audit(who, route, kind, params, True, "ok", "",
            int((time.monotonic() - t0) * 1000))
     return result
