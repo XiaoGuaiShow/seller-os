@@ -1,7 +1,4 @@
-"""经营分析（BI）。挂 require_admin：和 /api/cockpit、/api/store 一样是自家店铺经营数据。
-
-页面只读本地数据仓，不现查领星；数据怎么来的见 services/bi/sync.py。
-"""
+"""经营分析。原管理员沿用历史仓，统一登录账号管理自己的领星只读连接与数据仓。"""
 from __future__ import annotations
 
 from typing import Any, Dict, Literal, Optional
@@ -10,12 +7,62 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
-from app.core.security import require_admin
+from app.core import security
+from app.core.security import require_user_info, workspace_id
+from app.services.bi import connection
 from app.services.bi import query as _q
 from app.services.bi import scope
 from app.services.bi import sync as _sync
 
-router = APIRouter(dependencies=[Depends(require_admin)])
+
+async def require_bi(user: dict = Depends(require_user_info)) -> None:
+    # require_user_info 在工作线程中执行。必须确认请求中间件绑定的身份与之一致。
+    personal = workspace_id() is not None and "bi" in user.get("permissions", [])
+    if security.current_user.get() != user or (user["role"] != "admin" and not personal):
+        raise HTTPException(403, "仅限工作区所有者")
+
+
+router = APIRouter(dependencies=[Depends(require_bi)])
+
+
+def require_personal() -> None:
+    if workspace_id() is None:
+        raise HTTPException(403, "本地管理员请使用原领星配置入口")
+
+
+class Currency(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    currency: Literal["USD", "CNY"]
+
+
+@router.patch("/currency", dependencies=[Depends(require_personal)])
+async def set_currency(body: Currency) -> dict:
+    if _sync.running():
+        raise HTTPException(409, "同步或核验进行中，请稍后切换币种")
+    return connection.set_currency(body.currency)
+
+
+@router.put("/connection", dependencies=[Depends(require_personal)])
+async def save_connection(body: dict) -> dict:
+    if _sync.running():
+        raise HTTPException(409, "同步或核验进行中，请稍后修改连接")
+    try:
+        return connection.save(body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.post("/catalog", dependencies=[Depends(require_personal)])
+async def verify_catalog() -> dict:
+    if _sync.running():
+        raise HTTPException(409, "同步或核验进行中，请稍后再试")
+    try:
+        async with _sync.current_state().lock:
+            return await connection.verify_catalog()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
 
 def _filters(start: str, end: str, sids: str):
     try:
@@ -26,7 +73,13 @@ def _filters(start: str, end: str, sids: str):
 
 @router.get("/status")
 async def status() -> Dict[str, Any]:
-    return _sync.status()
+    result = _sync.status()
+    if workspace_id() is not None:
+        result["personal"] = connection.summary()
+        # 上游错误可能含有凭据或请求地址，不回传原始错误。
+        result["connection"] = {"ok": result["connection"]["ok"], "error": "", "hint": "",
+                                "checked_at": result["connection"]["checked_at"]}
+    return result
 
 
 class SyncBody(BaseModel):

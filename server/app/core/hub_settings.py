@@ -1,7 +1,7 @@
 """Persistent runtime settings stored in {data_dir}/hub_settings.json.
 
 Use hub_settings.get(key) from anywhere in the backend.
-Empty stored values fall back to the corresponding env var.
+Only local installation settings may fall back to environment variables.
 """
 from __future__ import annotations
 
@@ -336,8 +336,9 @@ _ENV_MAP: Dict[str, str] = {
 
 
 def _path() -> Path:
-    from app.core.config import settings
-    return settings.data_dir / "hub_settings.json"
+    from app.core.security import business_data_dir
+
+    return business_data_dir() / "hub_settings.json"
 
 
 def _read_file() -> Dict[str, Any]:
@@ -375,13 +376,15 @@ def legacy() -> Dict[str, Any]:
 
 
 def get(key: str, default: Any = None) -> Any:
-    """Read one setting; empty/missing falls back to env var then default."""
+    """统一账号仅使用个人配置与产品默认值。"""
+    from app.core.security import workspace_id
+
     stored = _read_file()
     val = stored.get(key) if key in stored else None
     if val is not None and val != "":
         return val
     env_key = _ENV_MAP.get(key)
-    if env_key:
+    if env_key and workspace_id() is None:
         from app.core import secret_env
         env_val = secret_env.get(env_key, "")
         if env_val:

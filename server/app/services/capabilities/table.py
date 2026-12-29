@@ -340,6 +340,9 @@ GET /api/automation/steps/{step_id}/live | automation.live | R0 | 环节现状 |
 GET /api/automation/runs/{run_id} | automation.run_detail | R0 | 环节结论 | 看一次运行的完整结论：要处理的条目、依据、数字
 POST /api/automation/runs/{run_id}/act | automation.act | X | 执行结论里的动作 | 报告里的按钮由人点；对话里直接调对应的板块能力
 GET /api/bi/status | bi.status | R0 | 经营分析状态 | 数据仓覆盖范围和同步状态
+PATCH /api/bi/currency | bi.currency | X | 切换个人报表币种 | settings.update 的个人页面入口，只允许本人在经营分析页面确认
+PUT /api/bi/connection | bi.connection | X | 管理个人领星连接 | 个人页面专用的领星配置表单，等同 settings.update，密钥不经对话
+POST /api/bi/catalog | bi.catalog | X | 核验个人店铺目录 | 个人配置表单的核验步骤，对应 lingxing.account_test 和 sellers 目录读取
 POST /api/bi/sync | bi.sync | R2 | 同步经营数据 | 预览所选店铺及日期，核对预览凭据后仅同步确认范围
 GET /api/bi/overview | bi.overview | R0 | 经营总览 | 区间总览 | legacy=bi_query
 GET /api/bi/table | bi.table | R0 | 经营明细 | 明细表 | legacy=bi_query

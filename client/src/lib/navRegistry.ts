@@ -80,9 +80,9 @@ export const BOARDS: BoardEntry[] = [
   // 市场看板保留独立地址，根路径进入任务台。
   {
     // 经营分析：生意整体怎么样、为什么（领星产品表现按天入本地仓）。只有管理员 ——
-    // 和我的店铺一样是自家经营数据，后端 /api/bi 挂着 require_admin。
+    // 统一登录账号自动取得个人经营分析入口，后端独立核对工作区。
     to: "/bi", icon: "bi", label: "经营分析", desc: "销售、广告、利润看板", group: "tools", toolSection: "运营",
-    admin: true, ready: true,
+    admin: true, key: "bi", ready: true,
   },
   {
     to: "/dashboard", icon: "home", label: "市场看板", desc: "大盘、关键词、竞品", group: "tools", toolSection: "运营",

@@ -18,7 +18,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 
-from app.core.config import settings
+from app.core.security import business_data_dir, workspace_id
 
 #: 可求和的指标（金额 / 数量）。列名直接用领星字段名，对照文档不用再翻译一层。
 SUM_METRICS = (
@@ -78,30 +78,37 @@ _inited: set = set()
 
 
 _reader: ContextVar[Optional[sqlite3.Connection]] = ContextVar("bi_reader", default=None)
+_reader_owner: ContextVar[Optional[int]] = ContextVar("bi_reader_owner", default=None)
+
+
+def _current_reader() -> Optional[sqlite3.Connection]:
+    return _reader.get() if _reader_owner.get() == workspace_id() else None
 
 
 @contextmanager
 def snapshot():
     """同一次总览、导出或诊断的查询使用同一个 SQLite 读事务。"""
-    if _reader.get() is not None:
+    if _current_reader() is not None:
         yield
         return
     with connect() as conn:
         conn.execute("BEGIN")
         token = _reader.set(conn)
+        owner = _reader_owner.set(workspace_id())
         try:
             yield
         finally:
+            _reader_owner.reset(owner)
             _reader.reset(token)
 
 
 def db_path() -> Path:
-    return Path(settings.data_dir) / "bi.sqlite3"
+    return business_data_dir() / "bi.sqlite3"
 
 
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
-    reader = _reader.get()
+    reader = _current_reader()
     if reader is not None:
         yield reader
         return

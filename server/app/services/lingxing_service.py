@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from app.core import hub_settings as _hs
-from app.core.config import settings
+from app.core.security import business_data_dir, workspace_id
 from app.services import lingxing_openapi as _openapi
 from app.services import store_accounts as _accts
 
@@ -95,24 +95,40 @@ def classify_tool(name: str) -> str:
 
 # --- audit store ------------------------------------------------------------
 def _db_path() -> Path:
-    return settings.data_dir / "lingxing.sqlite3"
+    return business_data_dir() / "lingxing.sqlite3"
 
 
 def _connect() -> sqlite3.Connection:
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(_db_path()), timeout=10)
-    conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    path = _db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=10)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        if workspace_id() is not None and not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='lingxing_cache'"
+        ).fetchone():
+            _init_tables(conn)
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 def connect() -> sqlite3.Connection:
-    """Public handle to the shared lingxing SQLite db (audit + cache + tickets)."""
+    """Open this workspace's audit, cache and tickets."""
     return _connect()
 
 
 def init_db() -> None:
     conn = _connect()
     try:
+        _init_tables(conn)
+    finally:
+        conn.close()
+
+
+def _init_tables(conn: sqlite3.Connection) -> None:
+    with conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS lingxing_audit (
@@ -199,9 +215,6 @@ def init_db() -> None:
             )
             """
         )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def _audit(caller: str, tool: str, kind: str, args: Any, ok: bool,
@@ -544,7 +557,8 @@ async def _call_one(route: str, params: Dict[str, Any], method: str, caller: str
     except (TypeError, ValueError):
         interval = _openapi_limiter._min
         logger.debug("读 lingxing_openapi_min_interval_ms 失败，沿用当前节流间隔", exc_info=True)
-    lim = _openapi_limiter_for(acct.id)
+    owner = workspace_id()
+    lim = _openapi_limiter_for(acct.id if owner is None else f"tradeos:{owner}:{acct.id}")
     lim._min = interval
     await lim.acquire()
     if kind != "read" and not is_operate_active():

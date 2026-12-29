@@ -180,9 +180,16 @@ def is_configured() -> bool:
 
 
 def _data_dir() -> Path:
-    # 现取，不用模块级的 settings：有测试会 reload(config)，模块里攥着的旧对象会把文件写到别的目录
-    from app.core.config import settings as _s
-    return Path(_s.data_dir)
+    from app.core.security import business_data_dir
+
+    return business_data_dir()
+
+
+def _account_key(acct: "_accts.Account") -> str:
+    from app.core.security import workspace_id
+
+    uid = workspace_id()
+    return acct.id if uid is None else f"tradeos:{uid}:{acct.id}"
 
 
 def _token_path(acct: "Optional[_accts.Account]" = None) -> Path:
@@ -221,9 +228,10 @@ _token_locks: Dict[str, asyncio.Lock] = {}
 
 
 def _token_lock(acct: "_accts.Account") -> asyncio.Lock:
-    lock = _token_locks.get(acct.id)
+    key = _account_key(acct)
+    lock = _token_locks.get(key)
     if lock is None:
-        lock = _token_locks[acct.id] = asyncio.Lock()
+        lock = _token_locks[key] = asyncio.Lock()
     return lock
 
 
@@ -273,16 +281,25 @@ _conn_states: Dict[str, Dict[str, Any]] = {_accts.PRIMARY_ID: _conn_state}
 
 def _state_of(acct: "Optional[_accts.Account]" = None) -> Dict[str, Any]:
     a = _acct(acct)
-    st = _conn_states.get(a.id)
+    key = _account_key(a)
+    st = _conn_states.get(key)
     if st is None:
-        st = _conn_states[a.id] = {"ok": None, "error": "", "checked_at": 0.0}
+        st = _conn_states[key] = {"ok": None, "error": "", "checked_at": 0.0}
     return st
+
+
+def reset_connection_state() -> None:
+    _state_of().update(ok=None, error="", checked_at=0.0)
 
 
 def _mark_connection(ok: bool, error: str = "", acct: "Optional[_accts.Account]" = None) -> None:
     st = _state_of(acct)
     was = st.get("ok")
     st.update(ok=ok, error=error[:300], checked_at=time.time())
+    from app.core.security import workspace_id
+
+    if workspace_id() is not None:
+        return  # 个人连接失败只反馈给本账号，不向平台通知通道发送错误正文。
     if not ok and was is not False:
         _notify_failure(error, acct)
     elif ok:

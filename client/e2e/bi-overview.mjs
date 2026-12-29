@@ -87,6 +87,35 @@ try {
   assert.ok(await read('!document.querySelector(".bi-overview")'));
   assert.match(await read('document.querySelector(".bi-page").innerText'), /等待自动同步/);
 
+  // 同一浏览器切换到统一账号，验证个人只读连接、手机宽度与本地偏好。
+  const originalPrefs = await read('localStorage.getItem("seller-os.bi.v1")');
+  await send("Page.navigate", { url: ORIGIN + "/?r=/bi&as=workspace&sb=collapsed" });
+  await waitFor(send, 'document.querySelector(".bi-page")?.innerText.includes("请先配置本账号")', "新账号使用空仓");
+  const press = label => read(`[...document.querySelectorAll("button")].find(b => b.innerText.trim() === ${JSON.stringify(label)}).click()`);
+  await press("领星连接");
+  await waitFor(send, '!!document.querySelector(".bi-connection input")', "个人领星表单");
+  assert.ok(await read(`(() => {
+    const panel = document.querySelector(".bi-connection");
+    const fields = panel.querySelectorAll("input");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    for (const [i, value] of ["demo-only", "sample-only"].entries()) {
+      set.call(fields[i], value);
+      fields[i].dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return fields[1].type === "password" && panel.scrollWidth <= panel.clientWidth + 1;
+  })()`), "窄屏凭据表单没有横向溢出");
+  await press("保存并核验");
+  await waitFor(send, 'document.querySelector(".bi-connection")?.innerText.includes("已核验 2 家店铺")', "核验店铺");
+  assert.equal(await read('document.querySelector(".bi-connection input[type=password]").value'), "");
+  await press("完成");
+  await waitFor(send, 'document.querySelector(".bi-page button[aria-label=同步数据]")?.disabled === false', "可预览手动同步");
+  await press("领星连接");
+  await waitFor(send, 'document.querySelector(".bi-connection")?.innerText.includes("暂停连接")', "已启用");
+  await press("暂停连接");
+  await waitFor(send, 'document.querySelector(".bi-page button[aria-label=同步数据]")?.disabled', "已暂停");
+  assert.ok(await read('localStorage.getItem("seller-os.account.7:seller-os.bi.v1")'));
+  assert.equal(await read('localStorage.getItem("seller-os.bi.v1")'), originalPrefs);
+
   // 加快验证台的状态轮询。进度只改样本，不导航、不点击同步或刷新。
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
     const timer = window.setTimeout;

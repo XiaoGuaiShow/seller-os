@@ -15,7 +15,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core import audit, hub_settings
-from app.core.config import settings
 from app.routers import hub_settings as settings_router
 from app.services import lingxing_service as lx
 from app.services.bi import query as q
@@ -44,6 +43,8 @@ def _doc_row(asin="B085M7NH7K", sid="109", **over):
 
 @pytest.fixture(autouse=True)
 def bi_db(tmp_path, monkeypatch):
+    from app.core.config import settings
+
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     audit.init_db()
     warehouse._inited.clear()
@@ -51,7 +52,7 @@ def bi_db(tmp_path, monkeypatch):
 
 
 def test_default_currency_and_switch_preserve_history(monkeypatch):
-    monkeypatch.setattr(sync, "_progress", {"running": False})
+    monkeypatch.setattr(sync, "_states", {})
     monkeypatch.setattr(sync._openapi, "is_configured", lambda: False)
     monkeypatch.setattr(source, "fetch_store_day", lambda *a, **kw: pytest.fail("切换币种不能触发同步"))
     app = FastAPI()
@@ -77,10 +78,10 @@ def test_default_currency_and_switch_preserve_history(monkeypatch):
         assert sync.status()["currency"] == "CNY"
         assert q.table("asin", day, day, None)["rows"][0]["amount"] == 700
         assert switch("EUR").status_code == 400
-        sync._progress["running"] = True
+        sync.current_state().progress["running"] = True
         assert switch("USD").status_code == 409
         assert sync.currency() == "CNY"
-        sync._progress["running"] = False
+        sync.current_state().progress["running"] = False
         assert switch("USD").json()["settings"]["bi_currency"] == "USD"
         assert [r["target"] for r in audit.query(module="settings")] == [
             "bi_currency", "bi_backfill_days", "bi_currency",
@@ -185,7 +186,7 @@ def test_sync_stops_when_connection_broken(monkeypatch):
     monkeypatch.setattr(source, "fetch_store_day", fail)
     asyncio.run(sync.sync_once(trigger="test"))
     assert len(attempts) == 1     # 第一次就发现整个账号连不上，不再挨个撞
-    assert "2001013" in sync._progress["last_error"]
+    assert "2001013" in sync.current_state().progress["last_error"]
 
 
 # ── 聚合口径 ────────────────────────────────────────────────────────────────
