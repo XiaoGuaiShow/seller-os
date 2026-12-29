@@ -521,11 +521,15 @@ async def _user_context(request: Request, call_next):
 async def _origin_guard(request: Request, call_next):
     # Only guard API writes; GETs and non-API routes (SPA) are unaffected.
     if request.method in _UNSAFE_METHODS and request.url.path.startswith("/api/"):
-        # The three platform operations authenticate a dedicated service key in
+        # The listed platform operations authenticate a dedicated service key in
         # _platform. Never exempt a browser session or other authentication routes.
         if (request.method == "POST" and request.url.path in {
             "/api/auth/tradeos/admin/accounts", "/api/auth/tradeos/admin/access",
             "/api/auth/tradeos/admin/health",
+            "/api/auth/tradeos/admin/maintenance",
+            "/api/auth/tradeos/admin/maintenance/settings",
+            "/api/auth/tradeos/admin/maintenance/backups",
+            "/api/auth/tradeos/admin/maintenance/backup",
         } and request.headers.get("authorization", "").startswith("Bearer ")
                 and not any(name in request.headers for name in ("cookie", "origin", "referer"))):
             return await call_next(request)

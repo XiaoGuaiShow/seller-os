@@ -6,7 +6,7 @@ import secrets
 import time
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
@@ -36,7 +36,8 @@ def _platform(request: Request, response: Response) -> None:
             and key not in (secret_env.get("TRADEOS_SSO_SECRET"), settings.secret_key)):
         raise HTTPException(503, "平台管理未配置")
     header = request.headers.get("authorization", "")
-    if ("cookie" in request.headers
+    if (any(name in request.headers for name in ("cookie", "origin", "referer"))
+            or len(request.headers.getlist("authorization")) != 1
             or not secrets.compare_digest(header.encode(), ("Bearer " + key).encode())):
         raise HTTPException(403, "平台认证失败")
 
@@ -77,6 +78,32 @@ def platform_health(request: Request) -> dict:
         "scheduler": scheduler is not None and not scheduler.done(),
         "tasks": schedules.platform_summary(),
     }
+
+
+@platform.post("/maintenance")
+def maintenance(body: dict) -> dict:
+    from app.services import platform_settings
+    return platform_settings.overview(body)
+
+
+@platform.post("/maintenance/settings")
+def maintenance_settings(body: dict) -> dict:
+    from app.services import platform_settings
+    return platform_settings.update(body)
+
+
+@platform.post("/maintenance/backups")
+def maintenance_backups(body: dict) -> dict:
+    from app.services import platform_backups
+    return platform_backups.overview(body)
+
+
+@platform.post("/maintenance/backup")
+def maintenance_backup(body: dict, background: BackgroundTasks) -> dict:
+    from app.services import platform_backups
+    receipt = platform_backups.submit(body)
+    background.add_task(platform_backups.execute, receipt["id"], body["actor"], receipt["action"])
+    return receipt
 
 
 router.include_router(platform)

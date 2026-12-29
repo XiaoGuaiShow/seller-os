@@ -8,10 +8,12 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from app.core import secret_env, tradeos, users
 from app.core.config import settings
+from app.core.errors import ServiceError
 from app.routers.auth import router
 from app.services import schedules
 from app.services.agent_backends import host_link
@@ -27,8 +29,8 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(users, "_DB", tmp_path / "users.sqlite3")
     monkeypatch.setattr(schedules, "_db_path", lambda: tmp_path / "jobs.sqlite3")
     monkeypatch.setattr(host_link, "root", lambda: tmp_path)
-    for key, value in dict(tradeos_enabled=True, tradeos_issuer=ISSUER, tradeos_origin=SELLER,
-                           cookie_domain="", allowed_origins=[SELLER]).items():
+    for key, value in {"tradeos_enabled": True, "tradeos_issuer": ISSUER, "tradeos_origin": SELLER,
+                       "cookie_domain": "", "allowed_origins": [SELLER]}.items():
         monkeypatch.setattr(settings, key, value)
     keys = {key: secrets.token_urlsafe(32) for key in ("TRADEOS_SSO_SECRET", "SELLER_OS_ADMIN_BRIDGE_SECRET")}
     monkeypatch.setattr(secret_env, "get", lambda name, default="": keys.get(name, default))
@@ -37,6 +39,9 @@ def setup(tmp_path, monkeypatch):
     sub = secrets.token_urlsafe(32)
     account = users.tradeos_user(ISSUER, sub, "owner@example.test")
     app = FastAPI()
+    app.add_exception_handler(ServiceError, lambda _, exc: JSONResponse(
+        status_code=exc.status_code, content={"detail": exc.detail},
+    ))
     app.include_router(router, prefix="/api/auth")
     with TestClient(app, base_url=SELLER) as client:
         client.headers["Authorization"] = "Bearer " + keys["SELLER_OS_ADMIN_BRIDGE_SECRET"]
@@ -167,3 +172,246 @@ def test_monitor_reads_only_counts_and_does_not_create_a_missing_database(setup,
     path = tmp_path / "absent.sqlite3"
     monkeypatch.setattr(schedules, "_db_path", lambda: path)
     assert schedules.platform_summary() is None and not path.exists()
+
+
+@pytest.fixture()
+def maintenance(setup, tmp_path, monkeypatch):
+    from app.core import audit, config, jobs
+    from app.services import ivyea_agent_service, skill_repo
+
+    # Earlier tests may reload config after the auth router has been imported.
+    monkeypatch.setattr(config.settings, "data_dir", tmp_path)
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setattr(skill_repo, "SKILLS_ROOT", tmp_path / "skills")
+    monkeypatch.setattr(ivyea_agent_service, "availability", lambda: {
+        "available": True, "health": {"model": {"model": "private-model", "key_status": "ok"}},
+    })
+    monkeypatch.setattr(ivyea_agent_service, "ensure_available", Mock(side_effect=AssertionError))
+    jobs.init_db()
+    audit.init_db()
+    return setup[0]
+
+
+OPS = BASE + "maintenance"
+ARCHIVES = OPS + "/backups"
+SUBMIT = OPS + "/backup"
+
+
+def test_maintenance_host_scope_and_partial_update(maintenance, tmp_path):
+    from app.core import audit, security
+
+    client = maintenance
+    raw = {"global_agent": "", "future": 123, "bi_sync_enabled": False,
+           "password_hash": "private-password", "lingxing_accounts": "private-account"}
+    cfg = tmp_path / "hub_settings.json"
+    cfg.write_text(json.dumps(raw))
+    private = tmp_path / "users/1/hub_settings.json"
+    private.parent.mkdir(parents=True)
+    private.write_text('{"global_agent":"codex","bi_sync_enabled":true}')
+    original = private.read_bytes()
+    skill = tmp_path / "skills/demo/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("private-code")
+    snapshot = client.post(OPS, json={"actor": 4})
+    assert snapshot.status_code == 200 and "private" not in snapshot.text
+    body = snapshot.json()
+    assert body["skills"] == ["demo"] and body["config"]["global_agent"] == "ivyea"
+    assert body["agents"][0]["ready"] and not (tmp_path / ".master.key").exists()
+    update = {"actor": 4, "revision": body["revision"], "changes": {"agent_cli_concurrency": 6}}
+    for change in ({"password_hash": "x"}, {"bi_sync_enabled": True}, {"alert_threshold": True},
+                   {"global_agent": "local-codex"}, {"ivyea_agent_auto_start": "true"},
+                   {"agent_cli_concurrency": 17}, {"skill_market_allow_class_b": True}):
+        assert client.post(OPS + "/settings", json={**update, "changes": change}).status_code in (400, 409)
+    assert json.loads(cfg.read_bytes()) == raw
+    token = security.current_user.set({"role": "user", "email": "tradeos:1", "id": 1})
+    try:
+        assert client.post(OPS + "/settings", json=update).status_code == 400
+    finally:
+        security.current_user.reset(token)
+    response = client.post(OPS + "/settings", json=update)
+    assert response.status_code == 200 and response.json()["config"]["agent_cli_concurrency"] == 6
+    assert client.post(OPS + "/settings", json=update).status_code == 409
+    assert json.loads(cfg.read_bytes()) == {**raw, **update["changes"]}
+    assert private.read_bytes() == original
+    with audit._connect() as conn:
+        assert conn.execute("SELECT actor_id, target FROM audit_log WHERE module='tradeos'").fetchall()[0][:] == (
+            "tradeos:4", "agent_cli_concurrency",
+        )
+    cfg.write_text("{")
+    assert client.post(OPS + "/settings", json=update).status_code == 409 and cfg.read_text() == "{"
+    cfg.write_text('{"api_key":"enc:v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAA"}')
+    assert client.post(OPS, json={"actor": 4}).status_code == 409
+    assert not (tmp_path / ".master.key").exists()
+
+
+def test_deployed_maintenance_allowlist(maintenance, setup, monkeypatch):
+    from app import main
+
+    monkeypatch.setattr(main, "_ALLOWED", {SELLER})
+    client = TestClient(main.app, base_url=SELLER)
+    client.headers["Authorization"] = "Bearer " + setup[3]["SELLER_OS_ADMIN_BRIDGE_SECRET"]
+    for route in (OPS, OPS + "/settings", ARCHIVES, SUBMIT):
+        for headers in ({"origin": SELLER}, {"cookie": "x=y"}, {"referer": SELLER},
+                        {"authorization": "Bearer fake"}):
+            assert client.post(route, json={"actor": 1}, headers=headers).status_code == 403
+        assert client.post(route, json={"actor": True}).status_code == 400
+        assert client.post(route, json={"actor": 1, "url": "file:///etc"}).status_code == 400
+    assert client.post(OPS, json={"actor": 1}).status_code == 200
+    assert client.post(ARCHIVES, json={"actor": 1}).status_code == 200
+    assert client.post(OPS + "/arbitrary", json={}).status_code == 403
+
+
+def _command(action, item=None, previous="", actor=1):
+    name = item["name"] if item else ""
+    return {"actor": actor, "action": action, "previous": previous,
+            "name": name, "version": item["version"] if item else "",
+            "confirm": {"create": "创建备份", "preview": "", "restore": "恢复 " + name}[action]}
+
+
+def test_isolated_restore_pins_operator_preview_and_archive(maintenance, tmp_path):
+    from app.core import jobs
+
+    client = maintenance
+    source = tmp_path / "internal.txt"
+    source.write_text("private-backup-data")
+    daily = jobs.create_daily_backup("2025-01-01")
+    jobs.fail(daily, "数据库快照失败 db/private-name")
+    first = client.post(ARCHIVES, json={"actor": 1})
+    assert "private" not in first.text and first.json()["daily"]["reason"] == "database"
+    assert not (tmp_path / "backups").exists()
+    create = _command("create")
+    assert client.post(SUBMIT, json={**create, "confirm": ""}).status_code == 400
+    jid = client.post(SUBMIT, json=create).json()["id"]
+    assert client.post(SUBMIT, json=create).status_code == 409
+    receipt = client.post(ARCHIVES, json={"actor": 1}).json()
+    assert receipt["job"]["status"] == "succeeded"
+    item, = receipt["archives"]
+    assert client.post(SUBMIT, json=_command("restore", item, jid)).status_code == 409
+    for name in ("../" + item["name"], "/etc/passwd", item["name"].replace("manual", "manual-key")):
+        assert client.post(SUBMIT, json=_command("preview", {**item, "name": name}, jid)).status_code == 400
+    preview = client.post(SUBMIT, json=_command("preview", item, jid)).json()["id"]
+    target = tmp_path / "backups" / f"restored-{preview}"
+    receipt = client.post(ARCHIVES, json={"actor": 1})
+    assert not target.exists() and "private" not in receipt.text and str(tmp_path) not in receipt.text
+    assert receipt.json()["job"]["expires"] > time.time()
+    assert client.post(ARCHIVES, json={"actor": 2}).json()["job"]["expires"] == 0
+    command = _command("restore", item, preview)
+    for invalid in ({"actor": 2}, {"confirm": True}, {"confirm": "恢复"}, {"path": str(tmp_path)}):
+        assert client.post(SUBMIT, json={**command, **invalid}).status_code in (400, 409)
+    source.write_text("changed after preview")
+    assert client.post(SUBMIT, json=command).status_code == 200
+    result = client.post(ARCHIVES, json={"actor": 1}).json()
+    assert result["job"]["status"] == "succeeded" and result["restored"] == [preview]
+    assert (target / source.name).read_text() == "private-backup-data"
+    assert source.read_text() == "changed after preview"
+    assert client.post(SUBMIT, json=command).status_code == 409
+
+
+def test_expired_changed_linked_and_broken_archive(maintenance, tmp_path):
+    from app.core import backup, jobs
+
+    archive = backup.create(daily=True)
+    link = archive.with_name(archive.name.replace("daily", "manual"))
+    link.symlink_to(archive)
+    client = maintenance
+    item, = client.post(ARCHIVES, json={"actor": 1}).json()["archives"]
+    preview = client.post(SUBMIT, json=_command("preview", item)).json()["id"]
+    with jobs._connect() as conn:
+        conn.execute("UPDATE jobs SET finished_at=finished_at-901 WHERE id=?", (preview,))
+    assert client.post(SUBMIT, json=_command("restore", item, preview)).status_code == 409
+    latest = client.post(SUBMIT, json=_command("preview", item, preview)).json()["id"]
+    archive.write_bytes(b"invalid")
+    assert client.post(SUBMIT, json=_command("restore", item, latest)).status_code == 409
+    changed, = client.post(ARCHIVES, json={"actor": 1}).json()["archives"]
+    client.post(SUBMIT, json=_command("preview", changed, latest))
+    job = client.post(ARCHIVES, json={"actor": 1}).json()["job"]
+    assert job["status"] == "failed" and job["expires"] == 0
+    assert not list(archive.parent.glob("restored-*"))
+
+
+def test_delayed_or_repeated_claim_never_replays_a_backup(maintenance, monkeypatch):
+    import threading
+
+    from app.core import jobs
+    from app.services import platform_backups as ops
+
+    work = Mock(return_value={"name": "dummy"})
+    monkeypatch.setattr(ops, "_work", work)
+    stale = ops.submit({"actor": 1, **_command("create")})["id"]
+    with jobs._connect() as conn:
+        conn.execute("UPDATE jobs SET created_at=created_at-121 WHERE id=?", (stale,))
+    ops.execute(stale, 1, "create")
+    assert ops.overview({"actor": 1})["job"]["status"] == "orphaned"
+    assert not work.called
+    first = ops.submit({"actor": 1, **_command("create", previous=stale)})["id"]
+    ops.execute(first, 2, "create")
+    assert not work.called
+    ops.execute(first, 1, "create")
+    with jobs._connect() as conn:
+        conn.execute("UPDATE jobs SET created_at=created_at+3600 WHERE id=?", (first,))
+    second = ops.submit({"actor": 1, **_command("create", previous=first)})["id"]
+    assert ops.overview({"actor": 1})["job"]["id"] == second
+    with pytest.raises(ServiceError):
+        ops.submit({"actor": 1, **_command("create", previous=first)})
+
+    started, unblock = threading.Event(), threading.Event()
+
+    def pending(jid):
+        started.set()
+        assert unblock.wait(5)
+        return {"name": "dummy"}
+
+    work.side_effect = pending
+    worker = threading.Thread(target=ops.execute, args=(second, 1, "create"))
+    worker.start()
+    try:
+        assert started.wait(3)
+        with jobs._connect() as conn:
+            conn.execute("UPDATE jobs SET lease_until=0 WHERE id=?", (second,))
+        ops.execute(second, 1, "create")
+        assert work.call_count == 2
+        jobs.recover_orphans()
+    finally:
+        unblock.set()
+        worker.join(5)
+    assert not worker.is_alive()
+    assert jobs.get(second)["status"] == "orphaned" and jobs.get(second)["result"] is None
+
+
+def test_cancelled_http_wait_does_not_cancel_the_disk_receipt(maintenance, monkeypatch):
+    import asyncio
+    import threading
+
+    from app.core import jobs
+    from app.services import platform_backups as ops
+
+    started, finish, ended = threading.Event(), threading.Event(), threading.Event()
+
+    def work(jid):
+        started.set()
+        assert finish.wait(5)
+        return {"bytes": 5}
+
+    monkeypatch.setattr(ops, "_work", work)
+    jid = ops.submit({"actor": 1, **_command("create")})["id"]
+
+    def write():
+        try:
+            ops.execute(jid, 1, "create")
+        finally:
+            ended.set()
+
+    async def disconnect():
+        waiter = asyncio.create_task(asyncio.to_thread(write))
+        try:
+            assert await asyncio.to_thread(started.wait, 3)
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            assert jobs.get(jid)["status"] == "running"
+        finally:
+            finish.set()
+        assert await asyncio.to_thread(ended.wait, 3)
+
+    asyncio.run(disconnect())
+    assert jobs.get(jid)["result"] == {"bytes": 5} and jobs.get(jid)["status"] == "succeeded"
