@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import itertools
 import json
 import logging
+import re
 import time
 import uuid
 from pathlib import Path
 from typing import List
+from urllib.parse import quote
 
 import httpx
 
@@ -39,25 +42,57 @@ _EDIT_JOBS: dict[str, dict] = {}
 _JOBS_DIR: Path = STUDIO_ROOT.parent / "imagegen-jobs"
 
 
+_USER_JOBS: dict[int, dict[str, dict]] = {}
+_PROCESS_START = time.time()
+_LOCAL_ID = re.compile(r"(?:edit|sync|remote)_[a-f0-9]{16,32}")
+
+
+def _owner() -> int | None:
+    from app.core.security import ADMIN_ID, current_user
+
+    user = current_user.get() or {}
+    if user.get("role") == "admin" and user.get("id") in (None, ADMIN_ID):
+        return None  # original administrative workspace, never an unbound context
+    uid = user.get("id")
+    if user.get("role") != "user" or not re.fullmatch(r"[1-9][0-9]{0,18}", str(uid)):
+        raise ServiceError(403, "无法确认当前账号的附件归属")
+    return int(uid)
+
+
+def _scoped(original: Path) -> Path:
+    from app.core.security import user_data_dir
+
+    if _owner() is None:
+        return original
+    return user_data_dir() / original.name
+
+
+def _jobs() -> dict[str, dict]:
+    uid = _owner()
+    return _EDIT_JOBS if uid is None else _USER_JOBS.setdefault(uid, {})
+
+
 def _prune_edit_jobs() -> None:
-    if len(_EDIT_JOBS) <= 60:
-        return
-    for k in sorted(_EDIT_JOBS, key=lambda j: _EDIT_JOBS[j].get("ts", 0.0))[: len(_EDIT_JOBS) - 60]:
-        _EDIT_JOBS.pop(k, None)
+    jobs = _jobs()
+    if len(jobs) > 60:
+        finished = [k for k, v in jobs.items() if v.get("status") != "running"]
+        for k in sorted(finished, key=lambda j: jobs[j].get("ts", 0.0))[:len(jobs) - 60]:
+            jobs.pop(k, None)
 
 
 def _job_file(job_id: str) -> Path:
-    # job_id is our own uuid-hex ("edit_<hex>") — no path traversal risk.
-    return _JOBS_DIR / f"{job_id}.json"
+    if not _LOCAL_ID.fullmatch(job_id):
+        raise ValueError("无效任务编号")
+    return _scoped(_JOBS_DIR) / f"{job_id}.json"
 
 
 def _persist_job(job_id: str) -> None:
     """Write-through the in-memory job record to disk (best-effort)."""
-    j = _EDIT_JOBS.get(job_id)
+    j = _jobs().get(job_id)
     if j is None:
         return
     try:
-        _JOBS_DIR.mkdir(parents=True, exist_ok=True)
+        _scoped(_JOBS_DIR).mkdir(parents=True, exist_ok=True)
         _job_file(job_id).write_text(
             json.dumps({**j, "id": job_id}, ensure_ascii=False), encoding="utf-8"
         )
@@ -68,14 +103,18 @@ def _persist_job(job_id: str) -> None:
 
 def _load_job(job_id: str) -> dict | None:
     try:
-        return json.loads(_job_file(job_id).read_text(encoding="utf-8"))
+        job = json.loads(_job_file(job_id).read_text(encoding="utf-8"))
+        # User directories are opened on demand. Do not sweep another user's files.
+        if job.get("status") == "running" and job.get("ts", 0) < _PROCESS_START:
+            job.update(status="failed", error="服务重启导致任务中断，请重试")
+        return job
     except Exception:
         return None
 
 
 def _prune_job_files() -> None:
     try:
-        files = sorted(_JOBS_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime)
+        files = sorted(_scoped(_JOBS_DIR).glob("*.json"), key=lambda p: p.stat().st_mtime)
         for p in files[:-120]:  # keep the 120 most recent on disk
             p.unlink(missing_ok=True)
     except Exception:
@@ -124,7 +163,7 @@ def _ref_file(ref_id: str) -> Path | None:
     ref_id = (ref_id or "").strip()
     if not ref_id or len(ref_id) > 40 or not all(c in "0123456789abcdef" for c in ref_id):
         return None
-    hit = sorted(_REFS_DIR.glob(f"{ref_id}.*"))
+    hit = sorted(_scoped(_REFS_DIR).glob(f"{ref_id}.*"))
     return hit[0] if hit else None
 
 
@@ -150,7 +189,7 @@ def _new_ref_id() -> str:
 
 def _prune_refs() -> None:
     try:
-        files = sorted(_REFS_DIR.glob("*.*"), key=lambda p: p.name)
+        files = sorted(_scoped(_REFS_DIR).glob("*.*"), key=lambda p: p.name)
         for p in files[:-_KEEP_REFS]:
             p.unlink(missing_ok=True)
     except Exception:
@@ -210,7 +249,7 @@ def _edit_error_text(status: int, body: str) -> str:
 
 
 async def _run_edit_job(job_id: str, model: str, prompt: str, size: str, key: str, base: str, image_url: str) -> None:
-    ts = _EDIT_JOBS.get(job_id, {}).get("ts", time.time())
+    ts = _jobs().get(job_id, {}).get("ts", time.time())
     try:
         img, mime = await _source_to_bytes(image_url)
         ext = "jpg" if ("jpe" in mime or "jpg" in mime) else ("webp" if "webp" in mime else "png")
@@ -237,10 +276,10 @@ async def _run_edit_job(job_id: str, model: str, prompt: str, size: str, key: st
             if attempt < 2:
                 await asyncio.sleep(2 * (attempt + 1))
         if r is None:
-            _EDIT_JOBS[job_id] = {"status": "failed", "images": [], "error": f"编辑失败：连接生图上游超时（{last}），请稍后重试", "ts": ts}
+            _jobs()[job_id] = {"status": "failed", "images": [], "error": f"编辑失败：连接生图上游超时（{last}），请稍后重试", "ts": ts}
             return
         if r.status_code >= 400:
-            _EDIT_JOBS[job_id] = {"status": "failed", "images": [], "error": _edit_error_text(r.status_code, r.text), "ts": ts}
+            _jobs()[job_id] = {"status": "failed", "images": [], "error": _edit_error_text(r.status_code, r.text), "ts": ts}
             return
         images: list[str] = []
         for item in (r.json().get("data") or []):
@@ -251,17 +290,17 @@ async def _run_edit_job(job_id: str, model: str, prompt: str, size: str, key: st
                 images.append(u)
             elif item.get("b64_json"):
                 images.append("data:image/png;base64," + item["b64_json"])
-        _EDIT_JOBS[job_id] = {"status": "completed" if images else "failed", "images": images,
+        _jobs()[job_id] = {"status": "completed" if images else "failed", "images": images,
                               "error": None if images else "编辑未返回图片", "ts": ts}
     except Exception as e:  # noqa: BLE001
-        _EDIT_JOBS[job_id] = {"status": "failed", "images": [], "error": f"编辑失败：{e}", "ts": ts}
+        _jobs()[job_id] = {"status": "failed", "images": [], "error": f"编辑失败：{e}", "ts": ts}
     finally:
         # Write-through the terminal state (completed/failed) once, whichever path we took.
         _persist_job(job_id)
 
 
 async def _run_local_job(job_id: str, target: dict, prompt: str, size: str, n: int, refs: list[str]) -> None:
-    job = _EDIT_JOBS[job_id]
+    job = _jobs()[job_id]
     try:
         inputs: list[str | bytes] = []
         if len(refs) > 4:
@@ -297,6 +336,7 @@ async def submit_image(prompt: str, size: str = "1024x1024", n: int = 1,
     """Submit an image job (async). Returns a task_id the client polls via
     /image/status. With a source image -> true editing (/images/edits, run as a
     background job); otherwise text-to-image (/images/generations)."""
+    owner = _owner()  # reject missing identity before any billable request
     ic = _im.require()
     if not prompt.strip():
         raise ServiceError(400, "提示词不能为空")
@@ -304,7 +344,7 @@ async def submit_image(prompt: str, size: str = "1024x1024", n: int = 1,
     refs = [u for u in (image_urls or []) if isinstance(u, str) and u.strip()]
     if _im.is_local(ic):
         job_id = "edit_" + uuid.uuid4().hex[:16]
-        _EDIT_JOBS[job_id] = {"status": "running", "images": [], "error": None, "ts": time.time()}
+        _jobs()[job_id] = {"status": "running", "images": [], "error": None, "ts": time.time()}
         _prune_edit_jobs()
         _persist_job(job_id)
         asyncio.create_task(_run_local_job(job_id, ic, prompt, size, min(max(n, 1), 4), refs))
@@ -313,7 +353,7 @@ async def submit_image(prompt: str, size: str = "1024x1024", n: int = 1,
     if refs:
         # Image-to-image: edit the (first) source image so its content is kept.
         job_id = "edit_" + uuid.uuid4().hex[:16]
-        _EDIT_JOBS[job_id] = {"status": "running", "images": [], "error": None, "ts": time.time()}
+        _jobs()[job_id] = {"status": "running", "images": [], "error": None, "ts": time.time()}
         _prune_edit_jobs()
         _persist_job(job_id)  # if the backend restarts mid-edit, the startup sweep flags it
         asyncio.create_task(_run_edit_job(job_id, ic["model"], prompt, size, key, ic["base_url"], refs[0]))
@@ -334,7 +374,16 @@ async def submit_image(prompt: str, size: str = "1024x1024", n: int = 1,
     first = data[0] if data else {}
     tid = first.get("task_id")
     if tid:
-        return {"task_id": tid}   # 异步：前端轮询 /image/status
+        if owner is None:
+            return {"task_id": tid}  # preserve existing administrator task IDs
+        job_id = "remote_" + uuid.uuid4().hex[:16]
+        _jobs()[job_id] = {
+            "status": "remote", "upstream": str(tid), "ts": time.time(),
+            "provider": hashlib.sha256(ic["base_url"].encode()).hexdigest(),
+        }
+        _prune_edit_jobs()
+        _persist_job(job_id)
+        return {"task_id": job_id}
 
     # Synchronous (OpenAI-compatible): the image(s) are already here — stash them
     # in the same in-memory job map so /image/status serves them on the first poll.
@@ -347,7 +396,7 @@ async def submit_image(prompt: str, size: str = "1024x1024", n: int = 1,
     if not images:
         raise ServiceError(502, "生图未返回 task_id 也没有图片，请检查生图接口是否兼容 /images/generations")
     job_id = "sync_" + uuid.uuid4().hex[:16]
-    _EDIT_JOBS[job_id] = {"status": "completed", "images": images, "error": None, "ts": time.time()}
+    _jobs()[job_id] = {"status": "completed", "images": images, "error": None, "ts": time.time()}
     _prune_edit_jobs()
     _persist_job(job_id)
     return {"task_id": job_id}
@@ -377,9 +426,10 @@ def store_ref(data_url: str) -> dict:
     sub = mime.split("/")[-1].lower()
     ext = {"jpeg": "jpg", "svg+xml": "svg"}.get(sub, sub if sub.isalnum() else "png")
     ref_id = _new_ref_id()
+    refs_dir = _scoped(_REFS_DIR)
     try:
-        _REFS_DIR.mkdir(parents=True, exist_ok=True)
-        (_REFS_DIR / f"{ref_id}.{ext}").write_bytes(raw)
+        refs_dir.mkdir(parents=True, exist_ok=True)
+        (refs_dir / f"{ref_id}.{ext}").write_bytes(raw)
     except Exception as e:  # noqa: BLE001
         raise ServiceError(500, f"附图落盘失败：{e}")
     _prune_refs()
@@ -452,13 +502,13 @@ def _shot_file(name: str) -> Path | None:
         return None
     if not ext.isalnum() or len(ext) > 5:
         return None
-    p = _SHOTS_DIR / f"{stem}.{ext.lower()}"
+    p = _scoped(_SHOTS_DIR) / f"{stem}.{ext.lower()}"
     return p if p.exists() else None
 
 
 def _prune_shots() -> None:
     try:
-        files = sorted(_SHOTS_DIR.glob("*.*"), key=lambda p: p.name)
+        files = sorted(_scoped(_SHOTS_DIR).glob("*.*"), key=lambda p: p.name)
         for p in files[:-_KEEP_SHOTS]:
             p.unlink(missing_ok=True)
     except Exception:
@@ -479,8 +529,9 @@ def store_session_image(raw: bytes) -> tuple[str, int]:
         raise ValueError("这个文件不是图片（按文件头判定；支持 png/jpg/gif/webp/bmp/avif，不收 svg）")
     ext, _mime = sniffed
     name = f"{_new_ref_id()}.{ext}"
-    _SHOTS_DIR.mkdir(parents=True, exist_ok=True)
-    (_SHOTS_DIR / name).write_bytes(raw)
+    shots_dir = _scoped(_SHOTS_DIR)
+    shots_dir.mkdir(parents=True, exist_ok=True)
+    (shots_dir / name).write_bytes(raw)
     _prune_shots()
     return f"/api/assistant/session-image/{name}", len(raw)
 
@@ -502,7 +553,7 @@ def _session_file(name: str) -> Path | None:
         return None
     if ext and (not ext.isalnum() or len(ext) > 8):
         return None
-    p = _FILES_DIR / (f"{stem}.{ext.lower()}" if ext else stem)
+    p = _scoped(_FILES_DIR) / (f"{stem}.{ext.lower()}" if ext else stem)
     return p if p.exists() else None
 
 
@@ -512,10 +563,11 @@ def store_session_file(raw: bytes, filename: str) -> str:
         raise ValueError("文件过大")
     ext = "".join(ch for ch in Path(filename or "").suffix.lstrip(".").lower() if ch.isalnum())[:8]
     name = f"{_new_ref_id()}{('.' + ext) if ext else ''}"
-    _FILES_DIR.mkdir(parents=True, exist_ok=True)
-    (_FILES_DIR / name).write_bytes(raw)
+    files_dir = _scoped(_FILES_DIR)
+    files_dir.mkdir(parents=True, exist_ok=True)
+    (files_dir / name).write_bytes(raw)
     try:
-        files = sorted(_FILES_DIR.glob("*"), key=lambda p: p.name)
+        files = sorted(files_dir.glob("*"), key=lambda p: p.name)
         for old in files[:-_KEEP_SESSION_FILES]:
             old.unlink(missing_ok=True)
     except Exception:
@@ -561,20 +613,32 @@ async def image_status(task_id: str) -> dict:
     # Local image jobs (image-to-image edit + synchronous text-to-image) are
     # tracked in-process, with a disk fallback so a completed result survives a
     # backend restart and an interrupted job reports a clear message.
-    if task_id.startswith(("edit_", "sync_")) or task_id in _EDIT_JOBS:
-        j = _EDIT_JOBS.get(task_id) or _load_job(task_id)
+    missing = {"status": "failed", "progress": 0, "images": [], "error": "任务不存在或已过期，请重试"}
+    provider = None
+    owner = _owner()
+    if task_id.startswith(("edit_", "sync_")) or (owner is not None and task_id.startswith("remote_")):
+        if not _LOCAL_ID.fullmatch(task_id):
+            return missing
+        j = _jobs().get(task_id) or _load_job(task_id)
         if not j:
-            return {"status": "failed", "progress": 0, "images": [], "error": "任务不存在或已过期，请重试"}
-        running = j["status"] == "running"
-        return {"status": "processing" if running else j["status"],
-                "progress": 50 if running else 100, "images": j["images"], "error": j["error"]}
+            return missing
+        if j["status"] != "remote":
+            running = j["status"] == "running"
+            return {"status": "processing" if running else j["status"],
+                    "progress": 50 if running else 100, "images": j["images"], "error": j["error"]}
+        task_id = j["upstream"]
+        provider = j["provider"]
+    elif owner is not None:
+        return missing
     ic = _im.require()
+    if provider and provider != hashlib.sha256(ic["base_url"].encode()).hexdigest():
+        raise ServiceError(409, "请切回提交任务时使用的生图接口")
     if _im.is_local(ic):
         raise ServiceError(409, "该任务来自自定义接口，请切回原接口查询")
     key = ic["api_key"]
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=30)) as c:
-            r = await c.get(f"{ic['base_url']}/tasks/{task_id}", headers={"Authorization": f"Bearer {key}"})
+            r = await c.get(f"{ic['base_url']}/tasks/{quote(task_id, safe='')}", headers={"Authorization": f"Bearer {key}"})
     except Exception as e:
         raise ServiceError(502, f"查询失败：{e}")
     if r.status_code >= 400:
@@ -600,4 +664,4 @@ def image_ready() -> bool:
 
 def media_dir(kind: str) -> Path:
     """会话媒体的落盘目录：``image`` = Agent 回答里的图，``file`` = 会话附件原件。"""
-    return _SHOTS_DIR if kind == "image" else _FILES_DIR
+    return _scoped(_SHOTS_DIR if kind == "image" else _FILES_DIR)

@@ -468,7 +468,7 @@ def _task_principal(task: dict[str, Any]) -> dict[str, Any]:
         return {"id": ADMIN_ID if role == "admin" else "", "email": email, "role": role, "permissions": []}
     from app.core import users as users_service
     try:
-        row = next((u for u in users_service.list_users() if u.get("email") == email), None)
+        row = next((u for u in users_service.list_users() if users_service.identity_key(u) == email), None)
     except Exception:  # noqa: BLE001 —— 用户库读不到就按没有任何权限处理
         logger.warning("读用户失败，按无权限执行定时任务", exc_info=True)
         row = None

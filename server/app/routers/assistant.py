@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -15,6 +15,7 @@ from app.core.security import require_user
 from app.services import assistant_media as media
 
 router = APIRouter()
+_PRIVATE = {"Cache-Control": "private, no-store"}
 
 
 class ImageReq(BaseModel):
@@ -50,7 +51,7 @@ def image_ref(req: ImageRefReq, _user: str = Depends(require_user)) -> dict:
 def image_ref_file(ref_id: str, _user: str = Depends(require_user)) -> FileResponse:
     """按句柄取回原图 —— 会话记录里那张缩略图就是从这里来的。"""
     path, mime = media.ref_image(ref_id)
-    return FileResponse(path, media_type=mime)
+    return FileResponse(path, media_type=mime, headers=_PRIVATE)
 
 
 @router.get("/session-file/{name}")
@@ -61,18 +62,19 @@ def session_file_download(name: str, filename: str = "",
     **一律强制下载，绝不 inline 渲染**（理由见 assistant_media.session_file_download）。
     """
     path, shown = media.session_file_download(name, filename)
-    return FileResponse(path, media_type="application/octet-stream", filename=shown)
+    return FileResponse(path, media_type="application/octet-stream", filename=shown, headers=_PRIVATE)
 
 
 @router.get("/session-image/{name}")
 def session_image_file(name: str, _user: str = Depends(require_user)) -> FileResponse:
     """取回 agent 夹在回答里的那张图。"""
     path, mime = media.session_image(name)
-    return FileResponse(path, media_type=mime)
+    return FileResponse(path, media_type=mime, headers=_PRIVATE)
 
 
 @router.get("/image/status")
-async def image_status(task_id: str, _user: str = Depends(require_user)) -> dict:
+async def image_status(task_id: str, response: Response, _user: str = Depends(require_user)) -> dict:
+    response.headers.update(_PRIVATE)
     return await media.image_status(task_id)
 
 
