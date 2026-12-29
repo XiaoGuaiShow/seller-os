@@ -37,6 +37,7 @@ logger = logging.getLogger("seller_os.core.secret_env")
 # 摘走的名字。刻意写成显式清单而不是正则：这是一份"哪些东西是秘密"的声明，
 # 应该看得见、可审查，而不是靠一条正则去猜。
 HARVESTED = (
+    "TRADEOS_SSO_SECRET",
     "SELLER_OS_SECRET",            # 会话签名密钥 —— 泄漏 = 可伪造管理员 cookie
     "SELLER_OS_PASSWORD_HASH",     # 管理员密码哈希 —— 可离线爆破
     "SELLER_OS_ALERT_APP_SECRET",

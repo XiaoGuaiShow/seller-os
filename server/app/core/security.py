@@ -11,6 +11,7 @@ Multi-user scheme:
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
 
@@ -30,7 +31,42 @@ ADMIN_ID = "admin"
 current_user: ContextVar[Optional[Dict[str, Any]]] = ContextVar("current_user", default=None)
 
 
+_request_check: ContextVar[Optional[tuple]] = ContextVar("request_session_check", default=None)
+
+
+@asynccontextmanager
+async def request_identity(token: Optional[str]):
+    """Bind one outcome to this request, including failed checks. Never retry
+    inside a sync dependency with a different async current_user context."""
+    from starlette.concurrency import run_in_threadpool
+
+    user_reset = current_user.set(None)
+    check_reset = _request_check.set(None)
+    try:
+        if token:
+            try:
+                principal = await run_in_threadpool(_read_principal, token)
+            except HTTPException as exc:
+                _request_check.set((token, None, exc.status_code, exc.detail))
+            else:
+                _request_check.set((token, principal, None, None))
+                current_user.set(principal)
+        yield
+    finally:
+        _request_check.reset(check_reset)
+        current_user.reset(user_reset)
+
+
 def _resolve_session_principal(session: str) -> Dict[str, Any]:
+    cached = _request_check.get()
+    if cached and session == cached[0]:
+        if cached[2] is not None:
+            raise HTTPException(cached[2], cached[3])
+        return cached[1]
+    return _read_principal(session)
+
+
+def _read_principal(session: str) -> Dict[str, Any]:
     """Decode one session cookie into a normalized principal dict.
 
     Returns ``{"id", "role", "email"}`` or raises the same HTTP errors used by
@@ -54,12 +90,23 @@ def _resolve_session_principal(session: str) -> Dict[str, Any]:
     u = users_service.get_by_id(int(uid)) if isinstance(uid, int) or str(uid).isdigit() else None
     if not u:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid session")
+    identity = users_service.identity_key(u)
+    if u.get("auth_source") == "tradeos" and identity.casefold() == settings.admin_user.strip().casefold():
+        raise HTTPException(403, "账号关联异常，请联系管理员。")
+    if "tradeos" in data:
+        from app.core.tradeos import check_session
+
+        if u["role"] != "user" or u["email"].casefold() == settings.admin_user.strip().casefold():
+            raise HTTPException(403, "账号关联异常，请联系管理员。")
+        check_session(data["tradeos"])
     if u.get("status") != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号未激活或已停用")
     return {
         "id": u["id"],
         "role": u.get("role", "user"),
-        "email": u["email"],
+        # Keep the legacy business owner key separate from the display address.
+        "email": identity,
+        "display_email": u["email"],
         "permissions": u.get("permissions", []) or [],
         "position": u.get("position", ""),
     }
@@ -78,8 +125,11 @@ def hash_password(plain: str) -> str:
     return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def issue_session(user_id: Any, role: str) -> str:
-    return _serializer.dumps({"id": user_id, "r": role, "t": int(time.time())})
+def issue_session(user_id: Any, role: str, *, tradeos: Optional[dict] = None) -> str:
+    data = {"id": user_id, "r": role, "t": int(time.time())}
+    if tradeos is not None:
+        data["tradeos"] = {k: tradeos[k] for k in ("iss", "sub", "sid")}
+    return _serializer.dumps(data)
 
 
 def _decode(token: str) -> Optional[Dict[str, Any]]:
@@ -95,24 +145,15 @@ def _decode(token: str) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
-def verify_session(token: str) -> Optional[str]:
-    """Backward-compatible identity check (used by WebSocket auth where the
-    dependency system isn't applied). Returns the identity string (admin user
-    or an active user's email), or None if invalid/inactive."""
-    data = _decode(token) if token else None
-    if not data or "id" not in data:
-        return None
-    uid = data["id"]
-    if uid == ADMIN_ID:
-        return settings.admin_user
-    from app.core import users as users_service
+def verify_session(token: str, *, module: Optional[str] = None) -> Optional[str]:
+    """WebSockets use the same active-user and module checks as HTTP."""
     try:
-        u = users_service.get_by_id(int(uid))
-    except (ValueError, TypeError):
+        user = _resolve_session_principal(token)
+    except (HTTPException, ValueError, TypeError):
         return None
-    if u and u.get("status") == "active":
-        return u["email"]
-    return None
+    if module and user["role"] != "admin" and module not in user.get("permissions", []):
+        return None
+    return user["email"]
 
 
 def is_admin() -> bool:

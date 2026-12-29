@@ -35,7 +35,21 @@ def _connect() -> sqlite3.Connection:
 # Versioned migrations for this DB (see app/core/db_migrations). The baseline
 # schema below (+ the legacy position/permissions ALTERs) is "version 0";
 # append future breaking changes here.
-_MIGRATIONS: tuple = ()
+def _tradeos_links(conn: sqlite3.Connection) -> None:
+    # Keep a tombstone after local deletion. A subsequent SSO login cannot
+    # silently recreate an account or inherit another user's workspace.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS tradeos_links (
+            issuer TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            user_id INTEGER UNIQUE NOT NULL,
+            PRIMARY KEY (issuer, subject)
+        )
+    """)
+
+
+_MIGRATIONS = (_tradeos_links,)
+_EXTERNAL = "!tradeos"
 
 
 def init_db() -> None:
@@ -60,7 +74,9 @@ def init_db() -> None:
             except sqlite3.OperationalError:
                 pass  # column already exists
         from app.core.db_migrations import apply_migrations
-        apply_migrations(conn, _MIGRATIONS)
+        if settings.tradeos_enabled:
+            conn.execute("BEGIN IMMEDIATE")
+            apply_migrations(conn, _MIGRATIONS)
 
 
 def _hash(pw: str) -> str:
@@ -69,7 +85,8 @@ def _hash(pw: str) -> str:
 
 def _row(r: sqlite3.Row) -> Dict[str, Any]:
     d = dict(r)
-    d.pop("password_hash", None)
+    if d.pop("password_hash", None) == _EXTERNAL:
+        d["auth_source"] = "tradeos"
     # permissions is stored as a JSON array string; expose it as a list.
     raw = d.get("permissions")
     if isinstance(raw, str):
@@ -81,6 +98,13 @@ def _row(r: sqlite3.Row) -> Dict[str, Any]:
         d["permissions"] = []
     d.setdefault("position", "")
     return d
+
+
+def identity_key(user: dict) -> str:
+    """Legacy business APIs key owners by email. SSO must never reuse it."""
+    if user.get("auth_source") == "tradeos":
+        return f"tradeos:{user['id']}"
+    return user["email"]
 
 
 def valid_email(email: str) -> bool:
@@ -106,13 +130,45 @@ def create_user(email: str, password: str) -> Dict[str, Any]:
         return {"id": uid, "email": email, "role": "user", "status": "pending"}
 
 
+def tradeos_user(issuer: str, subject: str, email: str, current_id=None) -> dict:
+    """Provision exactly once by issuer and subject. Email is display data only."""
+    email = email.strip().lower()
+    reserved = settings.admin_user.strip().casefold()
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        link = conn.execute(
+            "SELECT user_id FROM tradeos_links WHERE issuer=? AND subject=?",
+            (issuer, subject),
+        ).fetchone()
+        if current_id is not None and (not link or link[0] != current_id):
+            raise ValueError("已登录其他 SellerOS 账号，请先退出后再切换。")
+        if link:
+            user = conn.execute("SELECT * FROM users WHERE id=?", (link[0],)).fetchone()
+            if not user or user["status"] != "active" or user["role"] != "user":
+                raise ValueError("该 SellerOS 账号不可用，请联系管理员。")
+            if user["password_hash"] != _EXTERNAL or user["email"].casefold() == reserved:
+                raise ValueError("账号关联异常，请联系管理员。")
+            return _row(user)
+        if not valid_email(email) or email.casefold() == reserved or conn.execute(
+            "SELECT 1 FROM users WHERE email=? COLLATE NOCASE", (email,)
+        ).fetchone():
+            raise ValueError("邮箱不可用或已存在，请联系管理员。不会自动合并账号。")
+        now = int(time.time() * 1000)
+        uid = conn.execute(
+            "INSERT INTO users(email,password_hash,role,status,created_at,approved_at) "
+            "VALUES(?,?,'user','active',?,?)", (email, _EXTERNAL, now, now),
+        ).lastrowid
+        conn.execute("INSERT INTO tradeos_links VALUES(?,?,?)", (issuer, subject, uid))
+        return _row(conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
+
+
 def verify_login(email: str, password: str) -> Dict[str, Any]:
     """Return user dict on success. Raises ValueError with a user-facing reason
     (bad credentials / pending / suspended)."""
     email = email.strip().lower()
     with _connect() as conn:
         r = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-    if not r:
+    if not r or r["password_hash"] == _EXTERNAL:
         raise ValueError("账号或密码错误")
     try:
         ok = bcrypt.checkpw(password.encode("utf-8"), r["password_hash"].encode("utf-8"))
@@ -154,7 +210,12 @@ def reset_password(uid: int, new_password: str) -> None:
     if len(new_password) < 8:
         raise ValueError("密码至少 8 位")
     with _connect() as conn:
-        conn.execute("UPDATE users SET password_hash=? WHERE id=?", (_hash(new_password), uid))
+        updated = conn.execute(
+            "UPDATE users SET password_hash=? WHERE id=? AND password_hash<>?",
+            (_hash(new_password), uid, _EXTERNAL),
+        )
+        if not updated.rowcount:
+            raise ValueError("用户不存在或由 TradeOS 管理密码")
 
 
 def delete_user(uid: int) -> None:

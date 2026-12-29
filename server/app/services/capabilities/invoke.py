@@ -40,7 +40,7 @@ def resolve_user_id(principal: dict[str, Any]) -> Any:
         return int(pid)
     from app.core import users as users_service
     for u in users_service.list_users():
-        if u.get("email") in (pid, email):
+        if users_service.identity_key(u) in (pid, email):
             return u["id"]
     raise InvokeError("找不到这个用户，或账号已停用。", 403, "permission_denied")
 

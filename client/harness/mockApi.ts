@@ -796,6 +796,10 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/home/category-result", null],
   ["/home/category", []],
   ["/home/pulse", []],
+  ["/auth/tradeos/status", () => {
+    const enabled = new URLSearchParams(location.search).get("sso") === "1";
+    return { enabled, available: enabled };
+  }],
   ["/auth/admin/users", [
     { id: 1, email: "admin@example.com", role: "admin", status: "active",
       created_at: 1779000000, approved_at: 1779000000, position: "运营负责人",

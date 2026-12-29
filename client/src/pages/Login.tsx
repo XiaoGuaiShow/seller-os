@@ -1,7 +1,7 @@
 import { BRAND } from "../lib/brand";
-import { CSSProperties, FormEvent, useEffect, useState } from "react";
+import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { login, me, register } from "../api/client";
+import { completeTradeLogin, login, me, register, tradeLoginStatus } from "../api/client";
 import { errText } from "../lib/errText";
 import Icon from "../components/Icon";
 import Flag from "../components/Flag";
@@ -27,17 +27,48 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [trade, setTrade] = useState<{ enabled: boolean; available: boolean } | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [local, setLocal] = useState(false);
+  const callback = useRef<Promise<void> | null>(null);
+  const [returning, setReturning] = useState(() => window.location.hash.startsWith("#tradeos="));
+  const showTrade = trade?.available && !local;
 
   // 已经登录的人（书签、浏览器回退、别处的登出链接）打开 /login 时直接送回工作台，
   // 而不是再摆一个登录框让人以为自己被登出了。只认 me() 成功；失败一律留在这页。
   useEffect(() => {
     let cancelled = false;
-    me().then(() => { if (!cancelled) navigate("/", { replace: true }); }).catch(() => { /* 没登录，正常显示登录框 */ });
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    if (params.has("tradeos")) {
+      window.history.replaceState(window.history.state, "", "/login");
+      callback.current ??= completeTradeLogin(params.get("tradeos")!, params.get("state") ?? "");
+    }
+    tradeLoginStatus().then((result) => {
+      if (cancelled) return;
+      setTrade(result);
+      if (result.enabled && !result.available) setNotice("统一登录暂不可用，可使用原有本地账号。");
+    }).catch(() => {
+      if (!cancelled) setNotice("暂时无法获取注册方式，请刷新后重试。");
+    }).finally(() => { if (!cancelled) setChecking(false); });
+    // Reuse the same redemption under React StrictMode. Never race it against /me.
+    (callback.current ?? me()).then(() => {
+      if (!cancelled) navigate("/", { replace: true });
+    }).catch((e) => {
+      if (!cancelled && callback.current) {
+        setReturning(false);
+        setError(errText(e, "统一登录未完成，请重试。"));
+      }
+    });
     return () => { cancelled = true; };
   }, [navigate]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (returning || checking) return;
+    if (showTrade) {
+      window.location.assign("/api/auth/tradeos/start");
+      return;
+    }
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -109,43 +140,54 @@ export default function Login() {
           <span className="login-tagline">{BRAND.tagline}</span>
         </>}</p>
 
-        <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
-        <input
-          id="login-user"
-          className="inp"
-          autoFocus
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder={isReg ? "you@company.com" : ""}
-          autoComplete={isReg ? "email" : "username"}
-        />
+        {!checking && !showTrade && !returning && <>
+          <label htmlFor="login-user">{isReg ? "邮箱" : "账号或邮箱"}</label>
+          <input
+            id="login-user"
+            className="inp"
+            autoFocus
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder={isReg ? "you@company.com" : ""}
+            autoComplete={isReg ? "email" : "username"}
+          />
 
-        <label htmlFor="login-pass">密码{isReg && "（至少 8 位）"}</label>
-        <input
-          id="login-pass"
-          className="inp"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete={isReg ? "new-password" : "current-password"}
-        />
+          <label htmlFor="login-pass">密码{isReg && "（至少 8 位）"}</label>
+          <input
+            id="login-pass"
+            className="inp"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={isReg ? "new-password" : "current-password"}
+          />
+        </>}
 
         {error && <div className="err" role="alert">{error}</div>}
         {notice && <div className="login-notice" role="status">{notice}</div>}
 
-        <button type="submit" disabled={loading || !username.trim() || !password}>
-          {loading
-            ? <><span className="spin" style={{ marginRight: 8 }} />{isReg ? "提交中…" : "登录中…"}</>
-            : (isReg ? "注册" : "登录")}
-        </button>
+        {returning || checking ? <p role="status">{returning ? "正在核验 TradeOS 登录…" : "正在加载登录方式…"}</p> : <>
+          <button type="submit" disabled={loading || (!showTrade && (!username.trim() || !password))}>
+            {showTrade ? "使用 TradeOS 登录" : loading
+              ? <><span className="spin" style={{ marginRight: 8 }} />{isReg ? "提交中…" : "登录中…"}</>
+              : (isReg ? "注册" : "登录")}
+          </button>
 
-        <div className="login-switch">
-          {isReg ? (
-            <>已有账号？<a role="button" tabIndex={0} onClick={() => { setMode("login"); setError(null); }}>去登录</a></>
-          ) : (
-            <>没有账号？<a role="button" tabIndex={0} onClick={() => { setMode("register"); setError(null); setNotice(null); }}>注册一个</a></>
-          )}
-        </div>
+          <div className="login-switch">
+            {trade?.available ? (
+              showTrade ? <>
+                <a href="/api/auth/tradeos/start?register=true">注册 TradeOS 账号</a>
+                {" · "}
+                <a href="/login" onClick={(e) => { e.preventDefault(); setLocal(true); setError(null); }}>本地账号登录</a>
+              </> : <a href="/login" onClick={(e) => { e.preventDefault(); setLocal(false); setPassword(""); setError(null); }}>返回统一登录</a>
+            ) : trade?.enabled !== false ? null : isReg ? (
+              <>已有账号？<a role="button" tabIndex={0} onClick={() => { setMode("login"); setError(null); }}>去登录</a></>
+            ) : (
+              <>没有账号？<a role="button" tabIndex={0} onClick={() => { setMode("register"); setError(null); setNotice(null); }}>注册一个</a></>
+            )}
+            {error && callback.current && <div><a href="/">返回 SellerOS 工作台</a></div>}
+          </div>
+        </>}
       </form>
     </div>
   );
