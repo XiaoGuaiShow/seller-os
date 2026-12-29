@@ -17,6 +17,9 @@ from typing import Any, AsyncGenerator, Dict
 
 import httpx
 
+from app.services import personal_text
+from app.services.agent_backends.protocol import TextRequest
+
 
 logger = logging.getLogger("seller_os.services.ai_synthesis_service")
 
@@ -33,13 +36,40 @@ _AI_CALL_LOG: "deque[dict[str, Any]]" = deque(maxlen=50)
 preferred_agent: contextvars.ContextVar[str] = contextvars.ContextVar("preferred_agent", default="")
 
 
+class _PersonalText:
+    """Per-call adapter for the user's explicitly selected text-only endpoint."""
+
+    id = "personal"
+    label = "个人文本模型"
+
+    def __init__(self, target: personal_text.Connection):
+        self.target = target
+
+    async def generate(self, req: TextRequest) -> AsyncGenerator[str, None]:
+        target = self.target
+        if not target.valid():
+            raise RuntimeError("文本模型配置不完整，请重新保存或移除")
+        try:
+            async for part in _stream_openai_compat(
+                target.api_key, target.endpoint, target.model, req.prompt, personal=True,
+            ):
+                yield part
+        except httpx.HTTPStatusError as exc:
+            raise RuntimeError(f"个人文本服务返回 HTTP {exc.response.status_code}，请核对模型和密钥") from None
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+            raise RuntimeError("个人文本服务连接失败或未返回完整文本") from None
+
+
 def text_backend(pick: str):
     """保持旧智能体 id 兼容。明确型号时只绑定本次请求，发送前再次校验目录。"""
     from app.services.agent_backends import host, registry
     from app.services.agent_backends.protocol import AgentError
     from app.core.security import workspace_id
-    if workspace_id() is not None and registry.normalize(pick) != registry.current_id():
-        raise AgentError("model", "个人工作区只允许使用内置文本服务", kind="unavailable")
+    if workspace_id() is not None:
+        if registry.normalize(pick) != registry.current_id():
+            raise AgentError("model", "个人工作区不能指定主机模型", kind="unavailable")
+        if target := personal_text.connection():
+            return _PersonalText(target)
     if pick.startswith(host.TEXT_PREFIX):
         return host.text_selection(pick)[0]
     if pick.startswith("model/"):
@@ -58,7 +88,11 @@ def _backend():
     """这次该用哪家：请求里指定了就用它（用不了照实报错，不换别家），否则全局智能体。"""
     from app.services.agent_backends import registry
     pick = preferred_agent.get()
-    return text_backend(pick) if pick else registry.current()
+    if pick:
+        return text_backend(pick)
+    target = personal_text.connection()
+    return _PersonalText(target) if target else registry.current()
+
 
 def record_ai_call(provider: str, ok: bool, *, chars: int = 0,
                    failures: list[str] | None = None, kind: str = "text") -> None:
@@ -728,7 +762,6 @@ async def generate_text(prompt: str,
     inject_retrieval=False 给的是**要被机器读的输出**（标题、JSON）：开着知识库注入时模型会在正文
     后面缀上 [K1] 之类的引用标记，一条 14 字的标题能被它顶掉三分之一。
     """
-    from app.services.agent_backends.protocol import TextRequest
     backend = _backend()
     try:
         parts = [chunk async for chunk in backend.generate(TextRequest(prompt=prompt, retrieval=inject_retrieval))]
@@ -761,12 +794,14 @@ def generate_text_sync(prompt: str, *, inject_retrieval: bool = True, timeout: f
 
 def brain_error(exc: Any) -> str:
     """全局智能体没回答：给用户看的一句话，说清坏在哪、去哪修。"""
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        return f"AI 没有回答，{str(exc)[:300]}。请检查个人配置中的文本模型"
     return f"AI 没有回答：{str(exc)[:300]}。到 系统配置 → 智能体 检查"
 
 
 async def generate_text_provider(provider: str, prompt: str) -> str:
     """用**指定**的智能体生成（领星复核要几个不同的模型各看一遍）。没有就报错，不换别的顶替。"""
-    from app.services.agent_backends.protocol import TextRequest
     try:
         backend = text_backend(provider)
         parts = [chunk async for chunk in backend.generate(TextRequest(prompt=prompt))]
@@ -795,7 +830,8 @@ def has_text_provider() -> bool:
     """全局智能体现在能不能干活（探测结果缓存 20 秒）。"""
     try:
         from app.services.agent_backends import registry
-        return registry.detect(registry.current_id()).ready
+        target = personal_text.connection()
+        return target.valid() if target else registry.detect(registry.current_id()).ready
     except Exception:  # noqa: BLE001
         return False
 
@@ -823,7 +859,6 @@ async def run_native(prompt: str, system: str, *, max_steps: int = 40) -> str:
 async def _try_agent(
     prompt: str, failures: list[str], *, inject_retrieval: bool = True
 ) -> AsyncGenerator[tuple[str, str], None]:
-    from app.services.agent_backends.protocol import TextRequest
     backend = _backend()
     yield "_attempt", backend.id
     try:
@@ -835,6 +870,8 @@ async def _try_agent(
             failures.append(f"{backend.label} 返回空")
         return
     except Exception as exc:  # noqa: BLE001
+        if isinstance(backend, _PersonalText) and got:
+            raise RuntimeError(brain_error(exc)) from exc
         failures.append(f"{backend.label} 调用失败：{exc}")
         _log.warning("%s failed: %s", backend.id, exc)
 
@@ -883,7 +920,7 @@ async def stream_text(prompt: str) -> AsyncGenerator[tuple[str, str], None]:
 
 
 async def _stream_openai_compat(
-    api_key: str, base_url: str, model: str, prompt: str
+    api_key: str, base_url: str, model: str, prompt: str, *, personal: bool = False
 ) -> AsyncGenerator[str, None]:
     """Stream tokens via any OpenAI-compatible chat/completions endpoint."""
     payload = {
@@ -892,7 +929,8 @@ async def _stream_openai_compat(
         "messages": [{"role": "user", "content": prompt}],
         "stream": True,
     }
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=30)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=30), trust_env=not personal,
+                                 follow_redirects=False) as client:
         async with client.stream(
             "POST",
             f"{base_url}/chat/completions",
@@ -905,17 +943,25 @@ async def _stream_openai_compat(
                     continue
                 raw = line[5:].strip()
                 if raw == "[DONE]":
-                    break
+                    return
                 try:
                     event = json.loads(raw)
-                except Exception:
+                except ValueError:
+                    if personal:
+                        raise
                     continue
+                if personal and "error" in event:
+                    raise ValueError("provider error")
                 choices = event.get("choices", [])
                 if not choices:
                     continue
                 text = choices[0].get("delta", {}).get("content", "")
                 if text:
+                    if personal and not isinstance(text, str):
+                        raise ValueError("invalid text")
                     yield text
+            if personal:
+                raise ValueError("incomplete stream")
 
 
 async def synthesize(
@@ -980,7 +1026,7 @@ async def synthesize_native(
 async def run_text_chain(prompt: str, *, agent_retrieval: bool = True) -> tuple[str, str]:
     """各板块「写一段文字」的统一入口，返回 (provider, text)；失败抛 RuntimeError，带原因和去处。"""
     from app.services.agent_backends import registry
-    agent = preferred_agent.get() or registry.current_id()
+    agent = "personal" if personal_text.connection() else preferred_agent.get() or registry.current_id()
     try:
         text = await generate_text(prompt, inject_retrieval=agent_retrieval)
     except RuntimeError as exc:

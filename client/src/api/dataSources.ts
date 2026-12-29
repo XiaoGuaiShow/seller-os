@@ -167,16 +167,23 @@ export const SOURCE_PRESETS: {
   },
 ];
 
-/** 个人工作区固定使用服务端 Sorftime 地址。响应只有配置状态。 */
-type PersonalSourceState = { configured: boolean };
+/** 个人市场数据只接收固定平台的密钥。读取时只返回是否已配置和可用板块。 */
+export type PersonalProvider = "sorftime" | "sif" | "sellersprite";
+export type PersonalSourceState = {
+  configured: Record<PersonalProvider, boolean>;
+  sif_surfaces: Array<"market" | "playbook" | "home">;
+};
 
 export async function readPersonalSource() {
-  return (await api.get<PersonalSourceState>("/amazon/source")).data;
+  return (await api.get<PersonalSourceState>("/amazon/source", { params: { provider: "all" } })).data;
 }
 
-export async function setPersonalSource(key: string | null) {
-  const result = key === null
-    ? await api.delete<PersonalSourceState>("/amazon/source")
-    : await api.put<PersonalSourceState>("/amazon/source", { key });
-  return result.data;
+export async function setPersonalSource(provider: PersonalProvider, key: string | null) {
+  const options = { params: { provider } };
+  if (key === null) await api.delete("/amazon/source", options);
+  else await api.put("/amazon/source", { key }, options);
+}
+
+export async function connectPersonalSif() {
+  return (await api.post<PersonalSourceState>("/amazon/source/sif/connect", {}, { timeout: 95000 })).data;
 }

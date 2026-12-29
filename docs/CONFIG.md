@@ -1,8 +1,8 @@
 # 配置项参考
 
-> 管理员首次运行 `bash scripts/install.sh` 时会生成 `server/.env`。登录后前往「系统配置 → 连接」配置 AI 模型和数据源。Docker 的启动配置见[部署指南](INSTALL.md)。
+> 管理员首次运行 `bash scripts/install.sh` 时会生成 `server/.env`。登录后通过左下角齿轮进入「个人配置」。仅绑定管理员可打开「主机管理」维护共享连接。Docker 的启动配置见[部署指南](INSTALL.md)。
 
-SellerOS 有两层配置。本文未列出的都是代码常量——没有其他配置文件。
+个人配置的填写方式见[使用手册](USAGE.md)，权限和数据归属见[个人连接与主机管理](decisions/0126-personal-settings.md)。下文介绍部署配置，原「系统配置」入口现为「主机管理」。
 
 ## 第 1 层 · 启动环境变量（`server/.env`）
 

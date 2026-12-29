@@ -6,7 +6,7 @@
 // 从 /api/data-sources 拉，id 一律带 `custom:` 前缀，与内置 id 永不撞名。
 import { useEffect, useSyncExternalStore } from "react";
 import { accountLocal, personalWorkspace } from "./accountStorage";
-import { listConfiguredSources, listDataSources, readPersonalSource } from "../api/dataSources";
+import { listConfiguredSources, listDataSources, readPersonalSource, type PersonalSourceState } from "../api/dataSources";
 
 export type BuiltinDataSourceId = "sorftime" | "sif" | "sellersprite";
 export type CustomDataSourceId = `custom:${string}`;
@@ -123,8 +123,8 @@ export function loadCustomDataSources(force = false): Promise<DataSourceMeta[]> 
   if (personalWorkspace()) {
     if (inflight && !force) return inflight;
     inflight = readPersonalSource()
-      .then(data => { setPersonalSourceReady(data.configured); return personalSources; })
-      .catch(() => { setPersonalSourceReady(false); return personalSources; })
+      .then(data => { setPersonalSourceReady(data); return personalSources; })
+      .catch(() => { setPersonalSourceReady(null); return personalSources; })
       .finally(() => { inflight = null; });
     return inflight;
   }
@@ -159,11 +159,25 @@ function subscribe(fn: () => void): () => void {
 let snapshot: DataSourceMeta[] = [...DATA_SOURCES, ...customs];
 let snapshotFor = customs;
 
-let personalSources: DataSourceMeta[] = [{ ...DATA_SOURCES[0], ready: false, note: "正在读取个人配置" }];
+function personalList(state?: PersonalSourceState | null): DataSourceMeta[] {
+  return DATA_SOURCES.map(source => {
+    const isSif = source.id === "sif";
+    const configured = state?.configured[source.id as BuiltinDataSourceId];
+    const surfaces = isSif ? state?.sif_surfaces ?? [] : source.surfaces;
+    const ready = !!configured && surfaces.length > 0;
+    return {
+      ...source, id: isSif ? "custom:sif-mcp" : source.id, surfaces, ready,
+      note: ready ? undefined : state === undefined ? "正在读取个人配置" : !state ? "读取个人配置失败"
+        : configured ? "请在个人配置中接入 SIF" : "请在个人配置中保存本人的密钥",
+    };
+  });
+}
 
-export function setPersonalSourceReady(ready: boolean) {
+let personalSources = personalList();
+
+export function setPersonalSourceReady(state: PersonalSourceState | null) {
   if (!personalWorkspace()) return;
-  personalSources = [{ ...DATA_SOURCES[0], ready, note: ready ? undefined : "请到「分析工具」核对个人 Sorftime Key" }];
+  personalSources = personalList(state);
   emit();
 }
 
@@ -197,7 +211,6 @@ export function useDataSources(): DataSourceMeta[] {
 }
 
 export function getDataSource(): DataSourceId {
-  if (personalWorkspace()) return "sorftime";
   const v = accountLocal.getItem(KEY) as DataSourceId | null;
   // 自定义源被删掉后，存在 localStorage 里的旧选择会变成一个不存在的 id ——
   // 落回 sorftime，而不是让页面一直请求一个后端会 400 的数据源。
@@ -217,7 +230,7 @@ export function dataSourceMeta(id: DataSourceId, surface?: DataSourceSurface): D
       : DATA_SOURCES[0]);
   if (!surface) return source;
   const onSurface = source.surfaces.includes(surface);
-  const noKey = !source.custom && source.id !== "sif" && builtinConfigured !== null && !builtinConfigured.has(source.id);
+  const noKey = !personalWorkspace() && !source.custom && source.id !== "sif" && builtinConfigured !== null && !builtinConfigured.has(source.id);
   return {
     ...source,
     ready: source.ready && onSurface && !noKey,

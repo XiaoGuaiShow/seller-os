@@ -6,7 +6,9 @@ Two groups:
 """
 from __future__ import annotations
 
+import asyncio
 import re
+from threading import Lock
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,26 +23,89 @@ from app.services.asin_audit import ASIN_RE, AuditStartResult, AuditStatusResult
 router = APIRouter()
 
 
+_SOURCE_KEYS = {"sorftime": "sorftime_key", "sellersprite": "sellersprite_key", "sif": "sif_key"}
+_sif_lock = Lock()
+_connecting: set[int] = set()
+
+
+def _source_key(provider: str) -> str:
+    if provider not in _SOURCE_KEYS:
+        raise HTTPException(400, "请选择个人市场数据源")
+    return _SOURCE_KEYS[provider]
+
+
 @router.get("/source", dependencies=[Depends(require_personal_workspace)])
-def personal_source() -> dict:
-    return {"configured": bool(hub_settings.get("sorftime_key"))}
+def personal_source(provider: str = "sorftime") -> dict:
+    from app.services import custom_source_registry as registry
+    stored = hub_settings.load(strict=True)
+    if provider != "all":
+        return {"configured": bool(stored[_source_key(provider)])}
+    sif = registry.get("custom:sif-mcp") or {}
+    return {"configured": {name: bool(stored[k]) for name, k in _SOURCE_KEYS.items()},
+            "sif_surfaces": registry.derive_surfaces(sif.get("capabilities") or {}) if stored["sif_key"] else []}
+
+
+def _store_source(provider: str, key: str) -> dict:
+    from app.services import custom_source_registry as registry
+    if provider == "sif":
+        with _sif_lock:
+            registry.replace_personal_sif(key)
+    else:
+        hub_settings.save({_source_key(provider): key})
+    return personal_source(provider)
 
 
 @router.put("/source", dependencies=[Depends(require_personal_workspace)])
-def save_personal_source(body: dict) -> dict:
-    # 只允许固定服务的 Key，不接收 URL、账号或平台配置。错误中不回显表单。
+def save_personal_source(body: dict, provider: str = "sorftime") -> dict:
     key = body.get("key")
     if not (set(body) == {"key"} and isinstance(key, str)
             and re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}", key.strip())):
-        raise HTTPException(400, "请检查 Sorftime Key")
-    hub_settings.save({"sorftime_key": key.strip()})
-    return personal_source()
+        raise HTTPException(400, "请检查个人数据源密钥")
+    return _store_source(provider, key.strip())
 
 
 @router.delete("/source", dependencies=[Depends(require_personal_workspace)])
-def clear_personal_source() -> dict:
-    hub_settings.save({"sorftime_key": ""})
-    return personal_source()
+def clear_personal_source(provider: str = "sorftime") -> dict:
+    return _store_source(provider, "")
+
+
+@router.post("/source/sif/connect", dependencies=[Depends(require_personal_workspace)])
+async def connect_sif() -> dict:
+    """Explicit opt-in only. Discover capabilities on SIF without modifying host integrations."""
+    from app.core.security import workspace_id
+    from app.services import auto_wire_sources, custom_source_autoconfig, custom_source_registry
+
+    uid = workspace_id()
+    if uid is None:
+        raise HTTPException(403, "需要个人工作区")
+    with _sif_lock:
+        key = hub_settings.get("sif_key")
+        if not key:
+            raise HTTPException(400, "请先保存个人 SIF 密钥")
+        if uid in _connecting:
+            raise HTTPException(409, "正在接入 SIF，请稍后查看")
+        _connecting.add(uid)
+    try:
+        cfg = custom_source_registry.validate({
+            **auto_wire_sources.SIF, "enabled": True,
+            "auth": {"mode": "header", "name": "secret-key", "value": key},
+        })
+        try:
+            result = await asyncio.wait_for(custom_source_autoconfig.autoconfigure(
+                cfg, **auto_wire_sources.SIF_SAMPLE), timeout=85)
+        except Exception:
+            raise HTTPException(502, "接入 SIF 失败，请核对密钥和额度。已发出的采样可能消耗额度。") from None
+        caps = result["source"]["capabilities"]
+        if not custom_source_registry.derive_surfaces(caps):
+            raise HTTPException(422, "未找到可用于看板或调研的能力，已保留原设置")
+        with _sif_lock:
+            if key != hub_settings.get("sif_key"):
+                raise HTTPException(409, "密钥已更改，请刷新后重新接入")
+            custom_source_registry.replace_personal_sif(key, caps)
+        return personal_source("all")
+    finally:
+        with _sif_lock:
+            _connecting.discard(uid)
 
 
 # ---------- legacy stub endpoints (do not break existing UI) ----------

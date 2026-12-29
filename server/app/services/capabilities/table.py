@@ -195,6 +195,7 @@ POST /api/listing/projects/{project_id}/render-image | listing.render_image | R1
 POST /api/listing/projects/{project_id}/render-set | listing.render_set | R1 | 渲染整套图 | 渲染整套图，返回 job
 GET /api/listing/projects/{project_id}/psd | listing.psd | R0 | 导出 PSD | 把一张成图导出成 PSD，返回下载地址
 GET /api/image-translate/langs | image_translate.langs | R0 | 可翻译语言 | 图片翻译支持的语言/站点
+GET /api/image-translate/connection | image_translate.connection | X | 个人生图状态 | 仅在本人配置页读取生图模型和配置状态
 PUT /api/image-translate/connection | image_translate.connect | X | 我的生图接口 | 仅个人页面提交生图凭据
 DELETE /api/image-translate/connection | image_translate.disconnect | X | 移除生图接口 | 个人页面解绑生图凭据
 GET /api/image-translate/workspace | image_translate.workspace | R0 | 翻译图库 | 列出图片翻译工作区
@@ -351,6 +352,7 @@ GET /api/bi/store/profit | bi.store_profit | X | 个人毛利 | 个人页面按�
 GET /api/bi/store/promotions | bi.store_promotions | X | 个人促销 | 个人页面按已核验店铺展示活动
 GET /api/bi/store/ads | bi.store_ads | X | 个人广告 | 个人页面按已核验店铺展示广告报表
 GET /api/bi/store/ads/hourly | bi.store_hourly | X | 个人广告小时报 | 个人页面核验店铺与活动后展示小时报表
+POST /api/amazon/source/sif/connect | asin_audit.source_connect | X | 接入个人 SIF | 用户确认后采样并保存本人的可用能力
 GET /api/amazon/source | asin_audit.source_status | X | 个人分析设置 | 只在本人页面显示是否配置
 PUT /api/amazon/source | asin_audit.source_save | X | 保存个人数据源 | 分析页面的个人密钥表单
 DELETE /api/amazon/source | asin_audit.source_clear | X | 清除个人数据源 | 分析页面的个人密钥表单

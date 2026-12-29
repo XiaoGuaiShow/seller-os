@@ -74,7 +74,7 @@ try {
 
   await resize(1280, 780);
   await click(".sb-acct");
-  await click(".sb-menu-item");
+  await click(".sb-menu-item[data-settings=host]");
   await checkCard(".app-dialog");
   await click("#vision > .hsf-hd");
   await click("#vision .hs-pp");

@@ -149,9 +149,9 @@ try {
   await click(".sb-acct");
   await waitFor(send, "!!document.querySelector('.sb-menu')", "账户菜单");
   const labels = await read(`Array.from(document.querySelectorAll(".sb-menu-label"), e => e.textContent)`);
-  assert.deepEqual(labels, ["系统配置", "使用手册", "本页引导", "退出登录"]);
-  await click(".sb-menu-item");
-  await waitFor(send, "!!document.querySelector('.hs-in-dialog #mcp')", "系统配置");
+  assert.deepEqual(labels, ["个人配置", "主机管理", "使用手册", "本页引导", "退出登录"]);
+  await click(".sb-menu-item[data-settings=host]");
+  await waitFor(send, "!!document.querySelector('.hs-in-dialog #mcp')", "主机管理");
   assert.deepEqual(await read(`Array.from(document.querySelectorAll(".hs-in-dialog #more > .hsf-list > .hsf[id]"), e => e.id)`),
     ["vision", "image", "search", "notify", "ai-optional", "mcp"]);
   assert.ok(await read(`!!document.querySelector('.hs-in-dialog a[href="/permissions"]')`));

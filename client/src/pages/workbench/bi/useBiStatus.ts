@@ -9,6 +9,12 @@ export function useBiStatus(paused: boolean) {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    const refresh = () => setRevision(v => v + 1);
+    window.addEventListener("seller-os:bi-connection", refresh);
+    return () => window.removeEventListener("seller-os:bi-connection", refresh);
+  }, []);
+
+  useEffect(() => {
     if (paused) return;
     let timer: number | undefined;
     let request: AbortController | undefined;

@@ -133,8 +133,84 @@ try {
   await wait("window.requests.includes('/automation/overview')", "仅主机计划");
   assert.equal(await read(has("个人计划")), false);
   await forbidden(accountApi);
+  // Personal and host settings share the same workbench, never the same grants.
+  const settingsMenu = async () => {
+    await click(send, ".sb-acct");
+    await wait("!!document.querySelector('.sb-menu')", "账户菜单");
+  };
+  const personalSettings = async () => {
+    await settingsMenu();
+    assert.equal(await read(has("主机管理")), false);
+    await byText("个人配置", ".sb-menu");
+    await wait("!!document.querySelector('.app-dialog[aria-label=个人配置]')", "个人配置");
+  };
+  const choose = async value => read(`(() => {
+    const select = document.querySelector(".ps-panel select");
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  const fits = () => read(`[...document.querySelectorAll(".ps-nav, .ps-panel")].every(el =>
+    el.clientWidth > 0 && el.clientHeight > 0 && el.scrollWidth <= el.clientWidth + 1)`);
+  await open("workspace", "/inbox");
+  await personalSettings();
+  await wait("!!document.querySelector('.ps-panel .bi-connection')", "个人领星表单");
+  assert.equal(await read("document.querySelectorAll('.ps-nav button').length"), 5);
+  assert.ok(await fits());
+  await write(".ps-panel input:not([type=password])", "test-app");
+  await write(".ps-panel input[type=password]", "test-example");
+  await byText("保存并核验", ".ps-panel");
+  await wait(has("已核验 2 家店铺"), "核验领星目录");
+  await byText("市场数据", ".ps-nav");
+  await wait("!!document.querySelector('.ps-panel select')", "市场数据源");
+  for (const value of ["sorftime", "sellersprite", "sif"]) {
+    await choose(value);
+    await wait("!!document.querySelector('.ps-panel input[type=password]:enabled')", "市场密钥");
+    await write(".ps-panel input[type=password]", "test-market-" + value);
+    await byText("保存密钥", ".ps-panel");
+    await wait(has("密钥已保存"), value + " 保存");
+    assert.equal(await read("document.querySelector('.ps-panel input[type=password]').value"), "");
+  }
+  await forbidden(/\/sif\/connect/);
+  await byText("AI 文本模型", ".ps-nav");
+  await wait(has("使用内置文本服务"), "默认文本服务");
+  await choose("deepseek");
+  await write(".ps-panel input:not([type=password])", "example-model");
+  await write(".ps-panel input[type=password]", "test-text");
+  await byText("保存文本模型", ".ps-panel");
+  await wait(has("已配置 · DeepSeek · example-model"), "文本模型保存");
+  await byText("AI 生图", ".ps-nav");
+  await write(".ps-panel input:not([type=password])", "image-demo");
+  await write(".ps-panel input[type=password]", "test-image");
+  await byText("保存接口", ".ps-panel");
+  await wait(has("已配置 · image-demo"), "生图配置保存");
+  await byText("我的邮箱", ".ps-nav");
+  await write(".ps-panel input[type=email]", "test@163.com");
+  await write(".ps-panel input[type=password]", "test-mail");
+  await byText("保存邮箱", ".ps-panel");
+  await wait(has("收取邮件"), "邮箱配置保存");
+  await forbidden(/^\/(settings|mail\/sync|auth\/permissions|connections|global-agent)(?:\/|$)/);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await wait("window.innerWidth <= 390", "窄屏");
+  assert.ok(await fits(), "个人配置在窄屏溢出");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 980, deviceScaleFactor: 1, mobile: false });
+  await open("listing-only", "/inbox");
+  await personalSettings();
+  await wait("!!document.querySelector('.ps-nav')", "Listing 单项授权");
+  assert.deepEqual(await read("[...document.querySelectorAll('.ps-nav button')].map(b => b.innerText.trim())"), ["AI 文本模型", "AI 生图"]);
+  await forbidden(/^\/(bi|mail|settings|amazon|auth\/permissions|connections)(?:\/|$)/);
+  await open("user", "/inbox");
+  await personalSettings();
+  await wait(has("当前账号没有可配置的个人功能"), "无业务授权");
+  await forbidden(/^\/(bi|mail|settings|personal-model|image-translate|amazon|auth\/permissions|connections)(?:\/|$)/);
+  await open("admin", "/inbox");
+  await settingsMenu();
+  await byText("主机管理", ".sb-menu");
+  await wait("document.querySelectorAll('.host-settings-links a').length === 3", "主机管理快捷入口");
+  await click(send, ".host-settings-links a[href='/permissions']");
+  await wait("location.pathname === '/permissions' && !document.querySelector('.hs-in-dialog')", "账号权限跳转");
+
   assert.deepEqual(errors, []);
-  console.log("完整任务台、账号隔离、刷新归档、计划范围、越权拦截、主机独立授权通过");
+  console.log("完整任务台、账号隔离、刷新归档、计划范围、越权拦截、主机独立授权、个人配置与主机管理通过");
 } finally {
   chrome?.kill("SIGTERM");
   harness.kill("SIGTERM");

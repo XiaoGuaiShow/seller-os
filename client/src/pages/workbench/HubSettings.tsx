@@ -742,14 +742,21 @@ export default function HubSettings({ focusSection = "", onNavigate }: { focusSe
   const budget = Number(vals.ai_budget_monthly_usd) || 0;
   return (
     <div className={"hs-page" + (helpOn ? "" : " hs-quiet")}>
-      <PageHeader title="系统配置"
-        meta={<MetaItem>先把下面几张卡连上，其余按需再开</MetaItem>}
+      <PageHeader title="主机管理"
+        meta={<MetaItem>此处修改主机共享配置。个人连接请在「个人配置」中管理。</MetaItem>}
         actions={
           <label className="hsx-help" title={helpOn ? "隐藏每一项的说明文字，只留标签和输入框" : "显示每一项的说明文字（含取 key 的步骤）"}>
             <Switch checked={helpOn} onChange={setHelpOn} />显示说明
           </label>
         } />
 
+      {isAdmin && (
+        <nav className="host-settings-links" aria-label="主机管理快捷入口">
+          <Link to="/agents" onClick={followLink}><Icon name="agents" size={16} />共享智能体</Link>
+          <Link to="/automation" onClick={followLink}><Icon name="schedule" size={16} />自动化模板</Link>
+          <Link to="/permissions" onClick={followLink}><Icon name="users" size={16} />账号权限</Link>
+        </nav>
+      )}
       <ConnectionCenter vals={vals} set={set} save={save} isAdmin={isAdmin} focus={target} />
 
       {/* 智能体单独一组、一张卡（和下面「更多设置」每项同一个样子）：以前是一行光秃秃的字夹在连接卡和更多设置之间
@@ -920,16 +927,6 @@ export default function HubSettings({ focusSection = "", onNavigate }: { focusSe
           <Fold id="mcp" title="对外 MCP" defaultOpen={at("mcp")} summary="让 Claude Desktop / Cursor 用上这台机器的数据">
             <McpSection />
           </Fold>
-        )}
-
-        {isAdmin && (
-          <Link to="/permissions" className="hsf hsf-link" onClick={followLink}>
-            <span className="hsf-hd">
-              <span className="hsf-title">账号权限</span>
-              <span className="hsf-sum">按账号分配业务功能</span>
-              <span className="hsf-go">前往<Icon name="arrow-right" size={14} /></span>
-            </span>
-          </Link>
         )}
 
         <Link to="/capabilities?tab=skills&seg=manage&sub=settings" className="hsf hsf-link" onClick={followLink}>

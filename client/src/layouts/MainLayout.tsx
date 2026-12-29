@@ -544,7 +544,7 @@ export default function MainLayout() {
         visibility={visibility}
       />
       {manualOpen && <ManualModal onClose={() => setManualOpen(false)} />}
-      {isAdmin && settingsSection !== null && (
+      {settingsSection !== null && (
         <SettingsDialog section={settingsSection || undefined} onClose={() => setSettingsSection(null)} />
       )}
       {tourOn && hasTour(location.pathname) && (

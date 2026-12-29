@@ -27,6 +27,8 @@ RETIRED: Dict[str, Any] = {
 DEFAULT_BI_CURRENCY = "USD"
 
 _DEFAULTS: Dict[str, Any] = {
+    # Personal text credentials are isolated from host settings and use the encrypted key store.
+    "personal_text_provider": "", "personal_text_model": "", "personal_text_api_key": "",
     # ── 模型只有三槽：主脑（ivyea_agent_*）、看图（vision_*）、生图（image_*）──
     # 看图：主脑自己能看图时可以空着。Listing 成图质检、竞品套图分析用它。
     "vision_provider": "",
@@ -340,14 +342,24 @@ def _path() -> Path:
     return business_data_dir() / "hub_settings.json"
 
 
-def _read_file() -> Dict[str, Any]:
+def _read_stored(*, strict: bool = False) -> Dict[str, Any]:
     p = _path()
     if not p.is_file():
         return {}
     try:
         raw = json.loads(p.read_text("utf-8"))
+        if strict and not isinstance(raw, dict):
+            raise ValueError("invalid settings")
     except Exception:
+        if strict:
+            from app.core.errors import ServiceError
+            raise ServiceError(500, "个人配置无法读取，请联系管理员检查") from None
         return {}
+    return raw
+
+
+def _read_file(*, strict: bool = False) -> Dict[str, Any]:
+    raw = _read_stored(strict=strict)
     # 凭据在盘上是密文（见 core/secrets 的说明）。解密收口在这里，是因为
     # load() 和 get() 都走它 —— 放到上层去解，漏一条路径就是一处明文泄漏。
     # 没有 enc:v1: 前缀的值原样返回，老装机的明文配置照常能用。
@@ -355,9 +367,9 @@ def _read_file() -> Dict[str, Any]:
     return _secrets.decrypt_mapping(raw)
 
 
-def load() -> Dict[str, Any]:
+def load(*, strict: bool = False) -> Dict[str, Any]:
     """Return stored settings merged with defaults for missing keys."""
-    stored = _read_file()
+    stored = _read_file(strict=strict)
     result = dict(_DEFAULTS)
     result.update({k: v for k, v in stored.items() if k in _DEFAULTS})
     return result
@@ -366,7 +378,8 @@ def load() -> Dict[str, Any]:
 def visible() -> Dict[str, Any]:
     """给界面的那份：不含内部标记。"""
     # lingxing_accounts 里是加密后的 AppSecret，界面走 /api/lingxing/accounts 拿脱敏的那份
-    return {k: v for k, v in load().items() if k not in ("models_migrated", "lingxing_accounts")}
+    return {k: v for k, v in load().items() if k not in ("models_migrated", "lingxing_accounts")
+            and not k.startswith("personal_text_")}
 
 
 def legacy() -> Dict[str, Any]:
@@ -406,7 +419,9 @@ def save(updates: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _save(updates: Dict[str, Any]) -> Dict[str, Any]:
-    current = load()
+    from app.core.security import workspace_id
+    personal = workspace_id() is not None
+    current = load(strict=personal)
     for k, v in updates.items():
         if k in _DEFAULTS:
             current[k] = v
@@ -416,8 +431,15 @@ def _save(updates: Dict[str, Any]) -> Dict[str, Any]:
     # 保存后前端要回显、runner 配置同步要用真值。
     from app.core import secrets as _secrets
     # 下线的键不给读也不收写，但**原样留着**：回退到旧版本还要用
-    kept = {k: v for k, v in _read_file().items() if k in RETIRED or k == "password_hash"}
-    on_disk = _secrets.encrypt_mapping({**kept, **current})
+    if personal:
+        # Touch only the requested fields. Keep unrelated records (even unreadable ciphertext)
+        # intact when a user rotates a different connection.
+        stored = _read_stored(strict=True)
+        changed = {k: v for k, v in updates.items() if k in _DEFAULTS}
+        on_disk = {**stored, **_secrets.encrypt_mapping(changed)}
+    else:
+        kept = {k: v for k, v in _read_file().items() if k in RETIRED or k == "password_hash"}
+        on_disk = _secrets.encrypt_mapping({**kept, **current})
     tmp.write_text(json.dumps(on_disk, ensure_ascii=False, indent=2), "utf-8")
     tmp.replace(p)
     # 只记**改了哪些键**，不记值 —— 值里全是凭据，留痕的目的是"谁改了什么设置"，

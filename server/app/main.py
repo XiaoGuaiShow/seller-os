@@ -39,6 +39,7 @@ from app.routers import connections as connections_router
 from app.routers import mail as mail_router
 from app.routers import automation as automation_router
 from app.routers import bi as bi_router
+from app.routers import personal_model
 from app.routers import listing as listing_router
 from app.routers import image_translate as image_translate_router
 from app.routers import market as market_router
@@ -724,6 +725,8 @@ app.include_router(notify_router.router, prefix="/api/notify", tags=["notify"], 
 app.include_router(brain.router, prefix="/api/brain", tags=["brain"])
 app.include_router(brain.router, prefix="/api/host/brain", tags=["host-brain"], dependencies=_ADMIN)
 app.include_router(listing_router.router, prefix="/api/listing", tags=["listing"], dependencies=[Depends(require_module("listing"))])
+app.include_router(personal_model.router, prefix="/api/personal-model", tags=["personal-model"])
+app.include_router(image_translate_router.connection_router, prefix="/api/image-translate", tags=["image-translate"])
 app.include_router(image_translate_router.router, prefix="/api/image-translate", tags=["image-translate"], dependencies=[Depends(require_module("image-translate"))])
 # /agents (old native Workspace agent hub) retired — superseded by the native
 # Agents backend below. 老的 agent_hub / mcp 路由已随前端 AgentChat/workspace 一起

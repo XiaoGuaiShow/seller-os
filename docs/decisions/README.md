@@ -143,6 +143,7 @@ git log 记得住「改了什么」，记不住「为什么不选另一条路」
 | [0123](./0123-desktop-workbench.md) | 工作台使用桌面交互，与 TradeOS 对齐密度、导航和状态色 | 2026-12-29 |
 | [0124](./0124-platform-maintenance.md) | TradeOS Admin 管理主机策略与独立目录恢复 | 2026-12-29 |
 | [0125](./0125-unified-workbench.md) | TradeOS 统一登录与工作台的主机权限边界 | 2026-12-29 |
+| [0126](./0126-personal-settings.md) | 个人连接与主机管理分开配置 | 2026-12-30 |
 
 ## 模板
 

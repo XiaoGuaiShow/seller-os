@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 _SETTING_KEY = "custom_data_sources"
 
 PREFIX = "custom:"
+SIF = {"id": "sif-mcp", "name": "SIF", "url": "https://mcp.sif.com/mcp", "transport": "http"}
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
@@ -139,6 +140,29 @@ def _save_raw(sources: List[Dict[str, Any]]) -> None:
     from app.core import hub_settings, secrets as _secrets
     on_disk = [_crypt_secrets(item, _secrets.encrypt) for item in sources]
     hub_settings.save({_SETTING_KEY: json.dumps(on_disk, ensure_ascii=False)})
+
+
+def replace_personal_sif(key: str, capabilities: Optional[dict] = None) -> None:
+    """Rotate the secret and its verified mapping in a single settings write."""
+    from app.core import hub_settings
+    from app.core.errors import ServiceError
+
+    # Keep unrelated records byte-for-byte at the field level, including existing ciphertext.
+    # Never replace a malformed registry with a partial one during a personal edit.
+    stored = hub_settings.load(strict=True)[_SETTING_KEY]
+    try:
+        rows = json.loads(stored or "[]") if isinstance(stored, str) else stored
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("invalid registry")
+    except ValueError:
+        raise ServiceError(500, "个人数据源配置无法读取，请联系管理员检查") from None
+    sources = [item for item in rows if item.get("id") != SIF["id"]]
+    if key and capabilities:
+        from app.core import secrets
+        source = validate({**SIF, "enabled": True, "capabilities": capabilities,
+                           "auth": {"mode": "header", "name": "secret-key", "value": key}})
+        sources.append(_crypt_secrets(source, secrets.encrypt))
+    hub_settings.save({"sif_key": key, _SETTING_KEY: json.dumps(sources, ensure_ascii=False)})
 
 
 def _strip_prefix(source_id: str) -> str:

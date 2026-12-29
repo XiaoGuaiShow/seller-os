@@ -121,7 +121,7 @@ function DataSourcePlaceholder({ name }: { name: string }) {
   return (
     <Card>
       <EmptyState icon="report" title={`请核对个人 ${name} 连接`}
-        desc="在「分析工具」保存个人 Sorftime Key 后可查看市场数据。" />
+        desc="请在个人配置中核对该市场数据源，或切换至其他已接入的数据源。" />
     </Card>
   );
 }

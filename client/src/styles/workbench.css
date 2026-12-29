@@ -3941,3 +3941,7 @@ button.sb-sess{width:calc(100% - 16px);text-align:left}
 .cds-preset:hover{border-color:var(--x-brand);color:var(--x-brand)}
 .cds-preset-note{margin-bottom:10px}
 .cds-oauth{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:34px}
+
+.host-settings-links { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 14px; }
+.host-settings-links a { display: inline-flex; gap: 6px; align-items: center; color: var(--acc-ink); font-weight: 500; font-size: var(--type-label); }
+.host-settings-links a:hover { text-decoration: underline; }

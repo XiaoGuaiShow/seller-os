@@ -156,3 +156,57 @@ def test_deployment_binding_checks_existing_owner_only(workspace, monkeypatch, c
         host_binding.main()
     assert capsys.readouterr().out == ""
     assert len(users.list_users()) == 3
+
+
+def test_personal_connections_use_product_grants_and_never_host_access(workspace):
+    one, other, host = workspace
+    path = "/api/auth/permissions/1"
+    image = "/api/image-translate/connection"
+    model = "/api/personal-model"
+    enabled = list(account_access.MODULES)
+
+    def allow(grants):
+        nonlocal enabled
+        response = host.put(path, json={"previous": enabled, "permissions": grants})
+        assert response.status_code == 200
+        enabled = grants
+
+    allow(["listing"])
+    assert one.get("/api/settings").status_code == 403
+    assert one.get("/api/image-translate/langs").status_code == 403
+    assert one.get("/api/image-translate/workspace").status_code == 403
+    assert one.get("/api/mail/connection").status_code == 403
+    assert one.get("/api/amazon/source?provider=all").status_code == 403
+    assert one.get(model).status_code == 200
+    value = {"api_key": "image-account-one", "model": "example"}
+    assert one.put(image, json=value).json()["image_ready"]
+    assert value["api_key"] not in one.get(image).text
+    assert not other.get(image).json()["image_ready"]
+    assert not host.get(image).json()["image_ready"]
+    allow(["bi"])
+    for url in (image, model):
+        assert one.get(url).status_code == 403
+        assert one.delete(url).status_code == 403
+        assert one.put(url, json=value).status_code == 403
+    assert one.get("/api/bi/status").json()["personal"]["appid"] == ""
+    allow(["image-translate"])
+    assert one.get(image).json()["image_model"] == "example"
+    assert one.get(model).status_code == 403
+    assert not one.delete(image).json()["image_ready"]
+
+
+def test_editing_another_connection_preserves_existing_personal_settings(workspace, tmp_path):
+    one, _, _ = workspace
+    url = "/api/image-translate/connection"
+    path = tmp_path / "users" / "1" / "hub_settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    original = {"mail_password": "enc:v1:unreadable", "unknown_legacy_key": "legacy", "bi_sync_enabled": True}
+    path.write_text(json.dumps(original), encoding="utf-8")
+    value = {"api_key": "private-account-one", "model": "example"}
+    assert one.put(url, json=value).status_code == 200
+    after = json.loads(path.read_text(encoding="utf-8"))
+    assert all(after[k] == v for k, v in original.items())
+    assert value["api_key"] not in path.read_text(encoding="utf-8")
+    path.write_text("{broken", encoding="utf-8")
+    assert one.delete(url).status_code == 500
+    assert path.read_text(encoding="utf-8") == "{broken"

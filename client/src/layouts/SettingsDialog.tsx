@@ -1,10 +1,31 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "../App";
+import Icon from "../components/Icon";
 import { lazyRetry } from "../lib/lazyRetry";
 import AppDialog from "../components/AppDialog";
 import { HS_FOLD_OPEN_EVENT } from "../lib/settingsNav";
 
 // 设置页很大（连接中心 + 健康检查、MCP、通知…），懒加载，别拖累首屏包。
 const HubSettings = lazyRetry(() => import("../pages/workbench/HubSettings"));
+
+const PersonalSettings = lazyRetry(() => import("../pages/workbench/settings/PersonalSettings"));
+
+type SettingsProps = { section?: string; onClose: () => void };
+
+export default function SettingsDialog({ section, onClose }: SettingsProps) {
+  const { role, permissions } = useAuth();
+  // A section name from an event can never grant access to the host panel.
+  if (role === "admin" && section !== "personal") {
+    return <HostSettingsDialog onClose={onClose} section={section === "host" ? undefined : section} />;
+  }
+  return (
+    <AppDialog title="个人配置" onClose={onClose} width={860} icon={<Icon name="settings" size={17} />}>
+      <Suspense fallback={<div className="app-dialog-loading">正在加载…</div>}>
+        <PersonalSettings permissions={permissions} onClose={onClose} />
+      </Suspense>
+    </AppDialog>
+  );
+}
 
 type Item = { id: string; title: string };
 
@@ -15,7 +36,7 @@ type Item = { id: string; title: string };
  * 分区，而且还在增减 —— 手抄的那份一定会和页面对不上，且对不上的时候毫无征兆
  * （目录里点一下什么都不发生）。扫 DOM 换来的是"页面上有什么，目录里就有什么"。
  */
-export default function SettingsDialog({ section, onClose }: { section?: string; onClose: () => void }) {
+function HostSettingsDialog({ section, onClose }: SettingsProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [active, setActive] = useState("");
@@ -126,8 +147,8 @@ export default function SettingsDialog({ section, onClose }: { section?: string;
 
   return (
     <AppDialog
-      title="系统配置"
-      icon="⚙"
+      title="主机管理"
+      icon={<Icon name="agents" size={17} />}
       onClose={onClose}
       nav={
         <nav className="app-dialog-nav-list">
