@@ -12,6 +12,7 @@ import base64
 
 import pytest
 from app.core.errors import ServiceError
+from app.core import security
 
 from app.routers import assistant
 from app.services import assistant_media as media
@@ -24,6 +25,11 @@ DATA_URL = f"data:image/png;base64,{PNG}"
 def _tmp_refs(tmp_path, monkeypatch):
     """句柄落在临时目录 —— 测试绝不碰用户真实的 ~/.hermes 目录。"""
     monkeypatch.setattr(media, "_REFS_DIR", tmp_path / "imagegen-refs")
+    token = security.current_user.set({"role": "admin", "id": "admin"})
+    try:
+        yield
+    finally:
+        security.current_user.reset(token)
 
 
 def test_handle_round_trips_back_to_the_original_bytes():

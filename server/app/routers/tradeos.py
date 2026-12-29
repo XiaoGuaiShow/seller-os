@@ -10,6 +10,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
 
 from app.core import tradeos, users
+from app.core.errors import ServiceError
 from app.core.brand import LEGACY_COOKIE, session_token
 from app.core.config import settings
 from app.core.security import _resolve_session_principal, issue_session
@@ -86,7 +87,10 @@ def callback(body: Callback, request: Request, response: Response) -> dict:
         except HTTPException as exc:
             if exc.status_code != 401:
                 raise
-    identity = tradeos.exchange(body.code, flow["verifier"], body.state)
+    try:
+        identity = tradeos.exchange(body.code, flow["verifier"], body.state)
+    except ServiceError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from None
     try:
         user = users.tradeos_user(identity["iss"], identity["sub"], identity["email"], current_id)
     except ValueError as exc:

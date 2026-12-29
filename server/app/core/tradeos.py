@@ -8,10 +8,10 @@ import time
 from threading import Lock
 
 import httpx
-from fastapi import HTTPException
 
 from app.core import secret_env
 from app.core.config import settings
+from app.core.errors import ServiceError
 
 _ORIGIN = re.compile(r"https://[a-z0-9][a-z0-9.-]*[a-z0-9](?::[0-9]+)?")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -38,7 +38,7 @@ def challenge(verifier: str) -> str:
 
 def _request(endpoint: str, body: dict) -> dict:
     if not configured():
-        raise HTTPException(503, "统一登录暂不可用，请联系管理员。")
+        raise ServiceError(503, "统一登录暂不可用，请联系管理员。")
     try:
         response = httpx.post(
             settings.tradeos_issuer + "/api/auth/selleros/" + endpoint,
@@ -46,28 +46,28 @@ def _request(endpoint: str, body: dict) -> dict:
             json=body, timeout=4.0, follow_redirects=False, trust_env=False,
         )
         if response.status_code == 400:
-            raise HTTPException(400, "登录请求已失效，请重新登录。")
+            raise ServiceError(400, "登录请求已失效，请重新登录。")
         response.raise_for_status()
         data = response.json()
     except (httpx.HTTPError, ValueError):
-        raise HTTPException(503, "暂时无法核验 TradeOS 登录，请稍后重试。") from None
+        raise ServiceError(503, "暂时无法核验 TradeOS 登录，请稍后重试。") from None
     if not (isinstance(data, dict) and data.get("active") is True
             and data.get("iss") == settings.tradeos_issuer and data.get("aud") == "selleros"
             and all(isinstance(data.get(k), str) and TOKEN.fullmatch(data[k]) for k in ("sub", "sid"))):
-        raise HTTPException(401, "TradeOS 登录已失效，请重新登录。")
+        raise ServiceError(401, "TradeOS 登录已失效，请重新登录。")
     return data
 
 
 def exchange(code: str, verifier: str, state: str) -> dict:
     data = _request("exchange", {"code": code, "verifier": verifier, "state": state})
     if not isinstance(data.get("email"), str):
-        raise HTTPException(400, "TradeOS 账号缺少邮箱。")
+        raise ServiceError(400, "TradeOS 账号缺少邮箱。")
     return data
 
 
 def check_session(identity: dict) -> None:
     if not configured() or identity.get("iss") != settings.tradeos_issuer:
-        raise HTTPException(401, "统一登录已失效")
+        raise ServiceError(401, "统一登录已失效")
     key = (identity["iss"], identity["sub"], identity["sid"])
     now = time.monotonic()
     with _lock:
@@ -75,7 +75,7 @@ def check_session(identity: dict) -> None:
             return
     data = _request("session", {"sid": key[2], "sub": key[1]})
     if (data["sub"], data["sid"]) != key[1:]:
-        raise HTTPException(401, "统一登录已失效")
+        raise ServiceError(401, "统一登录已失效")
     with _lock:
         if len(_verified) >= 1024:
             _verified.clear()

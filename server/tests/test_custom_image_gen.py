@@ -4,8 +4,22 @@ from __future__ import annotations
 import asyncio
 import base64
 
+import pytest
+
+from app.core import security
 from app.routers import assistant
 from app.services import assistant_media as media
+
+
+@pytest.fixture(autouse=True)
+def _admin(tmp_path, monkeypatch):
+    monkeypatch.setattr(media, "_JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr(media, "_EDIT_JOBS", {})
+    token = security.current_user.set({"role": "admin", "id": "admin"})
+    try:
+        yield
+    finally:
+        security.current_user.reset(token)
 
 
 def _fake_client(payload: dict, status: int = 200):

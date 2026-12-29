@@ -45,15 +45,6 @@ def resolve_user_id(principal: dict[str, Any]) -> Any:
     raise InvokeError("找不到这个用户，或账号已停用。", 403, "permission_denied")
 
 
-def _cookie(principal: dict[str, Any]) -> tuple[str, str]:
-    from app.core.config import settings
-    from app.core.security import ADMIN_ID, issue_session
-    uid = resolve_user_id(principal)
-    # 角色以 id 为准，不信 principal 里自报的：普通用户带 role=admin 进来也只按普通用户签
-    role = "admin" if uid == ADMIN_ID else "user"
-    return settings.session_cookie_name, issue_session(uid, role)
-
-
 def _origin() -> str:
     """一个能过 CSRF 来源检查的 Origin（取 main 里那份真实名单，不自己另猜一套）。"""
     app = get_app()
@@ -219,8 +210,19 @@ async def invoke(cap: Capability, args: dict[str, Any], principal: dict[str, Any
     app = get_app()
     if app is None:
         raise InvokeError("能力注册表还没就绪", 503)
-    req = build_request(cap, args)
-    name, token = _cookie(principal)
+    # Attachments are read while building the request, before HTTP auth runs.
+    from app.core.config import settings
+    from app.core.security import ADMIN_ID, current_user, issue_session
+
+    # 读附件与签发内部会话共用一次身份解析，忽略调用方自报的角色。
+    uid = resolve_user_id(principal)
+    role = "admin" if uid == ADMIN_ID else "user"
+    previous = current_user.set({**principal, "id": uid, "role": role})
+    try:
+        req = build_request(cap, args)
+    finally:
+        current_user.reset(previous)
+    name, token = settings.session_cookie_name, issue_session(uid, role)
     # raise_app_exceptions=False：接口内部异常按 500 处理，别把这一轮对话也带崩
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url=_origin(), timeout=None,

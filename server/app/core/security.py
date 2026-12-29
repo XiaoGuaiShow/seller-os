@@ -21,6 +21,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from app.core.config import settings
 from app.core.brand import LEGACY_COOKIE
+from app.core.errors import ServiceError
 
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt="seller-os.session")
 
@@ -98,7 +99,10 @@ def _read_principal(session: str) -> Dict[str, Any]:
 
         if u["role"] != "user" or u["email"].casefold() == settings.admin_user.strip().casefold():
             raise HTTPException(403, "账号关联异常，请联系管理员。")
-        check_session(data["tradeos"])
+        try:
+            check_session(data["tradeos"])
+        except ServiceError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from None
     if u.get("status") != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号未激活或已停用")
     return {
