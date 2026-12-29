@@ -6,7 +6,6 @@
  *   2. 点「设为全局」后标记真的挪过去，页头「全局」跟着变，看图路线跟着变（能看图的直接自己看）
  *   3. 「实测」把文本和看图两段结果都写出来
  *   4. 共享层没接的能一键接上，状态当场变
- *   5. 手机宽度下没有横向溢出
  *   7. 换全局智能体 / 给它指定模型后，任务台的模型位**马上**跟着变（以前要发一条消息才变）
  *   6. 界面只认能力旗子（2026-12-09 解耦复查）：自带共享层的那家显示「内置」、不给断开；
  *      「各家用哪个模型」只列能在 ops 里指定模型的那几家
@@ -130,15 +129,6 @@ async function run() {
 
     const shot = await send("Page.captureScreenshot", { format: "png" });
     await writeFile(path.join(process.env.SHOT_DIR || os.tmpdir(), "global-agent-desktop.png"), Buffer.from(shot.data, "base64"));
-
-    // 5
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    await delay(400);
-    const overflow = await evaluate(send, `[...document.querySelectorAll(".agx, .agx *")]
-      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.className).slice(0, 5)`);
-    assert.deepEqual(overflow, [], "手机宽度下智能体卡片有元素溢出：" + overflow.join(", "));
-    const mshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
-    await writeFile(path.join(process.env.SHOT_DIR || os.tmpdir(), "global-agent-mobile.png"), Buffer.from(mshot.data, "base64"));
 
     assert.deepEqual(errors, [], "页面报错：" + errors.join("\n"));
     console.log("global-agent e2e ✓");

@@ -1,14 +1,12 @@
 import { accountLocal, accountSession } from '../../../lib/accountStorage';
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 
 import Sidebar from '../sidebar/view/Sidebar';
 import MainContent from '../main-content/view/MainContent';
 import CommandPalette from '../command-palette/CommandPaletteHost';
 import { useWebSocket } from '../../contexts/WebSocketContext';
 import { PaletteOpsProvider, usePaletteOpsRegister } from '../../contexts/PaletteOpsContext';
-import { useDeviceSettings } from '../../hooks/useDeviceSettings';
 import { useSessionProtection } from '../../hooks/useSessionProtection';
 import { useProjectsState } from '../../hooks/useProjectsState';
 import { authenticatedFetch } from '../../utils/api';
@@ -24,8 +22,6 @@ export default function AppContent() {
 function AppContentInner() {
   const navigate = useNavigate();
   const { sessionId } = useParams<{ sessionId?: string }>();
-  const { t } = useTranslation('common');
-  const { isMobile } = useDeviceSettings({ trackPWA: false });
   const { ws, sendMessage, latestMessage, isConnected } = useWebSocket();
   const wasConnectedRef = useRef(false);
 
@@ -42,12 +38,10 @@ function AppContentInner() {
     selectedProject,
     selectedSession,
     activeTab,
-    sidebarOpen,
     isLoadingProjects,
     externalMessageUpdate,
     newSessionTrigger,
     setActiveTab,
-    setSidebarOpen,
     setIsInputFocused,
     setShowSettings,
     openSettings,
@@ -58,7 +52,6 @@ function AppContentInner() {
     sessionId,
     navigate,
     latestMessage,
-    isMobile,
     activeSessions,
   });
 
@@ -83,7 +76,6 @@ function AppContentInner() {
       }
 
       setActiveTab('chat');
-      setSidebarOpen(false);
       void refreshProjectsSilently();
 
       if (typeof message.sessionId === 'string' && message.sessionId) {
@@ -99,7 +91,7 @@ function AppContentInner() {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
     };
-  }, [navigate, refreshProjectsSilently, setActiveTab, setSidebarOpen]);
+  }, [navigate, refreshProjectsSilently, setActiveTab]);
 
   // Deep-analysis handoff: the market-research "深入分析" panel stashes a
   // { provider, prompt, doc } payload then navigates here. We preselect the
@@ -141,7 +133,6 @@ function AppContentInner() {
       return;
     }
     setActiveTab('chat');
-    setSidebarOpen(false);
 
     // Prepare (or reuse) the dedicated deep-analysis workspace and open a new
     // chat in it, which mounts the composer → uploads the report + prefills.
@@ -163,7 +154,7 @@ function AppContentInner() {
       }
       navigate('/');
     })();
-  }, [navigate, setActiveTab, setSidebarOpen, refreshProjectsSilently, handleNewSession]);
+  }, [navigate, setActiveTab, refreshProjectsSilently, handleNewSession]);
 
   // Permission recovery: query pending permissions on WebSocket reconnect or session change
   useEffect(() => {
@@ -183,60 +174,11 @@ function AppContentInner() {
     }
   }, [isConnected, selectedSession?.id, sendMessage]);
 
-  // Adjust the app container to stay above the virtual keyboard on iOS Safari.
-  // On Chrome for Android the layout viewport already shrinks when the keyboard opens,
-  // so inset-0 adjusts automatically. On iOS the layout viewport stays full-height and
-  // the keyboard overlays it — we use the Visual Viewport API to track keyboard height
-  // and apply it as a CSS variable that shifts the container's bottom edge up.
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const update = () => {
-      // Only resize matters — keyboard open/close changes vv.height.
-      // Do NOT listen to scroll: on iOS Safari, scrolling content changes
-      // vv.offsetTop which would make --keyboard-height fluctuate during
-      // normal scrolling, causing the container to bounce up and down.
-      const kb = Math.max(0, window.innerHeight - vv.height);
-      document.documentElement.style.setProperty('--keyboard-height', `${kb}px`);
-    };
-    vv.addEventListener('resize', update);
-    return () => vv.removeEventListener('resize', update);
-  }, []);
-
   return (
-    <div className="fixed inset-0 flex bg-background" style={{ bottom: 'var(--keyboard-height, 0px)' }}>
-      {!isMobile ? (
-        <div className="h-full flex-shrink-0 border-r border-border/50">
-          <Sidebar {...sidebarSharedProps} processingSessions={processingSessions} />
-        </div>
-      ) : (
-        <div
-          className={`fixed inset-0 z-50 flex transition-all duration-150 ease-out ${sidebarOpen ? 'visible opacity-100' : 'invisible opacity-0'
-            }`}
-        >
-          <button
-            className="fixed inset-0 agent-scrim transition-opacity duration-150 ease-out"
-            onClick={(event) => {
-              event.stopPropagation();
-              setSidebarOpen(false);
-            }}
-            onTouchStart={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setSidebarOpen(false);
-            }}
-            aria-label={t('sidebarActions.closeSidebar')}
-          />
-          <div
-            className={`relative h-full w-[85vw] max-w-sm transform border-r border-border/40 bg-card transition-transform duration-150 ease-out sm:w-80 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-              }`}
-            onClick={(event) => event.stopPropagation()}
-            onTouchStart={(event) => event.stopPropagation()}
-          >
-            <Sidebar {...sidebarSharedProps} processingSessions={processingSessions} />
-          </div>
-        </div>
-      )}
+    <div className="fixed inset-0 flex bg-background">
+      <div className="h-full flex-shrink-0 border-r border-border/50">
+        <Sidebar {...sidebarSharedProps} processingSessions={processingSessions} />
+      </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <MainContent
@@ -249,8 +191,6 @@ function AppContentInner() {
           ws={ws}
           sendMessage={sendMessage}
           latestMessage={latestMessage}
-          isMobile={isMobile}
-          onMenuClick={() => setSidebarOpen(true)}
           isLoading={isLoadingProjects}
           onInputFocusChange={setIsInputFocused}
           onSessionActive={markSessionAsActive}

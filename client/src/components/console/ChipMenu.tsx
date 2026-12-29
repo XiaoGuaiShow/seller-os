@@ -48,7 +48,7 @@ export default function ChipMenu({ className = "", icon, label, title, value, op
         <span className="cc-chip-label">{label}</span>
         <Icon name="chev-down" size={12} className="cc-chip-chev" />
       </button>
-      <Pop anchor={btn} open={open} onClose={close} width={width} label={title} title={title}>
+      <Pop anchor={btn} open={open} onClose={close} width={width} label={title}>
         <div ref={list} className="pop-list" role="menu" tabIndex={-1} onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => (c + 1) % count); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => (c - 1 + count) % count); }

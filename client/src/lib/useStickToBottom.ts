@@ -10,7 +10,7 @@
  *   于是"用户在往上翻"这件事永远测不出来，手一松就被扯回底部，根本读不了。
  *
  * 所以这里反过来：
- *   **关掉跟随**认输入事件（wheel / touchmove / PageUp…）——它们是同步派发的，
+ *   **关掉跟随**认输入事件（wheel / PageUp…）——它们是同步派发的，
  *   抢得赢 token；
  *   **打开跟随**只认两件事：用户自己滚到底、或点「回到底部」。而且 scroll 事件
  *   带程序性滚动护栏 —— 我们自己写进去的那次滚动不参与判定，否则等于自己把
@@ -114,13 +114,6 @@ export function useStickToBottom(
     // 往下翻不在这儿判 —— 滚轮事件是在滚动**生效之前**派发的，这时候量到的还是
     // 旧位置。交给下面的 onScroll 按方向判，晚一帧恢复跟随没有任何代价。
     const onWheel = (e: WheelEvent) => { if (e.deltaY < 0) setFollow(false); };
-    let touchY = 0;
-    const onTouchStart = (e: TouchEvent) => { touchY = e.touches[0]?.clientY ?? 0; };
-    const onTouchMove = (e: TouchEvent) => {
-      const y = e.touches[0]?.clientY ?? 0;
-      if (y > touchY + 2) setFollow(false);            // 手指下滑 = 内容上移 = 往回看
-      touchY = y;
-    };
     const UP = new Set(["PageUp", "ArrowUp", "Home"]);
     const onKeyDown = (e: KeyboardEvent) => {
       if (UP.has(e.key)) setFollow(false);
@@ -145,14 +138,10 @@ export function useStickToBottom(
     };
 
     el.addEventListener("wheel", onWheel, { passive: true });
-    el.addEventListener("touchstart", onTouchStart, { passive: true });
-    el.addEventListener("touchmove", onTouchMove, { passive: true });
     el.addEventListener("keydown", onKeyDown);
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("touchstart", onTouchStart);
-      el.removeEventListener("touchmove", onTouchMove);
       el.removeEventListener("keydown", onKeyDown);
       el.removeEventListener("scroll", onScroll);
     };

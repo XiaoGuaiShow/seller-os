@@ -104,7 +104,7 @@ export default function ClaudeStatus({
         <div className="flex items-center gap-2">
           {isLoading && status?.can_interrupt !== false && onAbort && (
             <>
-              <div className="hidden items-center rounded-md bg-muted/50 px-2 py-0.5 text-[length:var(--type-label)] font-medium tabular-nums text-muted-foreground sm:flex">
+              <div className="flex items-center rounded-md bg-muted/50 px-2 py-0.5 text-[length:var(--type-label)] font-medium tabular-nums text-muted-foreground ">
                 {formatElapsedTime(elapsedTime)}
               </div>
 
@@ -116,8 +116,8 @@ export default function ClaudeStatus({
                 <svg className="h-3 w-3 fill-current" viewBox="0 0 24 24">
                   <path d="M6 6h12v12H6z" />
                 </svg>
-                <span className="hidden sm:inline">STOP</span>
-                <kbd className="hidden rounded bg-black/10 px-1 text-xs group-hover:bg-white/20 sm:block">
+                <span className="inline ">STOP</span>
+                <kbd className="block rounded bg-black/10 px-1 text-xs group-hover:bg-white/20 ">
                   ESC
                 </kbd>
               </button>

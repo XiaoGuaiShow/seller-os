@@ -7,14 +7,11 @@ import FileChangeList from './FileChangeList';
 import FileStatusLegend from './FileStatusLegend';
 
 type ChangesViewProps = {
-  isMobile: boolean;
   projectPath: string;
   gitStatus: GitStatusResponse | null;
   gitDiff: GitDiffMap;
   isLoading: boolean;
-  wrapText: boolean;
   isCreatingInitialCommit: boolean;
-  onWrapTextChange: (wrapText: boolean) => void;
   onCreateInitialCommit: () => Promise<boolean>;
   onOpenFile: (filePath: string) => Promise<void>;
   onDiscardFile: (filePath: string) => Promise<void>;
@@ -26,14 +23,11 @@ type ChangesViewProps = {
 };
 
 export default function ChangesView({
-  isMobile,
   projectPath,
   gitStatus,
   gitDiff,
   isLoading,
-  wrapText,
   isCreatingInitialCommit,
-  onWrapTextChange,
   onCreateInitialCommit,
   onOpenFile,
   onDiscardFile,
@@ -140,7 +134,6 @@ export default function ChangesView({
   return (
     <>
       <CommitComposer
-        isMobile={isMobile}
         projectPath={projectPath}
         selectedFileCount={selectedFiles.size}
         isHidden={hasExpandedFiles}
@@ -149,7 +142,7 @@ export default function ChangesView({
         onRequestConfirmation={onRequestConfirmation}
       />
 
-      {!gitStatus?.error && <FileStatusLegend isMobile={isMobile} />}
+      {!gitStatus?.error && <FileStatusLegend />}
 
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
@@ -189,7 +182,7 @@ export default function ChangesView({
             <p className="text-sm">未检测到变更</p>
           </div>
         ) : (
-          <div className={isMobile ? 'pb-4' : ''}>
+          <div>
             {/* STAGED section */}
             <div className="flex items-center justify-between border-b border-border/60 bg-muted/30 px-3 py-1.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -212,13 +205,10 @@ export default function ChangesView({
                 gitDiff={gitDiff}
                 expandedFiles={expandedFiles}
                 selectedFiles={selectedFiles}
-                isMobile={isMobile}
-                wrapText={wrapText}
                 filePaths={selectedFiles}
                 onToggleSelected={toggleFileSelected}
                 onToggleExpanded={toggleFileExpanded}
                 onOpenFile={(filePath) => { void onOpenFile(filePath); }}
-                onToggleWrapText={() => onWrapTextChange(!wrapText)}
                 onRequestFileAction={requestFileAction}
               />
             )}
@@ -245,13 +235,10 @@ export default function ChangesView({
                 gitDiff={gitDiff}
                 expandedFiles={expandedFiles}
                 selectedFiles={selectedFiles}
-                isMobile={isMobile}
-                wrapText={wrapText}
                 filePaths={unstagedFiles}
                 onToggleSelected={toggleFileSelected}
                 onToggleExpanded={toggleFileExpanded}
                 onOpenFile={(filePath) => { void onOpenFile(filePath); }}
-                onToggleWrapText={() => onWrapTextChange(!wrapText)}
                 onRequestFileAction={requestFileAction}
               />
             )}

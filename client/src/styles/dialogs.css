@@ -2,14 +2,13 @@
 :root[data-family="ivy"] {
   --dialog-mask: rgb(var(--lc-c-ink) / .35);
   --dialog-shadow: 0 4px 12px rgb(var(--lc-c-shadow) / .07), 0 22px 60px -12px rgb(var(--lc-c-shadow) / .27);
-  --dialog-pad: clamp(16px, 4vw, 22px);
+  --dialog-pad: var(--wb-panel);
   --dialog-limit: calc(100dvh - 24px);
 }
 
 html[data-family="ivy"] :is(
   .app-dialog-backdrop, .modal-bd, .tour-backdrop, .fix-backdrop, .sks-modal-backdrop, .mem-modal,
-  .mk-modal, .dir-back, .pop-back, .cfp-bd, .cp-drawer-backdrop, .src-mask, .market-history-backdrop,
-  .market-sheet-backdrop, .xsel-sheet-backdrop, .ivyea-agent-scrim, .mobile-sidebar-mask
+  .mk-modal, .dir-back, .cfp-bd, .cp-drawer-backdrop, .src-mask, .market-history-backdrop
 ), .confirm-shell::backdrop {
   background: var(--dialog-mask);
   backdrop-filter: blur(4px);
@@ -22,7 +21,7 @@ html[data-family="ivy"] :is(
   background: var(--bg1);
   color: var(--t);
   border: 1px solid var(--b);
-  border-radius: var(--r-lg);
+  border-radius: 10px;
   box-shadow: var(--dialog-shadow);
   overscroll-behavior: contain;
   min-width: 0;
@@ -32,7 +31,7 @@ html[data-family="ivy"] :is(
 ) {
   flex: none;
   gap: 10px;
-  padding: 14px var(--dialog-pad);
+  padding: 10px var(--dialog-pad);
   border-bottom: 1px solid var(--b);
   background: var(--bg1);
 }
@@ -53,8 +52,8 @@ html[data-family="ivy"] :is(.app-dialog-close, .src-close, .cp-drawer-x, .cfp-dr
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--wb-control);
+  height: var(--wb-control);
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -71,7 +70,7 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
   flex: none;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 14px var(--dialog-pad);
+  padding: 10px var(--dialog-pad);
   border-top: 1px solid var(--b);
   background: var(--bg2);
 }
@@ -81,13 +80,13 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  min-height: 36px;
-  padding: 7px 15px;
+  min-height: var(--wb-control);
+  padding: 3px 12px;
   border: 1px solid var(--b2);
-  border-radius: 9px;
+  border-radius: var(--r-xs);
   background: var(--bg1);
   color: var(--t2);
-  font: 500 var(--type-body)/20px var(--font);
+  font: 500 var(--type-label)/20px var(--font);
   cursor: pointer;
   transition: background-color .14s, color .14s;
 }
@@ -202,14 +201,12 @@ html[data-family="ivy"] :is(.confirm-foot, .sks-modal-foot, .modal-card .m-foot,
 :is(.hs-in-dialog, .manual-doc, .lx-tools-body, .src-body, .mk-modal-scroll, .sks-modal-body, .dir-list) {
   overscroll-behavior: contain;
 }
-html[data-family="ivy"] :is(.pop, .qpop, .cc-ctx-pop, .cfp-drawer, .market-history-drawer.open, .market-sheet, .xsel-sheet) {
+html[data-family="ivy"] :is(.pop, .qpop, .cc-ctx-pop, .cfp-drawer, .market-history-drawer.open) {
   border-color: var(--b);
   background: var(--bg1);
   box-shadow: var(--dialog-shadow);
 }
-html[data-family="ivy"] :is(.pop:not(.is-center, .is-sheet), .qpop, .cc-ctx-pop) { border-radius: 12px; }
-html[data-family="ivy"] :is(.pop.is-sheet, .market-sheet, .xsel-sheet) { border-radius: var(--r-lg) var(--r-lg) 0 0; }
-:is(.market-sheet-handle, .xsel-sheet-handle, .pop-grip) { background: var(--b2); }
+html[data-family="ivy"] :is(.pop:not(.is-center), .qpop, .cc-ctx-pop) { border-radius: 12px; }
 .vs-lightbox {
   position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
   background: rgb(var(--lc-c-ink) / .82); backdrop-filter: blur(6px); cursor: zoom-out;
@@ -226,7 +223,7 @@ html[data-family="ivy"] #agents-root :is(.agent-dialog, .agent-workspace) {
   background: var(--bg1);
   color: var(--t);
   border: 1px solid var(--b);
-  border-radius: var(--r-lg);
+  border-radius: 10px;
   box-shadow: var(--dialog-shadow);
 }
 html[data-family="ivy"] #agents-root .agent-dialog {
@@ -238,25 +235,11 @@ html[data-family="ivy"] #agents-root .agent-dialog.fixed { width: calc(100% - 24
 html[data-family="ivy"] #agents-root .agent-dialog > .border-b:first-child { padding: 14px var(--dialog-pad); border-color: var(--b); }
 html[data-family="ivy"] #agents-root .agent-dialog :is(h2, h3):not(.sr-only) { font-size: var(--type-title); line-height: 1.45; font-weight: 600; color: var(--t); }
 html[data-family="ivy"] #agents-root .agent-actions { flex-wrap: wrap; }
-html[data-family="ivy"] #agents-root .agent-actions button { min-height: 36px; border-radius: 9px; font-weight: 500; }
+html[data-family="ivy"] #agents-root .agent-actions button { min-height: var(--wb-control); border-radius: var(--r-xs); font-weight: 500; }
 html[data-family="ivy"] #agents-root .agent-actions button:first-child { border: 1px solid var(--b2); color: var(--t2); }
 html[data-family="ivy"] #agents-root .agent-actions button:first-child:hover { background: var(--bg2); }
 
-@media (max-width: 767px) {
-  html[data-family="ivy"] #agents-root .agent-workspace { border: 0; border-radius: 0; }
-}
-@media (max-width: 720px) {
-  html[data-family="ivy"] .app-dialog:not(.app-dialog-plain) { border: 0; border-radius: 0; }
-  html[data-family="ivy"] :is(.app-dialog-head, .sks-modal-head, .modal-card .m-head, .src-head) { padding-block: 10px; }
-  .mem-modal, .src-mask, .mk-modal { padding: 12px; }
-  .hs-autodetect-item { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
-  .hs-autodetect-key { overflow-wrap: anywhere; }
-  .hs-autodetect-val { grid-column: 2; }
-}
-@media (max-width: 719px) {
-  html[data-family="ivy"] .cp-drawer { border-radius: var(--r-lg) var(--r-lg) 0 0; }
-}
-@media (max-width: 360px), (max-height: 360px) {
+@media (max-height: 360px) {
   .dialog-btn { padding-inline: 11px; }
   .tour-card { padding: 14px; }
   .tour-foot { margin-top: 12px; }
@@ -269,6 +252,6 @@ html[data-family="ivy"] #agents-root .agent-actions button:first-child:hover { b
   .tour-spot { transition: top .2s, left .2s, width .2s, height .2s; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-dialog-backdrop, .app-dialog, .dir-back, .pop, .pop-back,
+  .app-dialog-backdrop, .app-dialog, .dir-back, .pop,
   html[data-family="ivy"] #agents-root :is(.agent-dialog, .agent-scrim) { animation: none; }
 }

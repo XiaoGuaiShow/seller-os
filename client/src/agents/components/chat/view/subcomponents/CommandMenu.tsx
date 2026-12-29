@@ -92,18 +92,6 @@ const getMenuPosition = (position: { top: number; left: number; bottom?: number 
   if (typeof window === 'undefined') {
     return { position: 'fixed', top: '16px', left: '16px' };
   }
-  if (window.innerWidth < 640) {
-    const anchorBottom = Math.max(MENU_EDGE_GAP, position.bottom ?? 90);
-    return {
-      position: 'fixed',
-      bottom: `${anchorBottom}px`,
-      left: '16px',
-      right: '16px',
-      width: 'auto',
-      maxWidth: 'calc(100vw - 32px)',
-      maxHeight: `min(54vh, calc(100vh - ${anchorBottom}px - ${MENU_EDGE_GAP}px))`,
-    };
-  }
   const anchorBottom = Math.max(MENU_EDGE_GAP, position.bottom ?? 90);
   const clampedLeft = Math.max(
     MENU_EDGE_GAP,

@@ -2,13 +2,13 @@
 .qp {
   --qp-off: color-mix(in srgb, var(--x-ink) 11%, transparent);
   --qp-track: var(--x-hatch);
-  margin-bottom: 14px;
+  margin-bottom: var(--wb-gap);
 }
 .qp-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .qp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .qp-meta { font-size: var(--type-caption); color: var(--x-ink-3); font-variant-numeric: tabular-nums; }
 .qp-chip {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px; height: var(--wb-control); padding: 0 12px;
   border-radius: 999px; border: 1px solid var(--x-line-2, var(--x-line)); background: var(--x-card);
   color: var(--x-ink-2); font: inherit; font-size: var(--type-caption); cursor: pointer; transition: background-color .12s, border-color .12s;
 }
@@ -25,12 +25,12 @@
   display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .qp-empty p { margin: 0; color: var(--x-ink-2); font-size: var(--type-label); }
 
-.qp-grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.qp-grid { display: grid; grid-template-columns: minmax(260px, 30%) minmax(0, 1fr); gap: var(--wb-gap); }
 .qp-focus, .qp-card {
   background: var(--x-card); border: 1px solid var(--x-line); border-radius: var(--x-r-card, 14px);
   box-shadow: var(--x-shadow, none);
 }
-.qp-focus { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 10px; }
+.qp-focus { padding: var(--wb-panel); display: flex; flex-direction: column; gap: 10px; }
 .qp-focus-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .qp-focus-hd b { font-size: var(--type-body); font-weight: 600; }
 .qp-focus-hd span { font-size: var(--type-caption); color: var(--x-ink-3); }
@@ -51,19 +51,27 @@
 .qp-thr { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--x-line); font-size: var(--type-caption); color: var(--x-ink-2); }
 .qp-thr > span { margin-right: 4px; }
 .qp-thr i { font-style: normal; font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 999px; background: var(--x-wash); color: var(--x-ink); }
-.qp-thr-in { width: 96px; height: 26px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--x-line-2, var(--x-line)); background: var(--x-card); color: var(--x-ink); font: inherit; font-size: var(--type-caption); }
+.qp-thr-in { width: 96px; height: var(--wb-control); padding: 0 8px; border-radius: var(--x-r-ctl); border: 1px solid var(--x-line-2, var(--x-line)); background: var(--x-card); color: var(--x-ink); font: inherit; font-size: var(--type-caption); }
 .qp-link { border: 0; background: none; padding: 0 2px; font: inherit; font-size: var(--type-caption); color: var(--x-brand); cursor: pointer; }
 .qp-link.muted { color: var(--x-ink-3); }
 .qp-hint { margin: 0; font-size: var(--type-caption); line-height: 1.6; color: var(--x-ink-3); }
 
 /* 每家一张卡 */
-.qp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
+.qp-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 252px), 1fr)); gap: var(--wb-gap); }
 /* 左边仪表卡和右边卡片网格一样高：说明文字沉到底，仪表在中间（以前 align-items:start，左卡比右边矮一截） */
 .qp-focus > .qp-thr { margin-top: auto; }   /* 阈值和说明沉到底，仪表留在上面 */
-.qp-card { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; text-align: left;
+/* 分屏下仪表与说明放在同一行，避免整列被账号数拉长。 */
+@container workbench (width < 860px) {
+  .qp-grid { grid-template-columns: minmax(0, 1fr); }
+  .qp-grid .qp-focus { display: grid; grid-template-columns: minmax(200px, 36%) 1fr; column-gap: var(--wb-panel); }
+  .qp-focus-hd { grid-column: 1 / -1; }
+  .qp-focus > .qg { grid-area: 2 / 1 / 4 / 2; }
+  .qp-focus > .qp-thr { padding-top: 0; border-top: 0; }
+}
+.qp-card { padding: var(--wb-panel); display: flex; flex-direction: column; gap: 10px; cursor: pointer; text-align: left;
   transition: border-color .15s, box-shadow .15s; min-width: 0; }
 .qp-card:hover { border-color: var(--x-line-2, var(--x-line)); }
-.qp-card.on { border-color: color-mix(in srgb, var(--x-ink) 55%, transparent); }
+.qp-card.on { border-color: var(--x-brand); box-shadow: inset 0 0 0 1px var(--x-brand); }
 .qp-card:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
 .qp-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .qp-mono { width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px; display: grid; place-items: center;
@@ -71,7 +79,7 @@
 .qp-card.on .qp-mono { background: var(--x-ink); color: var(--x-card); border-color: var(--x-ink); }
 .qp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .qp-name b { font-size: var(--type-label); font-weight: 600; }
-.qp-name small { font-size: var(--type-caption); color: var(--x-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qp-name small { font-size: var(--type-caption); color: var(--x-ink-3); overflow-wrap: anywhere; }
 .qp-left, .qp-tag { flex-shrink: 0; font-size: var(--type-caption); font-variant-numeric: tabular-nums; padding: 2px 9px; border-radius: 999px; background: var(--x-wash); color: var(--x-ink-2); }
 .qp-left.lv-ok { color: var(--x-ink); }
 .qp-left.lv-warn { color: var(--x-warn); background: var(--x-warn-soft); }
@@ -98,12 +106,6 @@
   font-family: var(--mono); font-size: var(--type-caption); line-height: 1.5; white-space: pre-wrap; word-break: break-all; color: var(--x-ink-2); }
 .qp-time { font-size: var(--type-caption); color: var(--x-ink-3); margin-top: auto; }
 
-@media (max-width: 760px) {
-  .qp-grid { grid-template-columns: minmax(0, 1fr); }
-  .qp-list { grid-template-columns: minmax(0, 1fr); }
-  .qp-hd { align-items: flex-start; }
-}
-
 /* ── 多账号（components/quota/AccountsSection + AddAccountDialog）────────────────
    和上面的额度卡同一套令牌；当前在用的账号用品牌色描边，建议切过去的那张用高亮数据色。 */
 .acx { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
@@ -125,14 +127,14 @@
 .acx-suggest { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   padding: 8px 8px 8px 12px; border-radius: var(--x-r-ctl, 8px); font-size: var(--type-caption); color: var(--x-warn); background: var(--x-warn-soft); }
 .acx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
-.acx-card { min-width: 0; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px 10px;
+.acx-card { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: var(--wb-panel);
   border: 1px solid var(--x-line); border-radius: var(--x-r-ctl, 10px); background: var(--x-card); }
 .acx-card.is-active { border-color: var(--x-brand); box-shadow: inset 0 0 0 1px var(--x-brand); }
 .acx-card-hd { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .acx-card-hd .dsx-btn { flex-shrink: 0; }
 .acx-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.acx-name b { font-size: var(--type-label); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acx-name small { font-size: var(--type-caption); color: var(--x-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acx-name b { font-size: var(--type-label); font-weight: 600; overflow-wrap: anywhere; }
+.acx-name small { font-size: var(--type-caption); color: var(--x-ink-3); overflow-wrap: anywhere; }
 .acx-naming { flex-direction: row; align-items: center; gap: 6px; }
 .acx-badge { flex-shrink: 0; font-size: var(--type-caption); padding: 2px 9px; border-radius: 999px; color: var(--x-brand);
   background: color-mix(in srgb, var(--x-brand) 10%, transparent); }
@@ -144,7 +146,7 @@
 .acx-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px;
   background: none; color: var(--x-ink-3); cursor: pointer; }
 .acx-icon:hover { background: var(--x-hover); color: var(--x-ink); }
-.acx-in { width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--x-line-2, var(--x-line));
+.acx-in { width: 100%; height: var(--wb-control); padding: 0 10px; border-radius: var(--x-r-ctl); border: 1px solid var(--x-line-2, var(--x-line));
   background: var(--x-card); color: var(--x-ink); font: inherit; font-size: var(--type-label); }
 .acx-in:focus { outline: 2px solid color-mix(in srgb, var(--x-brand) 35%, transparent); outline-offset: 0; border-color: var(--x-brand); }
 .acx-in:disabled { background: var(--x-wash); color: var(--x-ink-3); }

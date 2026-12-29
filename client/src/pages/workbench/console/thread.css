@@ -1,11 +1,72 @@
 /* 悬浮助手沿用紧凑布局。只给整页会话留出回复标记的位置。 */
 .cc-embedded .cc-ai > .brand-logo { display: none; }
 
+/* 限于整页任务台。输入框和标签的旧皮肤有强制圆角，保留审批、危险和禁用的配色。 */
+@layer workbench-controls {
+  html[data-family="ivy"] .cc-page:not(.cc-embedded) {
+    .cc-hero-title {
+      font-size: var(--type-title) !important;
+      font-weight: 600 !important;
+    }
+    .cc-composer { border-radius: var(--x-r-card) !important; }
+    .cc-bar .cc-chip, .cc-scene { border-radius: var(--r-xs) !important; }
+    .cc-scene {
+      background: var(--lc-paper) !important;
+      border-color: var(--lc-hair) !important;
+    }
+    .cc-scene:is(:hover, :focus-visible) {
+      color: var(--lc-brand-text) !important;
+      background: var(--lc-brand-soft) !important;
+      border-color: var(--lc-brand-line) !important;
+    }
+    :is(.cc-scene, .cc-bar button, .cc-act):focus-visible {
+      outline: 2px solid var(--lc-brand) !important;
+      outline-offset: 2px;
+    }
+  }
+}
+
+html[data-family="ivy"] .cc-page:not(.cc-embedded) {
+  .cc-hero {
+    gap: 16px;
+    justify-content: safe center;
+  }
+  .cc-hero-brand { width: min(100%, 760px); gap: 12px; }
+  .cc-hero-logo { width: 32px; height: 32px; }
+  .cc-hero-title { line-height: 26px; }
+  .cc-hero-composer, .cc-scenes { margin-top: 0; }
+  .cc-hero-composer .cc-bar {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--lc-hair);
+  }
+  .cc-bar .cc-chip {
+    min-height: var(--wb-control);
+    font-size: var(--type-label);
+    padding-block: 4px;
+  }
+  .cc-bar .cc-chip-icon, .cc-bar .cc-send { width: var(--wb-control); height: var(--wb-control); min-width: var(--wb-control); }
+  .cc-bar .cc-send { border-radius: var(--r-xs); }
+  .cc-scenes {
+    width: min(100%, 760px);
+    max-width: none;
+    gap: 8px;
+  }
+  .cc-scenes .cc-scene {
+    flex: 0 0 calc((100% - 16px) / 3);
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: var(--type-label);
+    line-height: 20px;
+  }
+  .cc-scenes:has(> :nth-child(4):last-child) .cc-scene { flex-basis: calc((100% - 8px) / 2); }
+}
+
 html[data-family="ivy"] .cc-page:not(.cc-embedded):has(> .cc-main > .cc-thread-wrap) {
   --cc-col: 780px;
   background: var(--lc-paper);
   border: 1px solid var(--lc-hair);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-sm);
 
   .cc-main {
     container: conversation / inline-size;
@@ -17,7 +78,7 @@ html[data-family="ivy"] .cc-page:not(.cc-embedded):has(> .cc-main > .cc-thread-w
   .cc-bubble {
     padding: 10px 16px;
     background: var(--lc-brand-soft) !important;
-    border-radius: 16px 16px 5px 16px !important;
+    border-radius: var(--x-r-card) var(--x-r-card) var(--r-xs) var(--x-r-card) !important;
   }
   .cc-user-time, .cc-acts-meta, .cc-turn-clock {
     font-size: var(--type-caption);
@@ -107,6 +168,6 @@ html[data-family="ivy"] .cc-page:not(.cc-embedded):has(> .cc-main > .cc-thread-w
 }
 @container conversation (width < 620px) {
   body:has(.fab-acc-host.is-default.solo) .cc-page:not(.cc-embedded) .cc-main .cc-dock {
-    padding-bottom: calc(50px + env(safe-area-inset-bottom));
+    padding-bottom: 50px;
   }
 }

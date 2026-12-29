@@ -1,5 +1,5 @@
 /* 带页签的 PageHeader。底线只铺在内容区内，选中线随标签条一起横滑。 */
-.dsx-head.has-tabs .dsx-head-row { position: relative; border-bottom: 0; column-gap: 20px; }
+.dsx-head.has-tabs .dsx-head-row { position: relative; border-bottom: 0; column-gap: 16px; }
 .dsx-head.has-tabs .dsx-head-row::after {
   content: ""; position: absolute; inset: auto 0 0; height: 1px;
   background: var(--bt-line, var(--x-line)); pointer-events: none;
@@ -14,29 +14,20 @@
 }
 .dsx-head.has-tabs .dsx-tab:focus-visible { outline-offset: -3px; }
 
-@media (min-width: 901px) {
-  /* 标题和标签按实际宽度排。右栏不足时让 useHeaderFit 量到溢出，逐级收紧。 */
-  .dsx-head.has-tabs .dsx-head-row:not(.fit-3) {
-    display: grid; grid-template-columns: max-content max-content minmax(0, 1fr);
-  }
-  .dsx-head.has-tabs .dsx-head-row:not(.fit-3) > .dsx-head-main {
-    align-self: center; padding: 0 20px 0 0; border-right: 1px solid var(--x-line);
-  }
-  .dsx-head.has-tabs .dsx-head-row:not(.fit-3) > .dsx-head-end {
-    margin-left: 0; justify-content: flex-start;
-  }
-  .dsx-head.has-tabs .dsx-head-row:not(.fit-3) > .dsx-head-end > :first-child { margin-left: auto; }
-  .dsx-head.has-tabs .dsx-head-row:not(.fit-3) .dsx-head-end > * { flex-wrap: nowrap; flex-shrink: 0; }
-  .dsx-head.has-tabs .dsx-head-row.fit-1:not(.fit-3) .dsx-tab { padding-inline: 7px; }
-  .dsx-head.has-tabs .dsx-head-row.fit-3 > .dsx-tabs { order: 1; flex: 0 0 100%; }
+/* 标题和标签按实际宽度排。右栏不足时让 useHeaderFit 量到溢出，逐级收紧。 */
+.dsx-head.has-tabs .dsx-head-row:not(.fit-3) {
+  display: grid; grid-template-columns: max-content max-content minmax(0, 1fr);
 }
-@media (max-width: 900px) {
-  /* 取消吸顶时清掉负 top，避免裁掉标题。 */
-  .content .dsx-head.has-tabs { position: relative; top: 0; }
-  .dsx-head.has-tabs .dsx-head-row { gap: 0 12px; }
-  .dsx-head.has-tabs .dsx-head-main { flex: 1 1 140px; padding-block: 7px; }
-  .dsx-head.has-tabs .dsx-head-end { padding-block: 6px; }
+.dsx-head.has-tabs .dsx-head-row:not(.fit-3) > .dsx-head-main {
+  align-self: center; padding: 0 16px 0 0; border-right: 1px solid var(--x-line);
 }
+.dsx-head.has-tabs .dsx-head-row:not(.fit-3) > .dsx-head-end {
+  margin-left: 0; justify-content: flex-start;
+}
+.dsx-head.has-tabs .dsx-head-row:not(.fit-3) > .dsx-head-end > :first-child { margin-left: auto; }
+.dsx-head.has-tabs .dsx-head-row:not(.fit-3) .dsx-head-end > * { flex-wrap: nowrap; flex-shrink: 0; }
+.dsx-head.has-tabs .dsx-head-row.fit-1:not(.fit-3) .dsx-tab { padding-inline: 7px; }
+.dsx-head.has-tabs .dsx-head-row.fit-3 > .dsx-tabs { order: 1; flex: 0 0 100%; }
 @container workbench (width < 650px) {
   .dsx-head.has-tabs .dsx-tabs { justify-content: space-between; gap: 0; }
   .dsx-head.has-tabs .dsx-tab { padding-inline: 6px; }

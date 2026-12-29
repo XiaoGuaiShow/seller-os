@@ -74,7 +74,13 @@ try {
   await waitFor(send, '(() => { const a = document.querySelector(".rc-go"), r = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)); })()', "可点击的来源链接");
   await click(send, ".rc-go");
   await waitFor(send, '!!document.querySelector(".bi-daily")', "进入经营分析", 25000);
-  assert.equal(await read('document.querySelector(".bi-page").dataset.singleStore'), "true");
+  const storePicker = ".bi-page .dsx-multi button.dsx-picker";
+  await waitFor(send, 'document.querySelector(".bi-page .dsx-multi .dsx-picker-label")?.innerText === "Demo-UK · #102"', "结果卡指定的单店铺");
+  await click(send, storePicker);
+  await waitFor(send, '!!document.querySelector(".bi-page .dsx-multi .dsx-menu")', "店铺选择菜单");
+  const picked = await read('[...document.querySelectorAll(".bi-page .dsx-multi .dsx-menu-item:not(.dsx-menu-group-pick) input:checked")].map(input => input.closest("label").innerText.trim())');
+  assert.deepEqual(picked, ["Demo-UK · #102"]);
+  await click(send, storePicker);
   assert.match(await read('document.querySelector(".bi-page").innerText'), /11[-/.]14/);
   assert.equal(await read('localStorage.getItem("seller-os.bi.v1")'), prefs);
   console.log("chat-results: OK");

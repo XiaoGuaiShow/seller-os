@@ -93,7 +93,6 @@ export function applySellerOSTheme(root: HTMLElement): void {
     '--nav-glass-bg':           `${bg1} / 0.75`,
     '--nav-tab-glow':           `${acc} / 0.20`,
     '--nav-tab-ring':           `${acc} / 0.12`,
-    '--nav-float-ring':         `${border} / 0.4`,
     '--nav-divider-color':      `${border} / 0.6`,
     '--nav-input-bg':           `${bg2} / 0.6`,
     '--nav-input-focus-ring':   `${acc} / 0.22`,

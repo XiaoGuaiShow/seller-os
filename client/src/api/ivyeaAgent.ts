@@ -713,7 +713,7 @@ export type PendingApproval = {
   requested_at: number;
 };
 
-/** 我名下所有还没决定的审批，跨会话 —— 手机上审批的入口。 */
+/** 我名下所有还没决定的审批，跨会话。 */
 export async function ivyeaPendingApprovals() {
   const { data } = await api.get<{ ok: boolean; approvals: PendingApproval[] }>(
     "/ivyea-agent/console/approvals/pending");

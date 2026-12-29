@@ -473,7 +473,7 @@ function NotifySection({
   return (
     <Section
       title="通知与 AI 预算"
-      desc="机器在那头跑，人在别处。任务挂了、这个月花超了，直接推到你手机上。"
+      desc="任务失败或当月花费超限时发送通知。"
       keys={["notify_webhook", "notify_events", "ai_budget_monthly_usd"]}
       vals={vals} onSave={save}
     >

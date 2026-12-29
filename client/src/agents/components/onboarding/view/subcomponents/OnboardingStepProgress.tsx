@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Check, GitBranch, LogIn } from 'lucide-react';
 
 type OnboardingStepProgressProps = {
@@ -10,8 +11,9 @@ const onboardingSteps = [
 ];
 
 export default function OnboardingStepProgress({ currentStep }: OnboardingStepProgressProps) {
+  const { t } = useTranslation();
   return (
-    <div className="mb-8">
+    <div className="mb-4">
       <div className="flex items-center justify-between">
         {onboardingSteps.map((step, index) => {
           const isCompleted = index < currentStep;
@@ -19,10 +21,10 @@ export default function OnboardingStepProgress({ currentStep }: OnboardingStepPr
           const Icon = step.icon;
 
           return (
-            <div key={step.title} className="contents">
+            <div key={index === 0 ? t('onboarding.gitStep', step.title) : t('onboarding.agentsStep', step.title)} className="contents">
               <div className="flex flex-1 flex-col items-center">
                 <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
                     isCompleted
                       ? 'border-green-500 bg-green-500 text-white'
                       : isActive
@@ -30,14 +32,14 @@ export default function OnboardingStepProgress({ currentStep }: OnboardingStepPr
                         : 'border-border bg-background text-muted-foreground'
                   }`}
                 >
-                  {isCompleted ? <Check className="h-6 w-6" /> : <Icon className="h-6 w-6" />}
+                  {isCompleted ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                 </div>
 
                 <div className="mt-2 text-center">
                   <p className={`text-sm font-medium ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}>
-                    {step.title}
+                    {index === 0 ? t('onboarding.gitStep', step.title) : t('onboarding.agentsStep', step.title)}
                   </p>
-                  {step.required && <span className="text-xs text-red-500">Required</span>}
+                  {step.required && <span className="text-xs text-red-500">{t('onboarding.required', 'Required')}</span>}
                 </div>
               </div>
 

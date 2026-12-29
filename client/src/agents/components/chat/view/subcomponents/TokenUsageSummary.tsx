@@ -40,14 +40,14 @@ export default function TokenUsageSummary({ usage }: TokenUsageSummaryProps) {
 
   return (
     <div
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/70 bg-background/70 px-2 text-xs text-muted-foreground shadow-sm transition-colors hover:border-primary/25 hover:text-foreground sm:gap-2 sm:px-2.5"
+      className="inline-flex h-control items-center gap-1.5 rounded-md border border-border bg-muted px-2 text-xs text-muted-foreground transition-colors hover:border-primary/25 hover:text-foreground"
       title={`${usedTokens.toLocaleString()} tokens used`}
     >
       <span className="grid h-5 w-5 place-items-center rounded-md bg-primary/10 text-primary">
         <ActivityIcon className="h-3.5 w-3.5" />
       </span>
       <span className="font-medium text-foreground">{formatTokenCount(usedTokens)}</span>
-      <span className="hidden text-muted-foreground/70 sm:inline">tokens</span>
+      <span className="text-muted-foreground">tokens</span>
     </div>
   );
 }

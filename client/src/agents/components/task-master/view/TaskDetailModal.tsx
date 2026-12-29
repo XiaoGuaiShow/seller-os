@@ -148,10 +148,10 @@ export default function TaskDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center agent-scrim md:p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center agent-scrim p-4">
       <div
         className={cn(
-          'agent-workspace w-full md:max-w-4xl h-full md:h-[90vh] bg-white border border-gray-200 md:rounded-lg shadow-xl flex flex-col',
+          'agent-workspace w-full max-w-4xl h-[90vh] bg-white border border-gray-200 rounded-lg shadow-xl flex flex-col',
           className,
         )}
       >

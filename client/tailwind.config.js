@@ -18,6 +18,7 @@ export default {
     // 与工作台共享字阶。保留 Tailwind 的间距单位，文字大小与屏幕像素密度无关。
     fontSize: {
       xs: ['var(--type-caption)', '1.5'],
+      label: ['var(--type-label)', '20px'],
       sm: ['var(--type-body)', '1.43'],
       base: ['var(--type-body)', '1.5'],
       lg: ['var(--type-section)', '1.5'],
@@ -79,8 +80,8 @@ export default {
         sm: 'calc(var(--radius) - 4px)',
       },
       spacing: {
-        'safe-area-inset-bottom': 'env(safe-area-inset-bottom)',
-        'mobile-nav': 'var(--mobile-nav-total)',
+        control: 'var(--wb-control)',
+        panel: 'var(--wb-panel)',
       },
       keyframes: {
         shimmer: {

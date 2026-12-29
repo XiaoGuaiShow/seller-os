@@ -47,6 +47,3 @@
 .bi-sync-line .bi-date-coverage { color: var(--x-ink); }
 .bi-date-coverage > span { display: inline-block; }
 .bi-page .dsx-notice .bi-date-coverage::after { content: " · "; }
-@media (max-width: 640px) {
-  .bi-sync-eta { margin-inline-start: 0; }
-}

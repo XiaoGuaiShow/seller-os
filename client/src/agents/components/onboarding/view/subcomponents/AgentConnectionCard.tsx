@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 import SessionProviderLogo from '../../../llm-logo-provider/SessionProviderLogo';
 import type { LLMProvider } from '../../../../types/app';
@@ -22,13 +23,14 @@ export default function AgentConnectionCard({
   loginButtonClassName,
   onLogin,
 }: AgentConnectionCardProps) {
+  const { t } = useTranslation();
   const containerClassName = status.authenticated ? connectedClassName : 'border-border bg-card';
 
   const statusText = status.loading
-    ? 'Checking...'
+    ? t('onboarding.checking', 'Checking...')
     : status.authenticated
-      ? status.email || 'Connected'
-      : status.error || 'Not connected';
+      ? status.email || t('onboarding.connected', 'Connected')
+      : status.error || t('onboarding.disconnected', 'Not connected');
 
   return (
     <div className={`rounded-lg border p-4 transition-colors ${containerClassName}`}>
@@ -50,9 +52,9 @@ export default function AgentConnectionCard({
         {!status.authenticated && !status.loading && (
           <button
             onClick={onLogin}
-            className={`${loginButtonClassName} rounded-lg px-4 py-2 text-sm font-medium text-white transition-colors`}
+            className={`${loginButtonClassName} h-control rounded-md px-3 text-label font-medium text-white transition-colors`}
           >
-            Login
+            {t('onboarding.login', 'Login')}
           </button>
         )}
       </div>

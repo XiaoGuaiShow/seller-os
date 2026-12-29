@@ -8,7 +8,6 @@ import type {
   KeyboardEvent,
   MouseEvent,
   SetStateAction,
-  TouchEvent,
 } from 'react';
 import { useDropzone } from 'react-dropzone';
 
@@ -222,7 +221,7 @@ export function useChatComposerState({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputHighlightRef = useRef<HTMLDivElement>(null);
   const handleSubmitRef = useRef<
-    ((event: FormEvent<HTMLFormElement> | MouseEvent | TouchEvent | KeyboardEvent<HTMLTextAreaElement>) => Promise<void>) | null
+    ((event: FormEvent<HTMLFormElement> | MouseEvent | KeyboardEvent<HTMLTextAreaElement>) => Promise<void>) | null
   >(null);
   const inputValueRef = useRef(input);
   const selectedProjectId = selectedProject?.projectId;
@@ -574,7 +573,7 @@ export function useChatComposerState({
 
   const handleSubmit = useCallback(
     async (
-      event: FormEvent<HTMLFormElement> | MouseEvent | TouchEvent | KeyboardEvent<HTMLTextAreaElement>,
+      event: FormEvent<HTMLFormElement> | MouseEvent | KeyboardEvent<HTMLTextAreaElement>,
     ) => {
       event.preventDefault();
       const currentInput = inputValueRef.current;

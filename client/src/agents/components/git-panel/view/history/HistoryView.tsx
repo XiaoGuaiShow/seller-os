@@ -4,20 +4,16 @@ import type { GitDiffMap, GitCommitSummary } from '../../types/types';
 import CommitHistoryItem from './CommitHistoryItem';
 
 type HistoryViewProps = {
-  isMobile: boolean;
   isLoading: boolean;
   recentCommits: GitCommitSummary[];
   commitDiffs: GitDiffMap;
-  wrapText: boolean;
   onFetchCommitDiff: (commitHash: string) => Promise<void>;
 };
 
 export default function HistoryView({
-  isMobile,
   isLoading,
   recentCommits,
   commitDiffs,
-  wrapText,
   onFetchCommitDiff,
 }: HistoryViewProps) {
   const [expandedCommits, setExpandedCommits] = useState<Set<string>>(new Set());
@@ -58,15 +54,13 @@ export default function HistoryView({
           <p className="text-sm">No commits found</p>
         </div>
       ) : (
-        <div className={isMobile ? 'pb-4' : ''}>
+        <div>
           {recentCommits.map((commit) => (
             <CommitHistoryItem
               key={commit.hash}
               commit={commit}
               isExpanded={expandedCommits.has(commit.hash)}
               diff={commitDiffs[commit.hash]}
-              isMobile={isMobile}
-              wrapText={wrapText}
               onToggle={() => toggleCommitExpanded(commit.hash)}
             />
           ))}

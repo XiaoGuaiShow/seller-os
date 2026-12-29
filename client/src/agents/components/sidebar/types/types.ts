@@ -57,7 +57,6 @@ export type SidebarProps = {
   showSettings: boolean;
   settingsInitialTab: string;
   onCloseSettings: () => void;
-  isMobile: boolean;
 };
 
 export type SessionViewModel = {

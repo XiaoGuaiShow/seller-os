@@ -36,27 +36,28 @@ try {
 
   const conversation = {
     ".cc-bubble": 14, ".cc-answer .md-p": 14, ".cc-input": 14,
-    ".cc-act": 12, ".cc-chip-ws": 12, ".cc-chip-mode": 12, ".cc-chip-model": 12,
+    ".cc-act": 12, ".cc-chip-ws": 13, ".cc-chip-mode": 13, ".cc-chip-model": 13,
     ".cc-dock-meta": 12, ".cc-stat": 12, ".cc-collapse-all": 12,
   };
   for (const density of [1, 2]) {
     await resize(1440, density);
+    await check("/console", { ".cc-hero-title": 18, ".cc-input": 14, ".cc-scene": 13, ".cc-chip-mode": 13 });
     await check("/console&session=s3", conversation);
     assert.equal(await read("window.devicePixelRatio"), density);
     assert.equal(await read(`[".cc-input", ".cc-chip-ws", ".cc-answer .md-p"].every(s =>
       getComputedStyle(document.querySelector(s)).fontFamily === getComputedStyle(document.body).fontFamily)`), true);
-    await check("/users", { ".dsx-title": 18, ".dsx-btn.secondary": 14, "table th": 13, "table td": 14 });
+    await check("/users", { ".dsx-title": 18, ".dsx-btn.secondary": 13, "table th": 13, "table td": 13 });
   }
   await check("/store&tab=inventory", { ".dsx-tab-badge": 11, ".dsx-meta-item": 12 });
   await check("/agents", { "#agents-root h2": 18, "#agents-root .text-sm": 14 });
   await check("/console&wn=fresh", { ".tour-title": 18, ".tour-body": 14, ".tour-count": 13 });
-  await resize(390, 2);
+  await resize(1024, 2);
   await check("/console&session=s3", conversation);
   assert.deepEqual(await read(`[".cc-bar", ".cc-dock-meta", ".cc-chip-menu.cc-chip-mode .cc-chip-label"]
     .filter(s => {
       const el = document.querySelector(s);
       return !el?.clientWidth || el.scrollWidth > el.clientWidth + 1;
-    })`), [], "窄屏工具栏、状态行和权限选项应完整可见");
+    })`), [], "工具栏、状态行和权限选项应完整可见");
   console.log("typography: ok");
 } finally {
   chrome?.kill("SIGTERM");

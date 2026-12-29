@@ -8,7 +8,6 @@
  *   3. 页面上不出现完整邮箱（只给打码后的账号）
  *   4. 额度提醒使用警示色，常态进度条保持绿色。
  *   5. 收件箱有额度提醒时多一个「AI 额度」筛选，点提醒跳回 /servmon#quota
- *   6. 手机宽度不横向溢出
  *
  * 跑：HARNESS_PORT=5297 node e2e/quota-panel.mjs
  */
@@ -175,23 +174,6 @@ async function run() {
     await evaluate(send, `document.querySelector(".ibx-item").click()`);
     await waitFor(send, `location.pathname === "/servmon" || new URLSearchParams(location.search).get("r") === "/servmon" || location.href.includes("servmon")`, "跳到AI 用量与账号", 15_000);
     await waitFor(send, `${cards}.length === 4`, "额度卡出现", 30_000);
-
-    // 6
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    await open();
-    await delay(300);
-    const overflow = await evaluate(send, `document.documentElement.scrollWidth - document.documentElement.clientWidth`);
-    assert.ok(overflow <= 1, `手机宽度横向溢出 ${overflow}px`);
-    const clipped = await evaluate(send, `(() => {
-      const box = document.querySelector("#quota").getBoundingClientRect();
-      return [...document.querySelectorAll("#quota .qp-card, #quota .qp-focus, #quota .qp-actions button")]
-        .filter((el) => el.getBoundingClientRect().right > box.right + 0.5).map((el) => el.className);
-    })()`);
-    assert.deepEqual(clipped, [], "手机宽度有东西伸出面板：" + clipped.join(" | "));
-    await evaluate(send, `document.getElementById("quota").scrollIntoView({ block: "start" })`);
-    await delay(300);
-    await writeFile(path.join(shots, "quota-panel-mobile.png"),
-      Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 
     // 本机账号显示只读快照，服务端账号仍按原有流程切换。默认看当前，即使其他账号余量更少。
     const synced = '#quota [aria-label="同步账号"]';

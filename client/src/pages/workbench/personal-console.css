@@ -1,14 +1,15 @@
-.personal-chat { display: flex; flex-direction: column; gap: 16px; }
-.pc-layout { display: grid; grid-template-columns: minmax(180px, 23%) minmax(0, 1fr); gap: 16px; height: max(460px, calc(100dvh - 140px)); }
+.personal-chat { display: flex; flex-direction: column; gap: var(--wb-gap); }
+.pc-layout { display: grid; grid-template-columns: minmax(180px, 23%) minmax(0, 1fr); gap: var(--wb-gap); height: max(460px, calc(100dvh - 140px)); }
 .pc-sessions { display: flex; flex-direction: column; padding: 10px; gap: 4px; overflow: auto; }
-.pc-sessions button, .pc-sessions span { text-align: left; padding: 10px; font: inherit; color: var(--x-ink-2); overflow-wrap: anywhere; border-radius: 8px; border: none; background: transparent; flex-shrink: 0; }
+.pc-sessions button, .pc-sessions span { text-align: left; padding: var(--wb-cell-y) 10px; font: inherit; font-size: var(--type-label); line-height: 20px; color: var(--x-ink-2); overflow-wrap: anywhere; border-radius: var(--x-r-ctl); border: none; background: transparent; flex-shrink: 0; }
 .pc-sessions button { cursor: pointer; }
-.pc-sessions button:hover, .pc-sessions button[aria-pressed=true], .pc-question { background: var(--x-brand-soft); color: var(--x-brand); }
-.pc-body { display: flex; flex-direction: column; gap: 14px; padding: 18px; overflow: visible; min-height: 0; min-width: 0; }
+.pc-sessions button:hover, .pc-sessions button[aria-pressed=true], .pc-question { background: var(--x-brand-soft); color: var(--lc-brand-text); }
+.pc-sessions button[aria-pressed=true] { box-shadow: inset 2px 0 var(--lc-brand); font-weight: 600; }
+.pc-body { display: flex; flex-direction: column; gap: var(--wb-gap); padding: var(--wb-panel); overflow: visible; min-height: 0; min-width: 0; }
 .pc-row, .pc-body form { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .pc-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pc-body form { align-items: flex-end; }
-.pc-body textarea { flex: 1; resize: vertical; min-height: 84px; max-height: 180px; }
+.pc-body form { align-items: flex-end; border-top: 1px solid var(--x-line); padding-top: var(--wb-panel); }
+.pc-body textarea { flex: 1; min-width: 0; line-height: 22px; resize: vertical; min-height: 84px; max-height: 180px; }
 .pc-log { flex: 1; overflow: auto; min-height: 0; padding: 0 6px; line-height: 1.75; color: var(--x-ink); }
 .pc-log p, .pc-log details { color: var(--x-ink-3); font-size: var(--type-label); }
 .pc-log summary { cursor: pointer; }

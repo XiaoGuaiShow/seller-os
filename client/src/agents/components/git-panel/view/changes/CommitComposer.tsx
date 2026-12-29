@@ -1,4 +1,4 @@
-import { Check, ChevronDown, GitCommit, RefreshCw, Sparkles } from 'lucide-react';
+import { Check, RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import type { ConfirmationRequest } from '../../types/types';
 
@@ -6,7 +6,6 @@ import type { ConfirmationRequest } from '../../types/types';
 const commitMessageCache = new Map<string, string>();
 
 type CommitComposerProps = {
-  isMobile: boolean;
   projectPath: string;
   selectedFileCount: number;
   isHidden: boolean;
@@ -16,7 +15,6 @@ type CommitComposerProps = {
 };
 
 export default function CommitComposer({
-  isMobile,
   projectPath,
   selectedFileCount,
   isHidden,
@@ -37,7 +35,6 @@ export default function CommitComposer({
 
   const [isCommitting, setIsCommitting] = useState(false);
   const [isGeneratingMessage, setIsGeneratingMessage] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(isMobile);
 
   const handleCommit = async (message = commitMessage) => {
     const trimmedMessage = message.trim();
@@ -94,76 +91,51 @@ export default function CommitComposer({
         isHidden ? 'max-h-0 -translate-y-2 overflow-hidden opacity-0' : 'max-h-96 translate-y-0 opacity-100'
       }`}
     >
-      {isMobile && isCollapsed ? (
-        <div className="border-b border-border/60 px-4 py-2">
-          <button
-            onClick={() => setIsCollapsed(false)}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <GitCommit className="h-4 w-4" />
-            <span>提交 {selectedFileCount} 个文件</span>
-            <ChevronDown className="h-3 w-3" />
-          </button>
-        </div>
-      ) : (
-        <div className="border-b border-border/60 px-4 py-3">
-          {isMobile && (
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-medium text-foreground">提交变更</span>
-              <button
-                onClick={() => setIsCollapsed(true)}
-                className="rounded-lg p-1 transition-colors hover:bg-accent"
-              >
-                <ChevronDown className="h-4 w-4 rotate-180" />
-              </button>
-            </div>
-          )}
-
-          <div className="relative">
-            <textarea
-              value={commitMessage}
-              onChange={(event) => setCommitMessage(event.target.value)}
-              placeholder="提交信息（Ctrl+Enter 提交）"
-              className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 pr-20 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/30 focus:outline-none focus:ring-2 focus:ring-primary/20"
-              rows={3}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                  event.preventDefault();
-                  void handleCommit();
-                }
-              }}
-            />
-            <div className="absolute right-2 top-2 flex gap-1">
-              <button
-                onClick={() => void handleGenerateMessage()}
-                disabled={selectedFileCount === 0 || isGeneratingMessage}
-                className="p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                title="生成提交信息"
-              >
-                {isGeneratingMessage ? (
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Sparkles className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-2 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">
-              {selectedFileCount} 个文件已选
-            </span>
+      <div className="border-b border-border/60 px-4 py-3">
+        <div className="relative">
+          <textarea
+            value={commitMessage}
+            onChange={(event) => setCommitMessage(event.target.value)}
+            placeholder="提交信息（Ctrl+Enter 提交）"
+            className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 pr-20 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/30 focus:outline-none focus:ring-2 focus:ring-primary/20"
+            rows={3}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                void handleCommit();
+              }
+            }}
+          />
+          <div className="absolute right-2 top-2 flex gap-1">
             <button
-              onClick={requestCommitConfirmation}
-              disabled={!commitMessage.trim() || selectedFileCount === 0 || isCommitting}
-              className="flex items-center space-x-1 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => void handleGenerateMessage()}
+              disabled={selectedFileCount === 0 || isGeneratingMessage}
+              className="p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              title="生成提交信息"
             >
-              <Check className="h-3 w-3" />
-              <span>{isCommitting ? '提交中...' : '提交'}</span>
+              {isGeneratingMessage ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
             </button>
           </div>
         </div>
-      )}
+
+        <div className="mt-2 flex items-center justify-between">
+          <span className="text-sm text-muted-foreground">
+            {selectedFileCount} 个文件已选
+          </span>
+          <button
+            onClick={requestCommitConfirmation}
+            disabled={!commitMessage.trim() || selectedFileCount === 0 || isCommitting}
+            className="flex items-center space-x-1 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Check className="h-3 w-3" />
+            <span>{isCommitting ? '提交中...' : '提交'}</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
