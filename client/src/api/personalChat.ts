@@ -1,0 +1,36 @@
+import { api } from "./client";
+
+export type Mode = "general" | "knowledge" | "amazon_operator";
+export type Session = { id: string; title: string; mode: Mode; archived: boolean };
+export type Message = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations?: { path: string; snippet: string }[];
+};
+type Thread = { session: Session; messages: Message[] };
+
+const base = "/brain/chat/sessions";
+const path = (id: string) => base + "/" + encodeURIComponent(id);
+
+export async function listThreads() {
+  return (await api.get<{ sessions: Session[] }>(base, { params: { include_archived: true } })).data.sessions;
+}
+
+export async function openThread(id: string) {
+  return (await api.get<Thread>(path(id))).data;
+}
+
+export async function startThread(mode: Mode) {
+  return (await api.post<Thread>(base, { title: "新对话", mode })).data;
+}
+
+export async function archiveThread(id: string, archived: boolean) {
+  return (await api.patch<Thread>(path(id), { archived })).data;
+}
+
+export async function answer(id: string, content: string) {
+  return (await api.post<{ user_message: Message; assistant_message: Message }>(
+    path(id) + "/messages", { content }, { timeout: 300000 },
+  )).data;
+}

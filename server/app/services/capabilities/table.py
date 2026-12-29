@@ -144,6 +144,7 @@ GET /api/brain/doctor | brain.doctor | R0 | 知识库体检 | 检查知识库是
 POST /api/brain/search | brain.search | R0 | 搜索知识库 | 在知识库里检索
 GET /api/brain/page/{slug:path} | brain.page | R0 | 读知识页 | 读一篇知识库页面
 POST /api/brain/page | brain.page_post | X | 读知识页 | 与 brain.page 等价的 POST 入口
+GET /api/brain/file-checks | brain.file_checks | X | 资料检查 | 仅个人页面查看同一工作区的重复及空白文件
 GET /api/brain/files | brain.files | R0 | 知识库文件 | 列出知识库文件
 GET /api/brain/file | brain.read_file | R0 | 读知识库文件 | 读一个知识库文件
 PUT /api/brain/file | brain.write_file | R2 | 写知识库文件 | 新建或覆盖知识库文件
@@ -193,6 +194,8 @@ POST /api/listing/projects/{project_id}/render-image | listing.render_image | R1
 POST /api/listing/projects/{project_id}/render-set | listing.render_set | R1 | 渲染整套图 | 渲染整套图，返回 job
 GET /api/listing/projects/{project_id}/psd | listing.psd | R0 | 导出 PSD | 把一张成图导出成 PSD，返回下载地址
 GET /api/image-translate/langs | image_translate.langs | R0 | 可翻译语言 | 图片翻译支持的语言/站点
+PUT /api/image-translate/connection | image_translate.connect | X | 我的生图接口 | 仅个人页面提交生图凭据
+DELETE /api/image-translate/connection | image_translate.disconnect | X | 移除生图接口 | 个人页面解绑生图凭据
 GET /api/image-translate/workspace | image_translate.workspace | R0 | 翻译图库 | 列出图片翻译工作区
 POST /api/image-translate/workspace/upload | image_translate.upload | R2 | 上传待翻译图 | 上传一张图到翻译工作区
 DELETE /api/image-translate/workspace/{image_id} | image_translate.delete | R2 | 删翻译图 | 删一张图

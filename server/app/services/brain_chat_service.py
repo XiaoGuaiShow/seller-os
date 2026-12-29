@@ -145,7 +145,7 @@ def get_session(session_id: str) -> dict[str, Any]:
         if not sess:
             raise BrainChatError("会话不存在")
         msgs = conn.execute(
-            "SELECT * FROM brain_chat_messages WHERE session_id = ? ORDER BY created_at ASC",
+            "SELECT * FROM brain_chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC",
             (session_id,),
         ).fetchall()
     session = _row_dict(sess)
@@ -816,6 +816,8 @@ def _strip_runner_output(output: str) -> str:
 def _global_answer_sync(prompt: str) -> str:
     """全局智能体纯文本回答（同步路径）。"""
     from app.services import ai_synthesis_service as _ai
+    if security.workspace_id() is not None:
+        return _ai.generate_text_sync(prompt, inject_retrieval=False).strip()
     return _ai.generate_text_sync(prompt).strip()
 
 
@@ -895,6 +897,33 @@ def _search_citations(user_message: str, category: str | None = None) -> list[di
     return citations[:8]
 
 
+def _turn_messages(session: dict, user_message: dict, category: str | None = None) -> tuple[list, list]:
+    """个人对话只从同一账号、同一会话取本轮之前的消息。普通对话不附带知识库。"""
+    mode = session.get("mode") or "knowledge"
+    question = user_message["content"]
+    if security.workspace_id() is None:
+        citations = _search_citations(question, category)
+        return _build_prompt(question, citations, mode), citations
+    with _connect() as conn:
+        rows = conn.execute(
+            """SELECT role, substr(content,1,2000) AS text FROM brain_chat_messages
+               WHERE session_id=? AND rowid < (SELECT rowid FROM brain_chat_messages WHERE id=? AND session_id=?)
+               ORDER BY rowid DESC LIMIT 6""",
+            (session["id"], user_message["id"], session["id"]),
+        ).fetchall()
+    if mode == "general":
+        citations = []
+        messages = [{"role": "system", "content": "用中文回答。仅根据当前对话协助起草与分析，不能使用工具或操作系统。"},
+                    {"role": "user", "content": question}]
+    else:
+        citations = _search_citations(question, category)
+        messages = _build_prompt(question, citations, mode)
+    if rows:
+        history = [{"role": r["role"], "content": r["text"]} for r in reversed(rows)]
+        messages[0]["content"] += "\n【本会话近期消息，仅作上下文】\n" + json.dumps(history, ensure_ascii=False)
+    return messages, citations
+
+
 def send_message(session_id: str, content: str) -> dict[str, Any]:
     init_db()
     msg = (content or "").strip()
@@ -909,8 +938,8 @@ def send_message(session_id: str, content: str) -> dict[str, Any]:
         if current.get("title") in ("新知识对话", "新对话", None, ""):
             auto_title = msg.replace("\n", " ").strip()[:40] or "对话"
             conn.execute("UPDATE brain_chat_sessions SET title = ? WHERE id = ?", (auto_title, session_id))
-    citations = _search_citations(msg)
-    answer = _call_llm(_build_prompt(msg, citations, str(current.get("mode") or "knowledge")))
+    messages, citations = _turn_messages(current, user_msg)
+    answer = _call_llm(messages)
     with _connect() as conn:
         assistant_msg = _insert_message(conn, session_id, "assistant", answer, citations)
     return {"user_message": user_msg, "assistant_message": assistant_msg, "citations": citations, "model": chat_model_status()}
@@ -974,8 +1003,8 @@ def begin_chat_turn(session_id: str, content: str, regenerate: bool = False, cat
                 conn.execute("UPDATE brain_chat_sessions SET title = ? WHERE id = ?", (auto_title, session_id))
 
     if retrieve:
-        citations = _search_citations(msg, category)
-        prompt = _messages_to_hermes_prompt(_build_prompt(msg, citations, str(current.get("mode") or "knowledge")))
+        messages, citations = _turn_messages(current, user_msg, category)
+        prompt = _messages_to_hermes_prompt(messages)
     else:
         citations = []
         prompt = msg

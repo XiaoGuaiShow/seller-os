@@ -4,7 +4,7 @@ import { Button, EmptyState, MetaItem, Notice, PageHeader } from "../../componen
 import { FLAG_URL } from "../../lib/marketplaces";
 import { useEffect, useRef, useState } from "react";
 import {
-  listLangs, listWorkspace, uploadToWorkspace, deleteWorkspaceImage, translateImage,
+  listLangs, saveImageConnection, removeImageConnection, listWorkspace, uploadToWorkspace, deleteWorkspaceImage, translateImage,
   listFolders, createFolder, renameFolder, deleteFolder, moveImage,
 } from "../../api/imageTranslate";
 import { lockBodyScroll } from "../../lib/scrollLock";
@@ -28,10 +28,67 @@ const SOURCE_BADGE: Record<string, string> = { upload: "上传", listing: "Listi
 // 这里剥掉 emoji，国旗改用本地打包的 PNG（lib/marketplaces 的 FLAG_URL）。
 const stripFlagEmoji = (label: string) => label.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "").trim();
 
+type Connection = { image_endpoint: string; image_model: string; image_ready: boolean };
+
+function PersonalImageSettings({ connection, saved, busy }: {
+  connection: Connection;
+  saved: (next: Connection) => void;
+  busy: boolean;
+}) {
+  const { confirm } = useDialogs();
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [model, setModel] = useState(connection.image_model);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function update(remove = false) {
+    if (saving || busy) return;
+    if (remove && !await confirm({ title: "移除我的生图密钥", message: "图片翻译和 Listing 生图都会停用，已保存的图片仍可查看。", confirmText: "移除", danger: true })) return;
+    setError("");
+    setSaving(true);
+    try {
+      const next: Connection = remove ? await removeImageConnection() : await saveImageConnection(key.trim(), model.trim());
+      saved(next);
+      setModel(next.image_model);
+      setOpen(false);
+    } catch (e) {
+      setError(errText(e, "未能保存生图设置"));
+    } finally {
+      setKey("");
+      setSaving(false);
+    }
+  }
+
+  return <div className="schx-form">
+    <Button size="sm" disabled={saving || busy} onClick={() => { setKey(""); setError(""); setOpen(!open); setModel(connection.image_model); }}>
+      {open ? "取消" : connection.image_ready ? "管理我的生图接口" : "配置我的生图接口"}
+    </Button>
+    {open && <>
+      <small>图片翻译和 Listing 生图共用本账号的 APIMart 密钥。实际生成会向 {connection.image_endpoint} 发送提示词和图片，并使用你的额度。保存时不会试生成。</small>
+      <label className="schx-field">
+        <span>模型名称</span>
+        <input className="dsx-input" maxLength={120} value={model} onChange={e => setModel(e.target.value)} placeholder="填写服务商提供的生图模型名称" />
+      </label>
+      <label className="schx-field">
+        <span>APIMart 密钥</span>
+        <input className="dsx-input" type="password" autoComplete="new-password" maxLength={512}
+          value={key} onChange={e => setKey(e.target.value)} placeholder="只保存到我的账号" />
+      </label>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <div className="schx-form-foot">
+        {connection.image_ready && <Button kind="ghost" disabled={saving || busy} onClick={() => void update(true)}>移除密钥</Button>}
+        <Button kind="primary" disabled={saving || busy || !model.trim() || !key.trim()} onClick={() => void update()}>保存接口</Button>
+      </div>
+    </>}
+  </div>;
+}
+
 export default function ImageTranslate() {
   const { confirm, prompt, notify } = useDialogs();
   const [imageSource, setImageSource] = useState("api");
-  const [imageReady, setImageReady] = useState(true);
+  const [imageReady, setImageReady] = useState(false);
+  const [connection, setConnection] = useState<Connection>();
   const [langs, setLangs] = useState<Lang[]>([]);
   const [workspace, setWorkspace] = useState<Img[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -62,8 +119,9 @@ export default function ImageTranslate() {
         const data = await listLangs();
         setImageSource(data.image_source || "api");
         setImageReady(data.image_ready !== false);
+        if (data.image_endpoint) setConnection(data);
         setLangs(data.langs);
-      } catch { /* ignore */ }
+      } catch (e) { setMsg(errText(e, "读取生图配置失败，请刷新后重试")); }
       await Promise.all([refreshWorkspace(), refreshFolders()]);
     })();
   }, []);
@@ -268,6 +326,10 @@ export default function ImageTranslate() {
             <span className={"dsx-pill" + (selectedIds.size ? " brand" : "")}>已选 <b className="dsx-num">{selectedIds.size}</b> 张源图</span>
           </div>
           <div className="image-translate-scroll itx-scroll itx-ctrl">
+            {connection && <PersonalImageSettings connection={connection} busy={translating} saved={next => {
+              setConnection(next);
+              setImageReady(next.image_ready);
+            }} />}
             {/* selected sources strip */}
             <div>
               <div className="itx-label">源图</div>

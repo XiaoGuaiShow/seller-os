@@ -1,21 +1,36 @@
 """定时任务 API。
 
-归属规则与任务台会话一致：管理员看全部（那是他自己的机器），普通用户只碰自己建的。
+个人账号仅管理自己的纯文本计划。部署内的原有任务沿用 agents 授权。
 """
 from __future__ import annotations
 
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.security import require_user_info
 from app.services import schedules as sc
 
-router = APIRouter(dependencies=[Depends(require_user_info)])
+
+def _require_schedules(info: dict[str, Any] = Depends(require_user_info)) -> None:
+    principal = str(info.get("email") or "")
+    if info.get("personal_workspace") or principal.startswith("tradeos:"):
+        uid = info.get("id")
+        if (info.get("personal_workspace") and info.get("role") == "user"
+                and type(uid) is int and uid > 0 and principal == f"tradeos:{uid}"):
+            return
+        raise HTTPException(403, "请使用统一登录进入个人工作区")
+    if info.get("role") != "admin" and "agents" not in (info.get("permissions") or []):
+        raise HTTPException(403, "无该板块访问权限")
+
+
+router = APIRouter(dependencies=[Depends(_require_schedules)])
 
 
 class TaskBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., min_length=1, max_length=120)
     cron: str = Field(..., min_length=1, max_length=120)
     prompt: str = Field(..., min_length=1, max_length=8000)
@@ -25,6 +40,8 @@ class TaskBody(BaseModel):
 
 
 class TaskPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, max_length=120)
     cron: str | None = Field(default=None, max_length=120)
     prompt: str | None = Field(default=None, max_length=8000)
@@ -40,10 +57,8 @@ def _who(info: dict[str, Any]) -> tuple[str, bool]:
 def _mine_or_404(task_id: str, info: dict[str, Any]) -> dict[str, Any]:
     principal, is_admin = _who(info)
     task = sc.get_task(task_id)
-    if not task:
+    if not task or not sc.task_visible(task, principal, is_admin):
         raise HTTPException(status_code=404, detail="定时任务不存在")
-    if not is_admin and task.get("principal") != principal:
-        raise HTTPException(status_code=403, detail="无权操作他人的定时任务")
     return task
 
 
@@ -67,6 +82,7 @@ def create_schedule(body: TaskBody,
             name=body.name, cron=body.cron, prompt=body.prompt, skill=body.skill,
             workspace=body.workspace, enabled=body.enabled,
             principal=principal, role=("admin" if is_admin else "user"),
+            personal_text=bool(info.get("personal_workspace")),
         )
     except (ValueError, sc.CronError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -105,7 +121,10 @@ async def run_schedule(task_id: str,
     """手动触发一次。和到点自动跑走完全同一条路 —— 包括只读那条底线。"""
     import asyncio
     task = _mine_or_404(task_id, info)
-    run = await asyncio.to_thread(sc.run_task_now, task, "manual")
+    try:
+        run = await asyncio.to_thread(sc.run_task_now, task, "manual")
+    except sc.AlreadyRunning as exc:
+        raise HTTPException(409, str(exc)) from exc
     return {"ok": True, "run": run}
 
 

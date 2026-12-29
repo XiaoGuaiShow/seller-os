@@ -258,6 +258,12 @@ def require_user_info(
     return cu
 
 
+async def require_personal_workspace(user: dict = Depends(require_user_info)) -> None:
+    """个人设置和资料入口须同时通过登录、目录所有者校验。"""
+    if current_user.get() != user or not user.get("personal_workspace") or workspace_id() is None:
+        raise HTTPException(403, "仅统一登录的个人工作区可用")
+
+
 def require_admin(
     _user: str = Depends(require_user),
     session: Optional[str] = Depends(_session_cookie),

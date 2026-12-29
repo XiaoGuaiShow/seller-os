@@ -87,9 +87,10 @@ def _conn_states() -> Dict[str, str]:
 # ── 各类环节的数据 ────────────────────────────────────────────────────────────
 
 def _schedule_tasks(principal: str = "", is_admin: bool = True) -> List[Dict[str, Any]]:
-    """和 /api/schedules 同一个口径：非管理员只看得到自己建的任务（任务描述、提示词、运行结果
-    里可能有别人的店铺数据）。"""
+    """共享自动化不能匹配个人计划，即使名称和内置模板相同。"""
     from app.services import schedules
+    if principal.startswith("tradeos:"):
+        return []
     return schedules.list_tasks(principal, is_admin)
 
 
@@ -494,9 +495,22 @@ async def live_report(step_id: str) -> Optional[Dict[str, Any]]:
 
 
 def _may_see(task_id: str, principal: str, is_admin: bool) -> bool:
-    if is_admin:
-        return True
-    return any(t["id"] == task_id for t in _schedule_tasks(principal, False))
+    from app.services import schedules
+    if principal.startswith("tradeos:"):
+        return False
+    if task_id.startswith("step:"):
+        return is_admin
+    task = schedules.get_task(task_id)
+    return bool(task and schedules.task_visible(task, principal, is_admin))
+
+
+def _shared_task(step_id: str) -> Dict[str, Any]:
+    """管理员通过 task:ID 直达时也只能操作部署内的共享任务。"""
+    from app.services import schedules
+    task = schedules.get_task(step_id[5:])
+    if not task or not schedules.task_visible(task, "", True):
+        raise KeyError(step_id)
+    return task
 
 
 def run_detail(run_id: str, principal: str = "", is_admin: bool = True) -> Dict[str, Any]:
@@ -527,7 +541,7 @@ class StepError(RuntimeError):
 def set_enabled(step_id: str, enabled: bool, principal: str, role: str = "admin") -> Dict[str, Any]:
     from app.services import schedules
     if step_id.startswith("task:"):
-        t = schedules.update_task(step_id[5:], enabled=enabled)
+        t = schedules.update_task(_shared_task(step_id)["id"], enabled=enabled)
         if not t:
             raise KeyError(step_id)
         invalidate()
@@ -633,7 +647,7 @@ def configure(step_id: str, *, at: str = "", weekday: Optional[int] = None, para
             cron_dow = 1 if weekday is None or weekday < 0 else int(weekday) % 7
             _hs.save({"lingxing_auto_hour": hh, "lingxing_auto_minute": mm, "lingxing_auto_weekday": (cron_dow - 1) % 7})
         elif step_id.startswith("task:") or (step and step["kind"] == "schedule"):
-            t = schedules.get_task(step_id[5:]) if step_id.startswith("task:") else _ensure_task(step, principal, role, enabled=False)
+            t = _shared_task(step_id) if step_id.startswith("task:") else _ensure_task(step, principal, role, enabled=False)
             if not t:
                 raise KeyError(step_id)
             schedules.update_task(t["id"], cron=f"{mm} {hh} * * {dow}")
@@ -645,6 +659,9 @@ def configure(step_id: str, *, at: str = "", weekday: Optional[int] = None, para
 
 def mute(step_id: str, item_id: str, title: str = "", off: bool = False) -> None:
     """「不再提醒」这一条；off=True 恢复。"""
+    if step_id.startswith("task:") and not _may_see(step_id[5:], "", True):
+        return
+
     def _f(d: Dict[str, Any]) -> None:
         box = d.setdefault("muted", {}).setdefault(step_id, {})
         if off:
@@ -705,10 +722,7 @@ async def run_now(step_id: str, principal: str = "", role: str = "admin") -> Dic
     """立即跑一次（后台），马上返回。没启用的也能先试跑，不会顺手把它启用。"""
     from app.services import schedules
     if step_id.startswith("task:"):
-        t = schedules.get_task(step_id[5:])
-        if not t:
-            raise KeyError(step_id)
-        _run_task(t)
+        _run_task(_shared_task(step_id))
         return {"ok": True, "started": True}
     step = STEP_BY_ID.get(step_id)
     if not step:
@@ -752,7 +766,7 @@ def stop(step_id: str) -> Dict[str, Any]:
     from app.services import schedules
     step = STEP_BY_ID.get(step_id)
     if step_id.startswith("task:"):
-        key = step_id[5:]
+        key = _shared_task(step_id)["id"]
     elif step and step["kind"] == "schedule":
         key = (_task_for(step, _schedule_tasks()) or {}).get("id", "")
     else:

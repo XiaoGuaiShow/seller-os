@@ -203,6 +203,78 @@ def test_private_knowledge_no_agent_fallback(clients, monkeypatch, tmp_path):
     assert a.get(url + "/file", params={"path": path}).status_code == 200
 
 
+def test_personal_image_connection(clients):
+    a, b, admin = clients
+    url = "/api/image-translate/connection"
+    cfg = {"api_key": "private-first-key", "model": "image-test"}
+    assert admin.put(url, json=cfg).status_code == 403
+    assert a.put(url, json={**cfg, "base_url": BASE}).status_code == 422
+    assert a.put(url, json={**cfg, "model": ""}).status_code == 400
+    assert a.put(url, json={**cfg, "api_key": "x\ny"}).status_code == 400
+    result = a.put(url, json=cfg)
+    assert result.status_code == 200
+    assert result.json() == {"image_ready": True, "image_model": "image-test",
+                             "image_endpoint": "https://api.apimart.ai/v1"}
+    assert cfg["api_key"] not in a.get("/api/image-translate/langs").text
+    assert not b.get("/api/image-translate/langs").json()["image_ready"]
+    with owner(1):
+        assert cfg["api_key"] not in hub_settings._path().read_text()
+        assert image_model.require()["api_key"] == cfg["api_key"]
+    assert b.put(url, json={**cfg, "api_key": "second-key"}).status_code == 200
+    assert admin.delete(url).status_code == 403
+    assert not a.delete(url).json()["image_ready"]
+    with owner(1), pytest.raises(ServiceError):
+        image_model.require()
+    with owner(2):
+        assert image_model.require()["api_key"] == "second-key"
+    assert image_model.require()["api_key"] == "private-old"
+
+
+def test_personal_file_review(clients):
+    a, b, admin = clients
+    url = "/api/brain/file-checks"
+    for c, name, text in [(a, "a", "demo"), (a, "b", "demo"), (a, "c", " "), (b, "c", "demo")]:
+        assert c.put("/api/brain/file", json={"path": f"notes/{name}.md", "content": text}).status_code == 200
+    assert a.get(url).json() == {"total": 3, "issues": [
+        {"path": "notes/b.md", "reason": "内容重复", "other": "notes/a.md"},
+        {"path": "notes/c.md", "reason": "空白文件"}]}
+    assert b.get(url).json() == {"total": 1, "issues": []}
+    assert admin.get(url).status_code == 403
+    assert a.get("/api/brain/files").json()["total"] == 3
+
+
+def test_personal_console_context(clients, monkeypatch):
+    from app.services import ai_synthesis_service as synth
+    a, b, admin = clients
+    prompts = []
+
+    def answer(prompt, *, inject_retrieval):
+        assert not inject_retrieval
+        assert security.workspace_id() == 1
+        prompts.append(prompt)
+        return "第一版草稿"
+
+    monkeypatch.setattr(synth, "generate_text_sync", answer)
+    monkeypatch.setattr(chat, "_search_citations", lambda *args: pytest.fail("general used knowledge"))
+    monkeypatch.setattr(brain_front, "_mirror_to_agent", lambda *args: pytest.fail("shared session"))
+    url = "/api/brain/chat/sessions"
+    one, two = [a.post(url, json={"mode": "general"}).json()["session"]["id"] for _ in range(2)]
+    for sid, question in [(one, "首轮私有草案"), (two, "另一会话"), (one, "继续完善")]:
+        assert a.post(f"{url}/{sid}/messages", json={"content": question}).status_code == 200
+    assert "首轮私有草案" not in prompts[1] and "另一会话" not in prompts[2]
+    assert all(x in prompts[2] for x in ("首轮私有草案", "第一版草稿", "继续完善"))
+    for c in (b, admin):
+        assert c.get(url).json()["sessions"] == []
+        assert c.post(f"{url}/{one}/messages", json={"content": "other"}).status_code == 400
+        assert c.patch(f"{url}/{one}", json={"archived": True}).status_code == 400
+    with owner(1):
+        turn = chat.begin_chat_turn(one, "再来一次")
+        assert "首轮私有草案" in turn["prompt"] and turn["prompt"].count("再来一次") == 1
+        assert "另一会话" not in turn["prompt"]
+    assert a.patch(f"{url}/{one}", json={"archived": True}).status_code == 200
+    assert [s["id"] for s in a.get(url).json()["sessions"]] == [two]
+
+
 def test_mail_config_storage_sync_and_inbox(clients, monkeypatch):
     a, b, admin = clients
     url = "/api/mail"

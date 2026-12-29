@@ -414,7 +414,7 @@ def list_langs() -> dict:
     """Available target languages/marketplaces for the picker."""
     return {"langs": [{"code": k, **v} for k, v in TARGET_LANGS.items()],
             "image_source": _im.cfg().get("source", "api"),
-            **({"image_ready": _im.ready()} if security.workspace_id() is not None else {})}
+            **(_im.personal_status() if security.workspace_id() is not None else {})}
 
 
 def upload_to_workspace(raw: bytes, original_name: str = "") -> dict:

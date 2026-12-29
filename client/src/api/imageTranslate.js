@@ -3,6 +3,9 @@ import axios from "axios";
 const api = axios.create({ baseURL: "/api/image-translate", withCredentials: true });
 
 export const listLangs = async () => (await api.get("/langs")).data;
+export const saveImageConnection = async (api_key, model) =>
+    (await api.put("/connection", { api_key, model })).data;
+export const removeImageConnection = async () => (await api.delete("/connection")).data;
 export const listWorkspace = async () => (await api.get("/workspace")).data.images;
 export const uploadToWorkspace = async (file) => {
     const fd = new FormData();

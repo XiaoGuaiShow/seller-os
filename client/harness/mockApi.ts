@@ -2248,7 +2248,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     };
   }],
   // 图片翻译：独立 axios 实例（baseURL /api/image-translate）。
-  ["/image-translate/langs", { image_ready: !personalBi, langs: [
+  ["/image-translate/langs", { image_ready: !personalBi, image_endpoint: personalBi ? "https://api.apimart.ai/v1" : "", image_model: "", langs: [
     { code: "de", lang: "German", locale: "de-DE", label: "德国" },
     { code: "fr", lang: "French", locale: "fr-FR", label: "法国" },
     { code: "ja", lang: "Japanese", locale: "ja-JP", label: "日本" },
@@ -2646,6 +2646,10 @@ const LST_COPY = {
 export function installMockApi(): void {
   let personalAddress = "";
   let personalSynced = false;
+  let imageModel = "";
+  const threads: { id: string; title: string; mode: string; archived: boolean }[] = [];
+  const turns = new Map<string, { id: string; role: string; content: string }[]>();
+  const plans: { id: string; name: string; cron: string; prompt: string; enabled: boolean }[] = [];
   const reply = (config: { url?: string; baseURL?: string; data?: unknown }) => {
     // 用 baseURL + url 去匹配：Listing 等板块各自 axios.create 了实例，
     // 它们的 config.url 是 "/projects" 这种**相对自己 baseURL** 的短路径，
@@ -2655,6 +2659,50 @@ export function installMockApi(): void {
     let body: any = {};
     try { body = JSON.parse(String(config.data || "{}")); } catch { /* 非 JSON 请求 */ }
     const post = String((config as any).method).toLowerCase() === "post";
+    if (personalBi) {
+      const method = String((config as { method?: string }).method).toLowerCase();
+      const ok = (data: unknown) => ({ data, status: 200, headers: {}, config } as never);
+      if (full === "/brain/file-checks") return ok({ total: 5, issues: [
+        { path: "notes/intro.md", reason: "内容重复", other: "notes/original.md" },
+      ] });
+      if (full === "/brain/chat/sessions") {
+        if (!post) return ok({ sessions: threads });
+        const session = { id: "t" + threads.length, title: body.title, mode: body.mode, archived: false };
+        threads.unshift(session);
+        turns.set(session.id, []);
+        return ok({ session, messages: [] });
+      }
+      if (full.startsWith("/brain/chat/sessions/")) {
+        const id = full.split("/")[4];
+        const session = threads.find(s => s.id === id);
+        if (!session) throw new Error("对话不存在");
+        const messages = turns.get(id)!;
+        if (method === "patch") session.archived = body.archived;
+        if (post && full.endsWith("/messages")) {
+          const user_message = { id: "q" + messages.length, role: "user", content: body.content };
+          const assistant_message = { id: "a" + messages.length, role: "assistant", content: "这是当前账号的模拟答复" };
+          if (!messages.length) session.title = body.content;
+          messages.push(user_message, assistant_message);
+          return ok({ user_message, assistant_message });
+        }
+        return ok({ session, messages });
+      }
+      if (full === "/schedules") {
+        if (!post) return ok({ tasks: plans, timezone: "Asia/Shanghai" });
+        if ("workspace" in body || "skill" in body) throw new Error("个人计划不能指定技能或目录");
+        const task = { ...body, id: "text-" + plans.length };
+        plans.unshift(task);
+        return ok({ task });
+      }
+      if (full.startsWith("/schedules/text-")) {
+        const run = { id: "r1", status: "stopped", trigger: "manual", error: "无法核验统一账号，已跳过本次任务" };
+        return ok(post ? { run } : { runs: [run] });
+      }
+      if (full === "/image-translate/connection") {
+        imageModel = method === "delete" ? "" : body.model;
+        return ok({ image_ready: !!imageModel, image_endpoint: "https://api.apimart.ai/v1", image_model: imageModel });
+      }
+    }
     if (personalBi && full === "/mail/sync") personalSynced = true;
     if (personalBi && full === "/mail/connection") {
       if (typeof body?.address === "string") personalAddress = body.address;

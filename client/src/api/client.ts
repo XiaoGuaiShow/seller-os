@@ -863,6 +863,15 @@ export type BrainChatStatus = {
   mode?: string;
 };
 
+export type FileChecks = {
+  total: number;
+  issues: { path: string; reason: string; other?: string }[];
+};
+
+export async function checkPersonalFiles() {
+  return (await api.get<FileChecks>("/brain/file-checks")).data;
+}
+
 export async function brainChatStatus() {
   const { data } = await api.get<BrainChatStatus>("/brain/chat/status");
   return data;
