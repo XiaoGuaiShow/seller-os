@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.core.security import BusinessJobKey, business_job_key, business_path
 from app.services.selection import category_insight, fx, sop, sources
 
 logger = logging.getLogger("seller_os.services.selection.engine")
@@ -40,7 +41,7 @@ STEPS: List[tuple] = [
     ("ai", "AI 解读"),
 ]
 
-_tasks: Dict[str, asyncio.Task] = {}
+_tasks: Dict[BusinessJobKey, asyncio.Task] = {}
 _sem: Optional[asyncio.Semaphore] = None
 
 
@@ -58,7 +59,7 @@ def _now() -> str:
 def root_dir() -> Path:
     """当前请求用户的选品目录（管理员 / 后台 = 共享数据目录）。"""
     from app.core.security import user_data_dir
-    path = Path(user_data_dir()) / "selection"
+    path = business_path(Path(user_data_dir()) / "selection")
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -71,6 +72,8 @@ def _write_json(path: Path, data: Any) -> None:
 
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
+    if path.is_symlink() or path.parent.is_symlink():
+        return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -117,8 +120,9 @@ def create(*, node_id: str, name: str, keyword: str, site: str, profile: Dict[st
     _write_json(jd / "meta.json", meta)
     _prune(base)
     task = asyncio.create_task(_run(jd, meta))
-    _tasks[job_id] = task
-    task.add_done_callback(lambda _t, jid=job_id: _tasks.pop(jid, None))
+    key = business_job_key(job_id)
+    _tasks[key] = task
+    task.add_done_callback(lambda _t: _tasks.pop(key, None))
     return meta
 
 
@@ -144,14 +148,15 @@ def get(job_id: str) -> Optional[Dict[str, Any]]:
     result = _read_json(jd / "result.json")
     report = ""
     try:
-        report = (jd / "report.md").read_text(encoding="utf-8")
+        if not (jd / "report.md").is_symlink():
+            report = (jd / "report.md").read_text(encoding="utf-8")
     except OSError:
         pass
     return {**meta, "result": result, "report_md": report}
 
 
 def cancel(job_id: str) -> bool:
-    task = _tasks.get(job_id)
+    task = _tasks.get(business_job_key(job_id))
     if task and not task.done():
         task.cancel()
         return True
@@ -163,7 +168,7 @@ def delete(job_id: str) -> bool:
         return False
     cancel(job_id)
     jd = root_dir() / job_id
-    if not jd.is_dir():
+    if jd.is_symlink() or not jd.is_dir():
         return False
     shutil.rmtree(jd, ignore_errors=True)
     return True
@@ -173,7 +178,7 @@ def job_dir(job_id: str) -> Optional[Path]:
     if not _valid_id(job_id):
         return None
     jd = root_dir() / job_id
-    return jd if (jd / "meta.json").is_file() else None
+    return jd if not jd.is_symlink() and (jd / "meta.json").is_file() else None
 
 
 def _prune(base: Path) -> None:
@@ -196,10 +201,10 @@ def sweep_interrupted() -> int:
     roots = [data_dir / "selection"]
     users = data_dir / "users"
     if users.is_dir():
-        roots += [p / "selection" for p in users.iterdir() if p.is_dir()]
+        roots += [p / "selection" for p in users.iterdir() if p.is_dir() and not p.is_symlink()]
     count = 0
     for base in roots:
-        if not base.is_dir():
+        if base.is_symlink() or not base.is_dir():
             continue
         for entry in base.iterdir():
             meta = _read_json(entry / "meta.json") if entry.is_dir() else None

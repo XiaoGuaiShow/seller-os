@@ -341,11 +341,13 @@ def scope_key(connection, catalog):
     return data._params_hash("inventory_scope", {"connection": connection, "stores": sorted(catalog.items())})
 
 
-async def snapshot(part="stock", *, force=False):
+async def snapshot(part="stock", *, force=False, allowed_sids=None):
     connection = _connection()
     sellers = await data.fetch_dataset("sellers", {}, caller=_CALLER, force=True)
     catalog = stores.restock_catalog(sellers)
     _require(catalog and connection == _connection())
+    if allowed_sids is not None:
+        _require(set(catalog) == {str(sid) for sid in allowed_sids})
     today = datetime.now(timezone(timedelta(hours=8))).date()
     scope = {"connection": connection, "stores": sorted(catalog.items())}
     result = {"stores": catalog, "sources": {}, "warnings": [], "scope": scope_key(connection, catalog)}

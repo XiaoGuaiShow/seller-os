@@ -54,6 +54,9 @@ async def _interpret_text(prompt: str, agent: str) -> Tuple[str, str]:
     from app.services import ai_synthesis_service as ai, company_evidence
     from app.services.agent_backends import registry
 
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        return await _generate(prompt, agent)
     topics = _METHODS.get(job_kind.get())
     if not topics:
         return await _generate(prompt, agent)

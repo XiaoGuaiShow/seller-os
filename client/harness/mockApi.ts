@@ -320,7 +320,8 @@ const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx",
 const sampleCurrency = new URLSearchParams(location.search).get("bi") === "cny" ? "CNY" : "USD";
 let biCurrency = sampleCurrency;
 const personalBi = new URLSearchParams(location.search).get("as") === "workspace";
-const personalConnection = { appid: "", enabled: false, verified: false };
+const verifiedStore = personalBi && new URLSearchParams(location.search).get("bi") === "verified";
+const personalConnection = { appid: verifiedStore ? "demo" : "", enabled: verifiedStore, verified: verifiedStore };
 // ?bi=progress&done=4 模拟后台从最近一天起逐店入库。改地址参数即可推进批次，无需重载页面。
 function biBatch() {
   const params = new URLSearchParams(location.search);
@@ -2066,7 +2067,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
         { sid: 100000201, name: "Northpeak-US", country: "US", currency: "USD", group_name: "Northpeak", erp_name: "二号公司" },
       ] : [{ sid: 101, name: "Demo-US", country: "US", currency: "USD" },
            { sid: 102, name: "Demo-UK", country: "UK", currency: "GBP" }]
-      ).map(s => ({ ...s, last_day: s.country === "US" ? "2026-11-28" : "2026-11-29" })),
+      ).map(s => ({ ...s, verified: personalConnection.verified, tz: s.country === "US" ? "America/Los_Angeles" : "Europe/London", last_day: s.country === "US" ? "2026-11-28" : "2026-11-29" })),
     };
   }],
   ["/bi/sync", { ok: true }],
@@ -2647,6 +2648,8 @@ export function installMockApi(): void {
   let personalAddress = "";
   let personalSynced = false;
   let imageModel = "";
+  let memory = { text: "", revision: "0".repeat(64) };
+  let sorftimeReady = false;
   const threads: { id: string; title: string; mode: string; archived: boolean }[] = [];
   const turns = new Map<string, { id: string; role: string; content: string }[]>();
   const plans: { id: string; name: string; cron: string; prompt: string; enabled: boolean }[] = [];
@@ -2662,6 +2665,24 @@ export function installMockApi(): void {
     if (personalBi) {
       const method = String((config as { method?: string }).method).toLowerCase();
       const ok = (data: unknown) => ({ data, status: 200, headers: {}, config } as never);
+      if (full === "/brain/memory") {
+        if (method === "put") memory = { text: body.text, revision: "1".repeat(64) };
+        return ok(memory);
+      }
+      if (full === "/brain/search") return ok({
+        query: body.query, mode: body.mode, sampled: 4, total: 5, raw: "",
+        items: [{ slug: "notes/intro.md", title: "售后流程", snippet: "记录退货原因和日期。", score: 1 }],
+      });
+      if (full === "/amazon/source") {
+        if (method === "put") sorftimeReady = !!body.key;
+        if (method === "delete") sorftimeReady = false;
+        return ok({ configured: sorftimeReady });
+      }
+      if (full.startsWith("/bi/store/")) {
+        if (!personalConnection.verified) throw new Error("请核验店铺");
+        const url = full.replace(/^\/bi\/store\/(ads|promotions)/, "/cockpit/$1").replace(/^\/bi\/store\//, "/store/");
+        return reply({ ...config, baseURL: "/api", url });
+      }
       if (full === "/brain/file-checks") return ok({ total: 5, issues: [
         { path: "notes/intro.md", reason: "内容重复", other: "notes/original.md" },
       ] });
@@ -2680,7 +2701,8 @@ export function installMockApi(): void {
         if (method === "patch") session.archived = body.archived;
         if (post && full.endsWith("/messages")) {
           const user_message = { id: "q" + messages.length, role: "user", content: body.content };
-          const assistant_message = { id: "a" + messages.length, role: "assistant", content: "这是当前账号的模拟答复" };
+          const assistant_message = { id: "a" + messages.length, role: "assistant", content: "这是当前账号的模拟答复",
+            citations: body.report ? [{ path: "本轮报表 · Demo-US", snippet: "销售额 300 USD" }] : [] };
           if (!messages.length) session.title = body.content;
           messages.push(user_message, assistant_message);
           return ok({ user_message, assistant_message });
@@ -2690,9 +2712,15 @@ export function installMockApi(): void {
       if (full === "/schedules") {
         if (!post) return ok({ tasks: plans, timezone: "Asia/Shanghai" });
         if ("workspace" in body || "skill" in body) throw new Error("个人计划不能指定技能或目录");
-        const task = { ...body, id: "text-" + plans.length };
+        const task = { ...body, id: (body.business ? "biz-" : "text-") + plans.length,
+          business: body.business && { ...body.business, store: "Demo-US", market: "US", currency: biCurrency,
+            label: body.business.kind === "sync" ? "同步经营数据" : "店铺报表" } };
         plans.unshift(task);
         return ok({ task });
+      }
+      if (full.startsWith("/schedules/biz-")) {
+        const run = { id: "r2", status: "done", trigger: "manual", output: "已同步 Demo-US" };
+        return ok(post ? { run } : { runs: [run] });
       }
       if (full.startsWith("/schedules/text-")) {
         const run = { id: "r1", status: "stopped", trigger: "manual", error: "无法核验统一账号，已跳过本次任务" };

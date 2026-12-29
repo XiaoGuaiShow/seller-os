@@ -85,6 +85,9 @@ class Session:
             except Exception as exc:  # noqa: BLE001 — MCP 层的错误（Key 无效、点数不足、参数错）照原文给出
                 data, err, kind = None, f"{tool}: {exc}", "service"
         if err:
+            from app.core.security import workspace_id
+            if workspace_id() is not None:
+                err = f"{tool} 读取失败，请核对个人数据源"
             _log.warning("sorftime/%s failed (%s): %s", tool, kind, err[:200])
             if kind == "transport":
                 self._transport.append(err)

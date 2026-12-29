@@ -293,7 +293,9 @@ def collect(principal: str, is_admin: bool, *, include_history: bool = False) ->
             logger.warning("收件箱来源 %s 读取失败：%s", name, exc)
             errors[name] = "读取失败"
 
-    run("approvals", lambda: _approvals(principal))
+    from app.core.security import workspace_id
+    if workspace_id() is None:
+        run("approvals", lambda: _approvals(principal))
     run("connections", lambda: _connections(is_admin))
     run("alerts", _alerts)
     if is_admin:

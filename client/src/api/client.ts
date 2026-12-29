@@ -706,7 +706,9 @@ export type BrainSearchItem = {
 
 export type BrainSearchResponse = {
   query: string;
-  mode: "search" | "query";
+  mode: "search" | "query" | "semantic";
+  sampled?: number;
+  total?: number;
   raw: string;
   items: BrainSearchItem[];
 };
@@ -731,11 +733,11 @@ export async function brainOverview() {
   return data;
 }
 
-export async function brainSearch(query: string, mode: "search" | "query" = "search") {
+export async function brainSearch(query: string, mode: BrainSearchResponse["mode"] = "search") {
   const { data } = await api.post<BrainSearchResponse>(
     "/brain/search",
     { query, mode },
-    { timeout: 90000 },
+    { timeout: mode === "semantic" ? 300000 : 90000 },
   );
   return data;
 }

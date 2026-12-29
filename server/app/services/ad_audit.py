@@ -31,7 +31,7 @@ Design
 from __future__ import annotations
 
 from app.core.audit_paths import audit_root
-from app.core.security import BusinessJobKey, business_job_key, business_path
+from app.core.security import BusinessJobKey, business_job_key, business_path, workspace_id
 
 import asyncio
 import csv
@@ -49,7 +49,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.services.asin_audit import _job_lock  # share single-job semaphore
+from app.services.asin_audit import audit_lock
 from app.services.asin_audit import _split_report_and_json
 from app.services import audit_runner
 from app.services.agent_backends.protocol import AgentError
@@ -103,7 +103,10 @@ def _now_iso() -> str:
 def _job_dir(job_id: str) -> Path:
     if job_id in {"", ".", ".."} or "/" in job_id or "\\" in job_id:
         raise ValueError("无效的审计任务编号")
-    return business_path(AD_AUDIT_ROOT) / job_id
+    path = business_path(AD_AUDIT_ROOT) / job_id
+    if path.is_symlink() or (path.is_dir() and any(p.is_symlink() for p in path.iterdir())):
+        raise ValueError("无效的审计任务路径")
+    return path
 
 
 # --------------------------------------------------------------------------- #
@@ -406,6 +409,8 @@ def upload_report(
                 "只能在未开始的任务上追加文件"
             )
         sources = list(meta.get("sources") or [])
+        if workspace_id() is not None and meta.get("marketplace") != marketplace.strip().upper():
+            raise ValueError("追加报告必须与首份报告属于同一站点")
         if any(s.get("file_hash") == file_hash for s in sources):
             raise ValueError("这份文件已经上传过了（SHA-1 相同）")
         if len(sources) >= MAX_SOURCES:
@@ -894,7 +899,7 @@ async def _run_agent(job: AdJob) -> None:
             }
             source_paths.append((synthetic, legacy))
 
-    if not source_paths or (job.output_mode == "xlsx_plan" and job.sources and
+    if not source_paths or ((job.output_mode == "xlsx_plan" or workspace_id() is not None) and job.sources and
                             (len(source_paths) != len(job.sources) or source_paths[0][0].get("source_id") == "legacy")):
         job.status = "failed"
         job.error = "本次报告源文件缺失，请重新上传"
@@ -923,25 +928,34 @@ async def _run_agent(job: AdJob) -> None:
         _write_meta(job)
 
     try:
-        if run_dir:
-            inputs = await asyncio.to_thread(_prepare_plan_inputs, source_paths, run_dir)
-            prompt = _build_xlsx_plan_prompt(job, inputs)
+        if workspace_id() is not None:
+            from app.services import personal_analysis
+            schema = "" if run_dir else _build_prompt(job, source_paths).partition("## 输出格式（必须严格遵守）")[2]
+            out = await personal_analysis.run(
+                lambda: personal_analysis.ad_report(job, source_paths, run_dir, _bundled_script, schema),
+                should_cancel=lambda: business_job_key(job.job_id) in _cancel_requested,
+                on_status=on_status, timeout=HARD_TIMEOUT_SEC)
         else:
-            prompt = _build_prompt(job, source_paths)
-        from app.core.skill_paths import SKILLS_ROOT
+            if run_dir:
+                inputs = await asyncio.to_thread(_prepare_plan_inputs, source_paths, run_dir)
+                prompt = _build_xlsx_plan_prompt(job, inputs)
+            else:
+                prompt = _build_prompt(job, source_paths)
+            from app.core.skill_paths import SKILLS_ROOT
 
-        skill = ("amazon/amazon-ad-campaign-optimization-xlsx" if run_dir
-                 else "amazon/zach-search-term-report-analyzer")
-        installed = SKILLS_ROOT / skill
-        if (installed / "SKILL.md").is_file():
-            prompt += f"\n本任务技能目录为 {installed}。技能脚本、示例和模板相对该目录读取。\n"
-        plan = audit_runner.Plan(prompt=prompt, skill=skill, write=True, cwd=str(run_dir or jd),
-                                 max_steps=80, timeout=HARD_TIMEOUT_SEC)
-        out = await audit_runner.run(who, plan, live_log=stdout_log,
-                                     should_cancel=lambda: business_job_key(job.job_id) in _cancel_requested, on_status=on_status)
+            skill = ("amazon/amazon-ad-campaign-optimization-xlsx" if run_dir
+                     else "amazon/zach-search-term-report-analyzer")
+            installed = SKILLS_ROOT / skill
+            if (installed / "SKILL.md").is_file():
+                prompt += f"\n本任务技能目录为 {installed}。技能脚本、示例和模板相对该目录读取。\n"
+            plan = audit_runner.Plan(prompt=prompt, skill=skill, write=True, cwd=str(run_dir or jd),
+                                     max_steps=80, timeout=HARD_TIMEOUT_SEC)
+            out = await audit_runner.run(who, plan, live_log=stdout_log,
+                                         should_cancel=lambda: business_job_key(job.job_id) in _cancel_requested, on_status=on_status)
         _save_report(job, jd, out)
         if run_dir:
-            await asyncio.to_thread(_accept_plan, out.text, job, jd, run_dir)
+            claim = f"MEDIA:{run_dir / 'plan.xlsx'}" if workspace_id() is not None else out.text
+            await asyncio.to_thread(_accept_plan, claim, job, jd, run_dir)
     except audit_runner.Cancelled:
         job.status = "cancelled"
         job.progress = "已停止"
@@ -952,7 +966,8 @@ async def _run_agent(job: AdJob) -> None:
     except Exception as exc:  # noqa: BLE001 —— 任何意外都要落成 failed，不能让任务永远停在 running
         logger.exception("ad-audit: 任务 %s 意外失败", job.job_id)
         job.status = "failed"
-        job.error = f"{type(exc).__name__}: {exc}"
+        job.error = ("分析未完成，请核对上传报告与个人配置" if workspace_id() is not None
+                     else f"{type(exc).__name__}: {exc}")
     else:
         job.status = "done"
         job.progress = "完成"
@@ -999,7 +1014,8 @@ async def start_job(
     ``daily_budgets`` is a map of ``source_id -> usd/day``. Applied onto each
     source entry so the prompt can inject them. Values <= 0 are ignored.
     """
-    if _job_lock.locked():
+    lock = audit_lock()
+    if lock.locked():
         raise RuntimeError("another audit is currently running")
 
     meta = _read_meta(job_id)
@@ -1025,6 +1041,8 @@ async def start_job(
     # force it to avoid breaking existing workflows.
     sources = list(meta.get("sources") or [])
     asin_clean = (asin or "").strip().upper()
+    if workspace_id() is not None and asin_clean and not re.fullmatch(r"[A-Z0-9]{10}", asin_clean):
+        raise ValueError("请核对目标 ASIN")
     if len(sources) > 1 and not asin_clean:
         raise ValueError("多份报告合并分析必须填写目标 ASIN")
 
@@ -1062,20 +1080,24 @@ async def start_job(
     _write_meta(job)
 
     async def _runner_task() -> None:
-        async with _job_lock:
+        try:
             try:
                 await _run_agent(job)
             except Exception as e:
                 try:
                     job.status = "failed"
-                    job.error = f"runner crashed: {type(e).__name__}: {e}"
+                    job.error = ("个人报告生成失败" if workspace_id() is not None
+                                 else f"runner crashed: {type(e).__name__}: {e}")
                     job.finished_at = _now_iso()
                     _write_meta(job)
                 except Exception:
                     logger.debug("job.status = failed 失败（旁路，已忽略）", exc_info=True)
             finally:
                 _live_jobs.pop(business_job_key(job.job_id), None)
+        finally:
+            lock.release()
 
+    await lock.acquire()
     asyncio.create_task(_runner_task())
     return job
 
@@ -1159,7 +1181,7 @@ def list_jobs(limit: int = 20) -> List[Dict[str, Any]]:
     if not business_path(AD_AUDIT_ROOT).is_dir():
         return rows
     for entry in sorted(business_path(AD_AUDIT_ROOT).iterdir(), key=lambda p: p.name, reverse=True):
-        if not entry.is_dir():
+        if entry.is_symlink() or not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
         if not meta:
@@ -1236,7 +1258,7 @@ def download_path(job_id: str, fmt: str) -> Optional[Path]:
 
 
 def is_busy() -> bool:
-    return _job_lock.locked()
+    return audit_lock().locked()
 
 
 def sweep_expired() -> int:
@@ -1260,7 +1282,7 @@ def sweep_stale_running() -> int:
         return 0
     rewritten = 0
     for entry in business_path(AD_AUDIT_ROOT).iterdir():
-        if not entry.is_dir():
+        if entry.is_symlink() or not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
         if not meta:
@@ -1286,7 +1308,7 @@ def clear_failed() -> int:
         return 0
     removed = 0
     for entry in business_path(AD_AUDIT_ROOT).iterdir():
-        if not entry.is_dir():
+        if entry.is_symlink() or not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
         if not meta:

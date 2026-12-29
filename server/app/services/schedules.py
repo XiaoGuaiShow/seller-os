@@ -210,20 +210,34 @@ def _row(r: sqlite3.Row) -> dict[str, Any]:
 
 # 历史任务 ID 是 12 位十六进制。新计划由服务器标记，名称、技能和提示词均不能变更执行方式。
 _TEXT_PREFIX = "text-"
+_REPORT_PREFIX = "biz-"
+_PERSONAL_PREFIXES = (_TEXT_PREFIX, _REPORT_PREFIX)
 
 
-def _personal_text(task: dict[str, Any]) -> bool:
-    return (task["id"].startswith(_TEXT_PREFIX) and task["principal"].startswith("tradeos:")
+def _personal_task(task: dict[str, Any]) -> bool:
+    return (task["id"].startswith(_PERSONAL_PREFIXES) and task["principal"].startswith("tradeos:")
             and task["role"] == "user" and not task["skill"] and not task["workspace"])
 
 
 def task_visible(task: dict[str, Any], principal: str, is_admin: bool) -> bool:
     """统一账号的历史任务可能使用共享引擎，不能以个人计划的方式查看、修改或运行。"""
     if principal.startswith("tradeos:"):
-        return not is_admin and task["principal"] == principal and _personal_text(task)
-    if task["principal"].startswith("tradeos:") or task["id"].startswith(_TEXT_PREFIX):
+        return not is_admin and task["principal"] == principal and _personal_task(task)
+    if task["principal"].startswith("tradeos:") or task["id"].startswith(_PERSONAL_PREFIXES):
         return False
     return is_admin or task["principal"] == principal
+
+
+def page_task(task: dict) -> dict:
+    if not task["id"].startswith(_REPORT_PREFIX):
+        return task
+    from app.services.personal_reports import describe
+
+    try:
+        spec = describe(task["prompt"])
+        return {**task, "prompt": "", "business": spec}
+    except (KeyError, TypeError, ValueError):
+        return {**task, "prompt": "业务计划内容异常，请删除后重新创建"}
 
 
 def list_tasks(principal: str, is_admin: bool) -> list[dict[str, Any]]:
@@ -244,9 +258,14 @@ def get_task(task_id: str) -> dict[str, Any] | None:
 
 def create_task(*, name: str, cron: str, prompt: str, principal: str, role: str,
                 skill: str = "", workspace: str = "", enabled: bool = True,
-                personal_text: bool = False) -> dict[str, Any]:
+                personal_text: bool = False, business=None) -> dict[str, Any]:
     name = (name or "").strip()[:120]
     prompt = (prompt or "").strip()
+    if business is not None:
+        from app.services import personal_reports
+        if not personal_text or prompt:
+            raise ValueError("个人业务计划不能包含自定义指令")
+        prompt = personal_reports.encode(business)
     if not name:
         raise ValueError("任务名不能为空")
     if not prompt:
@@ -256,8 +275,8 @@ def create_task(*, name: str, cron: str, prompt: str, principal: str, role: str,
     task_id = uuid.uuid4().hex[:12]
     if personal_text:
         if not principal.startswith("tradeos:") or role != "user" or skill or workspace:
-            raise ValueError("个人计划仅支持纯文本，不能指定共享技能或工作目录")
-        task_id = _TEXT_PREFIX + task_id
+            raise ValueError("个人计划不能指定共享技能或工作目录")
+        task_id = (_REPORT_PREFIX if business is not None else _TEXT_PREFIX) + task_id
     with _conn() as conn:
         conn.execute(
             "INSERT INTO scheduled_tasks (id, name, cron, prompt, skill, workspace, enabled,"
@@ -273,10 +292,19 @@ def update_task(task_id: str, **fields: Any) -> dict[str, Any] | None:
     task = get_task(task_id)
     if not task:
         return None
+    business = fields.pop("business", None)
+    if task_id.startswith(_REPORT_PREFIX):
+        if fields.get("prompt") is not None:
+            raise ValueError("业务计划不能修改为自定义指令")
+        if business is not None:
+            from app.services import personal_reports
+            fields["prompt"] = personal_reports.encode(business)
+    elif business is not None:
+        raise ValueError("不能把原任务改为业务计划，请另建任务")
     merged = {**task, **{k: v for k, v in fields.items() if v is not None}}
-    if task_id.startswith(_TEXT_PREFIX):
-        if not _personal_text(merged):
-            raise ValueError("个人计划仅支持纯文本，不能指定共享技能或工作目录")
+    if task_id.startswith(_PERSONAL_PREFIXES):
+        if not _personal_task(merged):
+            raise ValueError("个人计划不能指定共享技能或工作目录")
         if not merged["name"].strip() or not merged["prompt"].strip():
             raise ValueError("任务名和任务内容不能为空")
     cron = str(merged.get("cron") or "")
@@ -580,8 +608,9 @@ def _check_linked_owner(task: dict[str, Any], who: dict[str, Any]) -> str:
     return "统一账号已停用或关联无效，已跳过本次任务"
 
 
-def _run_personal_text(task: dict[str, Any], who: dict[str, Any], trigger: str) -> dict[str, Any]:
-    """只调用个人无工具文本通道。完全绕开共享自动化引擎、会话、知识与通知。"""
+def _run_personal_task(task: dict[str, Any], who: dict[str, Any], trigger: str) -> dict[str, Any]:
+    """仅执行个人纯文本或已核实的只读业务计划。"""
+    from app.services import personal_reports
     from app.core.security import current_user
     from app.services import ai_synthesis_service as ai
 
@@ -598,11 +627,24 @@ def _run_personal_text(task: dict[str, Any], who: dict[str, Any], trigger: str) 
         if fresh["updated"] != task["updated"] or (trigger == "scheduled" and not fresh["enabled"]):
             _finish_run(run_id, task_id, status="stopped", error="计划已变更，跳过本次执行")
         else:
+            business = task_id.startswith(_REPORT_PREFIX)
+
+            def still_current():
+                item = get_task(task_id)
+                return (item is not None and item["updated"] == fresh["updated"]
+                        and task_visible(item, who["email"], False)
+                        and (trigger != "scheduled" or item["enabled"]))
+
             try:
-                text = _on_main_loop(ai.generate_text(fresh["prompt"], inject_retrieval=False), slot)
+                operation = (personal_reports.run_plan(fresh["prompt"], still_current) if business
+                             else ai.generate_text(fresh["prompt"], inject_retrieval=False))
+                text = _on_main_loop(operation, slot)
+            except personal_reports.PlanError as exc:
+                _finish_run(run_id, task_id, status="error", error=str(exc))
             except (Exception, asyncio.CancelledError):
                 # 服务商异常可能包含内部地址或请求正文，不回显原始内容。
-                _finish_run(run_id, task_id, status="error", error="文本生成失败，请稍后重试")
+                message = "经营任务未完成，请核对连接与店铺" if business else "文本生成失败，请稍后重试"
+                _finish_run(run_id, task_id, status="error", error=message)
             else:
                 _finish_run(run_id, task_id, status="done", output=text)
             with _conn() as conn:
@@ -627,9 +669,9 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
 
     who = _task_principal(task)
     denied = _check_linked_owner(task, who)
-    if not denied and ((task.get("principal") or "").startswith("tradeos:") or task["id"].startswith(_TEXT_PREFIX)):
-        if _personal_text(task):
-            return _run_personal_text(task, who, trigger)
+    if not denied and ((task.get("principal") or "").startswith("tradeos:") or task["id"].startswith(_PERSONAL_PREFIXES)):
+        if _personal_task(task):
+            return _run_personal_task(task, who, trigger)
         denied = "个人工作区暂不支持共享自动化，已跳过本次任务"
     if denied:
         run_id = _start_run(task["id"], trigger)
@@ -831,7 +873,7 @@ async def scheduler_loop() -> None:
                 # 期间不该因为 next_run 还停在过去而被重复捞起来。
                 reschedule(task["id"], task["cron"])
                 label = "个人计划" if task["principal"].startswith("tradeos:") else task["name"]
-                if paused:
+                if paused and not (_personal_task(task) and task["id"].startswith(_REPORT_PREFIX)):
                     # **照常排下一次**，只是这一次不跑 —— 预算是按月重置的，
                     # 把调度停死会让下个月也起不来。
                     logger.warning("本月 AI 花费已超预算，跳过定时任务：%s", label)

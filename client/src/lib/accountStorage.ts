@@ -2,8 +2,14 @@
 // Never use browser state as an authorization check. The server verifies each request.
 const CHANGE = "seller-os.auth.changed";
 let prefix: string | undefined;
+let personal = false;
 
-export function bindAccount(user: { role: "admin" | "user"; account_id?: string }) {
+export function personalWorkspace() {
+  return personal && prefix !== undefined;
+}
+
+export function bindAccount(user: { role: "admin" | "user"; account_id?: string; personal_workspace?: boolean }) {
+  personal = !!user.personal_workspace;
   prefix = user.role === "admin" && user.account_id === "admin" ? ""
     : user.role === "user" && /^[1-9][0-9]*$/.test(user.account_id ?? "")
       ? `seller-os.account.${user.account_id}:` : undefined;

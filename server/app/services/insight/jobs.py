@@ -51,6 +51,11 @@ def clean_params(kind: Kind, raw: Dict[str, Any]) -> Dict[str, Any]:
     """所有报告共用的两样（谁来写解读 agent、主数据源 source）由引擎收；其余交给报告自己的 validate。
     各报告的 validate 会丢掉不认识的键，所以先取出来、清洗完再放回去。非法抛 ValueError。"""
     raw = dict(raw or {})
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        if (raw.get("source") not in (None, "", "sorftime") or raw.get("cross_sources")
+                or raw.get("data_source") not in (None, "", "sorftime") or raw.get("cross_all")):
+            raise ValueError("个人分析请使用本人的 Sorftime 数据源")
     agent = clean_agent(raw.get("agent"))
     source = source_of(kind, raw)
     params = kind.validate(dict(raw)) if kind.validate else dict(raw)
@@ -62,7 +67,7 @@ def source_options(kind: Kind) -> List[Dict[str, Any]]:
     from app.services.insight import keyword_sources
     usable = list(kind.sources) or ["sorftime"]
     out = []
-    for s in keyword_sources.SOURCES.values():
+    for s in keyword_sources.available():
         if s.id in usable:
             ok, why = s.ready()
             out.append({"id": s.id, "label": s.label, "unit": s.unit, "ready": ok, "note": why})
@@ -117,7 +122,8 @@ def _now() -> str:
 
 def root_dir() -> Path:
     from app.core.security import user_data_dir
-    path = Path(user_data_dir()) / "insight"
+    from app.core.security import business_path
+    path = business_path(Path(user_data_dir()) / "insight")
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -143,6 +149,9 @@ def clean_agent(value: Any) -> str:
         return ""
     from app.services.agent_backends import registry
     from app.services.agent_backends import host
+    from app.core.security import workspace_id
+    if workspace_id() is not None and registry.normalize(agent) != registry.current_id():
+        raise ValueError("个人工作区仅支持内置文本分析")
     if agent.startswith((host.TEXT_PREFIX, "model/")):
         from app.services.ai_synthesis_service import text_backend
         from app.services.agent_backends.protocol import AgentError

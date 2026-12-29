@@ -10,6 +10,7 @@
  * 「已接」以后端为准（/api/data-sources/configured）：内置源要填了密钥才算。
  */
 import { useCallback, useEffect, useState } from "react";
+import { accountLocal, personalWorkspace } from "../lib/accountStorage";
 import { listConfiguredSources, type ConfiguredSource } from "../api/dataSources";
 
 export type CrossSurface = "market" | "playbook";
@@ -19,9 +20,9 @@ const legacyKeyOf = (surface: CrossSurface) => `seller-os.crosscheck.${surface}`
 
 function readOn(surface: CrossSurface): boolean {
   try {
-    const v = localStorage.getItem(keyOf(surface));
+    const v = accountLocal.getItem(keyOf(surface));
     if (v != null) return v === "1";
-    const old = JSON.parse(localStorage.getItem(legacyKeyOf(surface)) || "null");
+    const old = JSON.parse(accountLocal.getItem(legacyKeyOf(surface)) || "null");
     return !!(old && old.cross === true && Array.isArray(old.sources) && old.sources.length > 0);
   } catch {
     return false;
@@ -30,16 +31,17 @@ function readOn(surface: CrossSurface): boolean {
 
 export function useAllSources(surface: CrossSurface, mode: "keyword" | "asin" = "keyword") {
   const [configured, setConfigured] = useState<ConfiguredSource[]>([]);
-  const [on, setOnState] = useState(() => readOn(surface));
+  const [on, setOnState] = useState(() => !personalWorkspace() && readOn(surface));
 
   useEffect(() => {
+    if (personalWorkspace()) return;
     let alive = true;
     listConfiguredSources(surface).then((l) => { if (alive) setConfigured(l); }).catch(() => undefined);
     return () => { alive = false; };
   }, [surface]);
 
   const setOn = useCallback((v: boolean) => {
-    try { localStorage.setItem(keyOf(surface), v ? "1" : "0"); } catch { /* 隐私模式写不了就只管这一次 */ }
+    try { accountLocal.setItem(keyOf(surface), v ? "1" : "0"); } catch { /* 隐私模式写不了就只管这一次 */ }
     setOnState(v);
   }, [surface]);
 

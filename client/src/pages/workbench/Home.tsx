@@ -1,7 +1,9 @@
 import { groupedStoreOptions } from "../../lib/storeGroups";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { lazyRetry } from "../../lib/lazyRetry";
-import { Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { usePersonalStores } from "./usePersonalStores";
+import { accountLocal } from "../../lib/accountStorage";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import KeywordMonitor from "./home/KeywordMonitor";
 import AsinMonitor from "./home/AsinMonitor";
 import AlertStrip from "./home/AlertStrip";
@@ -279,8 +281,8 @@ function LingXingToolsDialog({ panel, setPanel, onClose }: {
     return () => { active = false; };
   }, [panel, datasets, attempt]);
   const [dataset, setDataset] = useState<string>(
-    () => localStorage.getItem(STORAGE_DATASET) || "sellers");
-  useEffect(() => { localStorage.setItem(STORAGE_DATASET, dataset); }, [dataset]);
+    () => accountLocal.getItem(STORAGE_DATASET) || "sellers");
+  useEffect(() => { accountLocal.setItem(STORAGE_DATASET, dataset); }, [dataset]);
 
   return (
     <AppDialog
@@ -345,14 +347,15 @@ export default function Home() {
 }
 
 /**
- * 我的店铺（/store）：看自己，数据来自领星，只有管理员。
+ * 我的店铺（/store）。统一登录仅挂载个人只读看板，管理员保留工单和设置。
  *
  * LingXingProvider 只包这一页 —— 以前它包着整个驾驶舱，在「大盘流量」上也会去拉
  * 领星店铺列表，凭证失效时每切一个市场 tab 都要吃一次 400。
  */
 export function Store() {
-  const { role } = useAuth();
+  const { role, personal } = useAuth();
   const redirect = useWrongSideRedirect("ops");
+  if (personal) return <ToastProvider><PersonalStore /></ToastProvider>;
   if (role !== "admin") return <Navigate to="/dashboard" replace />;
   if (redirect) return <Navigate to={redirect} replace />;
   return (
@@ -362,9 +365,41 @@ export function Store() {
   );
 }
 
+function PersonalStore() {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { busy, stores, configured, error, verify } = usePersonalStores();
+  const tabs = TABS.filter((t) => t.group === "ops" && t.key !== "tickets");
+  const tab = tabs.find((t) => t.key === params.get("tab"))?.key ?? "ads";
+  const settings = <Button onClick={() => navigate("/bi")}>个人领星连接</Button>;
+  return (
+    <div className="home-cockpit dsx-enter">
+      <PageHeader<HomeTab> title="我的店铺" meta={<MetaItem>只读</MetaItem>}
+        actions={<div className="dsx-head-actions">
+          {configured && <Button disabled={busy} onClick={verify}>核验店铺</Button>}{settings}
+        </div>}
+        tabs={tabs} tab={tab} onTab={(key) => setParams({ tab: key }, { replace: true })} />
+      <div className="home-tab-body wb-enter" key={tab}>
+        <div className="home-ops-scroll scroll-thin">
+          {busy ? <PanelFallback what="店铺目录" /> : !stores.length || error ?
+            <Card><EmptyState icon="lingxing" title={configured ? "请重新核验店铺" : "请检查个人领星连接"}
+              desc={error || "在经营分析中保存本人的领星连接并核验店铺后即可查看。"}
+              action={configured ? <Button kind="primary" onClick={verify}>核验店铺</Button> : settings} /></Card>
+            : <Suspense fallback={<PanelFallback what="看板" />}>
+              {tab === "ads" && <AdsBoard />}
+              {tab === "profit" && <ProfitBoard />}
+              {tab === "inventory" && <InventoryBoard />}
+              {tab === "promo" && <PromoCalendar />}
+            </Suspense>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
   const [params, setParams] = useSearchParams();
-  const [marketplace, setMarketplace] = useState(() => localStorage.getItem(STORAGE_MKT) || "US");
+  const [marketplace, setMarketplace] = useState(() => accountLocal.getItem(STORAGE_MKT) || "US");
   const visibleTabs = useMemo(
     () => TABS.filter((t) => t.group === side && (isAdmin || t.group === "market")), [isAdmin, side]);
   const storageKey = side === "ops" ? STORAGE_STORE_TAB : STORAGE_TAB;
@@ -377,7 +412,7 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
       && (isAdmin || sideOf(v) === "market");
     const fromUrl = normalizeTab(params.get("tab"));
     if (ok(fromUrl)) return fromUrl;
-    const saved = normalizeTab(localStorage.getItem(storageKey));
+    const saved = normalizeTab(accountLocal.getItem(storageKey));
     return ok(saved) ? saved : (side === "ops" ? "ads" : "market");
   });
   const [dataSource, setDataSourceState] = useState<DataSourceId>(getDataSource);
@@ -386,7 +421,7 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
   const [focusTicket, setFocusTicket] = useState(() => params.get("focus") || "");
   const [adsSeg, setAdsSegRaw] = useState<AdsSeg>(() =>
     params.get("tab") === "suggest" || params.get("seg") === "suggest"
-      || (!params.get("tab") && localStorage.getItem(STORAGE_STORE_TAB) === "suggest")
+      || (!params.get("tab") && accountLocal.getItem(STORAGE_STORE_TAB) === "suggest")
       ? "suggest" : "board");
   const setAdsSeg = (v: AdsSeg) => {
     setAdsSegRaw(v);
@@ -429,12 +464,12 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
   };
   const dsReady = dataSourceMeta(dataSource, "home").ready;
 
-  useEffect(() => { localStorage.setItem(STORAGE_MKT, marketplace); }, [marketplace]);
+  useEffect(() => { accountLocal.setItem(STORAGE_MKT, marketplace); }, [marketplace]);
 
   // tab 同时写进 localStorage 和 URL：前者记住"上次停在哪"，后者让深链和
   // 「在工单里看」这类跳转可以被分享、可以后退。
   useEffect(() => {
-    localStorage.setItem(storageKey, tab);
+    accountLocal.setItem(storageKey, tab);
     if (params.get("tab") !== tab) {
       const next = new URLSearchParams(params);
       next.set("tab", tab);

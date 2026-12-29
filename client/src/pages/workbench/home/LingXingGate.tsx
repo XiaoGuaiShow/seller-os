@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { personalWorkspace } from "../../../lib/accountStorage";
 import { fetchCockpitStatus } from "../../../api/cockpit";
 import { Button, Card, EmptyState, Notice } from "../../../components/ds";
 
@@ -21,6 +22,7 @@ export default function LingXingGate({ error }: { error: string }) {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (personalWorkspace()) return;
     let alive = true;
     if (!error) { setNotReady(null); return; }
     fetchCockpitStatus()
@@ -30,6 +32,11 @@ export default function LingXingGate({ error }: { error: string }) {
   }, [error]);
 
   if (!error) return null;
+  if (personalWorkspace()) return (
+    <Notice tone="bad" action={<Button size="sm" onClick={() => navigate("/bi")}>检查个人连接</Button>}>
+      {error}
+    </Notice>
+  );
 
   // 还没问出结果：先显示原始错误，别闪一下"未配置"再改口。
   // 凭证失效（2001013 这类）是「接上了但连不上」，给一个直接去修的入口。

@@ -48,6 +48,7 @@ BOARDS: dict[str, tuple[str, str, str]] = {
     "mail": ("买家来信", "mail", "/inbox"),
     "automation": ("自动化", "agents", "/automation"),
     "bi": ("经营分析", "admin", "/bi"),
+    "personal_store": ("个人店铺", "bi", "/store"),
     "market": ("市场调研", "open", "/market"),
     "playbook": ("打法推荐", "open", "/playbook"),
     "home": ("市场看板", "open", "/dashboard"),
@@ -344,6 +345,17 @@ POST /api/automation/steps/{step_id}/mute | automation.mute | R2 | 不再提醒 
 GET /api/automation/steps/{step_id}/live | automation.live | R0 | 环节现状 | 常驻监控、同步类环节现在的状态
 GET /api/automation/runs/{run_id} | automation.run_detail | R0 | 环节结论 | 看一次运行的完整结论：要处理的条目、依据、数字
 POST /api/automation/runs/{run_id}/act | automation.act | X | 执行结论里的动作 | 报告里的按钮由人点；对话里直接调对应的板块能力
+GET /api/bi/store/inventory | bi.store_inventory | X | 个人库存 | 个人店铺页面按已核验范围展示库存
+GET /api/bi/store/inventory/supply | bi.store_supply | X | 个人分仓与采购 | 仅个人页面核对全部已授权店铺的库存依据
+GET /api/bi/store/profit | bi.store_profit | X | 个人毛利 | 个人页面按已核验店铺展示毛利
+GET /api/bi/store/promotions | bi.store_promotions | X | 个人促销 | 个人页面按已核验店铺展示活动
+GET /api/bi/store/ads | bi.store_ads | X | 个人广告 | 个人页面按已核验店铺展示广告报表
+GET /api/bi/store/ads/hourly | bi.store_hourly | X | 个人广告小时报 | 个人页面核验店铺与活动后展示小时报表
+GET /api/amazon/source | asin_audit.source_status | X | 个人分析设置 | 只在本人页面显示是否配置
+PUT /api/amazon/source | asin_audit.source_save | X | 保存个人数据源 | 分析页面的个人密钥表单
+DELETE /api/amazon/source | asin_audit.source_clear | X | 清除个人数据源 | 分析页面的个人密钥表单
+GET /api/brain/memory | brain.read_memory | X | 读取个人记忆 | 仅本人对话设置
+PUT /api/brain/memory | brain.write_memory | X | 更新个人记忆 | 仅限本人显式编辑或清除
 GET /api/bi/status | bi.status | R0 | 经营分析状态 | 数据仓覆盖范围和同步状态
 PATCH /api/bi/currency | bi.currency | X | 切换个人报表币种 | settings.update 的个人页面入口，只允许本人在经营分析页面确认
 PUT /api/bi/connection | bi.connection | X | 管理个人领星连接 | 个人页面专用的领星配置表单，等同 settings.update，密钥不经对话

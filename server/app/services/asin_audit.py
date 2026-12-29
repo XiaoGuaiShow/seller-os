@@ -19,7 +19,7 @@ Design:
 from __future__ import annotations
 
 from app.core.audit_paths import audit_root
-from app.core.security import BusinessJobKey, business_job_key, business_path
+from app.core.security import BusinessJobKey, business_job_key, business_path, workspace_id
 
 import asyncio
 import json
@@ -67,8 +67,14 @@ RETENTION_SEC = 30 * 24 * 3600
 # How often we flush stdout.log to disk (bytes written threshold).
 FLUSH_EVERY_BYTES = 4096
 
-# Global single-job lock.
-_job_lock = asyncio.Lock()
+# 同一账号的 ASIN 和广告任务互斥，其他账号互不影响。
+_job_locks: Dict[Optional[int], asyncio.Lock] = {}
+
+
+def audit_lock() -> asyncio.Lock:
+    return _job_locks.setdefault(workspace_id(), asyncio.Lock())
+
+
 # id -> live Job object (only during execution; persisted state lives on disk).
 _live_jobs: Dict[BusinessJobKey, "Job"] = {}
 
@@ -80,7 +86,10 @@ def _now_iso() -> str:
 def _job_dir(job_id: str) -> Path:
     if job_id in {"", ".", ".."} or "/" in job_id or "\\" in job_id:
         raise ValueError("无效的审计任务编号")
-    return business_path(AUDIT_ROOT) / job_id
+    path = business_path(AUDIT_ROOT) / job_id
+    if path.is_symlink() or (path.is_dir() and any(p.is_symlink() for p in path.iterdir())):
+        raise ValueError("无效的审计任务路径")
+    return path
 
 
 @dataclass
@@ -346,8 +355,17 @@ async def _run_job(job: Job) -> None:
         max_steps=_audit_max_steps(), timeout=HARD_TIMEOUT_SEC,
     )
     try:
-        out = await audit_runner.run(who, plan, live_log=stdout_log,
-                                     should_cancel=lambda: business_job_key(job.job_id) in _cancel_requested, on_status=on_status)
+        def cancelled():
+            return business_job_key(job.job_id) in _cancel_requested
+
+        if workspace_id() is not None:
+            from app.services import personal_analysis
+            out = await personal_analysis.run(
+                lambda: personal_analysis.asin_report(job, plan.prompt),
+                should_cancel=cancelled, on_status=on_status, timeout=plan.timeout)
+        else:
+            out = await audit_runner.run(who, plan, live_log=stdout_log,
+                                         should_cancel=cancelled, on_status=on_status)
     except audit_runner.Cancelled:
         job.status = "cancelled"
         job.progress = "已停止"
@@ -418,7 +436,8 @@ async def start_job(
     source: str = "",
 ) -> Job:
     """Create and launch a job. Raises RuntimeError if busy."""
-    if _job_lock.locked():
+    lock = audit_lock()
+    if lock.locked():
         raise RuntimeError("another audit is currently running")
 
     runner_pref = (runner_pref or "auto").lower()
@@ -443,7 +462,7 @@ async def start_job(
     _write_meta(job)
 
     async def _runner() -> None:
-        async with _job_lock:
+        try:
             try:
                 await _run_job(job)
             except Exception as e:
@@ -457,7 +476,10 @@ async def start_job(
                     logger.debug("job.status = failed 失败（旁路，已忽略）", exc_info=True)
             finally:
                 _live_jobs.pop(business_job_key(job.job_id), None)
+        finally:
+            lock.release()
 
+    await lock.acquire()
     asyncio.create_task(_runner())
     return job
 
@@ -503,7 +525,7 @@ def list_jobs(limit: int = 20) -> List[Dict[str, Any]]:
     if not business_path(AUDIT_ROOT).is_dir():
         return rows
     for entry in sorted(business_path(AUDIT_ROOT).iterdir(), key=lambda p: p.name, reverse=True):
-        if not entry.is_dir():
+        if entry.is_symlink() or not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
         if not meta:
@@ -1079,7 +1101,7 @@ def build_xlsx(
 
 
 def is_busy() -> bool:
-    return _job_lock.locked()
+    return audit_lock().locked()
 
 
 def sweep_expired() -> int:
@@ -1112,7 +1134,7 @@ def sweep_stale_running() -> int:
         return 0
     rewritten = 0
     for entry in business_path(AUDIT_ROOT).iterdir():
-        if not entry.is_dir():
+        if entry.is_symlink() or not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
         if not meta:
@@ -1142,7 +1164,7 @@ def clear_failed() -> int:
         return 0
     removed = 0
     for entry in business_path(AUDIT_ROOT).iterdir():
-        if not entry.is_dir():
+        if entry.is_symlink() or not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
         if not meta:

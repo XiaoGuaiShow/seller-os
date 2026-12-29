@@ -1,11 +1,15 @@
 import { api } from "./client";
 
-/** 一条定时任务：到点让 Agent 自己跑一轮。 */
+export type ReadKind = "overview" | "profit" | "inventory" | "ads" | "promotions";
+export type StoreRequest = { kind: ReadKind; sid: number; days: number };
+export type BusinessPlan = { kind: ReadKind | "sync"; sid: number; days: number };
+export type BusinessDetails = BusinessPlan & { label: string; store: string; market: string; currency: string };
 export type ScheduleTask = {
   id: string;
   name: string;
   cron: string;
   prompt: string;
+  business?: BusinessDetails;
   skill: string;
   workspace: string;
   enabled: boolean;
@@ -36,7 +40,7 @@ export async function listSchedules() {
 }
 
 export async function createSchedule(body: {
-  name: string; cron: string; prompt: string;
+  name: string; cron: string; prompt?: string; business?: BusinessPlan;
   skill?: string; workspace?: string; enabled?: boolean;
 }) {
   const { data } = await api.post<{ ok: boolean; task: ScheduleTask }>("/schedules", body);
@@ -44,7 +48,7 @@ export async function createSchedule(body: {
 }
 
 export async function patchSchedule(id: string, patch: Partial<{
-  name: string; cron: string; prompt: string; skill: string; workspace: string; enabled: boolean;
+  name: string; cron: string; prompt: string; business: BusinessPlan; skill: string; workspace: string; enabled: boolean;
 }>) {
   const { data } = await api.patch<{ ok: boolean; task: ScheduleTask }>(`/schedules/${id}`, patch);
   return data.task;

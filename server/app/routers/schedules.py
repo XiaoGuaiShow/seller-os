@@ -1,6 +1,6 @@
 """定时任务 API。
 
-个人账号仅管理自己的纯文本计划。部署内的原有任务沿用 agents 授权。
+个人账号管理本人的文字和店铺业务计划。部署内的原有任务沿用 agents 授权。
 """
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.security import require_user_info
+from app.core.security import current_user, require_user_info, workspace_id
+from app.services.personal_reports import ScheduleRequest
 from app.services import schedules as sc
 
 
@@ -18,7 +19,8 @@ def _require_schedules(info: dict[str, Any] = Depends(require_user_info)) -> Non
     if info.get("personal_workspace") or principal.startswith("tradeos:"):
         uid = info.get("id")
         if (info.get("personal_workspace") and info.get("role") == "user"
-                and type(uid) is int and uid > 0 and principal == f"tradeos:{uid}"):
+                and type(uid) is int and uid > 0 and principal == f"tradeos:{uid}"
+                and current_user.get() == info and workspace_id() == uid):
             return
         raise HTTPException(403, "请使用统一登录进入个人工作区")
     if info.get("role") != "admin" and "agents" not in (info.get("permissions") or []):
@@ -33,7 +35,8 @@ class TaskBody(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=120)
     cron: str = Field(..., min_length=1, max_length=120)
-    prompt: str = Field(..., min_length=1, max_length=8000)
+    prompt: str = Field(default="", max_length=8000)
+    business: ScheduleRequest | None = None
     skill: str = Field(default="", max_length=200)
     workspace: str = Field(default="", max_length=120)
     enabled: bool = True
@@ -45,6 +48,7 @@ class TaskPatch(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     cron: str | None = Field(default=None, max_length=120)
     prompt: str | None = Field(default=None, max_length=8000)
+    business: ScheduleRequest | None = None
     skill: str | None = Field(default=None, max_length=200)
     workspace: str | None = Field(default=None, max_length=120)
     enabled: bool | None = None
@@ -65,7 +69,7 @@ def _mine_or_404(task_id: str, info: dict[str, Any]) -> dict[str, Any]:
 @router.get("/schedules")
 def list_schedules(info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
     principal, is_admin = _who(info)
-    tasks = sc.list_tasks(principal, is_admin)
+    tasks = [sc.page_task(t) for t in sc.list_tasks(principal, is_admin)]
     for t in tasks:
         t["next_text"] = sc.describe_cron(t["cron"]) if t["enabled"] else "已停用"
     # 时区照实回传，别让前端猜。cron 走的是服务器本地时区，跨时区的人
@@ -82,11 +86,11 @@ def create_schedule(body: TaskBody,
             name=body.name, cron=body.cron, prompt=body.prompt, skill=body.skill,
             workspace=body.workspace, enabled=body.enabled,
             principal=principal, role=("admin" if is_admin else "user"),
-            personal_text=bool(info.get("personal_workspace")),
+            personal_text=bool(info.get("personal_workspace")), business=body.business,
         )
     except (ValueError, sc.CronError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "task": task}
+    return {"ok": True, "task": sc.page_task(task) if task else None}
 
 
 @router.patch("/schedules/{task_id}")
@@ -94,10 +98,11 @@ def patch_schedule(task_id: str, body: TaskPatch,
                    info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
     _mine_or_404(task_id, info)
     try:
-        task = sc.update_task(task_id, **body.model_dump(exclude_none=True))
+        fields = body.model_dump(exclude_none=True, exclude={"business"})
+        task = sc.update_task(task_id, business=body.business, **fields)
     except (ValueError, sc.CronError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "task": task}
+    return {"ok": True, "task": sc.page_task(task) if task else None}
 
 
 @router.delete("/schedules/{task_id}")

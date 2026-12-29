@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from app.core.security import workspace_id
 from app.services.insight import keyword_sources
 from app.services.selection import sources
 
@@ -26,6 +27,8 @@ def options() -> List[Dict[str, Any]]:
     """
     out: List[Dict[str, Any]] = []
     for src in keyword_sources.SOURCES.values():
+        if workspace_id() is not None and src.id != "sorftime":
+            continue
         caps = set(sources.CAPABILITIES.get(src.id, ()))
         if not set(REQUIRED) <= caps:
             out.append({"id": src.id, "label": src.label, "ready": False, "note": _missing_note(src.label)})
@@ -50,7 +53,7 @@ def all_option() -> Dict[str, Any]:
 def cross_wanted(source: Optional[str]) -> bool:
     """这次要不要交叉验证：没选（老接口、老页面）和选了「全部已接的」要；选了某一家就只用那一家。"""
     from app.services import cross_source
-    return not str(source or "").strip() or cross_source.is_all(source)
+    return workspace_id() is None and (not str(source or "").strip() or cross_source.is_all(source))
 
 
 def pick(source: Optional[str]) -> str:
@@ -60,6 +63,10 @@ def pick(source: Optional[str]) -> str:
     """
     from app.services import cross_source
     value = str(source or "").strip().lower()
+    if workspace_id() is not None:
+        if value not in ("", "sorftime") or not sources.configured("sorftime"):
+            raise ValueError("请选择已配置的个人 Sorftime 数据源")
+        return "sorftime"
     if not value or cross_source.is_all(value):
         chosen = sources.primary()
         if not chosen:

@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { personalWorkspace } from "../lib/accountStorage";
 
 type Qty = number | null;
 export interface Listing { sid: number; fnsku: string; asin: string }
@@ -43,13 +44,13 @@ export type Demand = Batch<{
 }> & { through: string };
 
 export async function fetchDemand(force: boolean) {
-  return (await api.get<Demand>("/store/inventory/supply", { params: { part: "demand", force: force ? 1 : 0 }, timeout: 155000 })).data;
+  return (await api.get<Demand>(personalWorkspace() ? "/bi/store/inventory/supply" : "/store/inventory/supply", { params: { part: "demand", force: force ? 1 : 0 }, timeout: 155000 })).data;
 }
 export type Transfers = Batch<{ transfers: Source<Transfer> & { status_stale?: boolean; status_synced_at?: string }; shipments?: Source<FbaShipment> }>;
 
 export async function fetchSupply(force: boolean) {
-  return (await api.get<Supply>("/store/inventory/supply", { params: { force: force ? 1 : 0 }, timeout: 190000 })).data;
+  return (await api.get<Supply>(personalWorkspace() ? "/bi/store/inventory/supply" : "/store/inventory/supply", { params: { force: force ? 1 : 0 }, timeout: 190000 })).data;
 }
 export async function fetchTransfers(force: boolean) {
-  return (await api.get<Transfers>("/store/inventory/supply", { params: { part: "transfers", force: force ? 1 : 0 }, timeout: 190000 })).data;
+  return (await api.get<Transfers>(personalWorkspace() ? "/bi/store/inventory/supply" : "/store/inventory/supply", { params: { part: "transfers", force: force ? 1 : 0 }, timeout: 190000 })).data;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { accountLocal } from "../../../lib/accountStorage";
 import { fetchProfit, type ProfitResult } from "../../../api/insights";
 import { errText } from "../../../lib/errText";
 import { FailedStores, fmtWhen, fmtMoney, fmtPct } from "../../../components/insights/ui";
@@ -21,7 +22,7 @@ function period(start?: string, end?: string) {
 }
 
 export default function ProfitBoard() {
-  const [days, setDays] = useState<Days>(() => (localStorage.getItem("seller-os.profit.days") as Days) || "7");
+  const [days, setDays] = useState<Days>(() => (accountLocal.getItem("seller-os.profit.days") as Days) || "7");
   const [data, setData] = useState<ProfitResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -48,7 +49,7 @@ export default function ProfitBoard() {
     }
   }, [days]);
 
-  useEffect(() => { localStorage.setItem("seller-os.profit.days", days); void load(false); }, [days, load]);
+  useEffect(() => { accountLocal.setItem("seller-os.profit.days", days); void load(false); }, [days, load]);
 
   const incomplete = data?.summary.losing === null;
   const rows = useMemo(() => (data?.rows || []).filter((r) =>

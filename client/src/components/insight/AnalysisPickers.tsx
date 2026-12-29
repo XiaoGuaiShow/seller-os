@@ -4,6 +4,7 @@
  * 智能体来自 /insight/options，指定型号来自共享模型目录。没就绪的照样列出来、灰掉、写明缺什么 ——
  * 不让用户以为「没有这个选项」，也不让他选了一个跑起来才报错的。
  */
+import { personalWorkspace } from "../../lib/accountStorage";
 import { useEffect, useState } from "react";
 import { onAgentChanged } from "../../lib/agentEvents";
 import { useBusinessModels } from "../../hooks/useModelCatalog";
@@ -55,6 +56,7 @@ export function AgentPicker({ opts, value, onChange }: {
 }) {
   const agents = opts?.agents || [];
   const models = useBusinessModels();
+  if (personalWorkspace()) return <span className="sel-muted">内置文本分析</span>;
   const current = agents.find((a) => a.current);
   const options = [
     { value: "", label: "跟随全局", sub: current ? current.label : undefined },

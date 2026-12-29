@@ -105,7 +105,8 @@ _LOCK = threading.Lock()
 
 
 def _path():
-    return settings.data_dir / "source_health.json"
+    from app.core.security import business_path
+    return business_path(settings.data_dir / "source_health.json")
 
 
 def _load() -> Dict[str, Any]:
@@ -163,7 +164,8 @@ def ok(source: str, tool: str) -> None:
 # ── 通知 ─────────────────────────────────────────────────────────────────────
 def _notify_new(source: str, problems: List[Dict[str, Any]]) -> None:
     """只推「新出现的 / 24 小时内没推过的」问题。"""
-    if not problems:
+    from app.core.security import workspace_id
+    if workspace_id() is not None or not problems:
         return
     now = time.time()
     with _LOCK:
