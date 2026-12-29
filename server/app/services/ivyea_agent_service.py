@@ -160,6 +160,9 @@ def request_json(
     This wrapper intentionally uses stdlib urllib so SellerOS does not need a
     new runtime dependency just to talk to the local agent.
     """
+    from app.core.security import workspace_id
+    if workspace_id() is not None and path.startswith(("/v1/knowledge", "/v1/retrieval", "/v1/memory")):
+        raise IvyeaAgentError("个人账号不能访问共享知识和记忆")
     method = method.upper().strip()
     data = None
     headers = {
@@ -207,6 +210,9 @@ def request_stream(
     timeout: float | None = None,
 ) -> Any:
     """Yield raw bytes from an IvyeaAgent streaming endpoint."""
+    from app.core.security import workspace_id
+    if workspace_id() is not None and path.startswith(("/v1/knowledge", "/v1/retrieval", "/v1/memory")):
+        raise IvyeaAgentError("个人账号不能访问共享知识和记忆")
     method = method.upper().strip()
     data = None
     headers = {

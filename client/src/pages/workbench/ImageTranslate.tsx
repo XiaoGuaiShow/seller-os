@@ -31,6 +31,7 @@ const stripFlagEmoji = (label: string) => label.replace(/[\u{1F1E6}-\u{1F1FF}]/g
 export default function ImageTranslate() {
   const { confirm, prompt, notify } = useDialogs();
   const [imageSource, setImageSource] = useState("api");
+  const [imageReady, setImageReady] = useState(true);
   const [langs, setLangs] = useState<Lang[]>([]);
   const [workspace, setWorkspace] = useState<Img[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -60,6 +61,7 @@ export default function ImageTranslate() {
       try {
         const data = await listLangs();
         setImageSource(data.image_source || "api");
+        setImageReady(data.image_ready !== false);
         setLangs(data.langs);
       } catch { /* ignore */ }
       await Promise.all([refreshWorkspace(), refreshFolders()]);
@@ -262,7 +264,7 @@ export default function ImageTranslate() {
         {/* ── 翻译面板 ── */}
         <div className="dsx-card itx-panel">
           <div className="itx-head">
-            <div><h2>翻译</h2><p>{imageSource === "local" ? "本机 Codex 按语言依次生成，消耗订阅额度" : "选目标站点的语言，一次出整套"}</p></div>
+            <div><h2>翻译</h2><p>{!imageReady ? "当前账号尚未配置生图接口，可以先上传和整理图片。" : imageSource === "local" ? "本机 Codex 按语言依次生成，消耗订阅额度" : "选目标站点的语言，一次出整套"}</p></div>
             <span className={"dsx-pill" + (selectedIds.size ? " brand" : "")}>已选 <b className="dsx-num">{selectedIds.size}</b> 张源图</span>
           </div>
           <div className="image-translate-scroll itx-scroll itx-ctrl">
@@ -298,7 +300,7 @@ export default function ImageTranslate() {
               </div>
             </div>
 
-            <Button kind="primary" className="image-translate-primary-action itx-go" disabled={selectedIds.size === 0 || picked.size === 0 || translating}
+            <Button kind="primary" className="image-translate-primary-action itx-go" disabled={!imageReady || selectedIds.size === 0 || picked.size === 0 || translating}
               onClick={onTranslate} icon="translate">
               {translating
                 ? `翻译中… ${progress ? `${progress.done}/${progress.total} 张` : ""}`

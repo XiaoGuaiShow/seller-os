@@ -44,8 +44,11 @@ _CONN_TIMEOUT = 10.0
 
 def api_key() -> str:
     """当前生效的 Sorftime Key（系统配置优先，其次环境变量）；没配返回空串。"""
-    from app.core import hub_settings
-    return str(hub_settings.get("sorftime_key") or _secret_env.get("SORFTIME_KEY", "")).strip()
+    from app.core import hub_settings, security
+    configured = hub_settings.get("sorftime_key")
+    if security.workspace_id() is not None:
+        return str(configured or "").strip()
+    return str(configured or _secret_env.get("SORFTIME_KEY", "")).strip()
 
 
 def _url() -> str:

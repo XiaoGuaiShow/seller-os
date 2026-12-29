@@ -16,6 +16,7 @@ from app.services import company_knowledge
 from app.services import company_knowledge_source as company
 from app.services import console_sessions
 from app.services import ivyea_agent_service as ia
+from app.core import security
 from app.core.errors import ServiceError
 
 logger = logging.getLogger("seller_os.services.brain_front")
@@ -76,7 +77,7 @@ def _ivyea_front_door() -> bool:
     """The governed IvyeaAgent knowledge base is the front door for search and
     pages; the legacy GBrain markdown store is only a fallback when the local
     IvyeaAgent service is down."""
-    return bc.ivyea_chat_available()
+    return security.workspace_id() is None and bc.ivyea_chat_available()
 
 
 def _ia_search(query: str, mode: str) -> dict[str, Any]:
@@ -502,7 +503,8 @@ async def chat_stream_events(session_id: str, content: str, *, regenerate: bool 
         yield ({"type": "error", "detail": str(e)})
         return
     # 落库成功之后才镜像，镜像里就不会出现"问了但还没答"的半截会话
-    _mirror_to_agent(session_id, principal)
+    if security.workspace_id() is None:
+        _mirror_to_agent(session_id, principal)
     yield ({
         "type": "done",
         "assistant_message": assistant,
@@ -515,6 +517,9 @@ async def chat_stream_events(session_id: str, content: str, *, regenerate: bool 
 # ── 路由用的业务入口（路由函数体原样下沉）──────────────────────────────
 
 def overview() -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return {"stats": stats(), "search_mode": "keyword", "brain_root": "",
+                "ready": {"db_ready": True, "version_compatible": True, "actions": []}}
     online = _ivyea_front_door()
     ready = {"db_ready": online, "embed_ready": online, "version_compatible": True,
              "actions": [], "hint": "" if online else "SellerAgent 未连接，知识库暂不可用。"}
@@ -528,6 +533,8 @@ def overview() -> dict[str, Any]:
 
 
 def stats() -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return {"documents": _handle(bf.list_files)["total"], "source": "workspace"}
     if _ivyea_front_door():
         return _ia_stats()
     return {"documents": 0, "chunks": 0, "source": "unavailable"}
@@ -541,6 +548,8 @@ def doctor() -> dict[str, Any]:
 
 
 def search(body: SearchBody) -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return _handle(bf.search, body.query, body.mode)
     if not _ivyea_front_door():
         raise ServiceError(status_code=503, detail="SellerAgent 未连接，知识库检索暂不可用。")
     try:
@@ -553,6 +562,8 @@ def search(body: SearchBody) -> dict[str, Any]:
 
 
 def get_page(slug: str) -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return _handle(bf.read_file, slug)
     if not _ivyea_front_door():
         raise ServiceError(status_code=503, detail="SellerAgent 未连接，知识库暂不可用。")
     try:
@@ -567,6 +578,8 @@ def get_page(slug: str) -> dict[str, Any]:
 
 
 def get_page_post(body: PageBody) -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return get_page(body.slug)
     if not _ivyea_front_door():
         raise ServiceError(status_code=503, detail="SellerAgent 未连接，知识库暂不可用。")
     try:
@@ -590,6 +603,8 @@ def list_files() -> dict[str, Any]:
 
 
 def read_file(path: str) -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return _handle(bf.read_file, path)
     if path.startswith(company.PREFIX):
         try:
             page = _ia_read_file(path)
@@ -608,6 +623,8 @@ def read_file(path: str) -> dict[str, Any]:
 
 
 def write_file(body: FileWriteBody, user: str) -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return _handle(bf.write_file, body.path, body.content)
     _ = user
     company.ensure_editable(body.path)
     # IvyeaAgent front door: card ids have no path separator. Route user-card
@@ -632,6 +649,8 @@ def write_file(body: FileWriteBody, user: str) -> dict[str, Any]:
 
 
 def delete_file(path: str, user: str) -> dict[str, Any]:
+    if security.workspace_id() is not None:
+        return _handle(bf.delete_file, path)
     company.ensure_editable(path)
     if _ivyea_front_door() and "/" not in path:
         cid = path
@@ -815,7 +834,8 @@ def chat_migrate_to_agent(info: dict[str, Any]) -> dict[str, Any]:
 
 def chat_message_send(session_id: str, body: ChatMessageBody, info: dict[str, Any]) -> dict[str, Any]:
     out = _handle(bc.send_message, session_id, body.content)
-    _mirror_to_agent(session_id, chat_owner(info))
+    if security.workspace_id() is None:
+        _mirror_to_agent(session_id, chat_owner(info))
     return out
 
 

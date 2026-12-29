@@ -15,6 +15,7 @@ from PIL import Image
 
 from app.core.errors import ServiceError
 from app.core import hub_settings as _hs
+from app.core import security
 from app.core.config import settings
 from app.services.agent_backends import host
 
@@ -42,6 +43,8 @@ def require() -> Dict[str, str]:
     if "source" in c:
         raise ServiceError(400, "请选择有效的生图来源")
     if not c["base_url"] or not c["api_key"]:
+        if security.workspace_id() is not None:
+            raise ServiceError(400, "当前账号尚未配置生图接口")
         raise ServiceError(400, "请到系统配置 → 生图模型选择本机 Codex 或填写接口地址和密钥")
     return c
 
@@ -108,9 +111,7 @@ def headers(c: Dict[str, str]) -> Dict[str, str]:
 
 
 def _dir() -> Path:
-    p = settings.data_dir / "image_sync"
-    p.mkdir(parents=True, exist_ok=True)
-    return p
+    return security.business_path(settings.data_dir / "image_sync", directory=True)
 
 
 def task_of(payload: Any) -> str:

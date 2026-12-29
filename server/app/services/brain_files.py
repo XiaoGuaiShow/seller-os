@@ -39,7 +39,13 @@ GBrainError = BrainFilesError
 
 
 def _brain_root() -> Path:
-    from app.core import hub_settings
+    from app.core import hub_settings, security
+    if security.workspace_id() is not None:
+        root = security.business_data_dir() / "brain"
+        if root.is_symlink():
+            raise BrainFilesError("知识目录无效")
+        root.mkdir(parents=True, exist_ok=True)
+        return root.resolve()
     val = hub_settings.get("brain_root")
     if val:
         return Path(str(val)).resolve()
@@ -91,11 +97,14 @@ def _safe_rel_path(rel_path: str) -> Path:
 
 
 def list_files() -> dict[str, Any]:
-    if not _brain_root().exists():
+    root = _brain_root()
+    if not root.exists():
         raise BrainFilesError(f"brain root not found: {_brain_root()}")
     files: list[dict[str, Any]] = []
-    for path in sorted(_brain_root().rglob("*.md")):
-        rel_parts = path.relative_to(_brain_root()).parts
+    for path in sorted(root.rglob("*.md")):
+        if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
+            continue
+        rel_parts = path.relative_to(root).parts
         if any(part.startswith(".") for part in rel_parts):
             continue
         st = path.stat()
@@ -117,14 +126,39 @@ def list_files() -> dict[str, Any]:
         # Category = top-level directory
         category = rel_parts[0] if len(rel_parts) > 1 else "root"
         files.append({
-            "path": str(path.relative_to(_brain_root())),
+            "path": str(path.relative_to(root)),
             "name": path.stem,
             "size": st.st_size,
             "mtime": st.st_mtime,
             "category": category,
             "summary": summary,
         })
-    return {"root": str(_brain_root()), "files": files, "total": len(files)}
+    from app.core.security import workspace_id
+    return {"root": "" if workspace_id() else str(root), "files": files, "total": len(files)}
+
+
+def search(query: str, mode: str = "search", limit: int = 12) -> dict[str, Any]:
+    """个人 Markdown 按文件名和正文检索。没有命中时不访问部署的知识服务。"""
+    needle = query.strip().casefold()
+    if not needle:
+        raise BrainFilesError("请输入关键词")
+    items = []
+    for entry in list_files()["files"]:
+        path = entry["path"]
+        try:
+            body = read_file(path)["content"]
+        except (BrainFilesError, FileNotFoundError):
+            continue
+        index = body.casefold().find(needle)
+        if index < 0 and needle not in path.casefold():
+            continue
+        start = max(0, index - 60)
+        items.append({"slug": path, "path": path, "title": entry["name"],
+                      "category": entry["category"], "snippet": body[start:start+320],
+                      "score": 1, "marketplaces": [], "source_url": ""})
+        if len(items) >= limit:
+            break
+    return {"mode": mode, "query": query, "items": items, "raw": "", "source": "workspace"}
 
 
 def read_file(rel_path: str) -> dict[str, Any]:

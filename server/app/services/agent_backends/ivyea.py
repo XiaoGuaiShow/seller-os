@@ -18,6 +18,8 @@ from typing import AsyncIterator, Optional
 
 import httpx
 
+from app.core import security
+
 from . import catalog, ivyea_knowledge
 from .protocol import (
     AgentError,
@@ -57,6 +59,12 @@ _VISION_CHAIN_TTL = 5.0
 
 async def _sse(client: httpx.AsyncClient, url: str, payload: dict, headers: dict) -> AsyncIterator[tuple[str, dict]]:
     """agent serve 的 SSE：逐个 yield (event, data)。坏行跳过；error 事件抛 AgentError。"""
+    if security.workspace_id() is not None:
+        # persist 只控制会话落盘，长期记忆的读写另由 no_memory 控制。
+        if payload.get("use_tools") or payload.get("session_id") or payload.get("skill"):
+            raise AgentError("ivyea", "个人账号不能调用共享智能体工具", kind="unavailable")
+        payload = dict(payload, persist=False, no_memory=True, inject_retrieval=False,
+                       plan_mode=True, use_tools=False)
     event = "message"
     async with client.stream("POST", url, json=payload, headers=headers) as resp:
         if resp.status_code >= 400:
@@ -115,6 +123,10 @@ class IvyeaBackend:
         from app.services import ivyea_agent_service as svc
 
         from . import locate
+        if security.workspace_id() is not None:
+            ready = svc.chat_available()
+            return Detection(self.id, self.label, installed=ready, ready=ready,
+                             capabilities=Capabilities(text=True, vision=True))
         from .ivyea_cli import has_trusted_data_source
         path = locate.find("ivyea") or ""
         det = Detection(id=self.id, label=self.label, installed=bool(path), path=path, capabilities=_CAPS)
@@ -224,7 +236,8 @@ class IvyeaBackend:
     @staticmethod
     async def _ready() -> tuple[str, dict]:
         from app.services import ivyea_agent_service as svc
-        status = await asyncio.to_thread(svc.ensure_available)
+        check = svc.availability if security.workspace_id() is not None else svc.ensure_available
+        status = await asyncio.to_thread(check)
         if not status.get("available"):
             raise AgentError("ivyea", f"SellerAgent 服务没连上：{status.get('error') or '未知原因'}",
                              kind="unavailable")
@@ -295,6 +308,8 @@ class IvyeaBackend:
             yield final_text
 
     async def run_task(self, req: TaskRequest) -> TaskResult:
+        if security.workspace_id() is not None:
+            raise AgentError("ivyea", "个人账号不能启动共享智能体任务", kind="unavailable")
         if req.cwd or req.write:
             return await self._run_task_cli(req)
         url, headers = await self._ready()

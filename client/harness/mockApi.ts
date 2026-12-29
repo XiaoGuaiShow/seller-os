@@ -834,7 +834,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   // 权限相关的界面（能力市场里哪些格子该出现）只有用非管理员身份打开才验得到：
   // require_module 对 admin 无条件放行，管理员视角下永远看不见问题。
   ["/auth/me", () => (personalBi
-    ? { account_id: "7", username: "demo", role: "user", permissions: ["bi"] }
+    ? { account_id: "7", username: "demo", role: "user", personal_workspace: true, permissions: ["bi", "brain", "listing", "image-translate", "mail"] }
     : new URLSearchParams(location.search).get("as") === "user"
     ? { account_id: "2", username: "zhang", role: "user", permissions: [] }
     : { account_id: "admin", username: "admin", role: "admin", permissions: [] })],
@@ -2248,7 +2248,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     };
   }],
   // 图片翻译：独立 axios 实例（baseURL /api/image-translate）。
-  ["/image-translate/langs", { langs: [
+  ["/image-translate/langs", { image_ready: !personalBi, langs: [
     { code: "de", lang: "German", locale: "de-DE", label: "德国" },
     { code: "fr", lang: "French", locale: "fr-FR", label: "法国" },
     { code: "ja", lang: "Japanese", locale: "ja-JP", label: "日本" },
@@ -2644,6 +2644,8 @@ const LST_COPY = {
 
 /** 装上假适配器。必须在 render 之前调用。 */
 export function installMockApi(): void {
+  let personalAddress = "";
+  let personalSynced = false;
   const reply = (config: { url?: string; baseURL?: string; data?: unknown }) => {
     // 用 baseURL + url 去匹配：Listing 等板块各自 axios.create 了实例，
     // 它们的 config.url 是 "/projects" 这种**相对自己 baseURL** 的短路径，
@@ -2653,6 +2655,11 @@ export function installMockApi(): void {
     let body: any = {};
     try { body = JSON.parse(String(config.data || "{}")); } catch { /* 非 JSON 请求 */ }
     const post = String((config as any).method).toLowerCase() === "post";
+    if (personalBi && full === "/mail/sync") personalSynced = true;
+    if (personalBi && full === "/mail/connection") {
+      if (typeof body?.address === "string") personalAddress = body.address;
+      return { data: { configured: !!personalAddress, address: personalAddress, address_locked: personalSynced }, status: 200, headers: {}, config } as never;
+    }
     if (personalBi && full === "/bi/connection") {
       if (body.enabled) personalConnection.appid = body.appid;
       personalConnection.enabled = body.enabled;

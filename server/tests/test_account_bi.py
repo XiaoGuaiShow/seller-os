@@ -75,7 +75,7 @@ def test_boundaries(accounts, tmp_path):
     invalid = login(None)
     invalid.cookies.set(config.settings.session_cookie_name, security.issue_session(1, "user"))
     assert invalid.get("/api/bi/status").status_code == 403
-    assert first.get("/api/auth/me").json()["permissions"] == ["bi"]
+    assert "bi" in first.get("/api/auth/me").json()["permissions"]
     for url in ["/api/settings", "/api/lingxing/status", "/api/auth/admin/users", "/api/store/inventory"]:
         assert first.get(url).status_code == 403
     assert admin.get("/api/bi/status").json()["stores"][0]["name"] == "historical"

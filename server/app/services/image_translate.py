@@ -23,6 +23,7 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel
 
+from app.core import security
 from app.core.config import settings
 from app.core.errors import ServiceError
 from app.services import image_model as _im
@@ -51,7 +52,7 @@ TARGET_LANGS: dict[str, dict[str, str]] = {
 
 
 def _db() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(security.business_path(DB_PATH)))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute(
@@ -128,7 +129,7 @@ def save_bytes_to_workspace(
     img_id = uuid.uuid4().hex
     ext = _ext_for(raw)
     filename = f"{img_id}{ext}"
-    (WORKSPACE_DIR / filename).write_bytes(raw)
+    (security.business_path(WORKSPACE_DIR, directory=True) / filename).write_bytes(raw)
     created = time.time()
     conn = _db()
     conn.execute(
@@ -307,9 +308,9 @@ def delete_workspace_image(image_id: str):
         conn.close()
         raise ServiceError(404, "图片不存在")
     try:
-        (WORKSPACE_DIR / row["filename"]).unlink(missing_ok=True)
+        (security.business_path(WORKSPACE_DIR) / row["filename"]).unlink(missing_ok=True)
     except OSError:
-        logger.debug("(WORKSPACE_DIR / row[filename]).unlink(mis 失败（旁路，已忽略）", exc_info=True)
+        logger.debug("工作区图片文件删除失败", exc_info=True)
     conn.execute("DELETE FROM workspace_images WHERE id=?", (image_id,))
     conn.commit()
     conn.close()
@@ -395,7 +396,7 @@ async def translate_image(body: TranslateReq):
     if not row:
         raise ServiceError(404, "源图不存在")
 
-    raw = (WORKSPACE_DIR / row["filename"]).read_bytes()
+    raw = workspace_image_path(row["filename"]).read_bytes()
     import base64 as _b64
     ext = _ext_for(raw)
     mime = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}.get(ext, "image/png")
@@ -412,7 +413,8 @@ async def translate_image(body: TranslateReq):
 def list_langs() -> dict:
     """Available target languages/marketplaces for the picker."""
     return {"langs": [{"code": k, **v} for k, v in TARGET_LANGS.items()],
-            "image_source": _im.cfg().get("source", "api")}
+            "image_source": _im.cfg().get("source", "api"),
+            **({"image_ready": _im.ready()} if security.workspace_id() is not None else {})}
 
 
 def upload_to_workspace(raw: bytes, original_name: str = "") -> dict:
@@ -427,7 +429,8 @@ def workspace_image_path(filename: str) -> Path:
     # Guard against path traversal: only a bare filename is allowed.
     if "/" in filename or "\\" in filename or ".." in filename:
         raise ServiceError(400, "非法文件名")
-    path = WORKSPACE_DIR / filename
-    if not path.exists():
+    root = security.business_path(WORKSPACE_DIR)
+    path = root / filename
+    if path.is_symlink() or not path.is_file() or path.resolve().parent != root.resolve():
         raise ServiceError(404)
     return path

@@ -208,9 +208,18 @@ export function isFullPage(pathname: string): boolean {
 }
 
 /** 可见性判定 —— 语义与改造前 MainLayout 的 canSee 逐字一致。 */
-export type Visibility = { isAdmin: boolean; permissions: string[] };
+export type Visibility = { isAdmin: boolean; permissions: string[]; personal?: boolean };
+
+// 未提供账号范围的主机操作不在统一登录工作区挂载，保留本地账号原有入口。
+const sharedBoards = new Set(["/console", "/capabilities", "/approvals", "/automation", "/agents",
+  "/schedules", "/tools", "/servmon", "/store", "/users", "/hub-settings"]);
+
+export function isSharedBoard(path: string): boolean {
+  return sharedBoards.has("/" + path.split("/")[1].toLowerCase());
+}
 
 export function canSee(b: BoardEntry, v: Visibility): boolean {
+  if (v.personal && isSharedBoard(b.to)) return false;
   return v.isAdmin || !b.admin || (!!b.key && v.permissions.includes(b.key));
 }
 

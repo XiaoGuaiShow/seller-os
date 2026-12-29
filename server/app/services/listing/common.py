@@ -18,6 +18,8 @@ from typing import Optional
 
 import httpx
 
+from app.core import security
+from app.core.errors import ServiceError
 from app.core.config import settings
 
 logger = logging.getLogger("seller_os.services.listing.common")
@@ -30,7 +32,7 @@ IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 # ─── SQLite ───────────────────────────────────────────────────────────────────
 
 def _db():
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(security.business_path(DB_PATH)))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("""CREATE TABLE IF NOT EXISTS listing_projects (
@@ -46,6 +48,12 @@ def _db():
         scrape_data TEXT,
         analysis_data TEXT,
         image_slots TEXT,
+        templates TEXT,
+        copy_result TEXT,
+        copy_job_id TEXT,
+        highlights TEXT,
+        shot_plan TEXT,
+        creative_sets TEXT,
         created_at REAL,
         updated_at REAL
     )""")
@@ -503,25 +511,37 @@ async def _detect_white_product_source(project_id: str, scrape_data: dict) -> tu
 
 # ─── 图片字节读取（本地工作区 / 上传目录 / data URI / 外链）──────────────────
 
+def project_image_path(project_id: str, filename: str) -> Path:
+    """项目图片在盘上的位置（只认安全字符，杜绝路径穿越）。"""
+    safe_project = "".join(ch for ch in project_id if ch.isalnum() or ch in "-_")
+    safe_name = Path(filename).name
+    root = security.business_path(IMAGES_DIR)
+    path = root / safe_project / safe_name
+    if (not safe_project or safe_project != project_id or safe_name != filename
+            or not path.is_file() or path.is_symlink()
+            or path.resolve().parent != root.resolve() / safe_project):
+        raise ServiceError(404)
+    return path
+
+
 async def _fetch_image_bytes(client: httpx.AsyncClient, url: str) -> bytes:
     """Load image bytes from a workspace url (file read) or an external url (http)."""
-    from app.services.image_translate import WORKSPACE_DIR
+    from app.services.image_translate import workspace_image_path
+
     prefix = "/api/image-translate/images/"
     if prefix in url:
-        fn = url.split(prefix, 1)[1].split("?")[0]
-        p = WORKSPACE_DIR / fn
-        if p.exists():
-            return p.read_bytes()
+        return workspace_image_path(url.split(prefix, 1)[1].split("?")[0]).read_bytes()
     upload_prefix = "/api/listing/images/"
     if upload_prefix in url:
-        rel = url.split(upload_prefix, 1)[1].split("?")[0]
-        parts = [part for part in rel.split("/") if part and part not in {".", ".."}]
-        if len(parts) >= 2:
-            p = IMAGES_DIR / parts[0] / parts[-1]
-            if p.exists():
-                return p.read_bytes()
+        parts = url.split(upload_prefix, 1)[1].split("?")[0].split("/")
+        if len(parts) != 2:
+            raise ValueError("无效的项目图片路径")
+        return project_image_path(*parts).read_bytes()
     if url.startswith("data:") and "," in url:
         return base64.b64decode(url.split(",", 1)[1])
+    if security.workspace_id() is not None:
+        from app.services.image_model import _reference
+        return await _reference(url)
     if "m.media-amazon." in url:
         import shutil
         import subprocess
@@ -545,6 +565,10 @@ def _img_datauri_from_path(path_str: str) -> Optional[str]:
     """Read a local uploaded image and return a base64 data-URI, or None."""
     try:
         p = Path(path_str)
+        if security.workspace_id() is not None and not p.resolve().is_relative_to(
+            security.business_path(IMAGES_DIR).resolve()
+        ):
+            return None
         if not p.is_file():
             return None
         ct = mimetypes.guess_type(str(p))[0] or "image/jpeg"
@@ -556,6 +580,11 @@ def _img_datauri_from_path(path_str: str) -> Optional[str]:
 async def _img_datauri_from_url(url: str) -> Optional[str]:
     """Download an image URL and return a base64 data-URI, or None on failure."""
     try:
+        if security.workspace_id() is not None:
+            from app.services.image_model import _reference
+            raw = await _reference(url)
+            mime = mimetypes.guess_type(url)[0] or "image/jpeg"
+            return f"data:{mime};base64,{base64.b64encode(raw).decode()}"
         async with httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), follow_redirects=True) as c:
             r = await c.get(url)
             r.raise_for_status()

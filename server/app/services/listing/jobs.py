@@ -13,6 +13,7 @@ import time
 import uuid
 from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
 
+from app.core import security
 from app.core.errors import ServiceError
 
 from .common import _db
@@ -20,8 +21,8 @@ from .common import _db
 logger = logging.getLogger("seller_os.services.listing.jobs")
 
 # 每个 job 一组订阅队列；进程内即可（SSE 断线由前端轮询兜底）。
-_SUBSCRIBERS: dict[str, set[asyncio.Queue]] = {}
-_TASKS: dict[str, asyncio.Task] = {}
+_SUBSCRIBERS: dict[security.BusinessJobKey, set[asyncio.Queue]] = {}
+_TASKS: dict[security.BusinessJobKey, asyncio.Task] = {}
 
 _TERMINAL = {"done", "failed"}
 
@@ -70,7 +71,7 @@ def active_job(project_id: str, kind: str) -> Optional[dict]:
 
 
 def _publish(job_id: str, payload: dict) -> None:
-    for queue in list(_SUBSCRIBERS.get(job_id, ())):
+    for queue in list(_SUBSCRIBERS.get(security.business_job_key(job_id), ())):
         try:
             queue.put_nowait(payload)
         except asyncio.QueueFull:
@@ -156,9 +157,9 @@ def start_job(kind: str, project_id: str, params: dict, runner: Runner,
             conn.close()
         finally:
             _publish(job_id, {"event": "end", **(get_job(job_id) or {})})
-            _TASKS.pop(job_id, None)
+            _TASKS.pop(security.business_job_key(job_id), None)
 
-    _TASKS[job_id] = asyncio.create_task(_run())
+    _TASKS[security.business_job_key(job_id)] = asyncio.create_task(_run())
     return get_job(job_id) or {"id": job_id, "kind": kind, "status": "running"}
 
 
@@ -194,7 +195,7 @@ def subscribe(job_id: str) -> AsyncGenerator[Any, None]:
     发生的进度也不会漏。先查一次 ``get_job`` 确认任务存在是调用方的事。
     """
     queue: asyncio.Queue = asyncio.Queue(maxsize=100)
-    _SUBSCRIBERS.setdefault(job_id, set()).add(queue)
+    _SUBSCRIBERS.setdefault(security.business_job_key(job_id), set()).add(queue)
 
     async def stream() -> AsyncGenerator[Any, None]:
         try:
@@ -212,10 +213,10 @@ def subscribe(job_id: str) -> AsyncGenerator[Any, None]:
                 if payload.get("event") == "end" or payload.get("status") in _TERMINAL:
                     return
         finally:
-            subs = _SUBSCRIBERS.get(job_id)
+            subs = _SUBSCRIBERS.get(security.business_job_key(job_id))
             if subs:
                 subs.discard(queue)
                 if not subs:
-                    _SUBSCRIBERS.pop(job_id, None)
+                    _SUBSCRIBERS.pop(security.business_job_key(job_id), None)
 
     return stream()

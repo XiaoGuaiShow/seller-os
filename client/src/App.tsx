@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { isSharedBoard } from "./lib/navRegistry";
 import MainLayout from "./layouts/MainLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ConfirmProvider } from "./components/ConfirmDialog";
@@ -41,7 +42,8 @@ import { getSetupStatus, type SetupChecks } from "./api/setup";
 // ---------------------------------------------------------------------------
 
 export type Role = "admin" | "user";
-const AuthCtx = createContext<{ role: Role; username: string; permissions: string[] }>({ role: "user", username: "", permissions: [] });
+type AccountContext = { role: Role; username: string; permissions: string[]; personal?: boolean };
+const AuthCtx = createContext<AccountContext>({ role: "user", username: "", permissions: [] });
 export const useAuth = () => useContext(AuthCtx);
 
 // ---------------------------------------------------------------------------
@@ -66,9 +68,10 @@ function isAuthRejection(err: unknown): boolean {
 }
 
 function RequireAuth({ children }: { children: JSX.Element }) {
+  const { pathname } = useLocation();
   const [state, setState] = useState<AuthState>("loading");
   const [setupChecks, setSetupChecks] = useState<SetupChecks | null>(null);
-  const [auth, setAuth] = useState<{ role: Role; username: string; permissions: string[] }>({ role: "user", username: "", permissions: [] });
+  const [auth, setAuth] = useState<AccountContext>({ role: "user", username: "", permissions: [] });
 
   const [attempt, setAttempt] = useState(0);
   useEffect(watchAccountChanges, []);
@@ -89,7 +92,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       .then(async (u) => {
         if (cancelled) return;
         bindAccount(u);
-        setAuth({ role: u.role, username: u.username, permissions: u.permissions || [] });
+        setAuth({ personal: !!u.personal_workspace, role: u.role, username: u.username, permissions: u.permissions || [] });
         // First-run wizard is admin-only; registered users skip it.
         if (u.role !== "admin") {
           setState("ok");
@@ -155,6 +158,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       </div>
     );
   }
+  if (auth.personal && (pathname === "/" || isSharedBoard(pathname))) return <Navigate replace to="/bi" />;
   if (state === "setup" && setupChecks) return <Setup checks={setupChecks} />;
   return (
     <AuthCtx.Provider value={auth}>

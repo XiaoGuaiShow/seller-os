@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import re
 from typing import Optional
+
+from app.core import security
+
 from .ai import _collect_vision, has_semantic_vision, has_vision, vision_tier, vision_tier_label
 from .common import (
     IMAGES_DIR,
@@ -162,7 +165,7 @@ async def _analyze_product_visual_identity(
             rel = value.split("/api/listing/images/", 1)[1].split("?", 1)[0]
             parts = [part for part in rel.split("/") if part and part not in {".", ".."}]
             if len(parts) >= 2:
-                data_uri = _img_datauri_from_path(str(IMAGES_DIR / parts[0] / parts[-1]))
+                data_uri = _img_datauri_from_path(str(security.business_path(IMAGES_DIR) / parts[0] / parts[-1]))
         else:
             data_uri = await _img_datauri_from_url(value)
         if data_uri and data_uri not in images:

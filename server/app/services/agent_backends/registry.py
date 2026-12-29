@@ -48,7 +48,8 @@ _detect_lock = threading.Lock()
 
 
 def ids() -> list[str]:
-    return [*_BACKENDS, *_local_ids()]
+    from app.core.security import workspace_id
+    return [builtin_id()] if workspace_id() is not None else [*_BACKENDS, *_local_ids()]
 
 
 def _local_ids() -> list[str]:
@@ -66,6 +67,9 @@ def normalize(agent_id: str) -> str:
 
 def get(agent_id: str) -> AgentBackend:
     key = normalize(agent_id)
+    from app.core.security import workspace_id
+    if workspace_id() is not None and key != builtin_id():
+        raise AgentError(key, "个人账号不能使用主机上的智能体", kind="unavailable")
     backend = _BACKENDS.get(key) or host.BACKENDS.get(key)
     if backend is None:
         raise AgentError(key or "?", f"不认识的智能体：{agent_id}", kind="unavailable")
@@ -73,6 +77,9 @@ def get(agent_id: str) -> AgentBackend:
 
 
 def current_id() -> str:
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        return builtin_id()
     key = normalize(selected())
     if key not in _BACKENDS and key not in host.BACKENDS:
         logger.warning("配置里的全局智能体 %r 不认识，按 %s 处理", key, DEFAULT_AGENT)
@@ -91,6 +98,9 @@ def builtin() -> AgentBackend:
 
 def knowledge_home() -> Optional[KnowledgeHome]:
     """全局 Agent 若是知识库的家（native_knowledge 且实现了 KnowledgeHome）就返回它。"""
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        return None
     backend = current()
     if backend.capabilities().native_knowledge and isinstance(backend, KnowledgeHome):
         return backend
@@ -98,6 +108,10 @@ def knowledge_home() -> Optional[KnowledgeHome]:
 
 
 def detect_all(*, fresh: bool = False) -> list[Detection]:
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        # 不探测主机 CLI、读取部署账号和上一轮业务错误，也不触发旧模型配置接管。
+        return [builtin().detect()]
     result = _service_detections(fresh=fresh)
     for key in _local_ids():
         backend = host.BACKENDS[key]

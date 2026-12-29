@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "../../App";
+import PersonalMailbox from "./inbox/PersonalMailbox";
 import MailView from "./inbox/MailView";
 import {
   INBOX_CHANGED_EVENT, fetchInbox, markInboxAllRead, markInboxRead,
@@ -57,6 +59,8 @@ function bodyParts(body: string) {
 }
 
 export default function Inbox() {
+  const { personal } = useAuth();
+  const [showMailbox, setShowMailbox] = useState(false);
   const [data, setData] = useState<InboxResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -166,7 +170,10 @@ export default function Inbox() {
             : !incomplete && <MetaItem tone="good">没有要处理的</MetaItem>}
           {data.unread > 0 && <MetaItem>{data.unread} 条未读</MetaItem>}
         </>}
-        actions={!incomplete && hasReadable && <Button icon="step-ok" onClick={() => void readAll()}>全部已读</Button>}
+        actions={<>
+          {personal && <Button icon="mail" onClick={() => setShowMailbox(!showMailbox)}>我的邮箱</Button>}
+          {!incomplete && hasReadable && <Button icon="step-ok" onClick={() => void readAll()}>全部已读</Button>}
+        </>}
         toolbar={
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
             { value: "all", label: "全部" },
@@ -181,6 +188,7 @@ export default function Inbox() {
         }
       />
 
+      {personal && showMailbox && <PersonalMailbox onSynced={() => { announce(); void load(); }} />}
       {incomplete && (
         <Notice tone={err ? "bad" : "warn"} action={<Button size="sm" onClick={() => void load()}>重新读取</Button>}>
           {err ? <>{err}{data && "当前显示上次读取的结果。"}</>

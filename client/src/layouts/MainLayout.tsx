@@ -75,9 +75,9 @@ const HIDDEN_STYLE: CSSProperties = {
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { role, username, permissions } = useAuth();
+  const { role, username, permissions, personal } = useAuth();
   const isAdmin = role === "admin";
-  const visibility = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
+  const visibility = useMemo(() => ({ isAdmin, permissions, personal }), [isAdmin, permissions, personal]);
 
   const primary = useMemo(() => primaryItems(visibility), [visibility]);
   const toolGroups = useMemo(() => toolSections(visibility), [visibility]);
@@ -111,6 +111,7 @@ export default function MainLayout() {
   // a tool is pinned/unpinned (SkillTools dispatches 'seller-os:pinned-changed').
   const [pinnedTools, setPinnedTools] = useState<{ name: string; icon: string; label: string }[]>([]);
   useEffect(() => {
+    if (personal) return;
     let alive = true;
     const load = async () => {
       try {
@@ -127,7 +128,7 @@ export default function MainLayout() {
     const onChange = () => load();
     window.addEventListener("seller-os:pinned-changed", onChange);
     return () => { alive = false; window.removeEventListener("seller-os:pinned-changed", onChange); };
-  }, []);
+  }, [personal]);
 
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1" || window.innerWidth <= 680,
@@ -438,7 +439,7 @@ export default function MainLayout() {
            * 现在固定区里只剩「新建任务」这一个按钮，它高度恒定，撑不爆任何东西。
            */}
           {/* ── 冻结区：只有「新建任务」──────────────────────────────── */}
-          <div className="sb-nav-top">
+          {!personal && <div className="sb-nav-top">
             <button
               className="ni ni-action"
               onClick={startNewTask}
@@ -448,7 +449,7 @@ export default function MainLayout() {
               <i className="ic"><Icon name="new-task" /></i>
               <span className="ni-label">新建任务</span>
             </button>
-          </div>
+          </div>}
 
           {/* ── 滚动区：一级项 / 全部工具 / 会话 / 我的工具，一条滚到底 ── */}
           <div className="sb-nav-scroll scroll-thin">
@@ -490,12 +491,12 @@ export default function MainLayout() {
             )}
 
             {/* 主侧边栏始终展示任务台会话。 */}
-            <SessionRail
+            {!personal && <SessionRail
               collapsed={railCollapsed}
               activeSessionId={activeSessionId}
               onNavigate={() => isMobile && setMobileMenu(false)}
               compact={location.pathname !== "/console"}
-            />
+            />}
 
             {/* 「我的工具」（钉住的板块和技能）跟着一起滚 —— 用户要的是
                 "只冻结新建任务那一栏"，多钉一块在底下就又变成两种滚动行为了。 */}
@@ -571,14 +572,14 @@ export default function MainLayout() {
         visibility={visibility}
       />
       {manualOpen && <ManualModal onClose={() => setManualOpen(false)} />}
-      {settingsSection !== null && (
+      {!personal && settingsSection !== null && (
         <SettingsDialog section={settingsSection || undefined} onClose={() => setSettingsSection(null)} />
       )}
       {tourOn && hasTour(location.pathname) && (
         <Tour steps={TOURS[location.pathname]} onClose={() => setTourOn(false)} />
       )}
       {/* 任务台和外部智能体本身就是对话页，不挂悬浮助手。 */}
-      {!["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
+      {!personal && !["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
       <FabAccessoryHost ctx={visibility} />
     </div>
   );

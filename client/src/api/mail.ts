@@ -47,6 +47,16 @@ export async function detectMailProvider(address: string): Promise<MailProvider>
   return data;
 }
 
+export type MailConnection = { address: string; configured: boolean; address_locked: boolean };
+
+export async function getMailConnection() {
+  return (await api.get<MailConnection>("/mail/connection")).data;
+}
+
+export async function saveMailConnection(address: string, password: string) {
+  return (await api.put<MailConnection>("/mail/connection", { address, password })).data;
+}
+
 export async function syncMail(): Promise<{ ok: boolean; added?: number; other?: number }> {
   const { data } = await api.post("/mail/sync", null, { timeout: 180000 });
   return data;

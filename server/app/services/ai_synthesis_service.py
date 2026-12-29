@@ -753,7 +753,7 @@ def generate_text_sync(prompt: str, *, inject_retrieval: bool = True, timeout: f
     except RuntimeError:
         return run()
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="text-sync") as pool:
-        return pool.submit(run).result(timeout=timeout)
+        return pool.submit(contextvars.copy_context().run, run).result(timeout=timeout)
 
 
 def brain_error(exc: Any) -> str:

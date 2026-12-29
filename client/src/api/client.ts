@@ -72,7 +72,7 @@ api.interceptors.response.use(
   },
 );
 
-export type AuthUser = { account_id: string; username: string; role: "admin" | "user"; permissions?: string[]; position?: string };
+export type AuthUser = { account_id: string; personal_workspace?: boolean; username: string; role: "admin" | "user"; permissions?: string[]; position?: string };
 
 export async function login(username: string, password: string) {
   const { data } = await api.post<AuthUser>("/auth/login", { username, password });
