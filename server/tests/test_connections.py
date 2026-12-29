@@ -257,6 +257,7 @@ def test_endpoint_background_refresh_runs_once(monkeypatch):
     for cid in conn.IDS:
         monkeypatch.setitem(conn._CHECKERS, cid, fake)
     hs.save({"sorftime_key": "k"})
+    app.dependency_overrides[sec.require_admin] = lambda: "admin"
     app.dependency_overrides[sec.require_user_info] = lambda: {"role": "admin"}
     try:
         c = TestClient(app)
@@ -275,6 +276,7 @@ def test_endpoint_background_refresh_runs_once(monkeypatch):
         time.sleep(0.1)
         assert len(calls) == n
     finally:
+        app.dependency_overrides.pop(sec.require_admin, None)
         app.dependency_overrides.pop(sec.require_user_info, None)
 
 

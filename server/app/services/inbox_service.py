@@ -207,7 +207,10 @@ def _schedule_runs(principal: str, is_admin: bool) -> List[Dict[str, Any]]:
     from app.services.automation import _run_view
     out = []
     cutoff = time.time() - _RECENT_S
+    from app.core.security import current_user
     for task in sc.list_tasks(principal, is_admin):
+        if not sc.permitted_task(task, current_user.get() or {}):
+            continue
         for r in sc.list_runs(task["id"], limit=5):
             # schedules 里的终态只有 done / error / skipped；skipped（预算暂停）不算结果。
             if r.get("status") not in ("done", "error"):
@@ -226,7 +229,7 @@ def _schedule_runs(principal: str, is_admin: bool) -> List[Dict[str, Any]]:
                 "body": (v["headline"] if failed else f"{v['count']} 条" + (f"，{v['new']} 条是新的" if v["new"] else "") if v["count"] else "")[:160],
                 "ts": _ms(finished),
                 # 模板建的任务在自动化页是一个环节，自己建的在「自定义任务」那条线
-                "link": "/automation" if principal.startswith("tradeos:") else "/automation?step=" + (
+                "link": f"/automation?step=task:{task['id']}" if principal.startswith("tradeos:") else "/automation?step=" + (
                     _TEMPLATE_STEPS.get(task.get("name") or "") or f"task:{task['id']}"),
             })
     return out
@@ -293,15 +296,19 @@ def collect(principal: str, is_admin: bool, *, include_history: bool = False) ->
             logger.warning("收件箱来源 %s 读取失败：%s", name, exc)
             errors[name] = "读取失败"
 
-    from app.core.security import workspace_id
-    if workspace_id() is None:
+    from app.core.security import current_user, workspace_id
+    personal = workspace_id() is not None
+    grants = (current_user.get() or {}).get("permissions") or []
+    if not personal:
         run("approvals", lambda: _approvals(principal))
-    run("connections", lambda: _connections(is_admin))
-    run("alerts", _alerts)
+        run("connections", lambda: _connections(is_admin))
+    if not personal or "analysis" in grants:
+        run("alerts", _alerts)
     if is_admin:
         run("source_health", _source_health)
         run("quota", _quota)
-    run("schedules", lambda: _schedule_runs(principal, is_admin))
+    if not personal or "schedules" in grants:
+        run("schedules", lambda: _schedule_runs(principal, is_admin))
     if _can_see_mail(is_admin):
         run("mail", _mail)
     if is_admin:

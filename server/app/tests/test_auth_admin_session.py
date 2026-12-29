@@ -1,76 +1,35 @@
-"""Regression tests for admin session role restoration.
-
-The bug: /api/auth/login returned role=admin, but subsequent /api/auth/me and
-admin-only routes could see the same session as a plain user because they
-relied on a ContextVar that did not survive FastAPI's sync dependency/endpoint
-thread hop.
-"""
+"""Host actor only exists inside privileged endpoints, even across thread hops."""
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
 
-import bcrypt
 import pytest
 from fastapi.testclient import TestClient
 
 
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch):
-    data_dir = tmp_path / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
+    from app import main
+    from app.core import security
+    from app.routers import auth
+    from conftest import sso_cookie
 
-    password_hash = bcrypt.hashpw(b"test-admin-pass", bcrypt.gensalt()).decode("utf-8")
-    monkeypatch.setenv("SELLER_OS_DATA_DIR", str(data_dir))
-    monkeypatch.setenv("SELLER_OS_SECRET", "test-secret-auth-admin")
-    monkeypatch.setenv("SELLER_OS_USER", "admin")
-    monkeypatch.setenv("SELLER_OS_PASSWORD_HASH", password_hash)
-    monkeypatch.setenv("SELLER_OS_ALLOWED_ORIGINS", "http://testserver")
-    monkeypatch.setenv("SELLER_OS_COOKIE_DOMAIN", "")
-    monkeypatch.setenv("SELLER_OS_DEV", "1")
-
-    from app.core import config as config_mod
-    importlib.reload(config_mod)
-    from app.core import security as security_mod
-    importlib.reload(security_mod)
-    from app.core import users as users_service_mod
-    importlib.reload(users_service_mod)
-    from app.routers import auth as auth_mod
-    importlib.reload(auth_mod)
-    from app import main as main_mod
-    importlib.reload(main_mod)
-
-    with TestClient(main_mod.app) as c:
-        yield c
+    monkeypatch.setattr(security.settings, "data_dir", tmp_path)
+    monkeypatch.setattr(auth, "settings", security.settings)
+    token = sso_cookie(monkeypatch, tmp_path)
+    c = TestClient(main.app)
+    c.cookies.set(security.settings.session_cookie_name, token)
+    return c
 
 
-def _login_admin(client: TestClient):
-    return client.post(
-        "/api/auth/login",
-        json={"username": "admin", "password": "test-admin-pass"},
-        headers={"Origin": "http://testserver", "Referer": "http://testserver/login"},
-    )
+def test_admin_is_a_personal_user_on_regular_routes(client):
+    body = client.get("/api/auth/me").json()
+    assert body["host_admin"] is True and body["personal_workspace"] is True
+    assert body["role"] == "user" and body["account_id"] == "1"
 
 
-def test_admin_session_me_keeps_admin_role(client: TestClient):
-    login = _login_admin(client)
-    assert login.status_code == 200, login.text
-    assert login.json()["role"] == "admin"
-
-    me = client.get("/api/auth/me")
-    assert me.status_code == 200, me.text
-    # 只断言这条测试真正关心的两个字段。原来是整个字典全等，于是多用户功能给
-    # /auth/me 加上 permissions / position 之后它就红了 —— 对一个会长字段的
-    # 响应用全等断言，等于把"新增字段"也当成回归。
-    body = me.json()
-    assert body["username"] == "admin"
-    assert body["role"] == "admin"
-
-
-def test_admin_session_can_access_admin_routes(client: TestClient):
-    login = _login_admin(client)
-    assert login.status_code == 200, login.text
-
-    users = client.get("/api/auth/admin/users")
-    assert users.status_code == 200, users.text
-    assert users.json() == []
+def test_admin_can_access_host_routes_only_with_tradeos(client):
+    assert client.get("/api/agents/health").status_code == 200
+    assert client.get("/api/auth/permissions").json()["accounts"][0]["host_admin"]
+    client.cookies.clear()
+    assert client.get("/api/agents/health").status_code == 401

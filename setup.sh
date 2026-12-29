@@ -267,21 +267,11 @@ echo ""
 cd "$REPO_DIR"
 
 if [[ ! -f .env ]]; then
-    # Generate random password
-    PASS=$(head -c 16 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 12)
-    cat > .env << EOF
-ADMIN_PASSWORD=${PASS}
-PORT=8080
-SELLER_OS_VOLUME_SUFFIX=seller-os-data
-SELLER_OS_EXTERNAL_VOLUME=false
-EOF
-    ok "Created .env with random password"
-    echo ""
-    echo -e "  ${YELLOW}╔═══════════════════════════════════════╗${NC}"
-    echo -e "  ${YELLOW}║  Your admin password: ${GREEN}${PASS}${YELLOW}  ║${NC}"
-    echo -e "  ${YELLOW}║  Save this! You'll need it to login.  ║${NC}"
-    echo -e "  ${YELLOW}╚═══════════════════════════════════════╝${NC}"
-    echo ""
+    # Generate a stable, URL-safe session signing key. No TradeOS secrets are printed.
+    SECRET=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
+    [[ ${#SECRET} == 43 ]] || { err "Failed to generate session key"; exit 1; }
+    (umask 077; sed "s|^SELLER_OS_SECRET=.*|SELLER_OS_SECRET=$SECRET|" .env.example > .env)
+    ok "Created .env with a session key and TradeOS placeholders"
 else
     ok ".env already exists"
 fi
@@ -311,13 +301,9 @@ for i in $(seq 1 30); do
 done
 
 echo ""
-echo "  ╔═══════════════════════════════════════╗"
-echo "  ║                                       ║"
-echo "  ║   SellerOS is ready!                   ║"
-echo "  ║                                       ║"
-echo "  ║   Open: http://localhost:${PORT:-8080}           ║"
-echo "  ║                                       ║"
-echo "  ╚═══════════════════════════════════════╝"
+echo "  Sign in at the HTTPS URL configured in TRADEOS_SSO_SELLER_ORIGIN."
+echo "  For a new install, configure TradeOS and HTTPS first (docs/CONFIG.md)."
+echo "  After editing .env, apply the changes with docker compose up -d."
 echo ""
 echo "  Useful commands:"
 echo "    docker compose logs -f    # View logs"

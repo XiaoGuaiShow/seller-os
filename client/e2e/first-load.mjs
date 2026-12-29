@@ -9,13 +9,15 @@ import { WsCDP, chromeArgs, evaluate, waitFor } from "./cdp.mjs";
 const profile = await mkdtemp(join(tmpdir(), "seller-first-load-"));
 const html = await readFile("dist/index.html", "utf8");
 const entry = html.match(/<script[^>]*src="([^"]+)"/)[1];
-const auth = "/api/auth/me", setup = "/api/setup/status", status = "/api/lingxing/status";
-const ads = "/api/cockpit/ads", datasets = "/api/lingxing/datasets", sellers = "/api/lingxing/read/sellers";
+const auth = "/api/auth/me", setup = "/api/setup/status", status = "/api/bi/status";
+const ads = "/api/bi/store/ads", catalog = "/api/bi/catalog";
 
 async function check(browser, role, ready) {
   const requests = [];
+  const callback = role === "callback" || role === "connected";
+  const host = role !== "user" && role !== "connected";
   let entrySent = false, authBeforeEntry = false, directoryAttempts = 0, authAttempts = 0;
-  let releaseEntry;
+  let releaseEntry, callbackPayload;
   const authStarted = new Promise(resolve => { releaseEntry = resolve; });
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -44,21 +46,34 @@ async function check(browser, role, ready) {
       if (!entrySent) authBeforeEntry = req.headers.cookie?.includes("fixture=1");
       releaseEntry();
       authAttempts++;
-      if (role === "anon" || (role === "expired" && authAttempts > 1)) res.statusCode = 401;
+      if (["anon", "unconfigured", "callback"].includes(role) || (role === "expired" && authAttempts > 1)) res.statusCode = 401;
+      if (role === "connected" && !callbackPayload) res.statusCode = 401;
       if (role === "retry" && authAttempts === 1) res.statusCode = 502;
-      body = { username: "tester", role: role === "user" ? "user" : "admin", permissions: [] };
+      body = {
+        account_id: "1", username: "tester", role: "user", personal_workspace: true,
+        host_admin: host, permissions: host ? ["bi", "store", "chat"] : [],
+      };
+    } else if (path === "/api/auth/tradeos/status") {
+      body = { enabled: true, available: role !== "unconfigured" };
+    } else if (path === "/api/auth/tradeos/callback") {
+      let payload = "";
+      for await (const part of req) payload += part;
+      callbackPayload = JSON.parse(payload);
+      res.statusCode = role === "connected" ? 200 : 400;
+      body = role === "connected" ? { ok: true } : { detail: "该请求已失效" };
     } else if (path === setup) {
-      body = { needs_setup: role === "setup", checks: { password_set: false, agents: {} } };
+      body = { needs_setup: role === "setup", checks: { agents: {} } };
     } else if (path === "/api/settings" && role === "setup") {
       body = { settings: {} };
     } else if (path === status) {
       if (role === "expired") res.statusCode = 401;
-      body = { master_enabled: true, openapi_configured: true };
-    } else if (path === datasets) {
-      if (++directoryAttempts === 1) res.statusCode = 400;
-      body = { datasets: [{ key: "sellers", label: "店铺", group: "基础", params: [], columns: [] }] };
-    } else if (path === sellers) {
-      body = { rows: [{ sid: 123, name: "测试店" }] };
+      body = {
+        lingxing_configured: true, lingxing_enabled: true,
+        stores: [{ sid: 123, name: "测试店", verified: role !== "unverified" || directoryAttempts > 0 }],
+      };
+    } else if (path === catalog && req.method === "POST") {
+      directoryAttempts++;
+      body = { verified: 1 };
     } else if (path === ads) {
       const now = new Date().toISOString();
       body = {
@@ -83,11 +98,35 @@ async function check(browser, role, ready) {
         source: 'localStorage.setItem("seller-os.density", "compact")',
       });
     }
-    await send("Page.navigate", { url: origin + "/store?tab=ads" });
+    await send("Page.navigate", { url: origin + (callback ? "/login#tradeos=once&state=check" : "/store?tab=ads") });
     await waitFor(send, ready, role);
     assert.equal(authBeforeEntry, true, "下载入口脚本时已带凭证校验登录");
-    assert.equal(requests.filter(p => p === setup).length, ["anon", "user"].includes(role) ? 0 : 1);
-    assert.ok(!requests.includes(datasets) && !requests.includes(sellers));
+    assert.equal(requests.filter(p => p === setup).length, ["anon", "user", "unconfigured", "callback", "connected"].includes(role) ? 0 : 1);
+    if (["anon", "expired", "unconfigured", "callback"].includes(role)) {
+      assert.ok(await evaluate(send, '!document.querySelector(".login-box :is(input, a)")'));
+      const action = await evaluate(send, 'document.querySelector(".login-box").getAttribute("action")');
+      assert.equal(action, role === "unconfigured" ? "/login" : "/api/auth/tradeos/start");
+    }
+    if (callback) {
+      assert.equal(requests.filter(p => p === "/api/auth/tradeos/callback").length, 1);
+      assert.deepEqual(callbackPayload, { code: "once", state: "check" });
+      assert.equal(await evaluate(send, "location.hash"), "");
+      if (role === "connected") {
+        assert.ok(await evaluate(send, '!!localStorage.getItem("seller-os.auth.changed")'), "登录通知其他标签清理旧账号");
+      } else {
+        assert.ok(await evaluate(send, '!!document.querySelector(".login-box [role=alert]")'));
+      }
+    }
+    assert.ok(!requests.some(p => /^\/api\/(lingxing|cockpit)\//.test(p)), "个人店铺不访问旧共享接口");
+    assert.ok(!requests.includes(catalog), "首屏不自动触发领星目录核验");
+    if (role === "unverified") {
+      assert.ok(!requests.includes(ads));
+      await evaluate(send, `[...document.querySelectorAll("button")].find(b => b.innerText === "核验店铺").click()`);
+      await waitFor(send, 'document.body.innerText.includes("123.45")', "明确核验后只读个人广告");
+      assert.equal(directoryAttempts, 1);
+      assert.equal(requests.filter(p => p === ads).length, 1);
+      return;
+    }
     if (role === "expired") {
       assert.ok(requests.includes("/login") && !requests.includes(ads), "业务请求遇到 401 仍须退出");
       return;
@@ -98,7 +137,7 @@ async function check(browser, role, ready) {
       return;
     }
     if (role === "setup") {
-      assert.ok(!requests.some(p => /^\/api\/(lingxing|cockpit)\//.test(p)));
+      assert.ok(!requests.includes(status) && !requests.includes(ads));
       assert.equal(await evaluate(send, 'document.querySelectorAll(".setup-wizard__steps li").length'), 6);
       const action = 'document.querySelector(".setup-wizard__actions")';
       const labels = ["开始配置", "下一步", "下一步", "跳过", "跳过", "进入工作台"];
@@ -113,7 +152,7 @@ async function check(browser, role, ready) {
       return;
     }
     if (role !== "admin") {
-      assert.ok(!requests.some(p => /^\/api\/(lingxing|cockpit)\//.test(p)));
+      assert.ok(!requests.includes(status) && !requests.includes(ads));
       if (role === "anon") {
         assert.equal(await evaluate(send, "location.pathname"), "/login");
         assert.ok(!requests.includes("/login"), "未登录由路由切换到登录页，无需再下载一次网页");
@@ -123,14 +162,6 @@ async function check(browser, role, ready) {
     assert.equal(authAttempts, 1);
     assert.equal(requests.filter(p => p === ads).length, 1);
     assert.ok(requests.indexOf(setup) < requests.indexOf(status) && requests.indexOf(status) < requests.indexOf(ads));
-    await evaluate(send, `document.querySelector('[title="数据浏览 / 审计 / 配置"]').click()`);
-    await waitFor(send, '!!document.querySelector(".app-dialog-nav-item")', "领星工具");
-    await evaluate(send, 'document.querySelector(".app-dialog-nav-item").click()');
-    await waitFor(send, 'document.body.innerText.includes("读不到数据集")', "目录失败提示");
-    await evaluate(send, `[...document.querySelectorAll(".lx-tools-body button")].find(b => b.innerText.includes("重试")).click()`);
-    await waitFor(send, '!!document.querySelector(".lx-tools-body .lxu-table")', "目录重试");
-    assert.equal(directoryAttempts, 2);
-    assert.equal(requests.filter(p => p === ads).length, 1, "重试目录不重读广告");
   } finally {
     releaseEntry();
     await cdp.send("Target.closeTarget", { targetId });
@@ -143,12 +174,16 @@ let browser;
 try {
   browser = await WsCDP.launch(chromeArgs(profile).filter(arg => arg !== "--disable-web-security"));
   const board = 'document.querySelectorAll(".dsx-stat").length === 6 && document.body.innerText.includes("123.45")';
-  const login = '!!document.querySelector("input[type=password]")';
+  const login = 'document.querySelector(".login-submit")?.innerText.trim() === "使用 TradeOS 登录"';
   await check(browser, "admin", board);
+  await check(browser, "unverified", 'document.body.innerText.includes("请重新核验店铺")');
   await check(browser, "anon", login);
   await check(browser, "expired", login);
+  await check(browser, "unconfigured", '!!document.querySelector(".login-submit") && document.body.innerText.includes("联系管理员")');
+  await check(browser, "callback", login);
+  await check(browser, "connected", 'location.pathname === "/inbox"');
   await check(browser, "retry", board);
-  await check(browser, "user", 'location.pathname === "/dashboard"');
+  await check(browser, "user", 'location.pathname === "/inbox"');
   await check(browser, "setup", 'document.body.innerText.includes("欢迎使用 SellerOS")');
   console.log("first-load: ok");
 } finally {

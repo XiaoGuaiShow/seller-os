@@ -6,7 +6,7 @@
  * 工具调用参数是不可能的。
  */
 export async function imageRef(dataUrl: string, signal?: AbortSignal): Promise<{ ref: string; bytes: number }> {
-  const r = await fetch("/api/assistant/image/ref", {
+  const r = await fetch("/api/host/assistant/image/ref", {
     method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -26,8 +26,14 @@ export async function imageRef(dataUrl: string, signal?: AbortSignal): Promise<{
  * 用户发过的那张图只剩这串句柄 —— 会话记录里的缩略图靠它取回原图。
  * 不是句柄（http 地址、data URL）就原样返回。
  */
-export function imageRefUrl(ref: string): string {
+export function imageRefUrl(ref: string, scope: "host" | "personal"): string {
   const id = String(ref || "").trim();
   if (!id.startsWith("ivyea-ref://")) return id;
-  return "/api/assistant/image/ref/" + encodeURIComponent(id.slice("ivyea-ref://".length));
+  return (scope === "host" ? "/api/host" : "/api") + "/assistant/image/ref/" + encodeURIComponent(id.slice("ivyea-ref://".length));
+}
+
+/** 只替换主机会话中站内的历史资源地址。保留外站链接、用户输入和已迁移的地址。 */
+export function hostAssistantLinks(text: string): string {
+  return text.replace(/(^|[\s("'=])\/api\/assistant\/(?=(?:session-(?:image|file)\/|image\/(?:ref\/|status\b)))/g,
+    "$1/api/host/assistant/");
 }

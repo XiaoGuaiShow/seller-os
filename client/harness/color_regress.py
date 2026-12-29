@@ -38,7 +38,7 @@ ROUTES = [
     "/market?tab=market", "/market?tab=keyword", "/market?tab=competitor", "/market?tab=own",
     "/store?tab=ads", "/store?tab=profit", "/store?tab=inventory", "/store?tab=promo", "/store?tab=tickets",
     "/playbook", "/tools", "/deep-analysis", "/listing", "/image-translate", "/inbox", "/approvals", "/automation",
-    "/servmon", "/hub-settings", "/console", "/capabilities", "/skill-hub", "/agents", "/brain", "/users",
+    "/servmon", "/hub-settings", "/console", "/capabilities", "/skill-hub", "/agents", "/brain", "/brain?scope=host&tab=governance", "/permissions",
     "/asin/B0TEST0001",
 ]
 

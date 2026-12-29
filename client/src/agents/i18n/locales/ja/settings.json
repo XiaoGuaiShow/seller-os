@@ -13,8 +13,7 @@
     "languageDescription": "インターフェースの表示言語を選択してください",
     "username": "ユーザー名",
     "email": "メールアドレス",
-    "profile": "プロフィール",
-    "changePassword": "パスワードを変更"
+    "profile": "プロフィール"
   },
   "mcp": {
     "title": "MCPサーバー",

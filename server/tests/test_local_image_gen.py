@@ -171,7 +171,7 @@ def test_task_status_reference_and_listing_roundtrip(local):
         assert status["status"] == "completed"
         assert calls[0]["refs"] == [encoded(png("blue"))]
         url, = status["images"]
-        assert url.startswith("/api/assistant/session-image/")
+        assert url.startswith("/api/host/assistant/session-image/")
         assert media._shot_file(url.rsplit("/", 1)[1]).read_bytes() == png()
         refs = ["data:image/png;base64," + encoded(png(color)) for color in ("blue", "red")]
         tid = await images._submit_generation("listing", "640x640", refs, "main")
@@ -372,7 +372,7 @@ def test_console_draw_uses_current_source_and_model_only(local, tmp_path, monkey
     assert len(calls) == 1
     req, = calls
     assert (req["agent"], req["model"], req["action"], req["prompt"]) == (key, "chosen", "image", "测试图")
-    assert "/api/assistant/session-image/" in text and text in str(store.history(sid))
+    assert "/api/host/assistant/session-image/" in text and text in str(store.history(sid))
     assert store.session(sid)["native_id"] == "chosen"
     assert media._shot_file(text.rsplit("/", 1)[1].rstrip(")")).read_bytes() == png()
 
@@ -380,7 +380,7 @@ def test_console_draw_uses_current_source_and_model_only(local, tmp_path, monkey
         calls.append(body)
         return {"text": "ok"}
     monkeypatch.setattr(host_link, "request", text_call)
-    assert asyncio.run(run(dict(session_id=sid, message="你能生成图片吗？")))[1] == "ok"
+    assert asyncio.run(run({"session_id": sid, "message": "你能生成图片吗？"}))[1] == "ok"
     assert len(calls) == 2 and calls[1]["action"] == "text" and calls[1]["agent"] == key
     assert calls[1]["model"] == "chosen"
     row["image"] = False
@@ -452,8 +452,8 @@ print(json.dumps(dict(event="init", conversation_id=sid, init=dict(tools=["gener
 print(json.dumps(dict(event="result", result=dict(status="SUCCESS", conversation_id=sid))))
 """)
     cli.chmod(0o700)
-    req = dict(action="image", agent="local-antigravity", key=row["key"], model="test",
-               refs=[], prompt="one", timeout=5)
+    req = {"action": "image", "agent": "local-antigravity", "key": row["key"], "model": "test",
+               "refs": [], "prompt": "one", "timeout": 5}
     read, write = os.pipe()
     try:
         assert w.handle(req, read) == {"png": encoded(png())}

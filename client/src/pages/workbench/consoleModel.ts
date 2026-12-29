@@ -40,11 +40,8 @@ export function atLeast(have: string, want: string): boolean {
   return true;
 }
 
-/** 老 AI 问答页遗留在浏览器里的历史，任务台接手搬家（那页已并入任务台）。 */
-export const LEGACY_ASSISTANT_KEY = "seller-os-assistant-sessions";
-export const LEGACY_IMPORTED_KEY = "seller-os-assistant-imported-v1";
-
 export type Turn = {
+  citations?: { path: string; snippet: string }[];
   id: string;
   role: "user" | "assistant";
   text: string;

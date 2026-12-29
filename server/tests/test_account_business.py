@@ -1,6 +1,5 @@
 """两个统一账号共用一个服务。只操作临时目录，不连接智能体、邮箱或外部 API。"""
 import asyncio
-import secrets
 import time
 from contextlib import contextmanager
 
@@ -8,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core import audit, hub_settings, security, tradeos, users
+from app.core import audit, hub_settings, security, tradeos
 from app.core.errors import ServiceError
 from app.services import agent_session_service as native, brain_chat_service as chat
 from app.services import brain_front, image_model, image_translate, ivyea_agent_service as agent
@@ -38,10 +37,6 @@ def clients(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "tradeos_enabled", True)
     monkeypatch.setattr(main, "_ALLOWED", {BASE})
     monkeypatch.setattr(tradeos, "check_session", lambda identity: None)
-    monkeypatch.setattr(users, "get_by_id", lambda uid: {
-        "id": uid, "role": "user", "status": "active", "email": f"account{uid}@example.test",
-        "permissions": ["servmon", "agents", "skill-hub", "tools"], "auth_source": "tradeos",
-    })
     for module, name in [(native, "DB_PATH"), (common, "DB_PATH"), (common, "IMAGES_DIR"),
                          (image_translate, "WORKSPACE_DIR"), (image_translate, "DB_PATH"),
                          (copywriting, "COPY_JOB_DB"), (copywriting, "COPY_IMAGES_DIR")]:
@@ -52,8 +47,8 @@ def clients(tmp_path, monkeypatch):
                        "image_api_key": "private-old", "image_base_url": BASE, "brain_root": str(tmp_path / "old")})
 
     def client(uid):
-        who = {"iss": "https://trade.test", "sub": secrets.token_urlsafe(32), "sid": secrets.token_urlsafe(32)}
-        cookie = security.issue_session(uid, "user", tradeos=who) if uid != "admin" else security.issue_session(uid, "admin")
+        from conftest import sso_cookie
+        cookie = sso_cookie(monkeypatch, tmp_path, 3 if uid == "admin" else uid, host=uid == "admin")
         c = TestClient(main.app, base_url=BASE, headers={"origin": BASE})
         c.cookies.set(settings.session_cookie_name, cookie)
         return c
@@ -65,9 +60,9 @@ def test_grants_and_platform_separation(clients, monkeypatch):
     a, _, admin = clients
     profile = a.get("/api/auth/me").json()
     assert profile["personal_workspace"] and profile["role"] == "user"
-    assert set(profile["permissions"]) == {"bi", "brain", "listing", "image-translate", "mail"}
-    assert not admin.get("/api/auth/me").json()["personal_workspace"]
-    for url in ("/api/auth/admin/users", "/api/ivyea-agent/chat/sessions", "/api/settings",
+    assert set(profile["permissions"]) == {"bi", "brain", "listing", "image-translate", "mail", "chat", "schedules", "store", "analysis"}
+    assert admin.get("/api/auth/me").json()["host_admin"]
+    for url in ("/api/auth/permissions", "/api/ivyea-agent/chat/sessions", "/api/settings",
                 "/api/brain/company", "/api/brain/git/status"):
         assert a.get(url).status_code == 403, url
     for url in ("import", "company/preview", "chat/migrate-to-agent", "ingest/url"):
@@ -212,7 +207,7 @@ def test_personal_image_connection(clients):
     a, b, admin = clients
     url = "/api/image-translate/connection"
     cfg = {"api_key": "private-first-key", "model": "image-test"}
-    assert admin.put(url, json=cfg).status_code == 403
+    assert admin.put(url, json={**cfg, "api_key": "host-private"}).status_code == 200
     assert a.put(url, json={**cfg, "base_url": BASE}).status_code == 422
     assert a.put(url, json={**cfg, "model": ""}).status_code == 400
     assert a.put(url, json={**cfg, "api_key": "x\ny"}).status_code == 400
@@ -226,7 +221,7 @@ def test_personal_image_connection(clients):
         assert cfg["api_key"] not in hub_settings._path().read_text()
         assert image_model.require()["api_key"] == cfg["api_key"]
     assert b.put(url, json={**cfg, "api_key": "second-key"}).status_code == 200
-    assert admin.delete(url).status_code == 403
+    assert admin.delete(url).status_code == 200
     assert not a.delete(url).json()["image_ready"]
     with owner(1), pytest.raises(ServiceError):
         image_model.require()
@@ -244,7 +239,7 @@ def test_personal_file_review(clients):
         {"path": "notes/b.md", "reason": "内容重复", "other": "notes/a.md"},
         {"path": "notes/c.md", "reason": "空白文件"}]}
     assert b.get(url).json() == {"total": 1, "issues": []}
-    assert admin.get(url).status_code == 403
+    assert admin.get(url).json() == {"total": 0, "issues": []}
     assert a.get("/api/brain/files").json()["total"] == 3
 
 
@@ -289,7 +284,7 @@ def test_mail_config_storage_sync_and_inbox(clients, monkeypatch):
     assert a.put(url + "/connection", json={**cfg, "address": "typo@163.com"}).status_code == 200
     result = a.put(url + "/connection", json=cfg)
     assert result.json() == {"address": cfg["address"], "configured": True, "address_locked": False}
-    assert admin.get(url + "/connection").status_code == 403
+    assert admin.get(url + "/connection").json()["configured"] is False
     assert b.get(url + "/connection").json() == {"address": "", "configured": False, "address_locked": False}
     assert b.post(url + "/sync").status_code == 400
     assert "deployment-private" not in a.get(url + "/stats").text

@@ -10,21 +10,11 @@ import { useToast } from "../../../components/toast";
 import Icon from "../../../components/Icon";
 import { Button, Card, RowToggle, EmptyState, InfoTip, Meter, Pill, Skeleton, StatGroup, TableScroll } from "../../../components/ds";
 
-import { canImportLegacy } from "../../../lib/accountStorage";
-
-const STORAGE_KEY = "seller-os-pulse-keywords-v1";
-
 type CardState =
   | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "ok"; data: KeywordData; ts: number; cached?: boolean }
   | { kind: "err"; msg: string };
-
-// Legacy localStorage list — read once to migrate to the server, then cleared.
-function loadLegacyKeywords(): string[] {
-  try { const r = localStorage.getItem(STORAGE_KEY); if (r) return JSON.parse(r); } catch {}
-  return [];
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -467,23 +457,9 @@ export default function KeywordMonitor({ marketplace, dataSource }: { marketplac
   const keywords = items.filter(it => it.marketplace === marketplace).map(it => it.keyword);
   const idByKw = (kw: string) => items.find(it => it.keyword === kw && it.marketplace === marketplace)?.id;
 
-  // Cache-first load (+ one-time migration of legacy localStorage list). No
-  // Provider call on open — cards render from source-isolated server cache.
+  // 无归属的浏览器历史原样保留。这里只读取当前账号的缓存。
   const loadCache = async () => {
     try {
-      // Migrate any legacy localStorage keywords to the server (list only).
-      const legacy = canImportLegacy() ? loadLegacyKeywords() : [];
-      if (legacy.length > 0) {
-        const existing = await listKeywords(dataSource);
-        const have = new Set(existing.filter(e => e.marketplace === marketplace).map(e => e.keyword));
-        for (const kw of legacy) {
-          if (!canImportLegacy()) return;
-          if (!have.has(kw)) await apiAddKeyword(kw, marketplace, dataSource);
-        }
-        if (canImportLegacy()) {
-          try { localStorage.removeItem(STORAGE_KEY); } catch {}
-        }
-      }
       const list = await listKeywords(dataSource);
       setItems(list);
       const next: Record<string, CardState> = {};

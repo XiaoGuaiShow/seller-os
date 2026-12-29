@@ -15,7 +15,6 @@ import { initReactI18next } from 'react-i18next';
 // Eager resources: only the two languages virtually every session uses.
 import enCommon from './locales/en/common.json';
 import enSettings from './locales/en/settings.json';
-import enAuth from './locales/en/auth.json';
 import enSidebar from './locales/en/sidebar.json';
 import enChat from './locales/en/chat.json';
 import enCodeEditor from './locales/en/codeEditor.json';
@@ -24,7 +23,6 @@ import enTasks from './locales/en/tasks.json';
 
 import zhCommon from './locales/zh-CN/common.json';
 import zhSettings from './locales/zh-CN/settings.json';
-import zhAuth from './locales/zh-CN/auth.json';
 import zhSidebar from './locales/zh-CN/sidebar.json';
 import zhChat from './locales/zh-CN/chat.json';
 // eslint-disable-next-line import-x/order
@@ -76,7 +74,6 @@ i18n
       en: {
         common: enCommon,
         settings: enSettings,
-        auth: enAuth,
         sidebar: enSidebar,
         chat: enChat,
         codeEditor: enCodeEditor,
@@ -85,7 +82,6 @@ i18n
       'zh-CN': {
         common: zhCommon,
         settings: zhSettings,
-        auth: zhAuth,
         sidebar: zhSidebar,
         chat: zhChat,
         codeEditor: zhCodeEditor,
@@ -103,7 +99,7 @@ i18n
     debug: false,
 
     // Namespaces - load only what's needed
-    ns: ['common', 'settings', 'auth', 'sidebar', 'chat', 'codeEditor', 'tasks'],
+    ns: ['common', 'settings', 'sidebar', 'chat', 'codeEditor', 'tasks'],
     defaultNS: 'common',
 
     // Key separator for nested keys (default: '.')

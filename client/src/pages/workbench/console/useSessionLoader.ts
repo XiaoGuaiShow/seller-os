@@ -52,7 +52,7 @@ export function useSessionLoader(opts: {
       .then((d) => {
         if (signal.aborted) return;
         // 消息 + 落盘的执行步骤重新缝成轮次（缝合靠 call_id，见 lib/sessionRestore）。
-        const page = restoreSession(d?.session);
+        const page = restoreSession(d?.session, "host");
         setTurns(page.turns.map((t) => ({ ...t, id: uid(), restored: true })));
         setEarlier({ hasMore: page.hasMore, from: page.from, loading: false });
         // 这条会话正跑着一轮 —— 接进去把执行过程补上。没有这一句，切走再切回来
@@ -106,7 +106,7 @@ export function useSessionLoader(opts: {
     const before = el ? el.scrollHeight - el.scrollTop : 0;
     try {
       const d = await ivyeaChatSession(sessionId, { before: earlier.from, signal });
-      const page = restoreSession(d?.session);
+      const page = restoreSession(d?.session, "host");
       setTurns((prev) => [...page.turns.map((t) => ({ ...t, id: uid(), restored: true })), ...prev]);
       setEarlier({ hasMore: page.hasMore, from: page.from, loading: false });
       requestAnimationFrame(() => {
@@ -148,7 +148,7 @@ export function useSessionLoader(opts: {
       if (signal.aborted) return;
       if (!out.ok) { notify("error", out.detail || "回退没有成功"); return; }
       const d = await ivyeaChatSession(sessionId, { signal });
-      const page = restoreSession(d?.session);
+      const page = restoreSession(d?.session, "host");
       setTurns(page.turns.map((x) => ({ ...x, id: uid(), restored: true })));
       setEarlier({ hasMore: page.hasMore, from: page.from, loading: false });
       setComposerText(t.text);

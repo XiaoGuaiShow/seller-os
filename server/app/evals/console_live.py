@@ -73,13 +73,31 @@ class Stack:
         common = {"HOME": str(self.home), "PATH": path, "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
                   "IVYEA_HOME": str(ivyea), "NO_PROXY": "127.0.0.1,localhost"}
         self._repo()
+        self.mock_sub = secrets.token_urlsafe(32)
+        self.mock_sid = secrets.token_urlsafe(32)
+        # This test process owns a newly created, empty work directory and binds to loopback.
+        serve = """import os, uvicorn
+from app.core import host_access, users, tradeos
+from app.core.config import settings
+subject, sid = os.environ.pop("EVAL_SUB"), os.environ.pop("EVAL_SID")
+settings.tradeos_enabled = True
+settings.tradeos_issuer = "https://eval.invalid"
+users.init_db()
+uid = users.tradeos_user(settings.tradeos_issuer, subject, "eval@example.test")["id"]
+settings.host_admin = host_access.binding(uid, settings.tradeos_issuer, subject)
+def check(identity):
+    if (identity["sub"], identity["sid"]) != (subject, sid):
+        raise tradeos.ServiceError(401, "Invalid eval session")
+tradeos.check_session = check
+uvicorn.run("app.main:app", host="127.0.0.1", port=settings.port, log_level="warning")
+"""
         self.procs = [
             subprocess.Popen([sys.executable, "-m", "ivyea_agent.cli", "serve", "--host", "127.0.0.1", "--port", str(pa)], cwd=agent,
                              env={**common, "PYTHONPATH": agent}, stdout=open(self.dir / "agent.log", "wb"), stderr=subprocess.STDOUT),
-            subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(po),
-                              "--log-level", "warning"], cwd=str(SERVER), stdout=open(self.dir / "ops.log", "wb"),
+            subprocess.Popen([sys.executable, "-c", serve], cwd=str(SERVER), stdout=open(self.dir / "ops.log", "wb"),
                              stderr=subprocess.STDOUT, env={
-                                 **common, "PYTHONPATH": str(SERVER), "SELLER_OS_DATA_DIR": str(self.data),
+                                 **common, "EVAL_SUB": self.mock_sub, "EVAL_SID": self.mock_sid,
+                                 "PYTHONPATH": str(SERVER), "SELLER_OS_DATA_DIR": str(self.data),
                                  "SELLER_OS_SECRET": self.secret, "SELLER_OS_PORT": str(po), "SELLER_OS_ALLOWED_ORIGINS": self.base,
                                  "IVYEA_AGENT_URL": f"http://127.0.0.1:{pa}", "IVYEA_AGENT_AUTO_START": "0",
                                  "SELLER_OS_SKIP_STARTUP_TASKS": "1", "SELLER_OS_SORFTIME_BASE": self.upstream + "/sorftime"})]
@@ -100,7 +118,8 @@ class Stack:
 
     def _cookie(self) -> str:
         code = ("from app.core import security as s\nfrom app.core.config import settings\n"
-                "print(settings.session_cookie_name + '=' + s.issue_session(s.ADMIN_ID, 'admin'))")
+                f"identity = {{'iss':'https://eval.invalid', 'sub':{self.mock_sub!r}, 'sid':{self.mock_sid!r}}}\n"
+                "print(settings.session_cookie_name + '=' + s.issue_session(1, 'user', tradeos=identity))")
         out = subprocess.run([sys.executable, "-c", code], cwd=str(SERVER), capture_output=True, text=True, check=True, env={
             "PATH": os.environ.get("PATH", ""), "SELLER_OS_SECRET": self.secret, "SELLER_OS_DATA_DIR": str(self.data),
             "HOME": str(self.home), "PYTHONPATH": str(SERVER), "SELLER_OS_LOG_LEVEL": "ERROR"}).stdout

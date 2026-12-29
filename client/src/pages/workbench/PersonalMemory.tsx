@@ -50,7 +50,7 @@ export default function PersonalMemory({ disabled }: { disabled?: boolean }) {
     {open && <AppDialog title="个人记忆" width={520} onClose={close} dismissible={!busy}>
       <div className="schx-form" style={{ padding: 20 }}>
         <label className="schx-field">
-          <span>保存后，每次在「我的对话」提问都会将这些内容提供给模型。只记录手动填写的内容，请勿写入密钥或密码。</span>
+          <span>保存后，每次在任务台的个人会话中提问都会将这些内容提供给模型。只记录手动填写的内容，请勿写入密钥或密码。</span>
           <textarea className="dsx-input" aria-label="个人偏好" rows={7} style={{ height: "auto" }}
             maxLength={2000} disabled={!current || busy} placeholder="例如，先给结论，再按站点列出依据。"
             value={draft} onChange={e => setDraft(e.target.value)} />

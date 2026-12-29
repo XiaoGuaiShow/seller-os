@@ -46,9 +46,9 @@ try {
     assert.equal(await read("window.devicePixelRatio"), density);
     assert.equal(await read(`[".cc-input", ".cc-chip-ws", ".cc-answer .md-p"].every(s =>
       getComputedStyle(document.querySelector(s)).fontFamily === getComputedStyle(document.body).fontFamily)`), true);
-    await check("/users", { ".dsx-title": 18, ".dsx-btn.secondary": 13, "table th": 13, "table td": 13 });
+    await check("/permissions", { ".dsx-title": 18, ".dsx-btn.secondary": 13, "table th": 13, "table td": 13 });
   }
-  await check("/store&tab=inventory", { ".dsx-tab-badge": 11, ".dsx-meta-item": 12 });
+  await check("/store&tab=inventory&as=workspace&bi=verified", { ".dsx-tab.on": 13, ".dsx-meta-item": 12 });
   await check("/agents", { "#agents-root h2": 18, "#agents-root .text-sm": 14 });
   await check("/console&wn=fresh", { ".tour-title": 18, ".tour-body": 14, ".tour-count": 13 });
   await resize(1024, 2);

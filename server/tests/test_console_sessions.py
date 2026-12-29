@@ -59,14 +59,14 @@ def test_users_only_see_their_own():
     cs.register_session("s2", "bob@x.com")
     assert set(cs.owned_sessions("alice@x.com", is_admin=False)) == {"s1"}
     assert set(cs.owned_sessions("bob@x.com", is_admin=False)) == {"s2"}
-    assert set(cs.owned_sessions("admin@x.com", is_admin=True)) == {"s1", "s2"}
+    assert set(cs.owned_sessions("admin@x.com", is_admin=True)) == set()
 
 
 def test_can_access_rules():
     cs.register_session("s1", "alice@x.com")
     assert cs.can_access("s1", "alice@x.com", False) is True
     assert cs.can_access("s1", "bob@x.com", False) is False
-    assert cs.can_access("s1", "anyone", True) is True
+    assert cs.can_access("s1", "anyone", True) is False
     # 索引里没有的（悬浮球/CLI 开的、装这套之前就有的）对普通用户一律不可见
     assert cs.can_access("unknown", "alice@x.com", False) is False
     assert cs.can_access("unknown", "admin@x.com", True) is True
@@ -139,7 +139,7 @@ def test_list_hides_unindexed_sessions_from_regular_users(monkeypatch):
     assert [s["id"] for s in out["sessions"]] == ["mine"]
 
     out_admin = mod.console_session_list(info=ADMIN)
-    assert {s["id"] for s in out_admin["sessions"]} == {"mine", "legacy"}
+    assert {s["id"] for s in out_admin["sessions"]} == {"legacy"}
     legacy = next(s for s in out_admin["sessions"] if s["id"] == "legacy")
     assert legacy["indexed"] is False
 

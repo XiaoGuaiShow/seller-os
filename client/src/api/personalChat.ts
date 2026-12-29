@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { accountSession } from "../lib/accountStorage";
 import type { StoreRequest } from "./schedules";
 
 export type Mode = "general" | "knowledge" | "amazon_operator";
@@ -44,4 +45,13 @@ export async function answer(id: string, content: string, report?: StoreRequest,
   return (await api.post<{ user_message: Message; assistant_message: Message }>(
     path(id) + "/messages", { content, report, semantic }, { timeout: 300000 },
   )).data;
+}
+
+
+// 报告内容只留在当前账号、当前标签内。URL 只持有一次性的草稿编号。
+export function reportDraftUrl(text: string) {
+  const id = crypto.randomUUID();
+  accountSession.setItem("report." + id, text.length <= 8000 ? text :
+    text.slice(0, 7930) + "\n（原报告较长，本次只带入前段，请核对后发送。）");
+  return "/console?report=" + id;
 }

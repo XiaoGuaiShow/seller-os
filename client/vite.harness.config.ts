@@ -22,8 +22,7 @@ const imageRefStub = {
       // 两条图片出口同理：`/image/ref/` 是用户贴的原图，`/session-image/` 是
       // Agent 用 show_image 夹进回答里的图。都得回得出一张真图，否则截图里
       // 是碎图，看不出"图到底渲染出来没有"。
-      if (!url.startsWith("/api/assistant/image/ref/")
-          && !url.startsWith("/api/assistant/session-image/")) return next();
+      if (!/^\/api\/(?:host\/)?assistant\/(?:image\/ref|session-image)\//.test(url)) return next();
       const file = new URL("./public/selleros.png", import.meta.url);
       res.setHeader("content-type", "image/png");
       readFile(file).then((buf) => res.end(buf)).catch(() => { res.statusCode = 404; res.end(); });

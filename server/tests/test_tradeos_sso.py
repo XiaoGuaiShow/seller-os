@@ -12,7 +12,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core import security, tradeos, users
+from app.core import account_access, host_access, security, tradeos, users
 from app.core.config import settings
 from app.core.brand import session_token
 from app.routers.auth import router
@@ -29,7 +29,7 @@ class TradeLogin(unittest.TestCase):
         self.enterContext(patch.object(users, "_DB", Path(tmp.name) / "users.sqlite3"))
         self.enterContext(patch.multiple(
             settings, tradeos_enabled=True, tradeos_issuer=ISSUER, tradeos_origin=SELLER,
-            admin_user="reserved@example.test", cookie_domain="", allowed_origins=[SELLER],
+            admin_user="reserved@example.test", host_admin="", cookie_domain="", allowed_origins=[SELLER],
         ))
         self.enterContext(patch.object(tradeos.secret_env, "get", return_value=secrets.token_urlsafe(32)))
         users.init_db()
@@ -42,10 +42,10 @@ class TradeLogin(unittest.TestCase):
                 return await call_next(request)
 
         self.client = TestClient(app, base_url=SELLER, follow_redirects=False, headers={"origin": SELLER})
-        self.identity = dict(
-            iss=ISSUER, aud="selleros", active=True, sub=secrets.token_urlsafe(32),
-            sid=secrets.token_urlsafe(32), email="new@example.test", role="admin", permissions=["mail"],
-        )
+        self.identity = {
+            "iss": ISSUER, "aud": "selleros", "active": True, "sub": secrets.token_urlsafe(32),
+            "sid": secrets.token_urlsafe(32), "email": "new@example.test", "role": "admin", "permissions": ["mail"],
+        }
         self.network = self.enterContext(patch.object(tradeos.httpx, "post", side_effect=self.reply))
 
     def reply(self, url, **kwargs):
@@ -64,12 +64,23 @@ class TradeLogin(unittest.TestCase):
             self.assertIn(field, r.headers["set-cookie"])
         fields = parse_qs(urlsplit(r.headers["location"]).query)
         self.challenge = fields["challenge"][0]
-        return dict(state=fields["state"][0], code=secrets.token_urlsafe(32))
+        return {"state": fields["state"][0], "code": secrets.token_urlsafe(32)}
 
     def finish(self):
         return self.client.post(BASE + "callback", json=self.start())
 
-    def test_register_once_and_keep_grants(self):
+    def seed_legacy_user(self):
+        with users._connect() as conn:
+            return conn.execute(
+                "INSERT INTO users(email,password_hash,created_at) VALUES(?,'legacy-unusable',1)",
+                (self.identity["email"],),
+            ).lastrowid
+
+    def delete_fixture(self, uid):
+        with users._connect() as conn:
+            conn.execute("DELETE FROM users WHERE id=?", (uid,))
+
+    def test_link_once_and_keep_grants(self):
         body = self.start()
         result = self.client.post(BASE + "callback", json=body)
         self.assertEqual(result.status_code, 200)
@@ -80,38 +91,45 @@ class TradeLogin(unittest.TestCase):
         self.assertEqual((user["status"], user["role"], user["permissions"]), ("active", "user", []))
         token = self.client.cookies.get(settings.session_cookie_name)
         self.assertIsNone(security.verify_session(token, module="agents"))
-        self.assertEqual(self.client.get("/api/auth/admin/users").status_code, 403)
+        self.assertEqual(self.client.get("/api/auth/permissions").status_code, 403)
         me = self.client.get("/api/auth/me").json()
         self.assertEqual(me["account_id"], str(uid))
         self.assertEqual((me["role"], me["username"]), ("user", self.identity["email"]))
         self.assertEqual(security.verify_session(token), f"tradeos:{uid}")
-        with self.assertRaises(ValueError):
-            users.reset_password(uid, "Example123!")
-        with self.assertRaises(ValueError):
-            users.verify_login(user["email"], "Example123!")
-        users.set_permissions(uid, "", ["mail"])
+        self.assertTrue(me["personal_workspace"])
+        self.assertFalse(me["host_admin"])
+        self.assertEqual(me["permissions"], list(account_access.MODULES))
+        users.update_grants(uid, me["permissions"], ["mail"])
         self.assertEqual(self.finish().status_code, 200)
         self.assertEqual(users.list_users()[0]["permissions"], ["mail"])
         self.assertEqual(len(users.list_users()), 1)
-        users.set_status(uid, "suspended")
+        self.assertTrue(users.set_linked_access(ISSUER, self.identity["sub"], False))
         self.assertEqual(self.client.get("/api/auth/me").status_code, 403)
         self.client.post("/api/auth/logout")
         self.assertEqual(self.finish().status_code, 403)
-        users.delete_user(uid)
+        self.delete_fixture(uid)
         self.assertEqual(self.finish().status_code, 403)
         self.assertEqual(users.list_users(), [])
 
-    def test_existing_admin_or_email_never_bound(self):
-        self.client.cookies.set(settings.session_cookie_name, security.issue_session("admin", "admin"))
-        self.assertEqual(self.finish().status_code, 403)
-        self.assertEqual(self.client.get("/api/auth/me").json()["role"], "admin")
-        self.client.cookies.clear()
+    def test_reserved_or_existing_email_never_bound(self):
         self.identity["email"] = settings.admin_user.upper()
         self.assertEqual(self.finish().status_code, 403)
         self.identity["email"] = "old@example.test"
-        users.create_user(self.identity["email"], "Example123!")
+        self.seed_legacy_user()
         self.assertEqual(self.finish().status_code, 403)
         self.assertEqual(users.list_users()[0]["status"], "pending")
+        self.assertEqual(users.linked_users(), [])
+
+    def test_logout_required_before_switching_issuer_subject(self):
+        self.assertEqual(self.finish().status_code, 200)
+        first = self.client.get("/api/auth/me").json()["account_id"]
+        self.identity = {**self.identity, "sub": secrets.token_urlsafe(32), "email": "second@example.test"}
+        self.assertEqual(self.finish().status_code, 403)
+        self.assertEqual(len(users.list_users()), 1)
+        self.assertEqual(self.client.post("/api/auth/logout").status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.finish().status_code, 200)
+        self.assertNotEqual(self.client.get("/api/auth/me").json()["account_id"], first)
 
     def test_state_origin_and_issuer(self):
         body = self.start()
@@ -135,39 +153,40 @@ class TradeLogin(unittest.TestCase):
             self.network.assert_called_once()
 
     def test_reused_email_cannot_reuse_business_key(self):
-        old = users.create_user(self.identity["email"], "Example123!")
-        users.delete_user(old["id"])
+        self.delete_fixture(self.seed_legacy_user())
         self.assertEqual(self.finish().status_code, 200)
         first = users.list_users()[0]
-        self.assertNotEqual(users.identity_key(first), old["email"])
+        self.assertNotEqual(users.identity_key(first), self.identity["email"])
         self.client.post("/api/auth/logout")
-        users.delete_user(first["id"])
+        self.delete_fixture(first["id"])
         self.identity["sub"] = secrets.token_urlsafe(32)
         self.assertEqual(self.finish().status_code, 200)
         self.assertNotEqual(users.identity_key(first), users.identity_key(users.list_users()[0]))
 
-    def test_disabled_and_registration(self):
-        registration = {"email": "old@example.test", "password": "Example123!"}
-        self.assertEqual(self.client.post("/api/auth/register", json=registration).status_code, 403)
+    def test_sso_only_even_when_unconfigured_or_wrong_host(self):
+        available = self.client.get(BASE + "status").json()
+        self.assertEqual(available, {"enabled": True, "available": True})
+        wrong_host = self.client.get(BASE + "status", headers={"host": "other.test"})
+        self.assertEqual(wrong_host.json(), {"enabled": True, "available": False})
         with patch.object(settings, "tradeos_enabled", False):
-            self.assertEqual(self.client.get(BASE + "start").headers["location"], "/")
-            self.assertEqual(self.client.post("/api/auth/register", json=registration).status_code, 200)
-            self.assertEqual(users.list_users()[0]["status"], "pending")
+            self.assertEqual(self.client.get(BASE + "status").json(), {"enabled": True, "available": False})
+            self.assertEqual(self.client.get(BASE + "start").headers["location"], "/login?tradeos=unavailable")
+            for path in ("login", "register", "change-password", "admin/users/1/reset-password"):
+                self.assertEqual(self.client.post("/api/auth/" + path).status_code, 404)
+            self.assertEqual(self.client.get("/api/auth/admin/users").status_code, 404)
+            self.assertEqual(users.list_users(), [])
+            self.network.assert_not_called()
 
-    def test_admin_can_login_during_outage(self):
-        from app.core import hub_settings
-
+    def test_host_admin_outage_has_no_local_fallback(self):
         self.assertEqual(self.finish().status_code, 200)
-        self.network.side_effect = httpx.ConnectError("offline")
-        password = secrets.token_urlsafe(16)
-        with patch.object(hub_settings, "get", return_value=security.hash_password(password)):
-            result = self.client.post(
-                "/api/auth/login", json={"username": settings.admin_user, "password": password},
-            )
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(self.client.get("/api/auth/me").json()["role"], "admin")
-        self.assertEqual(self.client.post("/api/auth/logout").status_code, 200)
-        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        uid = users.list_users()[0]["id"]
+        pin = host_access.binding(uid, ISSUER, self.identity["sub"])
+        with patch.object(settings, "host_admin", pin), patch.object(tradeos, "_verified", {}):
+            self.network.side_effect = httpx.ConnectError("offline")
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 503)
+            self.assertEqual(self.client.post("/api/auth/login").status_code, 404)
+            self.assertEqual(self.client.post("/api/auth/logout").status_code, 200)
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
     def test_socket_permission_rechecked(self):
         from types import SimpleNamespace
@@ -184,22 +203,27 @@ class TradeLogin(unittest.TestCase):
 
         async def check():
             self.assertFalse(await ws._authed(socket))
-            users.set_permissions(uid, "", ["agents"])
-            self.assertFalse(await ws._authed(socket))  # 旧授权不能打开共享主机
-            local = users.create_user("local@example.test", secrets.token_urlsafe(18))["id"]
-            users.set_status(local, "active")
-            users.set_permissions(local, "", ["agents"])
-            socket.cookies = {settings.session_cookie_name: security.issue_session(local, "user")}
-            self.assertTrue(await ws._authed(socket))
-            self.assertEqual(await ws._receive(socket), "ready")
-            users.set_permissions(local, "", [])
+            with users._connect() as conn:
+                conn.execute("""UPDATE users SET permissions='["agents"]' WHERE id=?""", (uid,))
+            self.assertFalse(await ws._authed(socket))  # Old grants cannot unlock the host.
+            invalid = host_access.binding(uid, ISSUER, secrets.token_urlsafe(32))
+            with patch.object(settings, "host_admin", invalid):
+                self.assertFalse(await ws._authed(socket))
+            pin = host_access.binding(uid, ISSUER, self.identity["sub"])
+            with patch.object(settings, "host_admin", pin):
+                self.assertTrue(await ws._authed(socket))
+                self.assertEqual(await ws._receive(socket), "ready")
+                principal = security._resolve_session_principal(socket.cookies.get(settings.session_cookie_name))
+                self.assertTrue(principal["host_admin"])
+                self.assertEqual(principal["role"], "user")
+                self.assertEqual(principal["email"], f"tradeos:{uid}")
             socket.state.auth_deadline = 0
             with self.assertRaises(WebSocketDisconnect):
                 await ws._receive(socket)
             socket.close.assert_awaited_once_with(code=1008)
         asyncio.run(check())
 
-    def test_concurrent_signup(self):
+    def test_concurrent_link(self):
         def provision(_):
             return users.tradeos_user(ISSUER, self.identity["sub"], self.identity["email"])["id"]
         with ThreadPoolExecutor(max_workers=4) as pool:

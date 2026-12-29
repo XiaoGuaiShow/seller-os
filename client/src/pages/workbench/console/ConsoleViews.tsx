@@ -63,23 +63,53 @@ export type ThreadActions = {
   scrollToBottom: () => void;
 };
 
-export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, follow, atBottom, bodyRef,
-                                liveTurn, todos, ctxUsage, sessionStats, composer, act }: {
+type ThreadProps = {
   turns: Turn[];
-  earlier: Earlier;
-  sessionId: string;
+  earlier?: Earlier;
+  sessionId?: string;
   busy: boolean;
-  filesByTurn: Map<string, ConsoleFile[]>;
-  follow: { items: string[]; loading: boolean; enabled: boolean; toggle: (v: boolean) => void };
+  filesByTurn?: Map<string, ConsoleFile[]>;
+  follow?: { items: string[]; loading: boolean; enabled: boolean; toggle: (v: boolean) => void };
   atBottom: boolean;
   bodyRef: RefObject<HTMLDivElement>;
-  liveTurn: Turn | undefined;
-  todos: RailTodo[];
-  ctxUsage: IvyeaContextUsage | null;
-  sessionStats: any;
+  liveTurn?: Turn | undefined;
+  todos?: RailTodo[];
+  ctxUsage?: IvyeaContextUsage | null;
+  sessionStats?: any;
   composer: ReactNode;
-  act: ThreadActions;
+  act: Pick<ThreadActions, "scrollToBottom" | "send"> & Partial<ThreadActions>;
+  account?: boolean;
+  readOnly?: boolean;
+};
+
+/** 所有账号共用任务台。个人会话和主机会话仅在数据来源和可用操作上不同。 */
+export function ConsoleSurface({ embedded = false, loading, scenes, onScene, children, ...thread }: ThreadProps & {
+  embedded?: boolean;
+  loading: boolean;
+  scenes: Scene[];
+  onScene: (text: string) => void;
+  children?: ReactNode;
 }) {
+  return (
+    <div className={"cc-page" + (embedded ? " cc-embedded" : "")}>
+      <div className="cc-main">
+        {loading ? (
+          <div className="cc-hero">
+            <div className="cc-thinking"><span className="spin" /> 正在打开会话…</div>
+          </div>
+        ) : thread.turns.length === 0 ? (
+          <ConsoleHero embedded={embedded} composer={thread.composer} scenes={scenes} onScene={onScene} />
+        ) : (
+          <ConsoleThread {...thread} />
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, follow, atBottom, bodyRef,
+                         liveTurn, todos, ctxUsage, sessionStats, composer, act, account, readOnly }: ThreadProps) {
   return (
     <>
       {/*
@@ -91,7 +121,7 @@ export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, fo
         <div className="cc-thread scroll-thin" ref={bodyRef}>
           {/* 阅读列从顶部排起，流式追加时已显示的行保持原位。 */}
           <div className="cc-thread-inner">
-            {earlier.hasMore && (
+            {earlier?.hasMore && (
               <div className="cc-earlier">
                 <button type="button" onClick={act.loadEarlier} disabled={earlier.loading}>
                   {earlier.loading ? "正在取…" : `加载更早的对话（还有 ${earlier.from} 轮）`}
@@ -100,26 +130,26 @@ export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, fo
             )}
             {turns.map((t, ti) => {
               if (t.role === "user") {
-                return <UserTurnView key={t.id} turn={t} onRewind={act.rewind}
+                return <UserTurnView key={t.id} turn={t} onRewind={turn => act.rewind?.(turn)}
                                      canRewind={!!sessionId && !isExternalSession(sessionId) && !!t.text && !busy} />;
               }
               // 重新生成 = 重发最近那条提问；正在跑、或恢复出来的半截会话找不到提问时不给
-              const q = busy ? null : previousQuestion(turns, ti);
+              const q = busy || readOnly ? null : previousQuestion(turns, ti);
               return (
                 <AssistantTurnView
                   key={t.id}
                   turn={t}
-                  files={filesByTurn.get(t.id) || []}
+                  files={filesByTurn?.get(t.id) || []}
                   onRegenerate={q === null ? undefined : () => act.send(q)}
-                  onPickImage={act.pickImage}
-                  onOpenFile={act.openFile}
-                  onDecide={(req, choice) => act.decide(t.id, req, choice)}
-                  onAnswer={(req, picked) => act.answer(t.id, req, picked)}
-                  onSwitchToAsk={act.switchToAsk}
+                  onPickImage={event => act.pickImage?.(event)}
+                  onOpenFile={file => act.openFile?.(file)}
+                  onDecide={(req, choice) => act.decide?.(t.id, req, choice)}
+                  onAnswer={(req, picked) => act.answer?.(t.id, req, picked)}
+                  onSwitchToAsk={() => act.switchToAsk?.()}
                 />
               );
             })}
-            {!busy && (
+            {follow && !busy && (
               <FollowUps items={follow.items} loading={follow.loading} enabled={follow.enabled}
                          onToggle={follow.toggle} onPick={act.send} />
             )}
@@ -135,21 +165,21 @@ export function ConsoleThread({ turns, earlier, sessionId, busy, filesByTurn, fo
       <div className="cc-dock">
         {/* 跑起来之后，"现在在干什么 / 接下来干什么"钉在输入框上方，不随对话滚走。
             长任务里对话区早就滚出去几屏了，把状态留在那上面等于没有状态。 */}
-        <LiveDock
+        {!account && <LiveDock
           running={busy && !atBottom}
           steps={liveTurn?.steps || []}
           reasoning={liveTurn?.reasoning || ""}
           elapsedMs={liveTurn?.elapsedMs}
-          todos={todos}
+          todos={todos ?? []}
           onStop={act.stop}
-        />
+        />}
         {composer}
-        <div className="cc-dock-meta">
-          <ContextMeter usage={ctxUsage} />
+        {!account && <div className="cc-dock-meta">
+          <ContextMeter usage={ctxUsage ?? null} />
           <StatsBar stats={sessionStats} />
           {/* 一键收起所有轮次的执行过程。摆在这一行是因为它从头到尾都在视野里。 */}
           <CollapseAllFeeds />
-        </div>
+        </div>}
       </div>
     </>
   );

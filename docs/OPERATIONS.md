@@ -36,8 +36,7 @@ python scripts/migrate.py import "$ARCHIVE" --passphrase "$BACKUP_PASSPHRASE" --
 SellerOS 采用两层配置：
 
 **第一层 · 启动配置（`server/.env`）**：仅启动时读取一次。
-必填：`SELLER_OS_SECRET`、`SELLER_OS_PASSWORD_HASH`、`SELLER_OS_ALLOWED_ORIGINS`。
-首次通过 `scripts/install.sh` 部署时可自动生成。Docker 使用仓库根目录的 `.env`。
+首次运行 `scripts/install.sh` 时生成会话密钥和登录配置模板。Docker 使用仓库根目录的 `.env`。请填写 [TradeOS 统一登录配置](CONFIG.md)，保留升级前的会话密钥。仅对已核实的统一 admin 单独绑定主机权限。
 
 **第二层 · 运行时配置（`data/hub_settings.json`）**：在网页「系统配置」里编辑。
 存放各类 API 密钥、集成路径、告警阈值等。留空时自动回退到对应的 `SELLER_OS_*` 环境变量，

@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
-from app.core import secret_env, tradeos, users
+from app.core import account_access, secret_env, tradeos, users
 from app.core.config import settings
 from app.core.errors import ServiceError
 from app.routers.auth import router
@@ -77,7 +77,7 @@ def test_lookup_has_no_side_effects_or_personal_data(setup):
 def test_suspension_blocks_login_and_jobs_and_preserves_other_identities(setup, monkeypatch):
     client, sub, account, _ = setup
     other = users.tradeos_user("https://other.test", sub, "other@example.test")
-    users.set_permissions(account["id"], "owner", ["agents"])
+    users.update_grants(account["id"], list(account_access.MODULES), ["schedules"])
     task = schedules.create_task(name="test", cron="0 9 * * *", prompt="test",
                                  principal=users.identity_key(account), role="user")
     network = Mock(side_effect=AssertionError("must not call issuer for locally suspended account"))
@@ -93,8 +93,10 @@ def test_suspension_blocks_login_and_jobs_and_preserves_other_identities(setup, 
     body["active"] = True
     assert client.post(BASE + "access", json=body).json() == body
     restored = users.tradeos_user(ISSUER, sub, account["email"])
-    assert restored["id"] == account["id"] and restored["permissions"] == ["agents"]
-    users.delete_user(account["id"])
+    assert restored["id"] == account["id"] and restored["permissions"] == ["schedules"]
+    # Deleted account fixture. Keep the link tombstone to prevent reactivation.
+    with users._connect() as conn:
+        conn.execute("DELETE FROM users WHERE id=?", (account["id"],))
     assert client.post(BASE + "access", json=body).status_code == 409
     assert users.linked_accounts(ISSUER, [sub])[sub]["status"] == "deleted"
     assert schedules.run_task_now(task)["status"] == "stopped"

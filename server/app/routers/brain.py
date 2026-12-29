@@ -28,16 +28,36 @@ from app.services import brain_front as _svc
 from app.services import company_knowledge as company
 
 def _check_workspace(request: Request) -> None:
-    from app.core.security import workspace_id
+    from app.core.security import current_user, workspace_id
 
-    # 根据已匹配的处理函数检查。新增企业同步、治理等入口默认不对个人开放。
-    if workspace_id() is not None and request.scope["endpoint"] not in {
-        overview, stats, search, get_page, get_page_post, list_files, read_file, file_checks,
-        write_file, delete_file, upload_knowledge, uploads, ingest_text, chat_status,
-        chat_sessions, chat_session_create, chat_session_get, chat_session_update,
+    if workspace_id() is None:
+        return
+    endpoint = request.scope["endpoint"]
+    if endpoint in {
+        chat_status, chat_sessions, chat_session_create, chat_session_get, chat_session_update,
         chat_message_send, chat_message_stream, chat_message_delete, read_memory, write_memory,
     }:
+        grant = "chat"
+    else:
+        grant = "brain"
+    if grant not in (current_user.get() or {}).get("permissions", []):
+        raise HTTPException(403, "无该板块访问权限")
+    # 根据已匹配的处理函数检查。新增企业同步、治理等入口默认不对个人开放。
+    if grant == "brain" and endpoint not in {
+        overview, stats, search, get_page, get_page_post, list_files, read_file, file_checks,
+        write_file, delete_file, upload_knowledge, uploads, ingest_text,
+    }:
         raise HTTPException(403, "该功能需要共享知识库权限")
+
+
+def _check_chat_grants(info: dict, session_id: str, *, report: bool = False, semantic: bool = False):
+    if not info.get("personal_workspace"):
+        return
+    grants = info["permissions"]
+    if report and "store" not in grants:
+        raise HTTPException(403, "经营报告需要店铺看板权限")
+    if "brain" not in grants and (semantic or _handle(bc.get_session, session_id)["session"]["mode"] != "general"):
+        raise HTTPException(403, "此对话模式需要知识库权限")
 
 
 router = APIRouter(dependencies=[Depends(require_user), Depends(_check_workspace)])
@@ -191,6 +211,10 @@ def chat_sessions(include_archived: bool = False) -> dict[str, Any]:
 
 @router.post("/chat/sessions")
 def chat_session_create(body: ChatSessionCreateBody) -> dict[str, Any]:
+    from app.core.security import current_user, workspace_id
+
+    if workspace_id() and body.mode != "general" and "brain" not in current_user.get()["permissions"]:
+        raise HTTPException(403, "此对话模式需要知识库权限")
     return _handle(bc.create_session, body.title, body.mode)
 
 
@@ -207,6 +231,7 @@ def chat_session_update(session_id: str, body: ChatSessionUpdateBody) -> dict[st
 @router.post("/chat/sessions/{session_id}/messages")
 async def chat_message_send(session_id: str, body: ChatMessageBody,
                             info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
+    _check_chat_grants(info, session_id, report=bool(body.report), semantic=body.semantic)
     return await _svc.chat_message_send(session_id=session_id, body=body, info=info)
 
 
@@ -214,6 +239,7 @@ async def chat_message_send(session_id: str, body: ChatMessageBody,
 async def chat_message_stream(session_id: str, body: ChatStreamBody,
                               info: dict[str, Any] = Depends(require_user_info)):
     """Stream an answer token-by-token over SSE（事件见 brain_front.chat_stream_events）。"""
+    _check_chat_grants(info, session_id)
     events = chat_stream_events(session_id, body.content, regenerate=body.regenerate,
                                 category=body.category, principal=_svc.chat_owner(info))
     return StreamingResponse(

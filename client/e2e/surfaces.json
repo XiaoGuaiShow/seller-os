@@ -28,7 +28,7 @@
     { "path": "/freight",         "name": "运费" },
     { "path": "/market",          "name": "市场调研" },
     { "path": "/playbook",        "name": "打法推荐" },
-    { "path": "/users",           "name": "用户" },
+    { "path": "/permissions",     "name": "账号权限" },
     { "path": "/assistant",       "name": "AI 问答" },
     { "path": "/imagegen",        "name": "AI 生图" },
     { "path": "/image-translate", "name": "一键图片翻译" },

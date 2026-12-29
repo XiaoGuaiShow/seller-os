@@ -1,7 +1,6 @@
 import { api } from "./client";
 
 export interface SetupChecks {
-  password_set: boolean;
   any_agent_found: boolean;
   agents: Record<string, boolean>;
   image_set: boolean;

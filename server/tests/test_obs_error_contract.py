@@ -175,14 +175,14 @@ def test_third_party_logs_do_not_crash_on_missing_request_id():
     assert logging.Formatter(obs._LOG_FORMAT).format(record).endswith("外部库的日志")
 
 
-def test_agents_paths_keep_string_error_contract():
+def test_agents_paths_keep_string_error_contract(monkeypatch, tmp_path):
     """claudecodeui 移植前端把 data.error 当字符串渲染；/api/agents/* 必须给字符串。"""
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.core.security import ADMIN_ID, issue_session
+    from conftest import sso_cookie
     from app.core.config import settings
     c = TestClient(app)
-    c.cookies.set(settings.session_cookie_name, issue_session(ADMIN_ID, "admin"))
+    c.cookies.set(settings.session_cookie_name, sso_cookie(monkeypatch, tmp_path, uid=1, host=True))
     r = c.get("/api/agents/definitely-not-a-route")
     assert r.status_code == 404
     body = r.json()

@@ -635,11 +635,12 @@ def session_principal(info: dict[str, Any], session_id: str = "") -> str:
 
 def native_sessions(info: dict[str, Any], limit: int) -> dict[str, Any]:
     principal = session_principal(info)
-    if info.get("role") == "admin":
-        return _call(svc.chat_sessions, limit)
-    owned = console_sessions.owned_sessions(principal, False)
+    admin = info.get("role") == "admin"
     result = _call(svc.chat_sessions, _SESSION_SCAN)
-    rows = [row for row in result.get("sessions", []) if row.get("id") in owned]
+    index = console_sessions.owned_sessions(principal, admin)
+    listing = result.get("sessions") or []
+    legacy = console_sessions.unindexed_native_ids(listing) if admin else set()
+    rows = [row for row in listing if row.get("id") in index or row.get("id") in legacy]
     return {"ok": result["ok"], "sessions": rows[:limit]}
 
 
@@ -1057,7 +1058,7 @@ def console_session_list(info: dict[str, Any], workspace: str = "", source: str 
     """任务台左栏的会话列表：agent 那边的正文摘要 + ops 这边的归属/工作区/自定义标题。
 
     **按归属过滤**：agent 的会话库是整机共享的，原样端出来等于把同事的对话摆在
-    每个人眼前。管理员看全部（那是他自己的机器），普通用户只看自己开的；
+    每个人眼前。管理员可看所属主机历史，已登记给其他账号的会话始终隔离。
     索引里没有的历史会话对普通用户不可见。
 
     **搜索和分页都在服务端**：左栏一次只显示一页，纯前端过滤只能过滤"已经拿到的
@@ -1074,6 +1075,7 @@ def console_session_list(info: dict[str, Any], workspace: str = "", source: str 
         listing, agent_ok = [], False
 
     rows: list[dict[str, Any]] = []
+    legacy = console_sessions.unindexed_native_ids(listing) if is_admin and not workspace else set()
     for item in listing:
         sid = str(item.get("id") or "")
         meta = index.get(sid)
@@ -1082,7 +1084,7 @@ def console_session_list(info: dict[str, Any], workspace: str = "", source: str 
         origin = str(item.get("origin") or "")
         if meta is None:
             # 未登记：管理员能看到（机器上的历史会话），普通用户不给。
-            if not is_admin or workspace:
+            if sid not in legacy:
                 continue
             # 终端会话在这里**推得出来源**：agent 标了 origin，不再是"没有来源可判"
             # 的裸会话，所以按来源筛「终端」时要留下它。其余未登记的会话仍然无源可判，
@@ -1149,7 +1151,7 @@ def _external_rows(principal: str, is_admin: bool, index: dict[str, Any], worksp
     from app.services.agent_backends import catalog
     from app.services.console_bridge import turns as bridge
     out = []
-    for r in _ext.listing(principal, is_admin):
+    for r in _ext.listing(principal, False):
         sid = r["id"]
         meta = index.get(sid)
         if meta is None and not is_admin:

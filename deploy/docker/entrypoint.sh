@@ -13,14 +13,8 @@ export SELLER_OS_PORT=8001
 export PYTHONPATH=/app/server
 export PYTHONUNBUFFERED=1
 
-# Legacy values must be read before generating fresh credentials.
-export SELLER_OS_PASSWORD_HASH="${SELLER_OS_PASSWORD_HASH-${IVYEA_OPS_PASSWORD_HASH-}}"
+# Preserve the existing session key on upgrades.
 export SELLER_OS_SECRET="${SELLER_OS_SECRET-${IVYEA_OPS_SECRET-}}"
-
-# Generate password hash from ADMIN_PASSWORD env var
-if [ -n "$ADMIN_PASSWORD" ] && [ -z "$SELLER_OS_PASSWORD_HASH" ]; then
-    export SELLER_OS_PASSWORD_HASH=$(python3 -c "import bcrypt,sys; print(bcrypt.hashpw(sys.argv[1].encode(), bcrypt.gensalt()).decode())" "$ADMIN_PASSWORD")
-fi
 
 # Generate secret if not set
 if [ -z "$SELLER_OS_SECRET" ]; then

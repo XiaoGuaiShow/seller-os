@@ -60,33 +60,26 @@ try {
     }), "分支和目标名并排");
   }
   await resize(1280);
-  await go("/users", ".usx-email");
-  assert.ok(await read(() => {
-    const wrap = document.querySelector(".usx-card .dsx-table-wrap");
-    return wrap.querySelectorAll(".usx-email").length > 0 && wrap.getBoundingClientRect().right <= innerWidth;
-  }), "用户表格位于可滚动区域内");
-
-  for (const width of [911, 1024, 1093]) {
+  await go("/permissions", ".usx-card tbody button");
+  for (const width of [911, 1024, 1093, 1280]) {
     await resize(width);
-    await read(() => document.querySelector(".usx-more").click());
-    await ready(".usx-more-actions");
     assert.ok(await read(() => {
-      const row = document.querySelector(".usx-act");
-      const wrap = row.closest(".dsx-table-wrap");
+      const wrap = document.querySelector(".usx-card .dsx-table-wrap");
       wrap.scrollLeft = wrap.scrollWidth;
-      const buttons = [...row.querySelectorAll("button")];
-      return buttons.some(b => b.innerText === "删除") && buttons.every(button => {
-        const r = button.getBoundingClientRect();
-        return r.left >= wrap.getBoundingClientRect().left && r.right <= innerWidth &&
-          r.width > 0 && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-      });
+      const button = wrap.querySelector("tbody button");
+      const r = button.getBoundingClientRect();
+      return button.innerText === "编辑权限" && wrap.getBoundingClientRect().right <= innerWidth &&
+        r.right <= wrap.getBoundingClientRect().right + 1 &&
+        button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }), width + " 分屏时账号操作完整可达");
-    await read(() => document.querySelector(".usx-more").click());
-    await waitFor(send, "!document.querySelector('.usx-more-actions')", "收起账号操作");
   }
-  await go("/brain&tab=pages", ".brx-preview-md");
-  await go("/brain&tab=company", ".brx-company-title");
-  assert.ok(await read(() => document.querySelector(".brx-company").scrollWidth <= document.querySelector(".brx-company").clientWidth + 1));
+  await go("/brain&tab=pages", ".brx-file-main");
+  await read(() => document.querySelector(".brx-file-main").click());
+  await ready(".brx-preview-md");
+  assert.ok(await read(() => {
+    const pages = document.querySelector(".brx-pages");
+    return pages.scrollWidth <= pages.clientWidth + 1 && !document.querySelector(".brx-company");
+  }), "个人知识库预览不溢出，不打开主机资料");
 
   await resize(1440);
   await go("/servmon", ".qp-actions .dsx-btn");
@@ -115,9 +108,9 @@ try {
     ["/capabilities&tab=skills&seg=manage", ".sks-list-toolbar .xsel-wrap", 32],
     ["/tools", ".tlx-f .xsel-wrap", 32],
     ["/listing", ".lst-rail-create .xsel-wrap", 32],
-    ["/store&tab=ads&panel=config", ".lxc .xsel-wrap", 32],
+    ["/bi&as=workspace", ".bi-connection input.dsx-input", 32],
   ]) {
-    await go(route, selector);
+    await go(route, selector, route.startsWith("/bi") ? "领星连接" : undefined);
     await read(s => document.querySelector(s).focus(), selector);
     await delay(200);
     assert.deepEqual(await read(s => {
@@ -156,7 +149,10 @@ try {
       assert.equal(await selected(), original, "空格应选中聚焦的站点");
     }
   }
-  assert.ok(await read(() => [...document.querySelectorAll(".lxc input.dsx-input")].every(e => e.offsetHeight === 32)), "领星配置同行控件等高");
+  assert.ok(await read(() => {
+    const fields = [...document.querySelectorAll(".bi-connection input.dsx-input")];
+    return fields.length === 2 && fields.every(e => e.offsetHeight === 32);
+  }), "领星配置同行控件等高");
   for (const [route, selector] of [
     ["/market", ".market-history-item-del"], ["/playbook", ".market-history-item-del"],
     ["/keywords", ".market-history-item-del"], ["/listing", ".lst-project-del"],
@@ -169,8 +165,8 @@ try {
       return document.activeElement === el && getComputedStyle(el).opacity === "1" && el.offsetWidth >= 30 && el.offsetHeight >= 30;
     }, selector), route + " 聚焦后删除按钮可见");
   }
-  for (const route of ["/store&tab=ads", "/store&tab=inventory", "/store&tab=promo", "/dashboard&tab=keyword"]) {
-    await go(route, ".dsx-row-toggle");
+  for (const route of ["/store&tab=ads", "/store&tab=inventory", "/store&tab=promo", "/dashboard&tab=keyword&source=ready"]) {
+    await go(route.startsWith("/store") ? route + "&as=workspace&bi=verified" : route, ".dsx-row-toggle");
     // 库存页默认展开首行，其余看板默认收起。先切换，再回到初始状态。
     const initial = await read(() => document.querySelector(".dsx-row-toggle").getAttribute("aria-expanded") === "true");
     for (const open of [!initial, initial]) {

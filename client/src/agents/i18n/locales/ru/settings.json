@@ -13,8 +13,7 @@
     "languageDescription": "Выберите предпочитаемый язык для интерфейса",
     "username": "Имя пользователя",
     "email": "Email",
-    "profile": "Профиль",
-    "changePassword": "Изменить пароль"
+    "profile": "Профиль"
   },
   "mcp": {
     "title": "MCP серверы",

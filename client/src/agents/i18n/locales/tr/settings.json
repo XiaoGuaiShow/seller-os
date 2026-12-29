@@ -13,8 +13,7 @@
     "languageDescription": "Arayüz için tercih ettiğin dili seç",
     "username": "Kullanıcı Adı",
     "email": "E-posta",
-    "profile": "Profil",
-    "changePassword": "Şifreyi Değiştir"
+    "profile": "Profil"
   },
   "mcp": {
     "title": "MCP Sunucuları",

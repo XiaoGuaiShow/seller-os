@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import logging
 import secrets
 from pathlib import Path
 
@@ -25,12 +24,11 @@ load_dotenv(_ROOT / "server" / ".env")
 import_legacy_env()
 
 # load_dotenv 把 .env 灌进了 os.environ —— 也就是说**每个子进程都能读到**
-# 会话签名密钥和管理员密码哈希（终端里一条 env 命令就全看见了）。这里立刻把
+# 会话签名密钥和统一登录密钥（终端里一条 env 命令就全看见了）。这里立刻把
 # SellerOS 自己的凭据摘走存进内部字典；下面这些 os.getenv 在摘走**之前**执行，
 # 读到的仍是正确的值。详见 core/secret_env。
 from app.core import secret_env as _secret_env  # noqa: E402
 
-logger = logging.getLogger("seller_os.core.config")
 
 
 def _inherit_system_proxy() -> None:
@@ -106,21 +104,9 @@ class Settings:
     # For production: set it in .env so sessions survive process restarts.
     secret_key: str = os.getenv("SELLER_OS_SECRET", "") or secrets.token_urlsafe(32)
 
-    # A single user (personal hub). Username is arbitrary.
+    # Original owner label for archived host sessions and scheduled tasks only.
     admin_user: str = os.getenv("SELLER_OS_USER", "admin")
-    # bcrypt hash, NOT plaintext. Generate with: python -m app.core.hashpw
-    admin_password_hash: str = os.getenv("SELLER_OS_PASSWORD_HASH", "")
-
-    def __init__(self):
-        # Auto-hash plaintext ADMIN_PASSWORD if no hash is set
-        if not self.admin_password_hash:
-            plain = os.getenv("ADMIN_PASSWORD", "")
-            if plain:
-                try:
-                    import bcrypt
-                    self.admin_password_hash = bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
-                except Exception:
-                    logger.debug("self.admin_password_hash = bcrypt.hashpw 失败（旁路，已忽略）", exc_info=True)
+    host_admin: str = _secret_env.get("SELLER_OS_HOST_ADMIN")
 
     session_cookie_name: str = "seller_os_session"
     session_max_age_seconds: int = 60 * 60 * 24 * 7  # 7 days

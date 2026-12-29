@@ -22,8 +22,8 @@ try {
   }
   const send = await tab();
   const read = (expr) => evaluate(send, expr);
-  const go = async (route, as = "user", tab = "") => {
-    await send("Page.navigate", { url: ORIGIN + "/?r=" + route + "&as=" + as + "&tab=" + tab });
+  const go = async (route, as = "workspace", tab = "") => {
+    await send("Page.navigate", { url: ORIGIN + "/?r=" + route + "&as=" + as + "&source=ready&tab=" + tab });
     await waitFor(send, `location.pathname === "${route}" && new URLSearchParams(location.search).get("as") === "${as}" && !!document.querySelector(".sb-acct")`, "账号页面加载", 25000);
   };
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
@@ -39,8 +39,9 @@ try {
       localStorage.setItem("seller-os-assistant-sessions", JSON.stringify([{id:"old",turns:[{role:"user",content:"owner-only"}]}]));
       localStorage.setItem("ops-market-history", JSON.stringify([{id:"old",query:"owner-only",report:"private"}]));
       localStorage.setItem("seller-os-pulse-keywords-v1", JSON.stringify(["private-keyword"]));
-      localStorage.setItem("seller-os-home-category-q", "admin-query");
-      localStorage.setItem("seller-os.account.2:seller-os-home-category-q", "user-query");
+      localStorage.setItem("seller-os-home-category-q", "owner-unknown");
+      localStorage.setItem("seller-os.account.1:seller-os-home-category-q", "admin-query");
+      localStorage.setItem("seller-os.account.7:seller-os-home-category-q", "user-query");
       localStorage.setItem("seller-os.account.3:seller-os-home-category-q", "other-query");
       localStorage.setItem("ivyea-ops.console.queue:mine", "admin-queue");
       localStorage.setItem("draft_input_project", "admin-draft");
@@ -52,11 +53,11 @@ try {
   await go("/market");
   await waitFor(send, '!!document.querySelector("input")', "调研页面加载");
   assert.deepEqual(await read("window.legacyReads"), []);
-  await go("/dashboard", "user", "keyword");
+  await go("/dashboard", "workspace", "keyword");
   await waitFor(send, '!!document.querySelector(\'input[aria-label="添加关键词"]\')', "监控列表加载");
   assert.deepEqual(await read("window.legacyReads"), []);
   const category = 'document.querySelector(\'input[placeholder="ASIN 或类目"]\')?.value';
-  await go("/dashboard", "user", "market");
+  await go("/dashboard", "workspace", "market");
   await waitFor(send, category + ' === "user-query"', "个人查询");
   assert.equal(await read(`["seller-os-assistant-sessions","ops-market-history","seller-os-pulse-keywords-v1"]
     .every(k => localStorage.getItem(k) !== null)`), true);
@@ -72,13 +73,13 @@ try {
   assert.deepEqual(storage, [[null, null], ["admin-queue", "admin-draft"], ["private", "private"]]);
   await go("/dashboard", "admin", "market");
   await waitFor(send, category + ' === "admin-query"', "管理员查询仍可用");
-  await go("/dashboard", "user", "market");
+  await go("/dashboard", "workspace", "market");
   await waitFor(send, category + ' === "user-query"', "再次切回普通账号");
   const other = await tab();
   await other("Page.navigate", { url: ORIGIN + "/?r=/login&as=anon" });
   await waitFor(other, 'location.origin === "' + ORIGIN + '"', "打开第二个标签");
   await evaluate(other, 'localStorage.setItem("seller-os.auth.changed", "changed")');
-  await waitFor(send, '!location.search.includes("as=user") && !document.body.innerText.includes("user-query")', "其他标签更新登录后重置页面");
+  await waitFor(send, '!location.search.includes("as=workspace") && !document.body.innerText.includes("user-query")', "其他标签更新登录后重置页面");
   console.log("旧数据保护、账号分开存储、切换账号和多标签登录同步通过");
 } finally {
   chrome?.kill("SIGTERM");

@@ -50,8 +50,11 @@ try {
   await evaluate(send, "history.replaceState(null, '', '/capabilities?tab=mcp')");
   await click(send, ".cap-mcp-table tbody tr:first-child button");
   await waitFor(send, table + ".innerText.includes('已连接')", "reconnected");
-  for (const suffix of ["&suite=off", "&as=user"]) {
-    assert.doesNotMatch(await open(suffix, "sellersprite"), /Amazon Tools Suite|重新检测/);
+  assert.doesNotMatch(await open("&suite=off", "sellersprite"), /Amazon Tools Suite|重新检测/);
+  for (const account of ["workspace", "user"]) {
+    await send("Page.navigate", { url: ORIGIN + "/?r=/capabilities&tab=mcp&as=" + account });
+    const target = account === "workspace" ? "/console" : "/inbox";
+    await waitFor(send, `location.pathname === "${target}" && !document.querySelector(".cap-mcp-table")`, "个人账号不能管理主机 MCP");
   }
   assert.deepEqual(errors, []);
   console.log("Suite MCP list, widths, permissions, status and recovery passed");

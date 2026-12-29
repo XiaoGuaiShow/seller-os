@@ -13,8 +13,7 @@
     "languageDescription": "Scegli la lingua preferita per l'interfaccia",
     "username": "Nome utente",
     "email": "Email",
-    "profile": "Profilo",
-    "changePassword": "Cambia password"
+    "profile": "Profilo"
   },
   "mcp": {
     "title": "Server MCP",

@@ -22,7 +22,7 @@
  *   console/ConsoleViews      Hero 与对话区两种版面
  */
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../App";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { ToastProvider, useToast } from "../../components/toast";
@@ -40,7 +40,6 @@ import { useConsoleModel } from "./console/useConsoleModel";
 import { useFollowUps } from "./console/useFollowUps";
 import { useFollowUpQueue } from "./console/useFollowUpQueue";
 import { useSessionAttachments } from "./console/useSessionAttachments";
-import { useLegacyAssistantImport } from "./console/useLegacyAssistantImport";
 import { useSessionState } from "./console/useSessionState";
 import { useComposerState, usePersistPrefs } from "./console/useComposerState";
 import { useLiveTurn } from "./console/useLiveTurn";
@@ -49,7 +48,8 @@ import { useStopTurn } from "./console/useStopTurn";
 import { useTurnDecisions } from "./console/useTurnDecisions";
 import { useSessionLoader } from "./console/useSessionLoader";
 import { useConsoleEntry, useConsolePrefill } from "./console/useConsoleEntry";
-import { ConsoleHero, ConsoleThread, type ThreadActions } from "./console/ConsoleViews";
+import AccountTask from "./console/AccountTask";
+import { ConsoleSurface, type ThreadActions } from "./console/ConsoleViews";
 
 /**
  * 嵌入模式（右下角悬浮球用）。
@@ -77,7 +77,6 @@ function ConsoleHost({ embedded = false, sessionId: embedSession = "", onSession
   const navigate = useNavigate();
   const notify = useToast();
   const catalog = useConsoleCatalog(notify);
-  useLegacyAssistantImport();
   const entry = useConsoleEntry({ embedded, embedSession, resetSignal, onSessionChange, location, navigate });
   return <ConsoleInner key={entry.key} embedded={embedded} entry={entry} catalog={catalog} />;
 }
@@ -118,7 +117,7 @@ function ConsoleInner({ embedded, entry, catalog }: {
   // 会话附件；报告页「在任务台追问」带着 ?insight= 进来时那份报告也走这里。
   // 地址栏参数在入口那个预填 effect 里会被抹掉，所以首个渲染时就先记下来。
   const [insightToAttach] = useState(() => (embedded ? "" : new URLSearchParams(location.search).get("insight") || ""));
-  const attachments = useSessionAttachments(notify, insightToAttach);
+  const attachments = useSessionAttachments(notify, permissions.includes("analysis") ? insightToAttach : "");
   useConsolePrefill(embedded, location, navigate, setComposer);
 
   /** 点开预览的那个产物。抽屉只有一个，和 SourceViewer 同理。 */
@@ -225,23 +224,12 @@ function ConsoleInner({ embedded, entry, catalog }: {
   };
 
   return (
-    <div className={"cc-page" + (embedded ? " cc-embedded" : "")}>
-      <div className="cc-main">
-        {loader.loadingSession ? (
-          <div className="cc-hero">
-            <div className="cc-thinking"><span className="spin" /> 正在打开会话…</div>
-          </div>
-        ) : turns.length === 0 ? (
-          <ConsoleHero embedded={embedded} composer={composerNode(false)} scenes={scenes}
-                       onScene={(prompt) => patch({ text: prompt })} />
-        ) : (
-          <ConsoleThread turns={turns} earlier={session.earlier} sessionId={sessionId} busy={busy}
-                         filesByTurn={session.filesByTurn} follow={follow} atBottom={atBottom} bodyRef={bodyRef}
-                         liveTurn={session.liveTurn} todos={session.todos} ctxUsage={session.ctxUsage}
-                         sessionStats={session.sessionStats} composer={composerNode(true)} act={act} />
-        )}
-      </div>
-
+    <ConsoleSurface embedded={embedded} loading={loader.loadingSession} scenes={scenes}
+        onScene={(text) => patch({ text })} turns={turns} earlier={session.earlier}
+        sessionId={sessionId} busy={busy} filesByTurn={session.filesByTurn} follow={follow}
+        atBottom={atBottom} bodyRef={bodyRef} liveTurn={session.liveTurn} todos={session.todos}
+        ctxUsage={session.ctxUsage} sessionStats={session.sessionStats}
+        composer={composerNode(turns.length > 0)} act={act}>
       {/* 引用来源里的站内原文查看器。挂在这里而不是每条引用各自持有一个：
           一屏可能有十几条引用，浮层只该有一个。 */}
       <SourceViewer />
@@ -264,14 +252,21 @@ function ConsoleInner({ embedded, entry, catalog }: {
         readOnly={session.readOnly}
         usage={session.usage}
       />}
-    </div>
+    </ConsoleSurface>
   );
 }
 
 export default function Console(props: ConsoleEmbedProps = {}) {
+  const { role, permissions } = useAuth();
+  const location = useLocation();
+  const query = new URLSearchParams(location.search);
+  // 个人会话用 thread 作为标识，不能把它或个人报告交由主机读取。
+  const personalTask = !props.embedded && (query.has("thread") || query.has("report"));
+  if (personalTask && !permissions.includes("chat")) return <Navigate to="/console" replace />;
+  const host = role === "admin" && !personalTask;
   return (
     <ToastProvider>
-      <ConsoleHost {...props} />
+      {host ? <ConsoleHost {...props} /> : <AccountTask key={location.key} query={query} />}
     </ToastProvider>
   );
 }

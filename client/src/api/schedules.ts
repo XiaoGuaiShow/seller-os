@@ -34,49 +34,58 @@ export type ScheduleRun = {
   error: string;
 };
 
-export async function listSchedules() {
-  const { data } = await api.get<{ ok: boolean; tasks: ScheduleTask[]; timezone?: string }>("/schedules");
-  return data;
-}
+export type ScheduleScope = "personal" | "host";
 
-export async function createSchedule(body: {
-  name: string; cron: string; prompt?: string; business?: BusinessPlan;
-  skill?: string; workspace?: string; enabled?: boolean;
-}) {
-  const { data } = await api.post<{ ok: boolean; task: ScheduleTask }>("/schedules", body);
-  return data.task;
-}
+export function scheduleApi(scope: ScheduleScope) {
+  const base = scope === "host" ? "/host/schedules" : "/schedules";
+  const taskPath = (id: string) => base + "/" + encodeURIComponent(id);
 
-export async function patchSchedule(id: string, patch: Partial<{
-  name: string; cron: string; prompt: string; business: BusinessPlan; skill: string; workspace: string; enabled: boolean;
-}>) {
-  const { data } = await api.patch<{ ok: boolean; task: ScheduleTask }>(`/schedules/${id}`, patch);
-  return data.task;
-}
+  async function listSchedules() {
+    const { data } = await api.get<{ ok: boolean; tasks: ScheduleTask[]; timezone?: string }>(base);
+    return data;
+  }
 
-export async function deleteSchedule(id: string) {
-  const { data } = await api.delete<{ ok: boolean }>(`/schedules/${id}`);
-  return data;
-}
+  async function createSchedule(body: {
+    name: string; cron: string; prompt?: string; business?: BusinessPlan;
+    skill?: string; workspace?: string; enabled?: boolean;
+  }) {
+    const { data } = await api.post<{ ok: boolean; task: ScheduleTask }>(base, body);
+    return data.task;
+  }
 
-export async function scheduleRuns(id: string, limit = 20) {
-  const { data } = await api.get<{ ok: boolean; runs: ScheduleRun[] }>(
-    `/schedules/${id}/runs`, { params: { limit } });
-  return data.runs || [];
-}
+  async function patchSchedule(id: string, patch: Partial<{
+    name: string; cron: string; prompt: string; business: BusinessPlan; skill: string; workspace: string; enabled: boolean;
+  }>) {
+    const { data } = await api.patch<{ ok: boolean; task: ScheduleTask }>(taskPath(id), patch);
+    return data.task;
+  }
 
-export async function runScheduleNow(id: string) {
-  // 手动触发和自动跑走同一条路，可能要几分钟。
-  const { data } = await api.post<{ ok: boolean; run: ScheduleRun }>(
-    `/schedules/${id}/run`, {}, { timeout: 600000 });
-  return data.run;
-}
+  async function deleteSchedule(id: string) {
+    const { data } = await api.delete<{ ok: boolean }>(taskPath(id));
+    return data;
+  }
 
-/** 保存前预览：这个 cron 接下来几次到底什么时候跑。 */
-export async function previewCron(expr: string) {
-  const { data } = await api.post<{ ok: boolean; next?: string[]; error?: string; timezone?: string }>(
-    "/schedules/preview-cron", null, { params: { expr } });
-  return data;
+  async function scheduleRuns(id: string, limit = 20) {
+    const { data } = await api.get<{ ok: boolean; runs: ScheduleRun[] }>(
+      taskPath(id) + "/runs", { params: { limit } });
+    return data.runs || [];
+  }
+
+  async function runScheduleNow(id: string) {
+    // 手动触发和自动跑走同一条路，可能要几分钟。
+    const { data } = await api.post<{ ok: boolean; run: ScheduleRun }>(
+      taskPath(id) + "/run", {}, { timeout: 600000 });
+    return data.run;
+  }
+
+  /** 保存前预览：这个 cron 接下来几次到底什么时候跑。 */
+  async function previewCron(expr: string) {
+    const { data } = await api.post<{ ok: boolean; next?: string[]; error?: string; timezone?: string }>(
+      base + "/preview-cron", null, { params: { expr } });
+    return data;
+  }
+
+  return { listSchedules, createSchedule, patchSchedule, deleteSchedule, scheduleRuns, runScheduleNow, previewCron };
 }
 
 /** 常用节奏预设 —— 大多数人不想手写 cron。 */

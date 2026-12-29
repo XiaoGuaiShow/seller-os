@@ -87,17 +87,22 @@ def test_no_generation_without_owner(monkeypatch, actor):
 
 
 def test_scheduled_user_keeps_stable_key(monkeypatch):
-    row = dict(id=101, email="changed@example.test", role="user", auth_source="tradeos",
-               status="active", permissions=["assistant"])
+    row = {"id": 101, "email": "changed@example.test", "role": "user", "auth_source": "tradeos",
+               "status": "active", "permissions": ["chat"]}
     monkeypatch.setattr(users, "list_users", lambda: [row])
     principal = schedules._task_principal({"principal": "tradeos:101"})
-    assert principal == dict(id=101, email="tradeos:101", role="user", permissions=["assistant"])
+    assert principal == {"id": 101, "email": "tradeos:101", "role": "user", "permissions": ["chat"]}
     assert not schedules._task_principal({"principal": row["email"]})["id"]
     row["status"] = "suspended"
     assert not schedules._task_principal({"principal": "tradeos:101"})["id"]
 
 
-def test_agent_upload_uses_invoking_account_and_restores_caller(monkeypatch):
+def test_agent_upload_uses_invoking_account_and_restores_caller(monkeypatch, tmp_path):
+    from conftest import sso_cookie
+    from app.core import tradeos
+
+    sso_cookie(monkeypatch, tmp_path, 101, host=False)
+    monkeypatch.setattr(tradeos, "task_account_active", lambda subject: True)
     app = FastAPI()
 
     @app.post("/upload")
@@ -113,7 +118,7 @@ def test_agent_upload_uses_invoking_account_and_restores_caller(monkeypatch):
         own = media.store_session_file(b"owned", "data.txt")
     with account("admin"):
         legacy = media.store_session_file(b"legacy", "admin.txt")
-        actor = {"id": 101, "role": "admin"}
+        actor = {"id": 101, "role": "admin", "email": "tradeos:101"}
         assert asyncio.run(inv.invoke(capability, {"file": own}, actor)) == {"content": "owned"}
         assert security.current_user.get()["id"] == "admin"
         with pytest.raises(inv.InvokeError):
@@ -121,23 +126,20 @@ def test_agent_upload_uses_invoking_account_and_restores_caller(monkeypatch):
         assert security.current_user.get()["id"] == "admin"
 
 
-def test_http_cookie_selects_own_files_and_status(monkeypatch):
+def test_http_cookie_selects_own_files_and_status(monkeypatch, tmp_path):
+    from conftest import sso_cookie
     from app.main import app
 
-    monkeypatch.setattr(users, "get_by_id", lambda uid: dict(
-        id=uid, email="example@example.test", auth_source="tradeos", role="user",
-        status="active", permissions=["assistant"],
-    ))
     job = "sync_" + "a" * 16
     with account(101):
         path = media.store_session_file(b"private", "test.txt")
         image, _ = media.store_session_image(PNG)
         ref = media.store_ref(URL)["ref"].split("://")[-1]
-        media._jobs()[job] = dict(status="completed", images=["mine"], error=None, ts=1)
+        media._jobs()[job] = {"status": "completed", "images": ["mine"], "error": None, "ts": 1}
     client = TestClient(app, base_url="https://example.test")
     assert client.get(path).status_code == 401
     for uid in (101, 202, 101):
-        client.cookies.set(security.settings.session_cookie_name, security.issue_session(uid, "user"))
+        client.cookies.set(security.settings.session_cookie_name, sso_cookie(monkeypatch, tmp_path, uid, host=False))
         for url in (path, image, f"/api/assistant/image/ref/{ref}"):
             response = client.get(url)
             assert response.status_code == (200 if uid == 101 else 404)
@@ -167,7 +169,7 @@ def test_job_cache_and_restart_are_scoped():
     for uid in (101, 202, "admin"):
         with account(uid):
             assert asyncio.run(media.image_status(job))["status"] == "failed"
-            media._jobs()[job] = dict(status="completed", images=[str(uid)], error=None, ts=1)
+            media._jobs()[job] = {"status": "completed", "images": [str(uid)], "error": None, "ts": 1}
             media._persist_job(job)
     for uid in (101, 202, "admin"):
         with account(uid):

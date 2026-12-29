@@ -80,7 +80,7 @@ export default function AsinDetail() {
 function AsinView({ asin, marketplace }: { asin: string; marketplace: string }) {
   const [, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const { role } = useAuth();
+  const { permissions } = useAuth();
   useDataSources();
   const [pickedSource, setPickedSource] = useState<DataSourceId>();
   const [data, setData] = useState<Detail | null>(null);
@@ -279,7 +279,7 @@ function AsinView({ asin, marketplace }: { asin: string; marketplace: string }) 
               )}
             </Card>
 
-            {role === "admin" && (
+            {permissions.includes("store") && (
               <Card title="我的库存与利润" desc={(data.store?.inventory_synced_at || data.store?.profit_synced_at) ? `领星数据 ${fmtWhen(data.store?.inventory_synced_at || data.store?.profit_synced_at || "")}` : "只读已缓存的领星数据"} flush
                     actions={<Link className="dsx-btn ghost sm" to={`/bi?tab=detail&q=${encodeURIComponent(asin)}`}>经营分析<Icon name="arrow-right" size={14} /></Link>}>
                 {inv.length === 0 && prof.length === 0 ? (

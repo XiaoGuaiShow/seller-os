@@ -63,8 +63,8 @@ try {
   assert.equal(await color(".cc-hero .cc-input", "outlineStyle"), "none");
   assert.equal(await color(".cc-hero .cc-composer", "borderTopColor"), indigo);
 
-  // 同一屏同时出现操作、选中、正常、预警、缺货，防止某一类随主色一起变蓝。
-  await open("/store", "&tab=inventory");
+  // 已核验店铺保留选中态、预警与缺货三种视觉语义。运行中的绿点在自动化页面验证。
+  await open("/store", "&tab=inventory&as=workspace&bi=verified");
   await waitFor(send, "!!document.querySelector('.inv-summary .dsx-pill.warn')", "库存提示");
   assert.equal(await color(".content"), canvas);
   assert.equal(await color(".content", "backgroundImage"), "none");
@@ -72,16 +72,16 @@ try {
   assert.equal(await color(".dsx-tab.on", "borderBottomColor"), indigo);
   assert.equal(await color(".dsx-tab.on", "color"), "rgb(48, 68, 184)");
   assert.equal(await color(".dsx-ftile.on"), selected);
-  assert.equal(await color(".dsx-head-meta .dsx-dot.good"), "rgb(8, 113, 78)");
   assert.equal(await color(".inv-summary .dsx-pill.warn", "color"), "rgb(147, 80, 9)");
   assert.equal(await color(".inv-summary .dsx-pill.bad", "color"), "rgb(186, 41, 58)");
   assert.equal(await color(".inv-board thead th"), "rgb(246, 248, 252)");
 
-  await open("/bi");
+  await open("/bi", "&as=workspace&bi=verified");
   await waitFor(send, "!!document.querySelector('.bi-daily .lc-svg')", "经营分析销售总览");
   assert.equal(await color(".bi-daily"), white);
   assert.equal(await color(".bi-daily", "backgroundImage"), "none");
   assert.equal(await color(".dsx-delta.good", "color"), "rgb(8, 113, 78)");
+
 
   const dimensions = () => read(`[
     document.documentElement.dataset.density, document.querySelector(".sb").offsetWidth,
@@ -96,7 +96,7 @@ try {
   await click(".sb-density button:last-child");
   await waitFor(send, 'document.documentElement.dataset.density === "compact"', "切换紧凑布局");
   assert.deepEqual(await dimensions(), ["compact", 224, 52, 24, 28, 36, 52, 28, 34, "13px"]);
-  await open("/bi");
+  await open("/bi", "&as=workspace&bi=verified");
   await waitFor(send, "!!document.querySelector('.bi-store-summary th')", "刷新后恢复密度");
   assert.equal((await dimensions())[0], "compact");
   await click(".sb-acct");
@@ -110,6 +110,10 @@ try {
   await waitFor(send, 'document.querySelector(".sb").offsetWidth === 232', "用键盘拓宽侧栏");
   await read('document.querySelector(".sb-resizer").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
   await waitFor(send, 'document.querySelector(".sb").offsetWidth === 224', "双击恢复默认宽度");
+
+  await open("/automation");
+  await waitFor(send, "!!document.querySelector('.dsx-head-meta .dsx-dot.good')", "自动化运行状态");
+  assert.equal(await color(".dsx-head-meta .dsx-dot.good"), "rgb(8, 113, 78)");
 
   // 旧版配色与经典布局不再生效。侧栏、分组仍按设备保存。
   for (const [prefix, old, version] of [
@@ -147,9 +151,11 @@ try {
   const labels = await read(`Array.from(document.querySelectorAll(".sb-menu-label"), e => e.textContent)`);
   assert.deepEqual(labels, ["系统配置", "使用手册", "本页引导", "退出登录"]);
   await click(".sb-menu-item");
-  await waitFor(send, "!!document.querySelector('.hs-in-dialog #password')", "系统配置");
+  await waitFor(send, "!!document.querySelector('.hs-in-dialog #mcp')", "系统配置");
   assert.deepEqual(await read(`Array.from(document.querySelectorAll(".hs-in-dialog #more > .hsf-list > .hsf[id]"), e => e.id)`),
-    ["vision", "image", "search", "notify", "ai-optional", "mcp", "users", "password"]);
+    ["vision", "image", "search", "notify", "ai-optional", "mcp"]);
+  assert.ok(await read(`!!document.querySelector('.hs-in-dialog a[href="/permissions"]')`));
+  assert.doesNotMatch(await read("document.querySelector('.hs-in-dialog').innerText"), /重置密码|修改密码|账号安全|添加用户/);
   assert.doesNotMatch(await read("document.querySelector('.hs-in-dialog').innerText"), /Logo 颜色|编辑器主题/);
   // 混排标签、长提示和组合输入框共用一行时，检查实际边框和键盘焦点。
   await click("#image .hsf-hd");
@@ -206,10 +212,9 @@ try {
   await send("Page.navigate", { url: ORIGIN + "/?r=/login&as=anon" });
   await waitFor(send, "!!document.querySelector('.login-box button[type=submit]')", "登录页");
   assert.equal(await color(".login-wrap"), white);
-  assert.ok(await read(`(() => {
-    const hint = getComputedStyle(document.querySelector(".login-field input"), "::placeholder");
-    return hint.opacity === "1" && hint.color === getComputedStyle(document.querySelector(".login-sub")).color;
-  })()`), "登录占位文字使用完整的不透明提示色");
+  assert.equal(await read("document.querySelector('.login-submit').innerText.trim()"), "使用 TradeOS 登录");
+  assert.equal(await read("document.querySelector('.login-box').getAttribute('action')"), "/api/auth/tradeos/start");
+  assert.ok(await read("!document.querySelector('.login-box :is(input, a)')"), "只有统一登录入口");
   for (const width of [320, 390, 430]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: true });
     await waitFor(send, "window.innerWidth === " + width, "登录窗口调整");

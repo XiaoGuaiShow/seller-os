@@ -71,6 +71,9 @@ def business_routes(app: FastAPI) -> list[tuple[str, APIRoute, str]]:
     for r in app.routes:
         if not isinstance(r, APIRoute):
             continue
+        # Host aliases have the same handler as personal routes and are not tools.
+        if r.path.startswith("/api/host/"):
+            continue
         board = board_of(r)
         if board:
             out.extend((m, r, board) for m in sorted(r.methods or ()) if m != "HEAD")

@@ -16,12 +16,24 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from app.core import security as sec
+from app.core import account_access, security as sec, users
+from app.core.brand import session_token
+from conftest import sso_cookie
 from app.core.config import settings
 
 
 def _app_with_module(module_key: str) -> FastAPI:
     app = FastAPI()
+
+    @app.middleware("http")
+    async def bind_identity(request, call_next):
+        token = session_token(request.cookies, settings.session_cookie_name)
+        async with sec.request_identity(token):
+            return await call_next(request)
+
+    @app.get("/host", dependencies=[Depends(sec.host_scope)])
+    def host(_who: str = Depends(sec.require_module("agents"))) -> dict:
+        return {"owner": _who}
 
     @app.get("/guarded")
     def guarded(_who: str = Depends(sec.require_module(module_key))) -> dict:
@@ -32,7 +44,7 @@ def _app_with_module(module_key: str) -> FastAPI:
 
 @pytest.fixture()
 def app_and_client():
-    app = _app_with_module("tools")
+    app = _app_with_module("listing")
     return app, TestClient(app)
 
 
@@ -43,11 +55,15 @@ def test_no_cookie_is_rejected(app_and_client):
     assert client.get("/guarded").status_code == 401
 
 
-def test_admin_passes_any_module(app_and_client):
-    _app, client = app_and_client
-    token = sec.issue_session(sec.ADMIN_ID, "admin")
+def test_host_admin_only_enters_host_context_on_explicit_host_routes(app_and_client, monkeypatch, tmp_path):
+    _, client = app_and_client
+    token = sso_cookie(monkeypatch, tmp_path, uid=1, host=True)
     client.cookies.set(settings.session_cookie_name, token)
     assert client.get("/guarded").status_code == 200
+    assert client.get("/host").json() == {"owner": settings.admin_user}
+    ordinary_route = TestClient(_app_with_module("agents"))
+    ordinary_route.cookies.set(settings.session_cookie_name, token)
+    assert ordinary_route.get("/guarded").status_code == 403
 
 
 def test_garbage_cookie_is_rejected(app_and_client):
@@ -56,21 +72,17 @@ def test_garbage_cookie_is_rejected(app_and_client):
     assert client.get("/guarded").status_code == 401
 
 
-def test_registered_user_needs_the_module_granted(monkeypatch):
-    """有 session 但没被授予该板块 → 403，不是 401，也不是放行。"""
-    granted_app = _app_with_module("tools")
-    client = TestClient(granted_app)
-
-    def _principal(session: str) -> dict:
-        return {"id": 7, "role": "user", "email": "u@x.com", "permissions": ["listing"]}
-
-    monkeypatch.setattr(sec, "_resolve_session_principal", _principal)
-    client.cookies.set(settings.session_cookie_name, "whatever")
+def test_tradeos_user_needs_the_module_granted(app_and_client, monkeypatch, tmp_path):
+    _, client = app_and_client
+    token = sso_cookie(monkeypatch, tmp_path, uid=7, host=False)
+    client.cookies.set(settings.session_cookie_name, token)
+    users.update_grants(7, list(account_access.MODULES), ["mail"])
     assert client.get("/guarded").status_code == 403
-
-    allowed = TestClient(_app_with_module("listing"))
-    allowed.cookies.set(settings.session_cookie_name, "whatever")
-    assert allowed.get("/guarded").status_code == 200
+    users.update_grants(7, ["mail"], ["listing"])
+    assert client.get("/guarded").status_code == 200
+    assert client.get("/host").status_code == 403
+    users.update_grants(7, ["listing"], [])
+    assert client.get("/guarded").status_code == 403
 
 
 # ── 测试基建：dependency_overrides 必须真的能覆盖到 ──────────────────────
