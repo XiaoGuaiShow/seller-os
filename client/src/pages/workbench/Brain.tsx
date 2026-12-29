@@ -1,6 +1,7 @@
 import Icon from "../../components/Icon";
 import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented } from "../../components/ds";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "../../App";
 import { useLocation } from "react-router-dom";
 import { useConfirm } from "../../components/ConfirmDialog";
 import CompanyKnowledge, { CompanySource } from "./CompanyKnowledge";
@@ -111,7 +112,10 @@ function getInitialTab(): Tab {
 export default function Brain() {
   const confirm = useConfirm();
   const location = useLocation();
-  const [tab, setTabState] = useState<Tab>(getInitialTab);
+  const { personal } = useAuth();
+  const tabs = personal ? PRIMARY_TABS.filter(({ key }) => ["search", "pages", "upload"].includes(key)) : PRIMARY_TABS;
+  const [requestedTab, setTabState] = useState<Tab>(getInitialTab);
+  const tab = tabs.some(({ key }) => key === requestedTab) ? requestedTab : "search";
 
   // 路由导航（点侧边栏「知识库工作台」）时按导航目标的 query 重置 tab：无 ?tab=
   // 就回到「搜索」。此前 setTab 用 replaceState 把 ?tab=governance 写进地址栏，
@@ -198,7 +202,7 @@ export default function Brain() {
   const selectedFile = useMemo(() => files.find((f) => f.path === selectedPath), [files, selectedPath]);
   // The front door is IvyeaAgent; the legacy GBrain readiness/embedding notices
   // (Ollama, gbrain bin, version-compat) only matter when we've degraded to it.
-  const legacyGbrainMode = !chatStatus?.home;
+  const legacyGbrainMode = !personal && !chatStatus?.home;
 
   const openFile = useCallback(async (path: string) => {
     if (!path) return;
@@ -218,8 +222,8 @@ export default function Brain() {
   }, [setTab]);
 
   useEffect(() => {
-    if (tab === "pages" && selectedPath && !content) openFile(selectedPath);
-  }, [tab, selectedPath, content, openFile]);
+    if (!personal && tab === "pages" && selectedPath && !content) openFile(selectedPath);
+  }, [tab, selectedPath, content, openFile, personal]);
 
   const doSearch = async () => {
     const q = query.trim();
@@ -239,7 +243,7 @@ export default function Brain() {
   };
 
   const openSlug = async (slug: string) => {
-    if (slug.startsWith("company.")) return openFile(slug);
+    if (personal || slug.startsWith("company.")) return openFile(slug);
     const path = safePathFromSlug(slug);
     setLoading(true);
     setErr(null);
@@ -270,7 +274,7 @@ export default function Brain() {
         setFlash(`已保存并导入：${imp.raw || "OK"}`);
         await loadOverview();
       } else {
-        setFlash('已保存到知识库目录；如需进入 GBrain 索引，请点击「保存并导入」。');
+        setFlash(personal ? "已保存，可直接搜索。" : '已保存到知识库目录；如需进入 GBrain 索引，请点击「保存并导入」。');
       }
       await loadFiles();
     } catch (e: any) {
@@ -319,7 +323,7 @@ export default function Brain() {
     try {
       const r = await brainIngestText(text, true);
       setUploadResult(r);
-      setFlash(`已自动分析并保存知识：${r.saved_path}`);
+      setFlash(personal ? `已保存 ${r.saved_path}` : `已自动分析并保存知识：${r.saved_path}`);
       setPasteText("");
       await Promise.all([loadFiles(), loadOverview(), loadUploads()]);
     } catch (e: any) {
@@ -348,14 +352,14 @@ export default function Brain() {
     }
   };
 
-  const managed = selectedPath.startsWith("company.");
+  const managed = !personal && selectedPath.startsWith("company.");
   const catCount = new Set(files.map((f) => String((f as any).category || "其他"))).size;
   return (
     <div className="brx dsx-enter">
       {/* 页头一行说清"这个库现在什么样" —— 原来这四个数字自己占一个「概览」标签，
           而看一眼数字不值得切一次标签。设置收进右边的齿轮，它是最低频的那个。 */}
       <PageHeader<Tab>
-        title="知识库"
+        title={personal ? "我的知识库" : "知识库"}
         meta={<>
           <MetaItem><b className="dsx-num">{files.length}</b> 张知识卡</MetaItem>
           <MetaItem><b className="dsx-num">{catCount || "-"}</b> 个分类</MetaItem>
@@ -365,9 +369,9 @@ export default function Brain() {
         </>}
         actions={<>
           {tab !== "governance" && tab !== "memory" && <Button icon="regenerate" onClick={() => { loadOverview(); loadFiles(); loadUploads(); setCompanyRefresh(n => n + 1); }}>刷新</Button>}
-          <Button kind="ghost" icon="settings" onClick={() => setTab("settings")} title="知识库设置">设置</Button>
+          {!personal && <Button kind="ghost" icon="settings" onClick={() => setTab("settings")} title="知识库设置">设置</Button>}
         </>}
-        tabs={PRIMARY_TABS} tab={PRIMARY_TABS.some((t) => t.key === tab) ? tab : undefined} onTab={setTab}
+        tabs={tabs} tab={tab} onTab={setTab}
       />
 
       {err && tab !== "governance" && <div className="brx-gap"><MiniAlert kind="bad">{err}</MiniAlert></div>}
@@ -404,7 +408,7 @@ export default function Brain() {
           <Card title="添加知识" desc="后端会自动识别标题、目录、标签和摘要；目录不存在会在知识库根目录下安全新建">
             <div className="brx-form">
               <Segmented<string> value={uploadMode} onChange={(v) => setUploadMode(v as typeof uploadMode)} options={[
-                { value: "paste", label: "粘贴文本" }, { value: "file", label: "上传文件" }, { value: "url", label: "抓取网页" },
+                { value: "paste", label: "粘贴文本" }, { value: "file", label: "上传文件" }, ...(!personal ? [{ value: "url", label: "抓取网页" }] : []),
               ]} />
               {uploadMode === "paste" ? (
                 <>
@@ -412,7 +416,7 @@ export default function Brain() {
                             placeholder="粘贴运营笔记、售后模板、供应商信息、广告复盘等正文…" />
                   <div className="brx-form-foot">
                     <span className="dsx-num brx-dim">{pasteText.trim().length.toLocaleString()} 字</span>
-                    <Button kind="primary" onClick={doIngestText} disabled={saving || !pasteText.trim()}>{saving ? "分析入库中…" : "自动分析并入库"}</Button>
+                    <Button kind="primary" onClick={doIngestText} disabled={saving || !pasteText.trim()}>{saving ? "保存中…" : personal ? "保存到我的知识库" : "自动分析并入库"}</Button>
                   </div>
                 </>
               ) : uploadMode === "url" ? (
@@ -442,7 +446,9 @@ export default function Brain() {
           <Card title="入库结果" desc="自动识别的结果和 Markdown 预览">
             {uploadResult ? (
               <div className="brx-result">
-                <MiniAlert kind={uploadResult.import_status === "ok" ? "ok" : "warn"}>保存到 {uploadResult.saved_path}，导入状态 {uploadResult.import_status}</MiniAlert>
+                <MiniAlert kind={personal || uploadResult.import_status === "ok" ? "ok" : "warn"}>
+                  保存到 {uploadResult.saved_path}{!personal && `，导入状态 ${uploadResult.import_status}`}
+                </MiniAlert>
                 {uploadResult.analysis && (
                   <div className="brx-analysis">
                     <div className="brx-analysis-title">{uploadResult.analysis.title}</div>
@@ -462,7 +468,7 @@ export default function Brain() {
                   <button key={u.id} className="brx-history-item" onClick={() => openFile(u.saved_path)}>
                     <span className="brx-history-path">{u.saved_path}</span>
                     <span className="brx-dim dsx-num">{fmtBytes(u.size)}</span>
-                    <Pill tone={u.import_status === "ok" ? "good" : "warn"}>{u.import_status}</Pill>
+                    <Pill tone={personal || u.import_status === "ok" ? "good" : "warn"}>{personal ? "已保存" : u.import_status}</Pill>
                   </button>
                 ))}
               </div>
@@ -479,16 +485,16 @@ export default function Brain() {
               <Icon name="search" size={16} />
               <input className="dsx-input" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} placeholder="搜运营知识、ASIN 笔记、广告策略…" />
             </span>
-            <Segmented<string> value={mode} onChange={(v) => setMode(v as "search" | "query")} options={[
+            {!personal && <Segmented<string> value={mode} onChange={(v) => setMode(v as "search" | "query")} options={[
               { value: "search", label: "关键词检索" }, { value: "query", label: "语义问答" },
-            ]} />
+            ]} />}
             <Button kind="primary" onClick={doSearch} disabled={loading}>{loading ? "搜索中…" : "搜索"}</Button>
           </section>
           <div className="brx-hits">
             {results.map((r, i) => <ResultCard key={`${r.slug}-${i}`} item={r} onOpen={openSlug} />)}
             {!results.length && rawResult && <Card><pre className="brx-preview">{rawResult}</pre></Card>}
             {!results.length && !rawResult && (
-              <Card><EmptyState icon="brain" title="想查什么？" desc="关键词检索按字面匹配知识卡；语义问答会理解你的问题，再从知识卡里找答案和出处。" /></Card>
+              <Card><EmptyState icon="brain" title="想查什么？" desc={personal ? "输入文件名或正文中的关键词。可在「上传」中添加资料。" : "关键词检索按字面匹配知识卡；语义问答会理解你的问题，再从知识卡里找答案和出处。"} /></Card>
             )}
           </div>
         </div>
@@ -539,7 +545,7 @@ export default function Brain() {
                                   <span className="brx-file-name">{f.name}</span>
                                   {f.summary && <span className="brx-file-sum">{f.summary}</span>}
                                 </button>
-                                {!f.path.startsWith("company.") && <button className="ac-icon brx-file-del" title="删除" aria-label={`删除 ${f.name}`} onClick={async () => { if (!await confirm({ title: "删除文件", message: `确定删除 ${f.path}？\n此操作不可恢复。`, confirmText: "删除", danger: true })) return; try { await brainFileDelete(f.path); await loadFiles(); setFlash("已删除"); if (selectedFile?.path === f.path) { setContent(""); setSelectedPath(""); } } catch (e: any) { setErr(errText(e, "删除失败")); } }}>
+                                {(personal || !f.path.startsWith("company.")) && <button className="ac-icon brx-file-del" title="删除" aria-label={`删除 ${f.name}`} onClick={async () => { if (!await confirm({ title: "删除文件", message: `确定删除 ${f.path}？\n此操作不可恢复。`, confirmText: "删除", danger: true })) return; try { await brainFileDelete(f.path); await loadFiles(); setFlash("已删除"); if (selectedFile?.path === f.path) { setContent(""); setSelectedPath(""); } } catch (e: any) { setErr(errText(e, "删除失败")); } }}>
                                   <Icon name="close" size={13} />
                                 </button>}
                               </div>
@@ -559,7 +565,7 @@ export default function Brain() {
               <div className="brx-editor-hd">
                 <span className="brx-editor-path">{selectedFile?.path ?? (selectedPath || "没有选中知识卡")}</span>
                 <Button onClick={() => save(false)} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
-                <Button kind="primary" onClick={() => save(true)} disabled={saving}>{saving ? "导入中…" : "保存并导入"}</Button>
+                {!personal && <Button kind="primary" onClick={() => save(true)} disabled={saving}>{saving ? "导入中…" : "保存并导入"}</Button>}
               </div>
               <textarea className="brx-md" value={content} onChange={(e) => setContent(e.target.value)} placeholder="# 在左边选一张知识卡，或者直接写 Markdown" />
             </>}

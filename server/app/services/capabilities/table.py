@@ -320,6 +320,8 @@ GET /api/connections | connections.list | R0 | 连接状态 | 各外部服务通
 GET /api/connections/source-health | connections.source_health | R0 | 数据源接口健康 | Sorftime 接口有没有变：契约比对、金丝雀、使用中发现的解析为空
 POST /api/connections/source-health/check | connections.source_health_check | R1 | 检查数据源接口 | 立刻比一次接口清单（不花点）；canary=true 再真调一遍（约 30 点） | L
 POST /api/connections/{cid}/check | connections.check | R1 | 检查连接 | 真测一个连接；cid: ai/lingxing/amazon/market/mail/feishu | L
+GET /api/mail/connection | mail.connection | X | 我的邮箱 | 个人收件箱读取绑定状态
+PUT /api/mail/connection | mail.save_connection | X | 保存我的邮箱 | 仅本人在页面设置授权码
 POST /api/mail/detect | mail.detect | R0 | 识别邮箱服务器 | 按地址推收发服务器
 POST /api/mail/sync | mail.sync | R1 | 收取买家来信 | 立即收一次邮件 | L
 GET /api/mail/stats | mail.stats | R0 | 来信统计 | 来信数量、分类、待回

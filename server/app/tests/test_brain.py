@@ -46,12 +46,12 @@ def client(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(bc_mod, "ivyea_chat_available", lambda: False)
 
     from app.core import security as sec_mod
-    main_mod.app.dependency_overrides[sec_mod.require_user] = lambda: "tester"
+    monkeypatch.setitem(main_mod.app.dependency_overrides, sec_mod.require_user, lambda: "tester")
     # 聊天消息那几个接口用的是 require_user_info（返回 principal 字典）而不是
     # require_user —— 只 override 后者覆盖不到，请求会 401。
-    main_mod.app.dependency_overrides[sec_mod.require_user_info] = lambda: {
+    monkeypatch.setitem(main_mod.app.dependency_overrides, sec_mod.require_user_info, lambda: {
         "id": "admin", "role": "admin", "email": "tester", "permissions": [],
-    }
+    })
 
     with TestClient(main_mod.app) as c:
         yield c, brain, bf_mod, bc_mod

@@ -6,6 +6,7 @@ Only local installation settings may fall back to environment variables.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any, Dict
 
@@ -397,8 +398,16 @@ def get(key: str, default: Any = None) -> Any:
     return _DEFAULTS.get(key, default)
 
 
+_save_lock = threading.RLock()
+
+
 def save(updates: Dict[str, Any]) -> Dict[str, Any]:
-    """Merge updates and atomically persist; returns full settings."""
+    """Serialize the read/merge/replace cycle across independent configuration forms."""
+    with _save_lock:
+        return _save(updates)
+
+
+def _save(updates: Dict[str, Any]) -> Dict[str, Any]:
     current = load()
     for k, v in updates.items():
         if k in _DEFAULTS:

@@ -29,13 +29,14 @@ import smtplib
 import sqlite3
 import ssl
 import time
+from threading import Lock
 from contextlib import contextmanager
 from email.header import decode_header, make_header
 from email.message import EmailMessage
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from app.core import hub_settings as _hs
-from app.core.config import settings
+from app.core import security
 from app.services import mail_providers
 
 logger = logging.getLogger("seller_os.services.mail")
@@ -101,12 +102,12 @@ OPEN_STATUSES = ("new", "classified", "drafted")
 
 
 def _db_path():
-    return settings.data_dir / "mail.sqlite3"
+    return security.business_data_dir() / "mail.sqlite3"
 
 
 @contextmanager
 def _conn() -> Iterator[sqlite3.Connection]:
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    _db_path().parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(str(_db_path()), timeout=10)
     c.row_factory = sqlite3.Row
     try:
@@ -284,6 +285,63 @@ def _cfg() -> Dict[str, Any]:
     cfg = _hs.load()
     cfg["mail_password"] = str(_hs.get("mail_password") or "")
     return cfg
+
+
+_mail_operations = {}
+
+
+@contextmanager
+def _mail_operation():
+    uid = security.workspace_id()
+    if uid is None:
+        yield
+        return
+    lock = _mail_operations.setdefault(uid, Lock())
+    if not lock.acquire(blocking=False):
+        raise MailError("该邮箱正在操作，请稍后重试")
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _has_history(c: sqlite3.Connection) -> bool:
+    return bool(_state_get(c, "last_sync") or c.execute("SELECT 1 FROM mail_messages LIMIT 1").fetchone())
+
+
+def personal_connection() -> dict:
+    cfg = _cfg()
+    with _conn() as c:
+        return {"address": cfg.get("mail_address") or "", "configured": is_configured(cfg),
+                "address_locked": _has_history(c)}
+
+
+def manual_sync() -> dict:
+    with _mail_operation():
+        return sync_once()
+
+
+def save_personal_connection(address: str, password: str) -> dict:
+    from app.core.users import valid_email
+
+    if security.workspace_id() is None:
+        raise MailError("仅限个人邮箱")
+    address = address.strip().lower()
+    if not valid_email(address) or not password.strip() or any(c in address + password for c in "\r\n\0"):
+        raise MailError("请填写完整邮箱地址和授权码")
+    # 不接受任意服务器、端口或自定义 DNS 解析。个人连接只使用内置的服务商映射。
+    provider = mail_providers.detect(address, mx=[])
+    if not provider.get("imap_host") or not provider.get("smtp_host"):
+        raise MailError("个人邮箱暂不支持此域名，请使用已支持的邮箱，例如 QQ、163 或 Gmail")
+    with _mail_operation(), _conn() as c:
+        old = _cfg().get("mail_address")
+        if old != address and _has_history(c):
+            raise MailError("当前账号已绑定邮箱，只能更新原邮箱的授权码")
+        _hs.save({"mail_address": address, "mail_password": password.strip(),
+                  "mail_imap_host": provider["imap_host"], "mail_imap_port": provider["imap_port"],
+                  "mail_smtp_host": provider["smtp_host"], "mail_smtp_port": provider["smtp_port"],
+                  "mail_enabled": False, "mail_auto_draft": False})
+        return personal_connection()
 
 
 def is_configured(cfg: Optional[Dict[str, Any]] = None) -> bool:
@@ -550,8 +608,12 @@ def update_message(mid: str, **fields: Any) -> Optional[Dict[str, Any]]:
 
 def _knowledge_snippets(query: str, limit: int = 2) -> str:
     try:
-        from app.services import ivyea_agent_service as agent
-        rows = (agent.knowledge_search(query[:300], limit=limit) or {}).get("results") or []
+        if security.workspace_id() is not None:
+            from app.services import brain_files
+            rows = brain_files.search(query[:300], limit=limit)["items"]
+        else:
+            from app.services import ivyea_agent_service as agent
+            rows = (agent.knowledge_search(query[:300], limit=limit) or {}).get("results") or []
     except Exception:  # noqa: BLE001 —— 知识库不在不影响起草
         return ""
     parts = []
@@ -660,12 +722,15 @@ _last_error = {"text": "", "at": 0.0}
 
 
 def last_error() -> Dict[str, Any]:
+    if security.workspace_id() is not None:
+        # 个人连接仅手动同步，错误直接返回请求人。后台轮询的结果属于本地部署。
+        return {"text": "", "at": 0.0}
     return dict(_last_error)
 
 
 async def run_once() -> Dict[str, Any]:
     cfg = _cfg()
-    if not (is_configured(cfg) and cfg.get("mail_enabled")):
+    if security.workspace_id() is not None or not (is_configured(cfg) and cfg.get("mail_enabled")):
         return {"ok": False, "skipped": "disabled"}
     try:
         res = await asyncio.to_thread(sync_once, cfg)

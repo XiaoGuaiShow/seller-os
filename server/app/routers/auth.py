@@ -82,6 +82,7 @@ class LoginBody(BaseModel):
 
 class LoginOk(BaseModel):
     account_id: str
+    personal_workspace: bool = False
     username: str
     role: str
     permissions: List[str] = []
@@ -151,6 +152,7 @@ def logout(response: Response) -> dict:
 def me(cu: dict = Depends(require_user_info)) -> LoginOk:
     return LoginOk(
         account_id=str(cu["id"]),
+        personal_workspace=cu.get("personal_workspace", False),
         username=cu.get("display_email", cu["email"]),
         role=cu.get("role", "user"),
         permissions=cu.get("permissions", []) or [],

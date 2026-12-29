@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.routers._sse import encode as sse_encode
@@ -26,7 +26,20 @@ from app.services.brain_front import (
 from app.services import brain_front as _svc
 from app.services import company_knowledge as company
 
-router = APIRouter(dependencies=[Depends(require_user)])
+def _check_workspace(request: Request) -> None:
+    from app.core.security import workspace_id
+
+    # 根据已匹配的处理函数检查。新增企业同步、治理等入口默认不对个人开放。
+    if workspace_id() is not None and request.scope["endpoint"] not in {
+        overview, stats, search, get_page, get_page_post, list_files, read_file,
+        write_file, delete_file, upload_knowledge, uploads, ingest_text, chat_status,
+        chat_sessions, chat_session_create, chat_session_get, chat_session_update,
+        chat_message_send, chat_message_stream, chat_message_delete,
+    }:
+        raise HTTPException(403, "该功能需要共享知识库权限")
+
+
+router = APIRouter(dependencies=[Depends(require_user), Depends(_check_workspace)])
 
 
 @router.get("/company")

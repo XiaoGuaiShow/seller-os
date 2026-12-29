@@ -43,6 +43,7 @@ VALID_SOURCES = {"chat", "cli", "system"}
 # serialize the read-modify-write of session.updated_at + last_preview when a
 # message lands. SQLite WAL covers the rest.
 _write_lock = Lock()
+_schema_lock = Lock()
 
 
 class AgentSessionError(RuntimeError):
@@ -59,8 +60,24 @@ def _ulid() -> str:
 
 
 def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, isolation_level=None, timeout=10.0)
+    from app.core.security import workspace_id
+    if workspace_id() is not None:
+        # 个人目录没有全局启动阶段，首次读取也必须能从空库开始。
+        with _schema_lock:
+            conn = _open_db()
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='agent_summaries'").fetchone():
+                conn.close()
+                init_db()
+                return _open_db()
+            return conn
+    return _open_db()
+
+
+def _open_db() -> sqlite3.Connection:
+    from app.core.security import business_path
+    path = business_path(DB_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, isolation_level=None, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -75,7 +92,7 @@ _MIGRATIONS: tuple = ()
 
 
 def init_db() -> None:
-    with _connect() as conn:
+    with _open_db() as conn:
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS agents (

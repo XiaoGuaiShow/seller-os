@@ -185,9 +185,14 @@ class TradeLogin(unittest.TestCase):
         async def check():
             self.assertFalse(await ws._authed(socket))
             users.set_permissions(uid, "", ["agents"])
+            self.assertFalse(await ws._authed(socket))  # 旧授权不能打开共享主机
+            local = users.create_user("local@example.test", secrets.token_urlsafe(18))["id"]
+            users.set_status(local, "active")
+            users.set_permissions(local, "", ["agents"])
+            socket.cookies = {settings.session_cookie_name: security.issue_session(local, "user")}
             self.assertTrue(await ws._authed(socket))
             self.assertEqual(await ws._receive(socket), "ready")
-            users.set_permissions(uid, "", [])
+            users.set_permissions(local, "", [])
             socket.state.auth_deadline = 0
             with self.assertRaises(WebSocketDisconnect):
                 await ws._receive(socket)

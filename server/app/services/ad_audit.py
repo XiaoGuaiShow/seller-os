@@ -31,6 +31,7 @@ Design
 from __future__ import annotations
 
 from app.core.audit_paths import audit_root
+from app.core.security import BusinessJobKey, business_job_key, business_path
 
 import asyncio
 import csv
@@ -92,7 +93,7 @@ _XLSX_GOAL_MAP = {
     "clearance": "clearance",
 }
 
-_live_jobs: Dict[str, "AdJob"] = {}
+_live_jobs: Dict[BusinessJobKey, "AdJob"] = {}
 
 
 def _now_iso() -> str:
@@ -100,7 +101,9 @@ def _now_iso() -> str:
 
 
 def _job_dir(job_id: str) -> Path:
-    return AD_AUDIT_ROOT / job_id
+    if job_id in {"", ".", ".."} or "/" in job_id or "\\" in job_id:
+        raise ValueError("无效的审计任务编号")
+    return business_path(AD_AUDIT_ROOT) / job_id
 
 
 # --------------------------------------------------------------------------- #
@@ -173,10 +176,10 @@ def runner_status() -> List[Dict[str, Any]]:
 def cancel_job(job_id: str) -> bool:
     """请求停止一个还在跑的任务。运行循环最多 2 秒内看到，停掉子进程、状态记为 cancelled。
     任务不在跑（已结束 / 不存在 / 是重启前留下的）返回 False。"""
-    job = _live_jobs.get(job_id)
+    job = _live_jobs.get(business_job_key(job_id))
     if job is None or job.status not in ("queued", "running"):
         return False
-    _cancel_requested.add(job_id)
+    _cancel_requested.add(business_job_key(job_id))
     job.progress = "正在停止…"
     _write_meta(job)
     return True
@@ -935,7 +938,7 @@ async def _run_agent(job: AdJob) -> None:
         plan = audit_runner.Plan(prompt=prompt, skill=skill, write=True, cwd=str(run_dir or jd),
                                  max_steps=80, timeout=HARD_TIMEOUT_SEC)
         out = await audit_runner.run(who, plan, live_log=stdout_log,
-                                     should_cancel=lambda: job.job_id in _cancel_requested, on_status=on_status)
+                                     should_cancel=lambda: business_job_key(job.job_id) in _cancel_requested, on_status=on_status)
         _save_report(job, jd, out)
         if run_dir:
             await asyncio.to_thread(_accept_plan, out.text, job, jd, run_dir)
@@ -958,7 +961,7 @@ async def _run_agent(job: AdJob) -> None:
             shutil.rmtree(run_dir, ignore_errors=True)
         if job.status == "failed":
             job.progress = "生成失败"
-        _cancel_requested.discard(job.job_id)
+        _cancel_requested.discard(business_job_key(job.job_id))
     job.finished_at = _now_iso()
     _write_meta(job)
 
@@ -1055,7 +1058,7 @@ async def start_job(
         }
 
     job.status = "queued"
-    _live_jobs[job_id] = job
+    _live_jobs[business_job_key(job_id)] = job
     _write_meta(job)
 
     async def _runner_task() -> None:
@@ -1071,7 +1074,7 @@ async def start_job(
                 except Exception:
                     logger.debug("job.status = failed 失败（旁路，已忽略）", exc_info=True)
             finally:
-                _live_jobs.pop(job.job_id, None)
+                _live_jobs.pop(business_job_key(job.job_id), None)
 
     asyncio.create_task(_runner_task())
     return job
@@ -1153,9 +1156,9 @@ def get_job(job_id: str) -> Optional[Dict[str, Any]]:
 
 def list_jobs(limit: int = 20) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    if not AD_AUDIT_ROOT.is_dir():
+    if not business_path(AD_AUDIT_ROOT).is_dir():
         return rows
-    for entry in sorted(AD_AUDIT_ROOT.iterdir(), key=lambda p: p.name, reverse=True):
+    for entry in sorted(business_path(AD_AUDIT_ROOT).iterdir(), key=lambda p: p.name, reverse=True):
         if not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
@@ -1237,11 +1240,11 @@ def is_busy() -> bool:
 
 
 def sweep_expired() -> int:
-    if not AD_AUDIT_ROOT.is_dir():
+    if not business_path(AD_AUDIT_ROOT).is_dir():
         return 0
     cutoff = time.time() - RETENTION_SEC
     removed = 0
-    for entry in AD_AUDIT_ROOT.iterdir():
+    for entry in business_path(AD_AUDIT_ROOT).iterdir():
         try:
             if entry.is_dir() and entry.stat().st_mtime < cutoff:
                 shutil.rmtree(entry, ignore_errors=True)
@@ -1253,10 +1256,10 @@ def sweep_expired() -> int:
 
 def sweep_stale_running() -> int:
     """Flip running/queued jobs left on disk at startup to failed."""
-    if not AD_AUDIT_ROOT.is_dir():
+    if not business_path(AD_AUDIT_ROOT).is_dir():
         return 0
     rewritten = 0
-    for entry in AD_AUDIT_ROOT.iterdir():
+    for entry in business_path(AD_AUDIT_ROOT).iterdir():
         if not entry.is_dir():
             continue
         meta = _read_meta(entry.name)
@@ -1279,10 +1282,10 @@ def sweep_stale_running() -> int:
 
 
 def clear_failed() -> int:
-    if not AD_AUDIT_ROOT.is_dir():
+    if not business_path(AD_AUDIT_ROOT).is_dir():
         return 0
     removed = 0
-    for entry in AD_AUDIT_ROOT.iterdir():
+    for entry in business_path(AD_AUDIT_ROOT).iterdir():
         if not entry.is_dir():
             continue
         meta = _read_meta(entry.name)

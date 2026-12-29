@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 from app.core.config import settings
+from app.core import security
 from app.services import brain_files as bf
 
 logger = logging.getLogger("seller_os.services.brain_chat_service")
@@ -388,13 +389,20 @@ def _safe_category(category: str | None) -> str:
     return c if c in ALLOWED_CATEGORIES else "inbox"
 
 
-def _unique_path(path: Path) -> Path:
+def _save_markdown(path: Path, markdown: str) -> Path:
+    if security.workspace_id() is not None and len(markdown.encode("utf-8")) > bf.MAX_FILE_BYTES:
+        raise BrainChatError("转换后正文超过 512 KB，请分为较小的文件上传")
     candidate = path
     i = 2
-    while candidate.exists():
-        candidate = path.with_name(f"{path.stem}-{i}{path.suffix}")
-        i += 1
-    return candidate
+    while True:
+        try:
+            # 同一账号同时上传同名文件时也不能覆盖前一份。
+            with candidate.open("x", encoding="utf-8") as stream:
+                stream.write(markdown)
+            return candidate
+        except FileExistsError:
+            candidate = path.with_name(f"{path.stem}-{i}{path.suffix}")
+            i += 1
 
 
 def _frontmatter(title: str, source: str, category: str, ext: str) -> str:
@@ -538,13 +546,16 @@ def upload_knowledge(filename: str, data: bytes, category: str | None = None, ti
         parent = bf.BRAIN_ROOT / "inbox"
     else:
         parent = bf.BRAIN_ROOT / cat / "uploads"
+    if not parent.resolve().is_relative_to(bf.BRAIN_ROOT):
+        raise BrainChatError("上传目录无效")
     parent.mkdir(parents=True, exist_ok=True)
-    target = _unique_path(parent / f"{date_prefix}-{_slugify(clean_title)}.md")
-    target.write_text(markdown, encoding="utf-8")
+    target = _save_markdown(parent / f"{date_prefix}-{_slugify(clean_title)}.md", markdown)
     rel = str(target.relative_to(bf.BRAIN_ROOT))
     import_status = "skipped"
     import_raw = ""
-    if import_after_save:
+    if security.workspace_id() is not None:
+        import_status = "local"
+    elif import_after_save:
         import_status, import_raw = reindex_after_save()
         if import_status.startswith("failed"):
             warnings.append("文件已保存，但自动导入失败；可稍后手动重新导入。")
@@ -608,7 +619,8 @@ def ingest_pasted_text(text: str, import_after_save: bool = True) -> dict[str, A
         raise BrainChatError("粘贴内容不能为空")
     if len(clean) > MAX_INGEST_TEXT_CHARS:
         raise BrainChatError(f"粘贴内容过长，最多 {MAX_INGEST_TEXT_CHARS} 字符")
-    analysis = analyze_pasted_text(clean)
+    analysis = (_fallback_ingest_analysis(clean) if security.workspace_id() is not None
+                else analyze_pasted_text(clean))
     directory = _safe_ingest_dir(str(analysis.get("directory") or "inbox"))
     analysis["directory"] = directory
     parent = (bf.BRAIN_ROOT / directory).resolve()
@@ -618,14 +630,16 @@ def ingest_pasted_text(text: str, import_after_save: bool = True) -> dict[str, A
         raise BrainChatError("自动目录不安全，已拒绝保存") from e
     parent.mkdir(parents=True, exist_ok=True)
     date_prefix = datetime.now().strftime("%Y-%m-%d")
-    target = _unique_path(parent / f"{date_prefix}-{_slugify(str(analysis.get('title') or '粘贴知识'))}.md")
     markdown = _pasted_markdown(clean, analysis)
-    target.write_text(markdown, encoding="utf-8")
+    filename = f"{date_prefix}-{_slugify(str(analysis.get('title') or '粘贴知识'))}.md"
+    target = _save_markdown(parent / filename, markdown)
     rel = str(target.relative_to(bf.BRAIN_ROOT))
     warnings = list(analysis.get("warnings") or [])
     import_status = "skipped"
     import_raw = ""
-    if import_after_save:
+    if security.workspace_id() is not None:
+        import_status = "local"
+    elif import_after_save:
         import_status, import_raw = reindex_after_save()
         if import_status.startswith("failed"):
             warnings.append("内容已保存，但自动导入失败；可稍后手动重新导入。")
@@ -724,6 +738,8 @@ def ia_search(query: str, mode: str = "search", limit: int = 12) -> dict[str, An
     对话引用还是走外部二进制。
     """
     from app.services import ivyea_agent_service as _ia
+    if security.workspace_id() is not None:
+        return bf.search(query, mode, limit)
     res = _ia.knowledge_search(query, limit=limit)
     items: list[dict[str, Any]] = []
     for r in (res.get("results") or []):
@@ -748,6 +764,9 @@ def chat_model_status() -> dict[str, Any]:
     「内置知识库」还是「回退」；``label`` 是给人看的名字。``provider`` / ``hermes_bin`` 是老字段，留着
     不断老前端。只认能力，不认是哪一家。"""
     from app.services.agent_backends import catalog, registry
+    if security.workspace_id() is not None:
+        return {"configured": True, "home": False, "label": "个人文件检索",
+                "provider": "workspace", "base_url": "", "model": "", "mode": "workspace"}
     home = registry.knowledge_home()
     if home is not None and home.knowledge_online():
         return {"configured": True, "home": True, "label": f"{home.label} 内置知识库",
@@ -854,7 +873,7 @@ def _search_citations(user_message: str, category: str | None = None) -> list[di
     补词** —— GBrain 只做关键词匹配，对完整口语句不敏感。换成 agent 的语义 + 词法
     双路召回之后，一次查询就够，那套脚手架连同 GBrain 一起摘掉了。
     """
-    if not ivyea_chat_available():
+    if security.workspace_id() is None and not ivyea_chat_available():
         return []
     scope = (category or "").strip().lower()
     try:

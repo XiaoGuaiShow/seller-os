@@ -10,6 +10,7 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+from app.core import security
 from app.core.errors import ServiceError
 
 from .common import (
@@ -18,6 +19,7 @@ from .common import (
     _cached_white_product_source,
     _db,
     _parse_copy_result,
+    project_image_path as project_image_path,
     project_row,
     update_project,
 )
@@ -164,10 +166,11 @@ def get_reference_images(project_id: str):
 
 def delete_uploaded_image(project_id: str, filename: str):
     """Delete an uploaded reference image."""
-    path = IMAGES_DIR / project_id / filename
-    if path.exists():
-        path.unlink()
     row = project_row(project_id, "scrape_data")
+    if not row:
+        raise ServiceError(404)
+    path = project_image_path(project_id, filename)
+    path.unlink()
     if row:
         data = json.loads(row["scrape_data"]) if row["scrape_data"] else {}
         uploaded = [p for p in data.get("uploaded_images", []) if not p.endswith(f"/{filename}")]
@@ -198,9 +201,11 @@ def upload_product_image(project_id: str, filename: str, content: bytes) -> dict
     if not project_row(project_id, "id"):
         raise ServiceError(404)
 
-    proj_dir = IMAGES_DIR / project_id
+    proj_dir = security.business_path(IMAGES_DIR) / project_id
     proj_dir.mkdir(parents=True, exist_ok=True)
     ext = Path(filename or "img.jpg").suffix or ".jpg"
+    if ext.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"}:
+        raise ServiceError(400, "请选择常用图片格式")
     fname = f"{int(time.time())}_{uuid.uuid4().hex[:6]}{ext}"
     dest = proj_dir / fname
     dest.write_bytes(content)
@@ -241,13 +246,3 @@ def set_image_role(project_id: str, filename: str, role: str) -> dict:
         raise ServiceError(404, str(exc)) from exc
     update_project(project_id, scrape_data=json.dumps(data, ensure_ascii=False))
     return get_reference_images(project_id)
-
-
-def project_image_path(project_id: str, filename: str) -> Path:
-    """项目图片在盘上的位置（只认安全字符，杜绝路径穿越）。"""
-    safe_project = "".join(ch for ch in project_id if ch.isalnum() or ch in "-_")
-    safe_name = Path(filename).name
-    path = IMAGES_DIR / safe_project / safe_name
-    if not path.exists():
-        raise ServiceError(404)
-    return path

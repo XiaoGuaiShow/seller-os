@@ -13,7 +13,8 @@ from __future__ import annotations
 import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, Optional, Union
 
 import bcrypt
 from fastapi import Cookie, Depends, HTTPException, status
@@ -107,14 +108,16 @@ def _read_principal(session: str) -> Dict[str, Any]:
     if u.get("status") != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号未激活或已停用")
     permissions = list(u.get("permissions") or [])
-    if "tradeos" in data and "bi" not in permissions:
-        permissions.append("bi")
+    if "tradeos" in data:
+        # 仅授予已经按账号隔离的业务模块。主机、共享智能体和系统配置不随业务授权。
+        permissions = ["bi", "listing", "image-translate", "brain", "mail"]
     return {
         "id": u["id"],
         "role": u.get("role", "user"),
         # Keep the legacy business owner key separate from the display address.
         "email": identity,
         "display_email": u["email"],
+        "personal_workspace": "tradeos" in data,
         "permissions": permissions,
         "position": u.get("position", ""),
     }
@@ -179,6 +182,8 @@ def user_data_dir():
     cu = current_user.get()
     if cu and cu.get("role") != "admin" and cu.get("id") not in (None, ADMIN_ID):
         d = settings.data_dir / "users" / str(cu["id"])
+        if d.is_symlink() or d.parent.is_symlink():
+            raise HTTPException(403, "账号目录无效")
         d.mkdir(parents=True, exist_ok=True)
         return d
     return settings.data_dir
@@ -203,6 +208,27 @@ def business_data_dir():
     if workspace_id() is None:
         return config.data_dir
     return user_data_dir()
+
+
+def business_path(original: Path, *, directory: bool = False) -> Path:
+    """只接受代码定义的一级文件名。旧安装保留原路径，统一账号使用自己的同名存储。"""
+    path = original
+    if workspace_id() is not None:
+        path = business_data_dir() / original.name
+        if not original.name or path.is_symlink():
+            raise HTTPException(403, "业务文件路径无效")
+    if directory:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+BusinessJobKey = Union[str, tuple[int, str]]
+
+
+def business_job_key(job_id: str) -> BusinessJobKey:
+    """同一任务号在两个账号下可以同时出现。"""
+    uid = workspace_id()
+    return job_id if uid is None else (uid, job_id)
 
 
 def _session_cookie(

@@ -22,6 +22,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel
 
+from app.core import security
 from app.core.config import settings
 from app.core.errors import ServiceError
 
@@ -106,7 +107,7 @@ Return a JSON object with these fields:
 
 
 def _copy_job_db():
-    conn = sqlite3.connect(str(COPY_JOB_DB))
+    conn = sqlite3.connect(str(security.business_path(COPY_JOB_DB)))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("""CREATE TABLE IF NOT EXISTS copy_jobs (
@@ -178,6 +179,11 @@ async def _analyze_images_vision(image_paths: list[str], product_type: str) -> d
                 uri = await _img_datauri_from_url(str(ip))
                 if uri:
                     images_b64.append(uri)
+                continue
+            if security.workspace_id() is not None and not any(
+                Path(ip).resolve().is_relative_to(security.business_data_dir() / name)
+                for name in ("listing_copy_images", "listing_images")
+            ):
                 continue
             with open(ip, "rb") as f:
                 data = base64.b64encode(f.read()).decode()
@@ -592,7 +598,9 @@ def get_copy_job(job_id: str):
 
 
 def delete_copy_job(job_id: str):
-    img_dir = COPY_IMAGES_DIR / job_id
+    if not job_id or any(not (c.isalnum() or c in "-_") for c in job_id):
+        raise ServiceError(404, "job not found")
+    img_dir = security.business_path(COPY_IMAGES_DIR, directory=True) / job_id
     if img_dir.exists():
         import shutil
         shutil.rmtree(img_dir, ignore_errors=True)
@@ -613,7 +621,9 @@ def upload_copy_job_images(job_id: str, files: list[tuple[str, bytes]]) -> dict:
     if row["status"] not in ("pending", "uploaded"):
         raise ServiceError(400, "job already started")
 
-    img_dir = COPY_IMAGES_DIR / job_id
+    if not job_id or any(not (c.isalnum() or c in "-_") for c in job_id):
+        raise ServiceError(404, "job not found")
+    img_dir = security.business_path(COPY_IMAGES_DIR, directory=True) / job_id
     img_dir.mkdir(exist_ok=True)
     saved_paths = json.loads(row["image_paths"] or "[]")
 

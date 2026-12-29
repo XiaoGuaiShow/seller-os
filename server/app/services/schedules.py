@@ -565,6 +565,9 @@ def run_task_now(task: dict[str, Any], trigger: str = "manual") -> dict[str, Any
 
     who = _task_principal(task)
     denied = _check_linked_owner(task, who)
+    if not denied and (task.get("principal") or "").startswith("tradeos:"):
+        # 历史计划不会经过网页模块授权，不能带着个人身份调用共享工具和记忆。
+        denied = "个人工作区暂不支持共享自动化，已跳过本次任务"
     if denied:
         run_id = _start_run(task["id"], trigger)
         _finish_run(run_id, task["id"], status="stopped", error=denied)

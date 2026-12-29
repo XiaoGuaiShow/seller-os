@@ -115,6 +115,8 @@ def test_task_checks_owner_fresh_without_a_browser_session(setup, monkeypatch):
     assert not schedules._check_linked_owner(task, owner)
     engine = Mock(side_effect=AssertionError("no business execution"))
     monkeypatch.setattr(automation_steps, "engine_for", engine)
+    run = schedules.run_task_now(task, "scheduled")
+    assert run["status"] == "stopped" and "共享自动化" in run["error"]
     data["active"] = False
     run = schedules.run_task_now(task, "scheduled")
     assert run["status"] == "stopped" and "跳过" in run["error"]

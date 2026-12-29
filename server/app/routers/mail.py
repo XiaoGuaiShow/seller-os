@@ -10,11 +10,44 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.core.security import require_admin, require_user
+from app.core import security
+from app.core.security import require_admin, require_user, require_user_info
 from app.services import mail_providers
 from app.services import mail_service as mail
 
 router = APIRouter()
+
+
+class PersonalConnection(BaseModel):
+    model_config = {"extra": "forbid"}
+    address: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=512, repr=False)
+
+
+async def _mail_owner(user: dict = Depends(require_user_info)) -> dict:
+    if security.current_user.get() == user and (
+        user["role"] == "admin" or (security.workspace_id() is not None and user.get("personal_workspace"))
+    ):
+        return user
+    raise HTTPException(403, "仅邮箱所有者可以操作")
+
+
+def _personal(user: dict = Depends(_mail_owner)) -> None:
+    if user["role"] == "admin":
+        raise HTTPException(403, "请使用系统配置中的邮箱设置")
+
+
+@router.get("/connection", dependencies=[Depends(_personal)])
+def connection() -> dict:
+    return mail.personal_connection()
+
+
+@router.put("/connection", dependencies=[Depends(_personal)])
+def save_connection(body: PersonalConnection) -> dict:
+    try:
+        return mail.save_personal_connection(body.address, body.password)
+    except mail.MailError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 class DetectBody(BaseModel):
@@ -37,11 +70,11 @@ async def detect(body: DetectBody, _u: str = Depends(require_admin)) -> Dict[str
 
 
 @router.post("/sync")
-async def sync_now(_u: str = Depends(require_admin)) -> Dict[str, Any]:
+async def sync_now(_u: dict = Depends(_mail_owner)) -> Dict[str, Any]:
     if not mail.is_configured():
         raise HTTPException(status_code=400, detail="还没配邮箱")
     try:
-        res = await asyncio.to_thread(mail.sync_once)
+        res = await asyncio.to_thread(mail.manual_sync)
     except mail.MailError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     await mail.classify_pending()
