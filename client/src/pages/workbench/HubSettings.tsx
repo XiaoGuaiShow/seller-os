@@ -3,12 +3,11 @@ import AppDialog from "../../components/AppDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import Icon from "../../components/Icon";
 import { MetaItem, PageHeader, Switch } from "../../components/ds";
-import { Suspense, useCallback, useEffect, useState } from "react";
-import { lazyRetry } from "../../lib/lazyRetry";
+import { type MouseEvent, useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import SheetSelect from "../../components/SheetSelect";
 import {
-  getSettings, patchSettings, getHealth, changePassword,
+  getSettings, patchSettings, getHealth,
   autodetectSettings, selfCheckSettings,
   type HubSettings, type HealthResp, type SelfCheckResp,
 } from "../../api/settings";
@@ -32,7 +31,6 @@ import SearchSection from "./settings/SearchSection";
 import ConnectionCenter from "./settings/ConnectionCenter";
 import AgentsSection from "./settings/AgentsSection";
 import { getGlobalAgent, type GlobalAgentOverview } from "../../api/globalAgent";
-const UsersPanel = lazyRetry(() => import("./Users"));
 
 function AutodetectPanel({ onApply }: {
   onApply: (suggestions: Partial<Record<keyof HubSettings, string>>) => void;
@@ -321,64 +319,6 @@ function HealthPanel() {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// ── Change password ───────────────────────────────────────────────────────────
-
-function ChangePassword() {
-  const [old, setOld] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [status, setStatus] = useState<SaveStatus>("idle");
-  const [msg, setMsg] = useState("");
-
-  const save = async () => {
-    if (next !== confirm) { setMsg("两次输入的新密码不一致"); return; }
-    if (next.length < 8) { setMsg("新密码至少 8 位"); return; }
-    setMsg(""); setStatus("saving");
-    try {
-      await changePassword(old, next);
-      setStatus("ok"); setMsg("密码已更新");
-      setOld(""); setNext(""); setConfirm("");
-      setTimeout(() => { setStatus("idle"); setMsg(""); }, 3000);
-    } catch (e: any) {
-      setStatus("error"); setMsg(errText(e, "修改失败"));
-      setTimeout(() => setStatus("idle"), 3000);
-    }
-  };
-
-  return (
-    <div className="hs-section">
-      <div className="hs-section-hd">
-        <div>
-          <div className="hs-section-title">账号安全</div>
-          <div className="hs-section-desc">
-            修改登录密码（至少 8 位）。忘记密码时删掉 <code>data/hub_settings.json</code> 里的 <code>password_hash</code> 字段后重启服务。
-          </div>
-        </div>
-      </div>
-      <div className="hs-fields">
-        <div className="hs-row3">
-          <Field label="当前密码">
-            <SecretInput value={old} onChange={setOld} placeholder="当前密码" />
-          </Field>
-          <Field label="新密码">
-            <SecretInput value={next} onChange={setNext} placeholder="至少 8 位" />
-          </Field>
-          <Field label="确认新密码">
-            <SecretInput value={confirm} onChange={setConfirm} placeholder="再次输入" />
-          </Field>
-        </div>
-        {msg && <div className={"hs-pw-msg" + (status === "ok" ? " ok" : " err")}>{msg}</div>}
-      </div>
-      <div className="hs-section-ft">
-        <button type="button" className={"hs-save-btn" + (status !== "idle" ? " hs-save-" + status : "")}
-          onClick={save} disabled={status === "saving"}>
-          {status === "saving" ? "保存中…" : status === "ok" ? "✓ 已更新" : status === "error" ? "× 失败" : "修改密码"}
-        </button>
-      </div>
     </div>
   );
 }
@@ -732,7 +672,10 @@ function useHelpVisible(): [boolean, (v: boolean) => void] {
  * @param focusSection 深链要落到的分区 id（对话框传进来）。折叠项的 id 就是它，
  *   命中后先展开再滚动。路由 hash 同样可用，`conn:<id>` 直接展开对应的连接卡。
  */
-export default function HubSettings({ focusSection = "" }: { focusSection?: string } = {}) {
+export default function HubSettings({ focusSection = "", onNavigate }: { focusSection?: string; onNavigate?: () => void } = {}) {
+  function followLink(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) onNavigate?.();
+  }
   const [helpOn, setHelpOn] = useHelpVisible();
   // 「全局智能体」卡片标题行的摘要。卡片收着时里面的分区没挂载，所以这里自己读一次；展开后分区每次变了会报上来
   const [agentSummary, setAgentSummary] = useState("");
@@ -741,7 +684,7 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
     const model = cur ? (cur.model_override || cur.model) : "";
     setAgentSummary(cur ? `${cur.label}${cur.ready ? "" : "（没就绪）"}${model ? ` · ${model}` : ""}` : "");
   }, []);
-  // 订阅登录、通知、对外 MCP、用户管理只给管理员看：后端那几个端点也是 require_admin，
+  // 订阅登录、通知、对外 MCP、账号权限只给主机管理员看。
   // 这里只是别把一个按下去必然 403 的按钮摆在普通用户面前。
   const { role } = useAuth();
   const isAdmin = role === "admin";
@@ -980,18 +923,16 @@ export default function HubSettings({ focusSection = "" }: { focusSection?: stri
         )}
 
         {isAdmin && (
-          <Fold id="users" title="用户与权限" defaultOpen={at("users")} summary="审批注册 · 停用 · 板块授权">
-            <Suspense fallback={<div className="skeleton line lg" />}>
-              <UsersPanel embedded />
-            </Suspense>
-          </Fold>
+          <Link to="/permissions" className="hsf hsf-link" onClick={followLink}>
+            <span className="hsf-hd">
+              <span className="hsf-title">账号权限</span>
+              <span className="hsf-sum">按账号分配业务功能</span>
+              <span className="hsf-go">前往<Icon name="arrow-right" size={14} /></span>
+            </span>
+          </Link>
         )}
 
-        <Fold id="password" title="账号安全" defaultOpen={at("password")} summary="修改登录密码">
-          <ChangePassword />
-        </Fold>
-
-        <Link to="/capabilities?tab=skills&seg=manage&sub=settings" className="hsf hsf-link">
+        <Link to="/capabilities?tab=skills&seg=manage&sub=settings" className="hsf hsf-link" onClick={followLink}>
           <span className="hsf-hd">
             <span className="hsf-title">Skill Studio 配置</span>
             <span className="hsf-sum">快照保留 · 回收站 · Git 导入</span>

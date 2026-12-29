@@ -65,7 +65,8 @@ def env(tmp_path: Path, monkeypatch):
     importlib.reload(main_mod)
     monkeypatch.setattr(hd_mod, "_hermes_bin", lambda: str(_fake_hermes(tmp_path)))
     monkeypatch.setattr(cx_mod, "_codex_bin", lambda: str(_fake_codex(tmp_path)))
-    cookie = sec_mod.issue_session("admin", "admin")
+    from conftest import sso_cookie
+    cookie = sso_cookie(monkeypatch, tmp_path)
     c = TestClient(main_mod.app)
     c.cookies.set(cfg_mod.settings.session_cookie_name, cookie)
     return c

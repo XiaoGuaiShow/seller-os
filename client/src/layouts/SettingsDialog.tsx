@@ -146,7 +146,7 @@ export default function SettingsDialog({ section, onClose }: { section?: string;
     >
       <div className="hs-in-dialog" ref={bodyRef}>
         <Suspense fallback={<div className="app-dialog-loading">加载设置…</div>}>
-          <HubSettings focusSection={section || ""} />
+          <HubSettings onNavigate={onClose} focusSection={section || ""} />
         </Suspense>
       </div>
     </AppDialog>

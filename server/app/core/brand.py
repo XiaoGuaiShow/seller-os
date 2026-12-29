@@ -26,5 +26,5 @@ def import_legacy_env(env: MutableMapping[str, str] = os.environ) -> None:
 
 
 def session_token(cookies: Mapping[str, str], name: str) -> Optional[str]:
-    """Do not downgrade to the previous identity when a new cookie is present."""
-    return cookies.get(name, cookies.get(LEGACY_COOKIE))
+    """Only the current cookie is accepted. Old names are cleared during logout."""
+    return cookies.get(name)

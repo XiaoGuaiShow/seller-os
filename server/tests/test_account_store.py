@@ -56,7 +56,7 @@ def test_personal_read_only(stores, accounts, monkeypatch):
         monkeypatch.setattr(svc, func, read)
     monkeypatch.setattr(inventory_supply, "snapshot", supply)
     for path in ("/profit", "/inventory", "/ads", "/promotions", "/inventory/supply"):
-        assert login("admin").get(ROOT + path).status_code == 403
+        assert login("admin").get(ROOT + path).status_code == 400
         assert login(None).get(ROOT + path).status_code == 401
         for uid, client in enumerate((a, b), 1):
             r = client.get(ROOT + path, params={"owner": 3 - uid})

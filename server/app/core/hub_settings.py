@@ -83,8 +83,6 @@ _DEFAULTS: Dict[str, Any] = {
     "alert_threshold": 80,
     "alert_sustain": 5,
     "alert_cooldown": 30,
-    # Account — stores new password hash set via UI (overrides SELLER_OS_PASSWORD_HASH)
-    "password_hash": "",
     # First-run setup wizard completion flag.
     # False/absent = wizard has not been completed; True = skip wizard on next login.
     # 能力市场（门道社区的 Skill 来源）。**默认关闭**：这是个会往外发请求的功能，
@@ -418,7 +416,7 @@ def _save(updates: Dict[str, Any]) -> Dict[str, Any]:
     # 保存后前端要回显、runner 配置同步要用真值。
     from app.core import secrets as _secrets
     # 下线的键不给读也不收写，但**原样留着**：回退到旧版本还要用
-    kept = {k: v for k, v in _read_file().items() if k in RETIRED}
+    kept = {k: v for k, v in _read_file().items() if k in RETIRED or k == "password_hash"}
     on_disk = _secrets.encrypt_mapping({**kept, **current})
     tmp.write_text(json.dumps(on_disk, ensure_ascii=False, indent=2), "utf-8")
     tmp.replace(p)

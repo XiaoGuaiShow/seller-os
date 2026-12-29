@@ -34,10 +34,24 @@ def _digest(values: list) -> str:
     return hashlib.sha256(json.dumps(values, separators=(",", ":")).encode()).hexdigest()
 
 
+def _sync_subject(uid: int) -> str:
+    from app.core import account_access
+
+    issuer = settings.tradeos_issuer
+    subject = users.linked_subject(uid, issuer)
+    user = subject and users.session_user(uid, issuer, subject)
+    if not user:
+        raise Stopped
+    grants = account_access.effective(user)
+    if not {"bi", "store"}.issubset(grants):
+        raise Stopped
+    return subject
+
+
 def _identity(uid: int) -> tuple[str, str]:
     if not settings.tradeos_enabled or security.workspace_id() != uid:
         raise Stopped
-    subject = users.linked_subject(uid, settings.tradeos_issuer)
+    subject = _sync_subject(uid)
     accounts = store_accounts.active()
     if (not subject or len(accounts) != 1 or not accounts[0].primary
             or accounts[0].host != store_accounts.DEFAULT_HOST or not gateway.is_master_enabled()):
@@ -88,7 +102,7 @@ class Owner:
     def check(self) -> None:
         try:
             if (not self.active or security.workspace_id() != self.uid or self._version() != self.version
-                    or users.linked_subject(self.uid, settings.tradeos_issuer) != self.subject):
+                    or _sync_subject(self.uid) != self.subject):
                 raise Stopped
             if self.stores and _directory(scope.catalog(complete=True)["stores"]) != self.directory:
                 raise Stopped

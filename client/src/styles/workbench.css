@@ -2529,7 +2529,7 @@ button.af-line:hover{background:var(--bg2)}
 .sb-ws-act:first-of-type{margin-left:auto}
 .sb-ws-act:hover{color:var(--t);background:color-mix(in srgb, var(--t) 7%, transparent)}
 /* 开着的时候要看得出来，否则用户不知道列表正被一个收起来的筛选器过滤着 —— 那正是
-   此前"我的对话丢了"那类错觉的来源。 */
+   此前"会话丢了"那类错觉的来源。 */
 .sb-ws-act.on{color:var(--acc);background:color-mix(in srgb, var(--acc) 12%, transparent)}
 .sb-workspace{--sb-input-fs:var(--type-label)}
 .sb-ws-input{width:calc(100% - 16px);margin:2px 8px 4px;padding:6px 9px;border:1px solid var(--b2);
@@ -2567,6 +2567,7 @@ button.af-line:hover{background:var(--bg2)}
 .sb-sess{position:relative;display:flex;align-items:center;gap:6px;padding:6px 12px 6px var(--sess-indent);cursor:pointer;
   color:var(--t);font-size:var(--type-label);border-left:2px solid transparent;
   transition:color var(--dur) var(--ease),background-color var(--dur) var(--ease)}
+button.sb-sess{width:calc(100% - 16px);text-align:left}
 .sb-sess:hover{color:var(--t);background:var(--bg2)}
 .sb-sess.active{color:var(--acc);border-left-color:var(--acc);
   background:color-mix(in srgb,var(--acc) 5%,transparent)}

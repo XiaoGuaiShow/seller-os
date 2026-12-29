@@ -531,7 +531,7 @@ def _task_principal(task: dict[str, Any]) -> dict[str, Any]:
     if not row or row.get("status") != "active":
         return {"id": "", "email": email, "role": "user", "permissions": []}
     return {"id": row["id"], "email": email, "role": row.get("role", "user"),
-            "permissions": row.get("permissions") or []}
+            "permissions": row.get("permissions")}
 
 
 def _agent_turn(svc: Any, payload: dict[str, Any], slot: dict[str, Any]) -> dict[str, Any]:
@@ -588,9 +588,16 @@ def platform_summary() -> dict[str, int] | None:
         return None
 
 
+def permitted_task(task: dict, who: dict) -> bool:
+    if not task["principal"].startswith("tradeos:"):
+        return True
+    grants = who.get("permissions") or []
+    return "schedules" in grants and (not task["id"].startswith(_REPORT_PREFIX) or "store" in grants)
+
+
 def _check_linked_owner(task: dict[str, Any], who: dict[str, Any]) -> str:
     """No login session is needed for a job, but both accounts must be enabled."""
-    from app.core import tradeos, users
+    from app.core import account_access, tradeos, users
     from app.core.errors import ServiceError
 
     principal = task.get("principal") or ""
@@ -602,6 +609,9 @@ def _check_linked_owner(task: dict[str, Any], who: dict[str, Any]) -> str:
     try:
         subject = users.linked_subject(uid, settings.tradeos_issuer)
         if subject and tradeos.task_account_active(subject):
+            who["permissions"] = account_access.effective(who)
+            if not permitted_task(task, who):
+                return "个人计划或店铺权限已收回，已跳过本次任务"
             return ""
     except (ServiceError, sqlite3.Error):
         return "无法核验统一账号，已跳过本次任务"
@@ -616,7 +626,7 @@ def _run_personal_task(task: dict[str, Any], who: dict[str, Any], trigger: str) 
 
     task_id = task["id"]
     slot = _enter(task_id)
-    token = current_user.set({**who, "personal_workspace": True, "permissions": []})
+    token = current_user.set({**who, "personal_workspace": True})
     model_token = ai.preferred_agent.set("")
     try:
         # 远程核验期间可能已编辑、停用或删除计划。不能用调度循环中的旧快照执行。

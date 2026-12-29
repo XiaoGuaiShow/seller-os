@@ -63,26 +63,34 @@ const governance = {
 
 let evidenceApplied = false;
 const sourceWrites = [];
+const brainCalls = [];
 function apiPayload(url, method) {
   const pathname = new URL(url).pathname;
-  if (method === "POST" && (pathname.startsWith("/api/brain/company/") || pathname.endsWith("/knowledge/sync"))) {
+  if (/^\/api\/(?:host\/)?brain\//.test(pathname)) brainCalls.push(pathname);
+  if (method === "POST" && (pathname.startsWith("/api/host/brain/company/") || pathname.endsWith("/knowledge/sync"))) {
     sourceWrites.push(pathname);
   }
-  if (pathname === "/api/brain/company") {
+  if (pathname === "/api/host/brain/company") {
     return { configured: true, repo: "example/test", history: [], time: "2026-01-01T00:00:00Z", commit: "a".repeat(40),
       items: [{ number: "EX1", title: "测试库存", category: "库存规则", scope: "模拟库存", revision: 1, url: "", commit: "a", path: "test.md" }] };
   }
-  if (pathname === "/api/brain/company/preview") {
+  if (pathname === "/api/host/brain/company/preview") {
     return { commit: "b".repeat(40), preview_id: "c".repeat(64), counts: { add: 1, same: 1, update: 0, retire: 0 },
       changes: [{ number: "EX2", title: "模块检查", category: "商品图片规则", revision: 1, action: "add", url: "" }] };
   }
-  if (pathname === "/api/auth/me") return { username: "e2e-admin", role: "admin", permissions: [] };
+  if (pathname === "/api/auth/me") return { account_id: "1", username: "e2e-admin", role: "user", personal_workspace: true, host_admin: true, permissions: ["brain", "chat"] };
   if (pathname === "/api/setup/status") return { needs_setup: false, setup_done: true, checks: {} };
   if (pathname === "/api/health") return { ok: true, version: "e2e" };
+  if (pathname === "/api/inbox") return { items: [], unread: 0, errors: {} };
+  if (["/api/brain/chat/sessions", "/api/ivyea-agent/console/sessions", "/api/ivyea-agent/chat/live-sessions"].includes(pathname)) {
+    return { ok: true, sessions: [] };
+  }
   if (pathname === "/api/skill-tools/pinned") return [];
   if (pathname === "/api/monitor/quota") return { providers: [] };
-  if (pathname === "/api/brain/overview") return { counts: {}, ready: { db_ready: true, embed_ready: true, actions: [] } };
-  if (pathname === "/api/brain/chat/status") return { configured: true, home: true, mode: "native" };
+  if (["/api/brain/files", "/api/host/brain/files"].includes(pathname)) return { files: [] };
+  if (["/api/brain/uploads", "/api/host/brain/uploads"].includes(pathname)) return { uploads: [] };
+  if (["/api/brain/overview", "/api/host/brain/overview"].includes(pathname)) return { counts: {}, ready: { db_ready: true, embed_ready: true, actions: [] } };
+  if (["/api/brain/chat/status", "/api/host/brain/chat/status"].includes(pathname)) return { configured: true, home: true, mode: "native" };
   if (pathname === "/api/autofix/status") return { enabled: false, job: null };
   if (pathname === "/api/ivyea-agent/knowledge/governance") return governance;
   if (pathname === "/api/ivyea-agent/knowledge/changes") {
@@ -211,7 +219,7 @@ async function run() {
         { urlPattern: "https://ivyea-e2e.local/api/*", requestStage: "Request" },
       ] }),
     ]);
-    await send("Page.navigate", { url: "file:///brain?tab=governance" });
+    await send("Page.navigate", { url: "file:///brain?scope=host&tab=governance" });
     // **要先等文档本身出现**：navigate 返回只代表请求发出去了，这一刻 document.body
     // 还可能是 null，而 waitFor 里的表达式一抛异常就直接失败、不会重试。
     await waitFor(send, `!!document.body`, "文档就绪", 20_000);
@@ -259,7 +267,29 @@ async function run() {
     await waitFor(send, `document.body.innerText.includes("商品图片规则 1")`, "linked preview");
     await evaluate(send, `[...document.querySelectorAll(".brx-company button")].find(b => b.innerText === "取消").click()`);
     await waitFor(send, `document.body.innerText.includes("测试库存") && !document.body.innerText.includes("确认同步")`, "preview cancelled");
-    assert.deepEqual(sourceWrites, ["/api/brain/company/preview"]);
+    assert.deepEqual(sourceWrites, ["/api/host/brain/company/preview"]);
+    assert.ok(brainCalls.includes("/api/host/brain/files") && brainCalls.includes("/api/host/brain/overview"));
+    assert.deepEqual(brainCalls.filter(p => p.startsWith("/api/brain/") && !p.startsWith("/api/brain/chat/sessions")), [],
+      "主机知识库只访问独立主机接口，侧栏仍可加载个人会话");
+    assert.equal(await evaluate(send, 'new URLSearchParams(location.search).get("scope")'), "host");
+    // Navigate within one mounted workbench. Scope changes must not retain either search input.
+    const switchKnowledge = async (query, expected) => {
+      await evaluate(send, `(() => {
+        history.pushState({ key: crypto.randomUUID() }, "", "?" + ${JSON.stringify(query)});
+        dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      })()`);
+      await waitFor(send, `document.querySelector(".dsx-title")?.innerText === ${JSON.stringify(expected)} &&
+        document.querySelector(".brx-searchbar input")?.value === ""`, expected);
+    };
+    await switchKnowledge("scope=host&tab=search", "主机知识库");
+    await setValue(send, ".brx-searchbar input", "host-only");
+    const firstPersonalRequest = brainCalls.length;
+    await switchKnowledge("tab=governance", "我的知识库");
+    await waitFor(send, '!document.querySelector(".kg-list") && !document.querySelector(".brx-company")', "个人入口无治理操作");
+    assert.ok(brainCalls.slice(firstPersonalRequest).includes("/api/brain/files"));
+    assert.ok(!brainCalls.slice(firstPersonalRequest).some(p => p.startsWith("/api/host/brain/")));
+    await setValue(send, ".brx-searchbar input", "personal-only");
+    await switchKnowledge("scope=host&tab=search", "主机知识库");
     assert.deepEqual(updateRequests, [], "网页不应调用软件更新接口");
     assert.deepEqual(browserErrors, []);
     process.stdout.write("knowledge governance browser E2E passed\n");

@@ -319,7 +319,12 @@ const AD_RUN = auditJob("adrun0000001", { file_name: "sp_search_term_demo.xlsx",
 // ?bi=cny 模拟保存过人民币的旧安装。切换设置不会改写已入仓的样本。
 const sampleCurrency = new URLSearchParams(location.search).get("bi") === "cny" ? "CNY" : "USD";
 let biCurrency = sampleCurrency;
-const personalBi = new URLSearchParams(location.search).get("as") === "workspace";
+const mockModules = ["bi", "brain", "listing", "image-translate", "mail", "analysis", "chat", "store", "schedules"];
+const harnessQuery = new URLSearchParams(location.search);
+const accountType = harnessQuery.get("as") || (!harnessQuery.has("r") && sessionStorage.getItem("harness.as")) || "admin";
+sessionStorage.setItem("harness.as", accountType);
+const singleGrant = mockModules.find(module => accountType === module + "-only");
+const personalBi = accountType === "workspace" || !!singleGrant;
 const verifiedStore = personalBi && new URLSearchParams(location.search).get("bi") === "verified";
 const personalConnection = { appid: verifiedStore ? "demo" : "", enabled: verifiedStore, verified: verifiedStore };
 // ?bi=progress&done=4 模拟后台从最近一天起逐店入库。改地址参数即可推进批次，无需重载页面。
@@ -439,9 +444,9 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     const j = SEL_ALL.find((x) => x.id === id) ?? SEL_DONE;
     return j.result ? j : { ...j, result: null, report_md: "" };
   }],
-  /* ── 运营驾驶舱 / 用户管理 ────────────────────────────────────────────────
+  /* ── 运营驾驶舱 ────────────────────────────────────────────────
      这几条以前没有，兜底的 `{}` 让 MarketTraffic 的 `items.filter` 直接把整页
-     炸成「页面渲染出错」—— 于是驾驶舱和用户管理在验证台上根本画不出来，
+     炸成「页面渲染出错」—— 于是驾驶舱在验证台上根本画不出来，
      排版问题也就无从验起。字段名照抄 api/home.ts 的 interface，不是编的。 */
   ["/home/market-watch", [
     { id: "mw1", query: "wireless earbuds", marketplace: "US", data_source: "sorftime", label: "无线耳机", ts: 1780000000 },
@@ -713,13 +718,14 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
     { id: "R-1", started_at: new Date(Date.now() - 86400e3).toISOString(), status: "done", trigger: "scheduled", summary: "3 个活动建议调整预算，1 个建议暂停" },
   ] }],
   // 定时任务：一条在跑的模板任务 + 一条停用的自写任务，带两次运行记录
+  ["/host/schedules/preview-cron", { ok: true, next: ["11-30 09:00", "12-01 09:00"], timezone: "Asia/Shanghai" }],
   ["/schedules/preview-cron", { ok: true, next: ["11-30 09:00", "12-01 09:00", "12-02 09:00"], timezone: "Asia/Shanghai" }],
-  ["/schedules/S-1/runs", { ok: true, runs: [
+  ["/host/schedules/S-1/runs", { ok: true, runs: [
     { id: "SR-2", task_id: "S-1", trigger: "schedule", status: "done", started: Date.now() / 1000 - 3600 * 5, finished: Date.now() / 1000 - 3600 * 5 + 80, session_id: "", error: "",
       output: "## 昨日广告巡检\n\n- **露营椅自动-宽泛**：ACOS 71%，建议日预算从 30 降到 25.5\n- **新品测试-广泛**：168 次点击 0 单，建议暂停" },
     { id: "SR-1", task_id: "S-1", trigger: "manual", status: "error", started: Date.now() / 1000 - 86400 * 1.2, finished: 0, session_id: "", output: "", error: "领星接口超时（30s），这一轮没拿到数据。" },
   ] }],
-  ["/schedules", { ok: true, timezone: "Asia/Shanghai", tasks: [
+  ["/host/schedules", { ok: true, timezone: "Asia/Shanghai", tasks: [
     { id: "S-1", name: "每日广告巡检", cron: "0 9 * * *", prompt: "拉一下我所有店铺昨天的 SP 广告数据，找出花费高但 0 单的关键词和搜索词、ACOS 明显高于目标的活动，给出可执行的调整建议。只读。",
       skill: "", workspace: "", enabled: true, principal: "admin", created: 0, updated: 0, last_run: Date.now() / 1000 - 3600 * 5, next_run: 0, next_text: "明天 09:00" },
     { id: "S-2", name: "竞品价格周报", cron: "0 10 * * 5", prompt: "汇总我监控的竞品这一周的价格、排名和评论变化，挑出最值得注意的三个。",
@@ -799,50 +805,21 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/home/category-result", null],
   ["/home/category", []],
   ["/home/pulse", []],
-  ["/auth/tradeos/status", () => {
-    const enabled = new URLSearchParams(location.search).get("sso") === "1";
-    return { enabled, available: enabled };
-  }],
-  ["/auth/admin/users", [
-    { id: 1, email: "admin@example.com", role: "admin", status: "active",
-      created_at: 1779000000, approved_at: 1779000000, position: "运营负责人",
-      permissions: ["dashboard", "market", "playbook", "listing", "lingxing"] },
-    { id: 2, email: "operator-zhang@example.com", role: "user", status: "active",
-      created_at: 1779500000, approved_at: 1779600000, position: "广告优化师",
-      permissions: ["lingxing", "market"] },
-    { id: 3, email: "newcomer@example.com", role: "user", status: "pending",
-      created_at: 1780400000, approved_at: null, position: "", permissions: [] },
-    { id: 4, email: "left-the-company@example.com", role: "user", status: "suspended",
-      created_at: 1778000000, approved_at: 1778100000, position: "选品", permissions: ["market"] },
-  ]],
-  ["/auth/admin/permissions-catalog", {
-    modules: [
-      { key: "dashboard", label: "运营驾驶舱", sensitive: false },
-      { key: "market", label: "市场调研", sensitive: false },
-      { key: "playbook", label: "打法推荐", sensitive: false },
-      { key: "listing", label: "Listing 工作台", sensitive: false },
-      { key: "lingxing", label: "领星广告", sensitive: true },
-      { key: "hub-settings", label: "系统配置", sensitive: true },
-    ],
-    positions: {
-      "运营负责人": ["dashboard", "market", "playbook", "listing", "lingxing"],
-      "广告优化师": ["lingxing", "market"],
-      "选品": ["market"],
-    },
-  }],
-
-  // ?as=user —— 换成一个没被授予任何模块的注册用户。
-  // 权限相关的界面（能力市场里哪些格子该出现）只有用非管理员身份打开才验得到：
-  // require_module 对 admin 无条件放行，管理员视角下永远看不见问题。
-  ["/auth/me", () => (personalBi
-    ? { account_id: "7", username: "demo", role: "user", personal_workspace: true, permissions: ["bi", "brain", "listing", "image-translate", "mail"] }
-    : new URLSearchParams(location.search).get("as") === "user"
-    ? { account_id: "2", username: "zhang", role: "user", permissions: [] }
-    : { account_id: "admin", username: "admin", role: "admin", permissions: [] })],
+  ["/agents/projects/archived", []],
+  ["/agents/projects", []],
+  ["/agents/user/onboarding-status", { hasCompletedOnboarding: true }],
+  ["/auth/tradeos/status", { enabled: true, available: true }],
+  // ?as=user 无模块权限，?as=workspace 使用个人业务模块，默认额外拥有主机权限。
+  ["/auth/me", () => ({
+    account_id: personalBi ? "7" : accountType === "user" ? "2" : "1",
+    username: personalBi ? "demo" : accountType === "user" ? "zhang" : "admin",
+    role: "user", host_admin: !personalBi && accountType !== "user", personal_workspace: true,
+    permissions: singleGrant ? [singleGrant] : ["user", "host-only"].includes(accountType) ? [] : mockModules,
+  })],
   // ?setup=1 —— 装成首次安装，进首启向导（连接那一步用的是系统配置同一套连接卡）。
   ["/setup/status", () => (new URLSearchParams(location.search).get("setup") === "1"
     ? { needs_setup: true, setup_done: false,
-        checks: { password_set: true, any_agent_found: true, agents: { "ivyea-agent": true }, image_set: false } }
+        checks: { any_agent_found: true, agents: { "ivyea-agent": true }, image_set: false } }
     : { needs_setup: false, checks: {} })],
   ["/budget/summary", {
     known: true, total_tokens: 13_900_000, spend_usd: 42.7, enabled: false,
@@ -1040,6 +1017,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
       author: "Hector", installed: false },
   ] }],
   // 附图换句柄：任务台发送前会调它，图生图靠这个句柄把原图交给作图链路。
+  ["/host/assistant/image/ref", { ref: "ivyea-ref://0000000000000abcd", bytes: 1234 }],
   ["/assistant/image/ref", { ref: "ivyea-ref://0000000000000abcd", bytes: 1234 }],
   ["/ivyea-agent/vision/describe", { ok: true, provider: "qwen-vl", text: "一张露营椅的主图。" }],
   // 会话详情：/ivyea-agent/chat/sessions/<id>。**必须比列表那条更长**才会先命中
@@ -2644,13 +2622,18 @@ const LST_COPY = {
 
 /** 装上假适配器。必须在 render 之前调用。 */
 export function installMockApi(): void {
+  let granted = ["chat", "bi"];
   let personalAddress = "";
   let personalSynced = false;
   let imageModel = "";
   let memory = { text: "", revision: "0".repeat(64) };
-  let sorftimeReady = false;
-  const threads: { id: string; title: string; mode: string; archived: boolean }[] = [];
-  const turns = new Map<string, { id: string; role: string; content: string }[]>();
+  let sorftimeReady = harnessQuery.get("source") === "ready";
+  // 只在验证台模拟服务端持久化，重载时由账号和标签页取回自己的模拟会话。
+  const key = "harness.chat." + accountType;
+  const saved = JSON.parse(sessionStorage.getItem(key) || "{}");
+  const threads: { id: string; title: string; mode: string; archived: boolean }[] = saved.threads || [];
+  const turns = new Map<string, { id: string; role: string; content: string }[]>(saved.turns || []);
+  const saveThreads = () => sessionStorage.setItem(key, JSON.stringify({ threads, turns: [...turns] }));
   const plans: { id: string; name: string; cron: string; prompt: string; enabled: boolean }[] = [];
   const reply = (config: { url?: string; baseURL?: string; data?: unknown }) => {
     // 用 baseURL + url 去匹配：Listing 等板块各自 axios.create 了实例，
@@ -2658,12 +2641,25 @@ export function installMockApi(): void {
     // 只看 url 会和别的板块撞名。
     const base = (config.baseURL || "/api").replace(/^\/api/, "");
     const full = base + (config.url || "");
+    window.dispatchEvent(new CustomEvent("harness:request", { detail: full }));
     let body: any = {};
     try { body = JSON.parse(String(config.data || "{}")); } catch { /* 非 JSON 请求 */ }
     const post = String((config as any).method).toLowerCase() === "post";
-    if (personalBi) {
+    {
       const method = String((config as { method?: string }).method).toLowerCase();
       const ok = (data: unknown) => ({ data, status: 200, headers: {}, config } as never);
+      if (full === "/auth/permissions") return ok({
+        modules: { chat: "任务台对话", schedules: "个人自动化", bi: "经营分析", store: "店铺看板",
+          analysis: "分析工具", listing: "Listing", "image-translate": "图片翻译", brain: "知识库", mail: "来信" },
+        accounts: [
+          { id: 1, username: "admin@example.test", status: "active", host_admin: true, permissions: mockModules },
+          { id: 2, username: "demo@example.test", status: "active", host_admin: false, permissions: granted },
+        ],
+      });
+      if (full === "/auth/permissions/2" && method === "put") {
+        granted = body.permissions;
+        return ok({ ok: true });
+      }
       if (full === "/brain/memory") {
         if (method === "put") memory = { text: body.text, revision: "1".repeat(64) };
         return ok(memory);
@@ -2690,6 +2686,7 @@ export function installMockApi(): void {
         const session = { id: "t" + threads.length, title: body.title, mode: body.mode, archived: false };
         threads.unshift(session);
         turns.set(session.id, []);
+        saveThreads();
         return ok({ session, messages: [] });
       }
       if (full.startsWith("/brain/chat/sessions/")) {
@@ -2697,13 +2694,14 @@ export function installMockApi(): void {
         const session = threads.find(s => s.id === id);
         if (!session) throw new Error("对话不存在");
         const messages = turns.get(id)!;
-        if (method === "patch") session.archived = body.archived;
+        if (method === "patch") { session.archived = body.archived; saveThreads(); }
         if (post && full.endsWith("/messages")) {
           const user_message = { id: "q" + messages.length, role: "user", content: body.content };
           const assistant_message = { id: "a" + messages.length, role: "assistant", content: "这是当前账号的模拟答复",
             citations: body.report ? [{ path: "本轮报表 · Demo-US", snippet: "销售额 300 USD" }] : [] };
           if (!messages.length) session.title = body.content;
           messages.push(user_message, assistant_message);
+          saveThreads();
           return ok({ user_message, assistant_message });
         }
         return ok({ session, messages });
@@ -2730,8 +2728,8 @@ export function installMockApi(): void {
         return ok({ image_ready: !!imageModel, image_endpoint: "https://api.apimart.ai/v1", image_model: imageModel });
       }
     }
-    if (personalBi && full === "/mail/sync") personalSynced = true;
-    if (personalBi && full === "/mail/connection") {
+    if (full === "/mail/sync") personalSynced = true;
+    if (full === "/mail/connection") {
       if (typeof body?.address === "string") personalAddress = body.address;
       return { data: { configured: !!personalAddress, address: personalAddress, address_locked: personalSynced }, status: 200, headers: {}, config } as never;
     }
@@ -2838,7 +2836,7 @@ export function installMockApi(): void {
   // ?lxerr=1 —— 领星配好了，但面板接口真的挂了。验的是反面：这时候**必须**把原始
   // 错误照实显示，绝不能被 Gate 当成"没配置"藏掉。
   const lxErr = new URLSearchParams(location.search).get("lxerr") === "1";
-  const anon = new URLSearchParams(location.search).get("as") === "anon";
+  const anon = accountType === "anon";
 
   let warmingAds = new URLSearchParams(location.search).has("adswarm");
   const inboxMode = new URLSearchParams(location.search).get("inbox");
@@ -3230,6 +3228,7 @@ export function installMockApi(): void {
   const realFetch = window.fetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
+    if (url.startsWith("/api/")) window.dispatchEvent(new CustomEvent("harness:request", { detail: url.slice(4) }));
     if (url.startsWith("/api/assistant/chat")) {
       return Promise.resolve(sse(["兜底通道", "答的这一段。"]));
     }

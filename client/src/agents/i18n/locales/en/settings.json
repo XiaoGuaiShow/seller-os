@@ -13,8 +13,7 @@
     "languageDescription": "Choose your preferred language for the interface",
     "username": "Username",
     "email": "Email",
-    "profile": "Profile",
-    "changePassword": "Change Password"
+    "profile": "Profile"
   },
   "mcp": {
     "title": "MCP Servers",

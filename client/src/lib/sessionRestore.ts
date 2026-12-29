@@ -12,7 +12,7 @@
  * 代码），所以刷新前后看到的执行过程是同一个东西，而不是另画一版。
  */
 import type { IvyeaChatSessionDetail, IvyeaStepEvent } from "../api/ivyeaAgent";
-import { imageRefUrl } from "../api/assistant";
+import { hostAssistantLinks, imageRefUrl } from "../api/assistant";
 import { stripInjected } from "./stripInjected";
 import { mergeStep, stepFromEvent, type ConsoleStep } from "./stepLabels";
 import type { ServerStats } from "./turnStats";
@@ -56,11 +56,11 @@ export type RestoredTurn = {
  * 的 `ivyea-ref://` 句柄。没有这一步，刷新之后"我发过一张图"这件事在界面上就彻底
  * 消失了 —— 用户原话："会话记录里面也没有展示我发送的图片"。
  */
-function attachedImages(content: string): string[] {
+function attachedImages(content: string, scope: "host" | "personal"): string[] {
   const at = content.indexOf("\n\n[用户附图");
   if (at < 0) return [];
   const refs = content.slice(at).match(/ivyea-ref:\/\/[0-9a-f]+/g) || [];
-  return [...new Set(refs)].map(imageRefUrl).slice(0, 4);
+  return [...new Set(refs)].map(ref => imageRefUrl(ref, scope)).slice(0, 4);
 }
 
 /**
@@ -74,7 +74,7 @@ function attachedImages(content: string): string[] {
  *
  * 只取名字。正文由 stripInjected 剥掉 —— 那是给模型看的几万字，不是给人看的。
  */
-function attachedDocs(content: string): RestoredDoc[] {
+function attachedDocs(content: string, scope: "host" | "personal"): RestoredDoc[] {
   const at = content.indexOf("\n\n[用户附件");
   if (at < 0) return [];
   const out: RestoredDoc[] = [];
@@ -93,8 +93,11 @@ function attachedDocs(content: string): RestoredDoc[] {
     // 只认站内相对地址。存档里的这串是 agent 原样抄过来的，理论上只可能是我们
     // 自己发的，但它毕竟穿过了模型那一侧的存档 —— 不校验就等于允许把任意
     // http(s) 地址渲染成一个用户会点的链接。
-    const url = (m[2] || "").trim();
-    out.push({ name, url: url.startsWith("/api/assistant/session-file/") ? url : "" });
+    const original = (m[2] || "").trim();
+    const url = scope === "host" ? hostAssistantLinks(original) : original;
+    const base = scope === "host" ? "/api/host/assistant/session-file/" : "/api/assistant/session-file/";
+    const filename = url.slice(base.length);
+    out.push({ name, url: url.startsWith(base) && /^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9]+)?$/.test(filename) ? url : "" });
   }
   return out.slice(0, 4);
 }
@@ -114,7 +117,7 @@ export type RestoredSession = {
   stats?: ServerStats;
 };
 
-export function restoreSession(detail: IvyeaChatSessionDetail | null | undefined): RestoredSession {
+export function restoreSession(detail: IvyeaChatSessionDetail | null | undefined, scope: "host" | "personal" = "personal"): RestoredSession {
   const rows = detail?.messages || [];
   const stepById = new Map<string, IvyeaStepEvent>();
   for (const s of detail?.steps || []) {
@@ -161,8 +164,8 @@ export function restoreSession(detail: IvyeaChatSessionDetail | null | undefined
       // 注入给模型的技能/知识块和用户真正打的字存在同一条消息里，气泡里只留后者。
       const raw = String(row.content || "");
       const text = stripInjected(raw);
-      const images = attachedImages(raw);
-      const docs = attachedDocs(raw);
+      const images = attachedImages(raw, scope);
+      const docs = attachedDocs(raw, scope);
       // 上一轮没来得及归位的步骤（比如最后一步之后模型没再说话）挂到上一个 assistant 上
       if (pending.length) {
         const last = [...turns].reverse().find((t) => t.role === "assistant");
@@ -199,7 +202,7 @@ export function restoreSession(detail: IvyeaChatSessionDetail | null | undefined
 
     const text = stripInjected(String(row.content || ""));
     if (!text) continue;                     // 只带 tool_calls 的中间消息不是一条回答
-    const turn: RestoredTurn = { role: "assistant", text };
+    const turn: RestoredTurn = { role: "assistant", text: scope === "host" ? hostAssistantLinks(text) : text };
     flushInto(turn);
     turnNoOf.set(turn, Math.max(0, turnNo - 1));
     turns.push(turn);

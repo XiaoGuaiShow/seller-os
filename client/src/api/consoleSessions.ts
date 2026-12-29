@@ -139,16 +139,6 @@ export function notifyConsoleSessionsChanged(expectId?: string) {
   window.dispatchEvent(new CustomEvent(CONSOLE_SESSIONS_CHANGED, { detail: { expectId } }));
 }
 
-/** 把外部会话（旧 localStorage 历史等）搬进 agent 会话库。按 id 幂等，重复调用是覆盖。 */
-export async function consoleSessionImport(
-  source: "assistant" | "brain",
-  sessions: { id: string; created?: number; messages: { role: "user" | "assistant"; content: string }[] }[],
-) {
-  const { data } = await api.post<{ ok: boolean; imported: string[]; count: number; skipped: number }>(
-    "/ivyea-agent/console/sessions/import", { source, sessions });
-  return data;
-}
-
 /** 智能体预设：一套"这类活按这么跑"的设置（技能 + 审批档位 + 工作区）。按用户隔离。 */
 export type ConsolePreset = {
   name: string; skill: string;

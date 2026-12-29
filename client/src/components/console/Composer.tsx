@@ -74,6 +74,7 @@ export default function Composer({
   value,
   onChange,
   onSubmit,
+  accountTools,
   onFollowUp,
   onStop,
   stopping,
@@ -111,6 +112,8 @@ export default function Composer({
   value: ComposerValue;
   onChange: (patch: Partial<ComposerValue>) => void;
   onSubmit: () => void;
+  /** 个人会话复用输入器，不加载主机模型、目录、技能或附件。 */
+  accountTools?: React.ReactNode;
   /**
    * 轮次**跑着的时候**又说了一句话。给了它，忙碌中的发送键就还是发送键 ——
    * 任务跑起来就闭麦是这个输入框以前最大的毛病：想补一句"顺便把 X 也改了"，
@@ -190,6 +193,7 @@ export default function Composer({
   const [cursor, setCursor] = useState(0);
 
   const detectMenu = (text: string, caret: number) => {
+    if (accountTools) return null;
     const before = text.slice(0, caret);
     const m = before.match(/(^|\s)([/@])([^\s]*)$/);
     if (!m) return null;
@@ -544,14 +548,18 @@ export default function Composer({
         rows={1}
         onChange={onInput}
         onKeyDown={onKeyDown}
-        onPaste={onPaste}
-        onDrop={onDrop}
+        aria-label="输入消息"
+        maxLength={accountTools ? 8000 : undefined}
+        disabled={!!accountTools && busy}
+        onPaste={accountTools ? undefined : onPaste}
+        onDrop={accountTools ? event => event.preventDefault() : onDrop}
         onDragOver={(e) => e.preventDefault()}
         onBlur={() => window.setTimeout(() => setMenu(null), 120)}
       />
       {/* 左侧是本轮任务的设置，右侧是模型和发送操作。空间不足时整组换行。 */}
       <div className="cc-bar">
         <div className="cc-bar-left">
+          {accountTools ?? <>
           <button
             type="button"
             className="cc-chip cc-chip-icon"
@@ -618,10 +626,11 @@ export default function Composer({
               ><Icon name="x" size={12} /></button>
             </span>
           )}
+          </>}
         </div>
 
         <div className="cc-bar-right">
-          <ModelPicker
+          {!accountTools && <ModelPicker
             currentLabel={modelLabel}
             value={modelValue}
             onChange={(id) => onModelChange?.(id)}
@@ -637,7 +646,7 @@ export default function Composer({
               setMenu(null);
               requestAnimationFrame(() => { taRef.current?.focus(); taRef.current?.setSelectionRange(text.length, text.length); });
             }}
-          />
+          />}
           {busy && onStop && (
             /*
              * 停止**不再是主键**（跑着的时候主键是"追加发送"），但它现在是**真的

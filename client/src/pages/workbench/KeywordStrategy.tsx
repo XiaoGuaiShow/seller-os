@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import MarketplacePicker from "../../components/MarketplacePicker";
 import { Button, MetaItem, Notice, PageHeader, Segmented, Select } from "../../components/ds";
 import Icon from "../../components/Icon";
-import { listSellers } from "../../api/lingxing";
 import { useAuth } from "../../App";
 import { usePersonalStores } from "./usePersonalStores";
 import {
@@ -34,11 +33,9 @@ const EXAMPLES: Record<Mode, string[]> = {
 };
 const ASIN_RE = /^[A-Z0-9]{10}$/;
 
-type Seller = { sid: number | string; name?: string; account_name?: string; erp_account_name?: string; country?: string };
-
 export default function KeywordStrategy() {
-  const { personal } = useAuth();
-  const catalog = usePersonalStores(!!personal);
+  const store = useAuth().permissions.includes("store");
+  const catalog = usePersonalStores(store);
   const [mode, setMode] = useState<Mode>("asin");
   const [query, setQuery] = useState("");
   const [site, setSite] = useState("US");
@@ -52,7 +49,6 @@ export default function KeywordStrategy() {
   const [productText, setProductText] = useState("");
   const opts = useInsightOptions();
   const [more, setMore] = useState(false);
-  const [sellers, setSellers] = useState<Seller[]>([]);
   const [ready, setReady] = useState<boolean | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -91,12 +87,7 @@ export default function KeywordStrategy() {
       const live = list.find((j) => j.status === "queued" || j.status === "running");
       if (live) { setJobId(live.id); setRunning(true); }
     }).catch(() => undefined);
-    // 连了领星就能读店铺：选了店铺，否定词会用它近 7 天真实的「高点击 0 单」搜索词
-    if (personal) return;
-    listSellers<Seller>()
-      .then(setSellers)
-      .catch(() => setSellers([]));
-  }, [personal]);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -153,7 +144,7 @@ export default function KeywordStrategy() {
   // 没打开报告、没在生成：历史直接摆在表单下面（ReportHistory）
   const idle = !jobId && !running;
 
-  const eligible = personal ? catalog.stores.filter(s => s.code === site && s.has_ads) : sellers;
+  const eligible = catalog.stores.filter(s => s.code === site && s.has_ads);
   const storeOptions = [{ value: "", label: "不用店铺数据" },
     ...groupedStoreOptions(eligible, (s) => String(s.sid))];
 
@@ -232,7 +223,7 @@ export default function KeywordStrategy() {
             <span className="mkx-ex-hint">先读懂产品（规格、有什么、没有什么、卖给谁）再挑词，不该投的词直接进否定</span>
           </div>
         )}
-        {srcReady === false && <Notice tone="warn">{personal ? "请先在「分析工具」中配置个人 Sorftime Key。" : srcOpt ? `${srcOpt.label} 还没接好：${srcOpt.note}` : "关键词策略需要 Sorftime 数据：到「系统配置 → 市场数据」填 Sorftime Key。"}{opts?.sources.some((x) => x.ready && x.id !== source) ? "（也可以在「数据源」里换一家已接好的）" : ""}</Notice>}
+        {srcReady === false && <Notice tone="warn">请先在「分析工具」中配置个人 Sorftime Key。{opts?.sources.some((x) => x.ready && x.id !== source) ? "（也可以在「数据源」里换一家已接好的）" : ""}</Notice>}
         {err && <Notice tone="bad">{err}</Notice>}
       </section>
 

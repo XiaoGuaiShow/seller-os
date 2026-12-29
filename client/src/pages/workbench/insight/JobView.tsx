@@ -2,6 +2,8 @@
    报告在后台跑、跑完落盘：中途离开页面不丢，回来从历史里打开就是。 */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../../App";
+import { reportDraftUrl } from "../../../api/personalChat";
 import { Button, Notice, Pill, Skeleton } from "../../../components/ds";
 import Icon from "../../../components/Icon";
 import {
@@ -120,11 +122,12 @@ export default function JobView({ id, onBack, onUpdate, askPrompt }: {
 
 function Head({ job, onBack, askPrompt }: { job: InsightJob; onBack?: () => void; askPrompt?: (job: InsightJob) => string }) {
   const navigate = useNavigate();
+  const canChat = useAuth().permissions.includes("chat");
   const doc = job.result!.doc;
   const ask = () => {
     const q = askPrompt ? askPrompt(job)
-      : `附件是一份「${doc.title}」报告（数字都由程序从数据源算出）。请先读完，再回答我的问题：`;
-    navigate(`/console?q=${encodeURIComponent(q)}&insight=${encodeURIComponent(job.id)}`);
+      : `下面是一份「${doc.title}」报告（数字都由程序从数据源算出）。请先读完，再回答我的问题：`;
+    navigate(reportDraftUrl(q + "\n\n" + job.report_md));
   };
   return (
     <section className="dsx-card sel-head">
@@ -140,7 +143,7 @@ function Head({ job, onBack, askPrompt }: { job: InsightJob; onBack?: () => void
             </div>
           )}
         </div>
-        <Button kind="secondary" icon="console" onClick={ask} title="把这份报告作为附件带进任务台，接着问">在任务台追问</Button>
+        {canChat && job.report_md && <Button kind="secondary" icon="console" onClick={ask} title="将报告带入当前账号的任务台">在任务台追问</Button>}
       </div>
       <div className="sel-head-foot">
         <StepDots steps={job.steps} />

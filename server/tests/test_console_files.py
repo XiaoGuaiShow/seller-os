@@ -155,13 +155,16 @@ def test_other_peoples_file_is_404_not_403(tmp_path):
     assert exc.value.detail == "文件不存在"
 
 
-def test_admin_can_reach_any_file(tmp_path):
+def test_host_admin_cannot_read_other_owners_files(tmp_path):
     f = tmp_path / "秘密.md"
     f.write_text("bob 的东西", encoding="utf-8")
     cs.register_session("s-bob", _principal(BOB))
     cs.record_file("s-bob", _principal(BOB), str(f), "create")
     fid = cs._file_id("s-bob", str(f))
-    assert mod.console_file_text(fid, info=ADMIN)["text"] == "bob 的东西"
+    with pytest.raises(ServiceError) as denied:
+        mod.console_file_text(fid, info=ADMIN)
+    assert denied.value.status_code == 404
+    assert mod.console_file_text(fid, info=BOB)["text"] == "bob 的东西"
 
 
 # ── 出口形态 ────────────────────────────────────────────────────────────────

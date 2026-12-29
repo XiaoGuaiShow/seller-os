@@ -112,6 +112,11 @@ export function AssistantTurnView({
         onPickImage={onPickImage}
       />
       {/* 这一轮跑出来的文件：一落盘就能拿走，不必等整轮说完。 */}
+      {t.citations?.map(({ path, snippet }, index) => (
+        <details key={index + path} className="cc-source-detail">
+          <summary>{path}</summary>{snippet}
+        </details>
+      ))}
       <AnswerFiles files={files} onOpen={onOpenFile} />
       {/* 跑完了才给「复制 / 重新生成」：正在写的一段话底下挂复制，等于请人复制半截。 */}
       {t.text && !t.running && !t.failed && (

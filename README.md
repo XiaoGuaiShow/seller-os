@@ -92,7 +92,7 @@ SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与�
 
 ## 快速开始
 
-**团队成员**直接打开管理员提供的网址，使用自己的账号登录，无需在电脑上安装 SellerOS。
+**团队成员**直接打开管理员提供的网址，使用自己的 TradeOS 账号登录，无需在电脑上安装 SellerOS。
 
 **管理员**初次部署可以在 Linux 或 macOS 上运行以下命令。请准备好 Git、Python 3.12+ 和 Node.js 22.12+。
 
@@ -100,10 +100,11 @@ SellerOS 是面向亚马逊卖家的开源自托管工作台。广告巡检与�
 git clone https://github.com/XiaoGuaiShow/seller-os.git
 cd seller-os
 bash scripts/install.sh
+# 按 docs/CONFIG.md 在 server/.env 配置 TradeOS 统一登录并接入 HTTPS
 bash scripts/start.sh
 ```
 
-在同一台机器上打开 **http://127.0.0.1:8001**。登录后在「系统配置 → 连接」中设置 AI 模型和所需的数据源。
+打开已配置的 SellerOS HTTPS 地址，点击「使用 TradeOS 登录」。登录后在「系统配置 → 连接」中设置 AI 模型和所需的数据源。
 
 - 已有 IvyeaOps 实例请先阅读[迁移与回退](docs/SELLEROS-UPGRADE.md)，保留登录配置和原始数据。
 - 团队共享和容器部署见[部署指南](docs/INSTALL.md)。遇到问题可查阅[故障排查](docs/TROUBLESHOOTING.md)。
@@ -112,8 +113,8 @@ bash scripts/start.sh
 
 ## 团队使用
 
-- **多用户**：同事自助注册，管理员审批后启用。
-- **按板块授权**：Listing、图片翻译、分析工具、知识库、AI 用量与账号等可逐项授予；内置运营专员、运营主管、设计、技术助理、客服五种岗位预设。
+- 所有成员通过 TradeOS 统一登录，进入同一套工作台。会话、自动化、店铺和业务配置按账号隔离。
+- 仅绑定的统一 admin 可以分配个人功能权限，管理共享智能体、自动化模板和终端等主机功能。主机权限与个人数据归属分开核验，详见[配置项参考](docs/CONFIG.md)。
 - **审计流水**：谁在哪个板块做了什么都有记录，凭据自动脱敏。
 - **写操作护栏**：领星写操作默认关闭；开启后受店铺白名单、单次改动幅度上限、多模型复核与人工确认约束。
 

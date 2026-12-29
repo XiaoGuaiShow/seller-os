@@ -11,7 +11,7 @@ import {
   PERSISTENT_PATHS,
   SIDEBAR_COLLAPSED_KEY,
   TOOLS_OPEN_KEY,
-  boardPath,
+  matchesBoard,
   isFullPage,
   primaryItems,
   toolSections,
@@ -71,9 +71,10 @@ const HIDDEN_STYLE: CSSProperties = {
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { role, username, permissions, personal } = useAuth();
+  const { role, username, permissions } = useAuth();
   const isAdmin = role === "admin";
-  const visibility = useMemo(() => ({ isAdmin, permissions, personal }), [isAdmin, permissions, personal]);
+  const canOpenConsole = isAdmin || permissions.includes("chat");
+  const visibility = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
 
   const primary = useMemo(() => primaryItems(visibility), [visibility]);
   const toolGroups = useMemo(() => toolSections(visibility), [visibility]);
@@ -107,7 +108,7 @@ export default function MainLayout() {
   // a tool is pinned/unpinned (SkillTools dispatches 'seller-os:pinned-changed').
   const [pinnedTools, setPinnedTools] = useState<{ name: string; icon: string; label: string }[]>([]);
   useEffect(() => {
-    if (personal) return;
+    if (!isAdmin) return;
     let alive = true;
     const load = async () => {
       try {
@@ -124,7 +125,7 @@ export default function MainLayout() {
     const onChange = () => load();
     window.addEventListener("seller-os:pinned-changed", onChange);
     return () => { alive = false; window.removeEventListener("seller-os:pinned-changed", onChange); };
-  }, [personal]);
+  }, [isAdmin]);
 
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1",
@@ -182,9 +183,9 @@ export default function MainLayout() {
 
   // 去过的板块记一笔，供「全部工具」浮层的「最近」用。
   useEffect(() => {
-    const hit = toolGroups.flatMap((s) => s.items).find((b) => boardPath(b) === location.pathname);
+    const hit = toolGroups.flatMap((s) => s.items).find((b) => matchesBoard(b, location.pathname, location.search));
     if (hit) pushRecentBoard(hit.to);
-  }, [location.pathname, toolGroups]);
+  }, [location.pathname, location.search, toolGroups]);
 
   // ⌘K / Ctrl+K 唤起「全部工具」。**输入框里不抢** —— 用户正在打字时按下
   // ⌘K 的意图几乎不可能是"我要换个板块"。
@@ -249,7 +250,7 @@ export default function MainLayout() {
   useEffect(() => {
     const p = location.pathname;
     if (!hasTour(p)) { setTourOn(false); return; }
-    if (personal || p !== "/console") { setTourOn(false); return; }
+    if (!canOpenConsole || p !== "/console") { setTourOn(false); return; }
     let seen = false;
     try { seen = localStorage.getItem("seller-os-tour:" + p) === "1"; } catch { /* ignore */ }
     if (seen) return;
@@ -258,7 +259,7 @@ export default function MainLayout() {
       try { localStorage.setItem("seller-os-tour:" + p, "1"); } catch { /* ignore */ }
     }, 700); // let the board render first
     return () => clearTimeout(t);
-  }, [location.pathname, personal]);
+  }, [location.pathname, canOpenConsole]);
 
   const toggleSidebar = () => {
     const next = !collapsed;
@@ -267,7 +268,7 @@ export default function MainLayout() {
   };
 
   const startNewTask = () => {
-    if (location.pathname !== "/console") navigate("/console");
+    navigate("/console");
     // Console listens for this and opens a fresh turn even when already there.
     window.dispatchEvent(new CustomEvent(CONSOLE_NEW_EVENT));
   };
@@ -316,17 +317,21 @@ export default function MainLayout() {
 
   const [lastConsoleSession, setLastConsoleSession] = useState("");
   useEffect(() => {
-    if (!personal && location.pathname === "/console") setLastConsoleSession(activeSessionId);
-  }, [location.pathname, activeSessionId, personal]);
+    if (location.pathname !== "/console") return;
+    const thread = new URLSearchParams(location.search).get("thread");
+    setLastConsoleSession(thread ? "?thread=" + encodeURIComponent(thread)
+      : activeSessionId ? "?session=" + encodeURIComponent(activeSessionId) : "");
+  }, [location.pathname, location.search, activeSessionId]);
 
   const renderNavItem = (b: BoardEntry) => (
     <NavLink
       key={b.to}
       to={b.to === "/console" && lastConsoleSession
-        ? `/console?session=${encodeURIComponent(lastConsoleSession)}`
+        ? `/console${lastConsoleSession}`
         : b.to}
       end={b.to === "/"}
-      className={({ isActive }) => "ni" + (isActive ? " active" : "")}
+      aria-current={matchesBoard(b, location.pathname, location.search) ? "page" : false}
+      className={({ isActive }) => "ni" + (isActive && matchesBoard(b, location.pathname, location.search) ? " active" : "")}
       title={collapsed ? b.label : undefined}
     >
       <i className="ic"><Icon name={b.icon} /></i>
@@ -402,7 +407,7 @@ export default function MainLayout() {
            * 现在固定区里只剩「新建任务」这一个按钮，它高度恒定，撑不爆任何东西。
            */}
           {/* ── 冻结区：只有「新建任务」──────────────────────────────── */}
-          {!personal && <div className="sb-nav-top">
+          {canOpenConsole && <div className="sb-nav-top">
             <button
               className="ni ni-action"
               onClick={startNewTask}
@@ -454,7 +459,7 @@ export default function MainLayout() {
             )}
 
             {/* 主侧边栏始终展示任务台会话。 */}
-            {!personal && <SessionRail
+            {canOpenConsole && <SessionRail
               collapsed={collapsed}
               activeSessionId={activeSessionId}
               compact={location.pathname !== "/console"}
@@ -504,14 +509,14 @@ export default function MainLayout() {
 
       {/* MAIN */}
       <div className="main">
-        <div className={"content" + (!personal && isFullPage(location.pathname) ? " content-fullpage" : "")}>
+        <div className={"content" + (isFullPage(location.pathname) ? " content-fullpage" : "")}>
           {/* Persistent boards (agents) are always mounted after their
               first visit but hidden when not active, so their WebSocket and
               session state survive board switches.
               Each lazy board gets its OWN Suspense so first-loading one never
               flips another (mounted, hidden) keep-alive board into a fallback. */}
           {PERSISTENT_PATHS.map((p) =>
-            persistentVisited.has(p) ? (
+            isAdmin && persistentVisited.has(p) ? (
               <div key={p} style={location.pathname === p ? { display: "contents" } : HIDDEN_STYLE}>
                 <Suspense fallback={<BoardFallback />}>{PERSISTENT_BOARDS[p]()}</Suspense>
               </div>
@@ -539,14 +544,14 @@ export default function MainLayout() {
         visibility={visibility}
       />
       {manualOpen && <ManualModal onClose={() => setManualOpen(false)} />}
-      {!personal && settingsSection !== null && (
+      {isAdmin && settingsSection !== null && (
         <SettingsDialog section={settingsSection || undefined} onClose={() => setSettingsSection(null)} />
       )}
       {tourOn && hasTour(location.pathname) && (
         <Tour steps={TOURS[location.pathname]} onClose={() => setTourOn(false)} />
       )}
       {/* 任务台和外部智能体本身就是对话页，不挂悬浮助手。 */}
-      {!personal && !["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
+      {isAdmin && !["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}
       <FabAccessoryHost ctx={visibility} />
     </div>
   );

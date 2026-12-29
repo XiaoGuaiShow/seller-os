@@ -89,6 +89,8 @@ def _current_actor() -> tuple[Optional[str], str]:
     try:
         from app.core.security import current_user
         cu = current_user.get()
+        if cu and cu.get("host_actor"):
+            return cu["host_actor"], str(cu.get("email") or "unknown")
         if cu:
             return str(cu.get("id") or ""), str(cu.get("email") or "unknown")
     except Exception:  # noqa: BLE001 — 审计取不到身份也不能把业务动作弄挂

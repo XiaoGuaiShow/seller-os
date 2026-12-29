@@ -1,7 +1,8 @@
 import Icon from "../../components/Icon";
 import { Button, Card, EmptyState, MetaItem, Notice, PageHeader, Pill, Segmented } from "../../components/ds";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../App";
+import { hostKnowledge } from "../../lib/navRegistry";
 import { useLocation } from "react-router-dom";
 import { useConfirm } from "../../components/ConfirmDialog";
 import CompanyKnowledge, { CompanySource } from "./CompanyKnowledge";
@@ -133,16 +134,20 @@ function FileReview({ open }: { open: (path: string) => void }) {
 function getInitialTab(): Tab {
   const p = new URLSearchParams(window.location.search);
   const t = p.get("tab") as Tab | null;
-  return ALL_TABS.some((x) => x.key === t) ? (t as Tab) : "search";
+  return t === "settings" || ALL_TABS.some((x) => x.key === t) ? (t as Tab) : "search";
 }
 
 export default function Brain() {
   const confirm = useConfirm();
   const location = useLocation();
-  const { personal } = useAuth();
+  const { role, permissions } = useAuth();
+  const personal = role !== "admin" || !hostKnowledge(location.search);
+  const root = personal ? "/brain" : "/host/brain";
+  const canChat = permissions.includes("chat");
   const tabs = personal ? ALL_TABS.filter(({ key }) => ["search", "pages", "upload", "checks"].includes(key)) : PRIMARY_TABS;
   const [requestedTab, setTabState] = useState<Tab>(getInitialTab);
-  const tab = tabs.some(({ key }) => key === requestedTab) ? requestedTab : "search";
+  const tab = tabs.some(({ key }) => key === requestedTab) || (!personal && requestedTab === "settings")
+    ? requestedTab : "search";
 
   // 路由导航（点侧边栏「知识库工作台」）时按导航目标的 query 重置 tab：无 ?tab=
   // 就回到「搜索」。此前 setTab 用 replaceState 把 ?tab=governance 写进地址栏，
@@ -150,7 +155,7 @@ export default function Brain() {
   // 不触发 router location 变化，所以不会跟这里打架；深链 ?tab=xxx 仍然尊重。
   useEffect(() => {
     const t = new URLSearchParams(location.search).get("tab") as Tab | null;
-    setTabState(ALL_TABS.some((x) => x.key === t) ? (t as Tab) : "search");
+    setTabState(t === "settings" || ALL_TABS.some((x) => x.key === t) ? (t as Tab) : "search");
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [overview, setOverview] = useState<BrainOverview | null>(null);
   const [companyItem, setCompanyItem] = useState<CompanyItem>();
@@ -181,27 +186,29 @@ export default function Brain() {
   const [uploadHistory, setUploadHistory] = useState<BrainUploadItem[]>([]);
 
   const setTab = useCallback((next: Tab) => {
-    setTabState(next);
     const url = new URL(window.location.href);
+    // A late file read must not change the tab after the user has left this scope.
+    if (url.pathname !== "/brain" || hostKnowledge(url.search) === personal) return;
+    setTabState(next);
     url.searchParams.set("tab", next);
     url.searchParams.delete("session");   // 对话已移到任务台，这一页不再有会话概念
-    window.history.replaceState({}, "", url.toString());
-  }, []);
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, [personal]);
 
   const loadOverview = useCallback(async () => {
     setErr(null);
     try {
-      const [o, status] = await Promise.all([brainOverview(), brainChatStatus()]);
+      const [o, status] = await Promise.all([brainOverview(root), canChat ? brainChatStatus(root) : null]);
       setOverview(o);
       setChatStatus(status);
     } catch (e: any) {
       setErr(errText(e, "概览加载失败"));
     }
-  }, []);
+  }, [canChat, root]);
 
   const loadFiles = useCallback(async () => {
     try {
-      const r = await brainFiles();
+      const r = await brainFiles(root);
       // `?? []` 不是防御性编程的形式主义：这几个字段一旦是 undefined，
       // 下面 files.length / files.map 就会抛，而 React 的错误边界会把**整页**
       // 换成"页面渲染出错"，只能刷新。一个字段缺失不该让整页消失。
@@ -210,16 +217,16 @@ export default function Brain() {
     } catch (e: any) {
       setErr(errText(e, "文件列表加载失败"));
     }
-  }, []);
+  }, [root]);
 
   const loadUploads = useCallback(async () => {
     try {
-      const r = await brainUploads();
+      const r = await brainUploads(root);
       setUploadHistory(r.uploads ?? []);
     } catch {
       // non-critical
     }
-  }, []);
+  }, [root]);
 
   useEffect(() => {
     loadOverview();
@@ -232,26 +239,29 @@ export default function Brain() {
   // (Ollama, gbrain bin, version-compat) only matter when we've degraded to it.
   const legacyGbrainMode = !personal && !chatStatus?.home;
 
+  const openSequence = useRef(0);
   const openFile = useCallback(async (path: string) => {
     if (!path) return;
+    const request = ++openSequence.current;
     setLoading(true);
     setErr(null);
     try {
-      const r = await brainFileRead(path);
+      const r = await brainFileRead(root, path);
+      if (request !== openSequence.current) return;
       setCompanyItem(r.company);
       setSelectedPath(r.path);
       setContent(r.content);
       setTab("pages");
     } catch (e: any) {
-      setErr(errText(e, "读取失败"));
+      if (request === openSequence.current) setErr(errText(e, "读取失败"));
     } finally {
-      setLoading(false);
+      if (request === openSequence.current) setLoading(false);
     }
-  }, [setTab]);
+  }, [setTab, root]);
 
   useEffect(() => {
-    if (!personal && tab === "pages" && selectedPath && !content) openFile(selectedPath);
-  }, [tab, selectedPath, content, openFile, personal]);
+    if (openSequence.current === 0 && tab === "pages" && selectedPath && !content) void openFile(selectedPath);
+  }, [tab, selectedPath, content, openFile]);
 
   const doSearch = async () => {
     const q = query.trim();
@@ -262,7 +272,7 @@ export default function Brain() {
     setLoading(true);
     setErr(null);
     try {
-      const r = await brainSearch(q, mode);
+      const r = await brainSearch(root, q, mode);
       setResults(r.items ?? []);
       setRawResult(r.raw);
       if (r.mode === "semantic") setSample(`本次从 ${r.total} 篇资料中抽取 ${r.sampled} 段，命中 ${r.items.length} 段。`);
@@ -299,7 +309,7 @@ export default function Brain() {
     setSaving(true);
     setErr(null);
     try {
-      const r = await brainFileWrite(selectedPath.trim(), content);
+      const r = await brainFileWrite(root, selectedPath.trim(), content);
       setSelectedPath(r.path);
       if (importAfter) {
         const imp = await brainImport();
@@ -332,7 +342,7 @@ export default function Brain() {
     setErr(null);
     setUploadResult(null);
     try {
-      const r = await brainUpload(uploadFile, uploadCategory, uploadTitle || uploadFile.name, true);
+      const r = await brainUpload(root, uploadFile, uploadCategory, uploadTitle || uploadFile.name, true);
       setUploadResult(r);
       setFlash(`已保存知识：${r.saved_path}`);
       await Promise.all([loadFiles(), loadOverview(), loadUploads()]);
@@ -353,7 +363,7 @@ export default function Brain() {
     setErr(null);
     setUploadResult(null);
     try {
-      const r = await brainIngestText(text, true);
+      const r = await brainIngestText(root, text, true);
       setUploadResult(r);
       setFlash(personal ? `已保存 ${r.saved_path}` : `已自动分析并保存知识：${r.saved_path}`);
       setPasteText("");
@@ -372,7 +382,7 @@ export default function Brain() {
     setErr(null);
     setUploadResult(null);
     try {
-      const r = await brainIngestUrl(url, true);
+      const r = await brainIngestUrl(root, url, true);
       setUploadResult(r);
       setFlash(`已抓取并保存：${r.saved_path}`);
       setUrlInput("");
@@ -391,17 +401,17 @@ export default function Brain() {
       {/* 页头一行说清"这个库现在什么样" —— 原来这四个数字自己占一个「概览」标签，
           而看一眼数字不值得切一次标签。设置收进右边的齿轮，它是最低频的那个。 */}
       <PageHeader<Tab>
-        title={personal ? "我的知识库" : "知识库"}
+        title={personal ? "我的知识库" : "主机知识库"}
         meta={<>
           <MetaItem><b className="dsx-num">{files.length}</b> 张知识卡</MetaItem>
           <MetaItem><b className="dsx-num">{catCount || "-"}</b> 个分类</MetaItem>
-          <MetaItem tone={chatStatus?.configured ? "good" : "warn"}>
+          {canChat && <MetaItem tone={chatStatus?.configured ? "good" : "warn"}>
             {chatStatus?.label || chatStatus?.provider || "引擎未知"}{chatStatus?.configured ? " 已接入" : " 不可用"}
-          </MetaItem>
+          </MetaItem>}
         </>}
         actions={<>
           {tab !== "governance" && tab !== "memory" && <Button icon="regenerate" onClick={() => { loadOverview(); loadFiles(); loadUploads(); setCompanyRefresh(n => n + 1); }}>刷新</Button>}
-          {personal && <PersonalMemory />}
+          {personal && canChat && <PersonalMemory />}
           {!personal && <Button kind="ghost" icon="settings" onClick={() => setTab("settings")} title="知识库设置">设置</Button>}
         </>}
         tabs={tabs} tab={tab} onTab={setTab}
@@ -581,7 +591,7 @@ export default function Brain() {
                                   <span className="brx-file-name">{f.name}</span>
                                   {f.summary && <span className="brx-file-sum">{f.summary}</span>}
                                 </button>
-                                {(personal || !f.path.startsWith("company.")) && <button className="ac-icon brx-file-del" title="删除" aria-label={`删除 ${f.name}`} onClick={async () => { if (!await confirm({ title: "删除文件", message: `确定删除 ${f.path}？\n此操作不可恢复。`, confirmText: "删除", danger: true })) return; try { await brainFileDelete(f.path); await loadFiles(); setFlash("已删除"); if (selectedFile?.path === f.path) { setContent(""); setSelectedPath(""); } } catch (e: any) { setErr(errText(e, "删除失败")); } }}>
+                                {(personal || !f.path.startsWith("company.")) && <button className="ac-icon brx-file-del" title="删除" aria-label={`删除 ${f.name}`} onClick={async () => { if (!await confirm({ title: "删除文件", message: `确定删除 ${f.path}？\n此操作不可恢复。`, confirmText: "删除", danger: true })) return; try { await brainFileDelete(root, f.path); await loadFiles(); setFlash("已删除"); if (selectedFile?.path === f.path) { setContent(""); setSelectedPath(""); } } catch (e: any) { setErr(errText(e, "删除失败")); } }}>
                                   <Icon name="close" size={13} />
                                 </button>}
                               </div>

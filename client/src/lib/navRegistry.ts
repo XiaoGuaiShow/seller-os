@@ -18,7 +18,7 @@ export type SceneChip = {
 };
 
 export type BoardEntry = {
-  /** 链接目标，可带 query（如 /brain?tab=governance）。 */
+  /** 链接目标，可带 query（如 /brain?tab=search）。 */
   to: string;
   /** 用于路由匹配的纯 pathname；省略时取 `to` 的 ? 之前部分。 */
   path?: string;
@@ -31,7 +31,7 @@ export type BoardEntry = {
   /** 一句话说它是干什么的，板块目录里显示。 */
   desc?: string;
   group: NavGroup;
-  /** true = 仅管理员可见（非管理员需在 permissions 里拿到 `key`）。语义与改造前的 canSee 完全一致。 */
+  /** 主机功能单独授权。个人业务权限不从主机角色推导。 */
   admin?: boolean;
   /** 可授权的模块 key，对应后端 MODULE_CATALOG。 */
   key?: string;
@@ -53,11 +53,11 @@ export type BoardEntry = {
 export const BOARDS: BoardEntry[] = [
   // ── 一级项 ────────────────────────────────────────────────────────────
   {
-    to: "/console", icon: "console", label: "任务台", group: "console",
+    to: "/console", icon: "console", label: "任务台", group: "console", key: "chat",
     fullPage: true, ready: true,
   },
   {
-    to: "/capabilities", icon: "capability", label: "能力市场", group: "capability",
+    to: "/capabilities", icon: "capability", label: "能力市场", group: "capability", admin: true,
     ready: true,
   },
   {
@@ -67,25 +67,23 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/approvals", icon: "approval", label: "待审批", group: "automation",
-    admin: false, key: "agents", ready: true,
+    admin: true, ready: true,
   },
   {
     // 原「定时任务」：按业务线看各个自动化环节（定时任务模板、后台同步、买家来信……）。
     // 旧路由 /schedules 跳到这里。
     to: "/automation", icon: "schedule", label: "自动化", group: "automation",
-    admin: false, key: "agents", ready: true,
+    key: "schedules", ready: true,
   },
 
   // ── 工具───────────────────────────────────────
   // 市场看板保留独立地址，根路径进入任务台。
   {
-    // 经营分析：生意整体怎么样、为什么（领星产品表现按天入本地仓）。只有管理员 ——
-    // 统一登录账号自动取得个人经营分析入口，后端独立核对工作区。
     to: "/bi", icon: "bi", label: "经营分析", desc: "销售、广告、利润看板", group: "tools", toolSection: "运营",
-    admin: true, key: "bi", ready: true,
+    key: "bi", ready: true,
   },
   {
-    to: "/dashboard", icon: "home", label: "市场看板", desc: "大盘、关键词、竞品", group: "tools", toolSection: "运营",
+    to: "/dashboard", key: "analysis", icon: "home", label: "市场看板", desc: "大盘、关键词、竞品", group: "tools", toolSection: "运营",
     ready: true,
     // 原「领星 ERP」板块的场景芯片。板块并进来了，芯片就得跟过来 ——
     // sceneChips() 是从这张表派生的，跟着板块一起删掉的话，任务台首页会
@@ -96,12 +94,11 @@ export const BOARDS: BoardEntry[] = [
     },
   },
   {
-    // 个人工作区使用独立只读入口，调整投放与工单仍只对本地管理员开放。
-    to: "/store", icon: "store", label: "我的店铺", desc: "广告、利润、库存、工单", group: "tools", toolSection: "运营",
-    admin: true, ready: true,
+    to: "/store", icon: "store", label: "我的店铺", desc: "广告、利润、库存、促销", group: "tools", toolSection: "运营",
+    key: "store", ready: true,
   },
   {
-    to: "/market", icon: "market", label: "市场调研", desc: "词和 ASIN 的调研", group: "tools", toolSection: "运营",
+    to: "/market", key: "analysis", icon: "market", label: "市场调研", desc: "词和 ASIN 的调研", group: "tools", toolSection: "运营",
     keepAlive: true, ready: true,
     scene: {
       icon: "market", label: "市场调研",
@@ -109,7 +106,7 @@ export const BOARDS: BoardEntry[] = [
     },
   },
   {
-    to: "/playbook", icon: "playbook", label: "打法推荐", desc: "打法和投放节奏", group: "tools", toolSection: "运营",
+    to: "/playbook", key: "analysis", icon: "playbook", label: "打法推荐", desc: "打法和投放节奏", group: "tools", toolSection: "运营",
     keepAlive: true, ready: true,
     scene: {
       icon: "playbook", label: "打法推荐",
@@ -117,7 +114,7 @@ export const BOARDS: BoardEntry[] = [
     },
   },
   {
-    to: "/keywords", icon: "hash", label: "关键词策略", desc: "广告分组、出价和否定词", group: "tools", toolSection: "运营",
+    to: "/keywords", key: "analysis", icon: "hash", label: "关键词策略", desc: "广告分组、出价和否定词", group: "tools", toolSection: "运营",
     keepAlive: true, ready: true,
     scene: {
       icon: "hash", label: "关键词策略",
@@ -126,7 +123,7 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/listing", icon: "listing", label: "Listing 工作台", desc: "采集、文案、整套主图", group: "tools", toolSection: "运营",
-    admin: true, key: "listing", ready: true,
+    key: "listing", ready: true,
     scene: {
       icon: "listing", label: "Listing 诊断",
       prompt: "ASIN  这条 Listing 为什么不转化？帮我拉真实数据做质量诊断。",
@@ -134,11 +131,11 @@ export const BOARDS: BoardEntry[] = [
   },
   {
     to: "/image-translate", icon: "translate", label: "图片翻译", desc: "图里的字换成别的语言", group: "tools", toolSection: "运营",
-    admin: true, key: "image-translate", ready: true,
+    key: "image-translate", ready: true,
   },
   {
     to: "/tools", icon: "analysis", label: "分析工具", desc: "审计、流量、评论分析", group: "tools", toolSection: "运营",
-    admin: true, key: "tools", keepAlive: true, ready: true,
+    key: "analysis", keepAlive: true, ready: true,
     scene: {
       icon: "analysis", label: "关键词竞争",
       prompt: "帮我分析「」这个关键词在美国站的竞争格局，并给出切入建议。",
@@ -155,24 +152,30 @@ export const BOARDS: BoardEntry[] = [
   // AI 问答 / AI 生图不再是独立板块 —— 问答就是任务台不带工具的那一档，作图由
   // 任务台的 image_generate 工具调同一条链路（两条路由重定向到 /console）。
   {
-    to: "/brain?tab=governance", path: "/brain", icon: "brain", label: "知识库", desc: "资料、问答、记忆",
+    to: "/brain?tab=search", path: "/brain", icon: "brain", label: "我的知识库", desc: "个人资料与检索",
     group: "tools", toolSection: "知识",
-    admin: true, key: "brain", ready: true,
+    key: "brain", ready: true,
+  },
+  {
+    to: "/brain?scope=host&tab=governance", path: "/brain", icon: "brain", label: "主机知识库", desc: "共享知识与治理",
+    group: "tools", toolSection: "知识", admin: true, ready: true,
   },
   {
     to: "/servmon", icon: "monitor", label: "AI 用量与账号", desc: "订阅额度、账号和 Token 用量", group: "tools", toolSection: "系统",
-    admin: true, key: "servmon", ready: true,
+    admin: true, ready: true,
   },
   {
     to: "/agents", icon: "agents", label: "外部智能体", desc: "Claude Code、Codex 等", group: "tools", toolSection: "系统",
-    admin: true, key: "agents",
+    admin: true,
     persistent: true, fullPage: true, ready: true,
   },
 
 
   // ── 管理─────────────────────────────────────────────────────
-  // 「用户管理」收进了系统配置（左下角账户 → 系统配置 → 用户与权限）。
-  // /users 路由保留给老链接，只是不再占侧栏一格。
+  {
+    to: "/permissions", icon: "users", label: "账号权限", desc: "按账号授权业务功能",
+    group: "admin", toolSection: "系统", admin: true, ready: true,
+  },
   /*
    * 「系统配置」曾经在这里，**已撤掉**。
    *
@@ -206,20 +209,34 @@ export function isFullPage(pathname: string): boolean {
   return FULL_PAGE.has(pathname);
 }
 
-/** 可见性判定 —— 语义与改造前 MainLayout 的 canSee 逐字一致。 */
-export type Visibility = { isAdmin: boolean; permissions: string[]; personal?: boolean };
-
-// 未提供账号范围的主机操作不在统一登录工作区挂载，保留本地账号原有入口。
-const sharedBoards = new Set(["/capabilities", "/approvals", "/agents", "/servmon", "/users", "/hub-settings"]);
-
-export function isSharedBoard(path: string): boolean {
-  return sharedBoards.has("/" + path.split("/")[1].toLowerCase());
-}
+export type Visibility = { isAdmin: boolean; permissions: string[] };
 
 export function canSee(b: BoardEntry, v: Visibility): boolean {
-  if (v.personal && (b.to === "/store" || b.to === "/tools")) return true;
-  if (v.personal && isSharedBoard(b.to)) return false;
-  return v.isAdmin || !b.admin || (!!b.key && v.permissions.includes(b.key));
+  if (b.admin) return v.isAdmin;
+  // 主机管理员可以只用主机会话和主机计划。个人内容另按 chat / schedules 判断。
+  if (v.isAdmin && (b.to === "/console" || b.to === "/automation")) return true;
+  return !b.key || v.permissions.includes(b.key);
+}
+
+export function hostKnowledge(search: string): boolean {
+  return new URLSearchParams(search).get("scope") === "host";
+}
+
+export function matchesBoard(b: BoardEntry, pathname: string, search: string): boolean {
+  return boardPath(b) === pathname && (pathname !== "/brain" || !!b.admin === hostKnowledge(search));
+}
+
+/** 地址栏和菜单使用同一授权表。兼容链接由路由先重定向，再检查目标。 */
+export function canVisit(pathname: string, v: Visibility, search = ""): boolean {
+  let path: string;
+  try {
+    path = "/" + decodeURIComponent(pathname.split("/")[1] ?? "").toLowerCase();
+  } catch {
+    return false;
+  }
+  if (path === "/hub-settings") return v.isAdmin;
+  const entry = READY.find((b) => matchesBoard(b, path === "/asin" ? "/dashboard" : path, search));
+  return !entry || canSee(entry, v);
 }
 
 export type NavSection = { title: string; items: BoardEntry[] };
@@ -227,13 +244,7 @@ export type NavSection = { title: string; items: BoardEntry[] };
 /** 侧边栏的一级项（任务台 / 能力市场 / 收件箱 / 待审批 / 自动化）。 */
 export function primaryItems(v: Visibility): BoardEntry[] {
   const groups: NavGroup[] = ["console", "capability", "automation"];
-  const items = READY.filter((b) => groups.includes(b.group) && canSee(b, v));
-  if (!v.personal) return items;
-  return items.map((b) => {
-    if (b.to === "/console") return { ...b, label: "我的对话" };
-    if (b.to === "/automation") return { ...b, label: "定时任务" };
-    return b;
-  });
+  return READY.filter((b) => groups.includes(b.group) && canSee(b, v));
 }
 
 export function toolSections(v: Visibility): NavSection[] {
@@ -243,7 +254,7 @@ export function toolSections(v: Visibility): NavSection[] {
       title,
       items: READY.filter(
         (b) => (b.group === "tools" || b.group === "admin") && b.toolSection === title && canSee(b, v),
-      ).map((b) => v.personal && b.to === "/store" ? { ...b, desc: "广告、利润、库存、促销" } : b),
+      ),
     }))
     .filter((s) => s.items.length > 0);
 }

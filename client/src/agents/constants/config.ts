@@ -1,10 +1,4 @@
 /**
- * Environment Flag: Is Platform
- * Indicates if the app is running in Platform mode (hosted) or OSS mode (self-hosted)
- */
-export const IS_PLATFORM = true /* 原生移植:恒为 platform 嵌入模式,复用 ops 登录态、免二次登录 */;
-
-/**
  * For empty shell instances where no project is provided,
  * we use a default project object to ensure the shell can still function.
  * This prevents errors related to missing project data.
@@ -16,6 +10,6 @@ export const IS_PLATFORM = true /* 原生移植:恒为 platform 嵌入模式,复
 export const DEFAULT_PROJECT_FOR_EMPTY_SHELL = {
   projectId: 'default',
   displayName: 'default',
-  fullPath: IS_PLATFORM ? '/workspace' : '',
-  path: IS_PLATFORM ? '/workspace' : '',
+  fullPath: '/workspace',
+  path: '/workspace',
 };

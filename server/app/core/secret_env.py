@@ -39,6 +39,7 @@ logger = logging.getLogger("seller_os.core.secret_env")
 HARVESTED = (
     "TRADEOS_SSO_SECRET",
     "SELLER_OS_ADMIN_BRIDGE_SECRET",
+    "SELLER_OS_HOST_ADMIN",
     "SELLER_OS_SECRET",            # 会话签名密钥 —— 泄漏 = 可伪造管理员 cookie
     "SELLER_OS_PASSWORD_HASH",     # 管理员密码哈希 —— 可离线爆破
     "SELLER_OS_ALERT_APP_SECRET",

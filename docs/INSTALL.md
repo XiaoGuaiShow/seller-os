@@ -2,7 +2,7 @@
 
 团队成员只需在浏览器打开服务地址。以下操作由服务器管理员执行。已有部署先按[迁移与回退指南](SELLEROS-UPGRADE.md)核对数据路径、密钥和备份。
 
-Linux 快速试用可在仓库根目录依次执行 `bash scripts/install.sh` 和 `bash scripts/start.sh`。安装脚本创建虚拟环境、安装依赖、构建网页，并在没有启动配置时生成 `server/.env`。服务启动后，在同一台机器访问 `http://127.0.0.1:8001`。
+Linux 可在仓库根目录执行 `bash scripts/install.sh` 创建虚拟环境、安装依赖和构建网页。脚本仅在缺少配置时生成 `server/.env`。按[配置项参考](CONFIG.md) 配置 TradeOS 统一登录和 HTTPS，执行 `bash scripts/start.sh` 后用配置的 SellerOS 地址登录。
 
 下文介绍手动部署 Linux、nginx 和 systemd 的方式。将 `ops.example.com` 替换为自己的域名。使用容器可直接查看 [Docker Compose](#docker-compose)。
 
@@ -50,18 +50,9 @@ test ! -e .env && cp .env.example .env
 # 会话签名密钥
 .venv/bin/python -c "import secrets; print('SELLER_OS_SECRET=' + secrets.token_urlsafe(32))"
 # 把这行粘进 .env
-
-# 管理员密码
-PYTHONPATH=. .venv/bin/python -m app.core.hashpw
-# 把输出的 SELLER_OS_PASSWORD_HASH=... 粘进 .env
 ```
 
-编辑 `.env`：
-
-- `SELLER_OS_USER` —— 管理员登录名
-- `SELLER_OS_ALLOWED_ORIGINS=https://ops.example.com` —— 你的公网地址
-- `SELLER_OS_COOKIE_DOMAIN=` —— 留空即可，除非需要子域共享
-- `SELLER_OS_DEV=0` —— 生产模式
+在 `.env` 填写[统一登录配置](CONFIG.md)，包括两端的 HTTPS 源和约定的单点登录密钥。`SELLER_OS_ALLOWED_ORIGINS` 要包含 SellerOS 地址，`SELLER_OS_COOKIE_DOMAIN` 留空，生产环境使用 `SELLER_OS_DEV=0`。如需主机管理，待统一 admin 已登录、关联和归属均核验后再配置唯一绑定。
 
 ## 2. 前端
 
@@ -130,7 +121,7 @@ curl -sSI https://ops.example.com/ | head -5
 
 ## Docker Compose
 
-以下步骤仅用于全新部署。在仓库根目录准备 `.env`，设置管理员密码 `ADMIN_PASSWORD`、固定会话密钥 `SELLER_OS_SECRET`、访问端口 `PORT` 以及与实际访问地址相符的 `SELLER_OS_ALLOWED_ORIGINS`。不要提交此文件。原有部署必须保留原卷和配置，详见[核对 Docker 物理卷](SELLEROS-UPGRADE.md#核对-docker-物理卷)。
+以下步骤仅用于全新部署。在仓库根目录准备 `.env`，设置 [TradeOS 统一登录](CONFIG.md)、固定会话密钥 `SELLER_OS_SECRET`、访问端口 `PORT` 以及与实际访问地址相符的 `SELLER_OS_ALLOWED_ORIGINS`。不要提交此文件。原有部署必须保留原卷和配置，详见[核对 Docker 物理卷](SELLEROS-UPGRADE.md#核对-docker-物理卷)。
 
 ```bash
 test ! -e .env && cp .env.example .env
@@ -139,7 +130,7 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-默认端口为 8080。请限制访问范围，团队共享通过 HTTPS 反向代理。Compose 将工作台数据挂载在 `/app/data`。默认容器中的 SellerAgent 使用 `/root/.ivyea`，这个路径不在工作台数据卷内。需要保留本机智能体数据时，请提前单独配置持久挂载与备份，已有容器重建前先核实其中的文件。
+默认端口为 8080。请限制访问范围，统一登录要求使用 HTTPS 反向代理，并保留浏览器的 Host（含非默认端口）。Compose 将工作台数据挂载在 `/app/data`。默认容器中的 SellerAgent 使用 `/root/.ivyea`，这个路径不在工作台数据卷内。需要保留本机智能体数据时，请提前单独配置持久挂载与备份，已有容器重建前先核实其中的文件。
 
 ## 部署变更与回退
 
@@ -154,7 +145,6 @@ docker compose up -d --build
   没包含浏览器实际访问的地址。加进去后 `systemctl restart seller-os`。
 - **nginx 返回 502** —— 看 `systemctl status seller-os` 和
   `journalctl -u seller-os -n 50`。多半是缺 Python 依赖或 PYTHONPATH 不对。
-- **Cookie 不生效** —— 如果你用的子域和配置的不一致，把 `SELLER_OS_COOKIE_DOMAIN`
-  设成共同的上级域（如 `.example.com`）。
+- **统一登录不可用**　核对两个 HTTPS 源、反向代理的 Host、独立的登录密钥和会话签名密钥。`SELLER_OS_COOKIE_DOMAIN` 必须留空。
 - **systemd `Restart=on-failure` 反复重启** —— 通常是 `.env` 语法错误（值里有未加
   引号的空格）。在 shell 里 `set -a; . .env; set +a` 可复现解析错误。

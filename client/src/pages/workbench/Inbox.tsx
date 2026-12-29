@@ -59,7 +59,10 @@ function bodyParts(body: string) {
 }
 
 export default function Inbox() {
-  const { personal } = useAuth();
+  const { permissions } = useAuth();
+  const canUseMail = permissions.includes("mail");
+  const canSchedule = permissions.includes("schedules");
+  const canAnalyze = permissions.includes("analysis");
   const [showMailbox, setShowMailbox] = useState(false);
   const [data, setData] = useState<InboxResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,7 +73,7 @@ export default function Inbox() {
   const [params, setParams] = useSearchParams();
   // ?filter=mail：自动化页「买家来信」环节的「去看」直接落到这一类
   const [filter, setFilter] = useState<Filter>(() => (params.get("filter") as Filter) || "all");
-  const mailId = params.get("mail") || "";
+  const mailId = canUseMail ? params.get("mail") : null;
 
   const load = useCallback(async () => {
     const my = ++seq.current;
@@ -171,24 +174,24 @@ export default function Inbox() {
           {data.unread > 0 && <MetaItem>{data.unread} 条未读</MetaItem>}
         </>}
         actions={<>
-          {personal && <Button icon="mail" onClick={() => setShowMailbox(!showMailbox)}>我的邮箱</Button>}
+          {canUseMail && <Button icon="mail" onClick={() => setShowMailbox(!showMailbox)}>我的邮箱</Button>}
           {!incomplete && hasReadable && <Button icon="step-ok" onClick={() => void readAll()}>全部已读</Button>}
         </>}
         toolbar={
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
             { value: "all", label: "全部" },
             { value: "todo", label: "要处理", count: todo || undefined },
-            ...(counts.mail || (data?.items || []).some((it) => it.kind === "mail")
+            ...(canUseMail && (counts.mail || (data?.items || []).some((it) => it.kind === "mail"))
               ? [{ value: "mail" as Filter, label: "买家来信", count: counts.mail }] : []),
-            { value: "alert", label: "异动", count: counts.alert },
-            { value: "schedule", label: "定时任务", count: counts.schedule },
+            ...(canAnalyze ? [{ value: "alert" as Filter, label: "异动", count: counts.alert }] : []),
+            ...(canSchedule ? [{ value: "schedule" as Filter, label: "定时任务", count: counts.schedule }] : []),
             ...((data?.items || []).some((it) => it.kind === "quota")
               ? [{ value: "quota" as Filter, label: "AI 额度", count: counts.quota }] : []),
           ]} />
         }
       />
 
-      {personal && showMailbox && <PersonalMailbox onSynced={() => { announce(); void load(); }} />}
+      {canUseMail && showMailbox && <PersonalMailbox onSynced={() => { announce(); void load(); }} />}
       {incomplete && (
         <Notice tone={err ? "bad" : "warn"} action={<Button size="sm" onClick={() => void load()}>重新读取</Button>}>
           {err ? <>{err}{data && "当前显示上次读取的结果。"}</>

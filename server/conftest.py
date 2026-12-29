@@ -130,3 +130,34 @@ def _isolate_data_dir(tmp_path_factory):
         yield sandbox
     finally:
         settings.data_dir = real
+
+
+def sso_cookie(monkeypatch, tmp_path, uid=1, host=True):
+    """Create a real temporary SSO link. Stub only the external session check."""
+    import secrets
+
+    from app.core import config, host_access, security, tradeos, users
+
+    settings = security.settings
+    # Agent tests reload config and security at different points in the module lifetime.
+    monkeypatch.setattr(config, "settings", settings)
+    issuer = "https://trade.test"
+    monkeypatch.setattr(host_access, "settings", settings)
+    monkeypatch.setattr(users, "settings", settings)
+    monkeypatch.setattr(settings, "tradeos_enabled", True)
+    monkeypatch.setattr(settings, "tradeos_issuer", issuer)
+    monkeypatch.setattr(users, "_DB", tmp_path / "sso-users.sqlite3")
+    users.init_db()
+    subject = users.linked_subject(uid, issuer)
+    if not subject:
+        subject = secrets.token_urlsafe(32)
+        with users._connect() as conn:
+            conn.execute("INSERT INTO users(id,email,password_hash,status,created_at) VALUES (?,?,?,'active',1)",
+                         (uid, f"account{uid}@example.test", users._EXTERNAL))
+            conn.execute("INSERT INTO tradeos_links VALUES(?,?,?)", (issuer, subject, uid))
+    if host:
+        monkeypatch.setattr(settings, "host_admin", host_access.binding(uid, issuer, subject))
+    monkeypatch.setattr(tradeos, "check_session", lambda identity: None)
+    return security.issue_session(uid, "user", tradeos={
+        "iss": issuer, "sub": subject, "sid": secrets.token_urlsafe(32),
+    })

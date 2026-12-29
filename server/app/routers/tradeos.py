@@ -112,13 +112,11 @@ router.include_router(platform)
 @router.get("/status")
 def status(request: Request, response: Response) -> dict:
     response.headers.update(_HEADERS)
-    return {"enabled": settings.tradeos_enabled, "available": tradeos.configured() and _canonical(request)}
+    return {"enabled": True, "available": tradeos.configured() and _canonical(request)}
 
 
 @router.get("/start")
-def start(request: Request, source: str = "public", register: bool = False):
-    if not settings.tradeos_enabled:
-        return RedirectResponse("/", 303, headers=_HEADERS)
+def start(request: Request, source: str = "public"):
     if not tradeos.configured() or not _canonical(request):
         return RedirectResponse("/login?tradeos=unavailable", 303, headers=_HEADERS)
     state = secrets.token_urlsafe(32)
@@ -126,9 +124,7 @@ def start(request: Request, source: str = "public", register: bool = False):
     query = urlencode({"state": state, "challenge": tradeos.challenge(verifier)})
     issuer = settings.tradeos_issuer
     target = "/selleros/authorize?" + query
-    if register:
-        target = "/register?" + urlencode({"redirect": target})
-    elif source == "system":
+    if source == "system":
         issuer = "https://system." + issuer.removeprefix("https://")
         target = "/system" + target
     response = RedirectResponse(issuer + target, 303, headers=_HEADERS)
@@ -140,8 +136,7 @@ def start(request: Request, source: str = "public", register: bool = False):
 
 
 def clear_flow(response: Response) -> None:
-    if settings.tradeos_enabled:
-        response.delete_cookie(_FLOW, secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(_FLOW, secure=True, httponly=True, samesite="lax")
 
 
 class Callback(BaseModel):

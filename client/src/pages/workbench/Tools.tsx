@@ -1,5 +1,4 @@
 import Icon from "../../components/Icon";
-import { useAuth } from "../../App";
 import PersonalSource from "./PersonalSource";
 import { Button, MetaItem, Notice, PageHeader } from "../../components/ds";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -42,12 +41,11 @@ type PollState =
   | { kind: "failed"; jobId: string; data: AuditFull; error: string };
 
 export default function Tools() {
-  const { personal } = useAuth();
   const [revision, setRevision] = useState(0);
   return (
     <div className="tlx dsx-enter">
       <PageHeader title="分析工具" meta={<MetaItem>长任务在后台跑，可以切走，跑完的报告留在历史里</MetaItem>}
-        actions={personal ? <PersonalSource onSaved={() => setRevision(v => v + 1)} /> : undefined} />
+        actions={<PersonalSource onSaved={() => setRevision(v => v + 1)} />} />
 
       {/* Primary tool: full-width ASIN audit */}
       <AsinAuditPanel revision={revision} />
@@ -67,14 +65,13 @@ export default function Tools() {
 /* ===================== ASIN Audit Panel ===================== */
 
 function AsinAuditPanel({ revision }: { revision: number }) {
-  const { personal } = useAuth();
   const { confirm, notify } = useDialogs();
   const [asin, setAsin] = useState("");
   const [marketplace, setMarketplace] = useState("US");
   const [mode, setMode] = useState<"full" | "rewrite_only">("full");
   const [runner, setRunner] = useState<RunnerName>("auto");
   const [runners, setRunners] = useState<RunnerStatus[]>([]);
-  const [source, setSource] = useState(personal ? "sorftime" : "");               // 取证优先用哪家；"" = 全部已接的
+  const [source, setSource] = useState("sorftime");               // 取证优先用哪家；"" = 全部已接的
   const [sources, setSources] = useState<AuditSourceOption[]>([]);
   const [state, setState] = useState<PollState>({ kind: "idle" });
   const [history, setHistory] = useState<AuditJobMeta[]>([]);

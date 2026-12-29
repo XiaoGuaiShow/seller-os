@@ -166,6 +166,28 @@ const detail = {
   assert.deepEqual(out.turns[0].images, ["/api/assistant/image/ref/cc33"]);
 }
 
+// 旧主机档案里的图片、文件和图片生成状态不能读到当前账号的个人资源。
+{
+  const messages = [
+    { role: "user", content: "看附件\n\n[用户附图]\nivyea-ref://abc1\n\n[用户附件]\n"
+      + "第 1 份（报价.pdf｜原件 /api/assistant/session-file/abc.pdf）：\n"
+      + "第 2 份（越界｜原件 /api/assistant/session-file/../abc.pdf）：" },
+    { role: "assistant", content: "![图](/api/assistant/session-image/abc.png)\n"
+      + "/api/assistant/image/status?task_id=1\nhttps://example.org/api/assistant/session-image/d.png" },
+  ];
+  const host = restoreSession({ messages }, "host").turns;
+  assert.deepEqual(host[0].images, ["/api/host/assistant/image/ref/abc1"]);
+  assert.equal(host[0].docs[0].url, "/api/host/assistant/session-file/abc.pdf");
+  assert.equal(host[0].docs[1].url, "");
+  assert.ok(host[1].text.includes("(/api/host/assistant/session-image/abc.png)"));
+  assert.ok(host[1].text.includes("/api/host/assistant/image/status?task_id=1"));
+  assert.ok(host[1].text.includes("https://example.org/api/assistant/session-image/d.png"));
+  const account = restoreSession({ messages }, "personal").turns;
+  assert.deepEqual(account[0].images, ["/api/assistant/image/ref/abc1"]);
+  assert.equal(account[0].docs[0].url, "/api/assistant/session-file/abc.pdf");
+  assert.ok(!account[1].text.includes("/api/host/"));
+}
+
 // 没有附图的轮次不能凭空长出 images 字段
 {
   const out = restoreSession({ messages: [{ role: "user", content: "普通一句话" }] });

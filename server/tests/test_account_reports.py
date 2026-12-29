@@ -102,7 +102,7 @@ def test_plan_rechecks_owner_binding_and_currency(business, accounts, monkeypatc
     assert sc.run_task_now(task)["status"] == "error"
     monkeypatch.setattr(tradeos, "task_account_active", lambda subject: False)
     assert sc.run_task_now(task)["status"] == "stopped"
-    users.set_status(1, "suspended")
+    users.set_linked_access(users.settings.tradeos_issuer, users.linked_subject(1, users.settings.tradeos_issuer), False)
     assert sc.run_task_now(task)["status"] == "stopped"
     assert calls == []
 

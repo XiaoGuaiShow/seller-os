@@ -1,12 +1,9 @@
-import { IS_PLATFORM } from "../constants/config";
-
 // 所有路径走原生后端 /api/agents（FastAPI 同源，seller_os_session cookie 鉴权）。
 const _apiUrl = (path) => path.replace(/^\/api/, '/api/agents');
 
 // Utility function for authenticated API calls
 export const authenticatedFetch = (url, options = {}) => {
   url = _apiUrl(url);
-  const token = localStorage.getItem('auth-token');
 
   const defaultHeaders = {};
 
@@ -15,44 +12,18 @@ export const authenticatedFetch = (url, options = {}) => {
     defaultHeaders['Content-Type'] = 'application/json';
   }
 
-  if (!IS_PLATFORM && token) {
-    defaultHeaders['Authorization'] = `Bearer ${token}`;
-  }
-
   return fetch(url, {
     ...options,
+    credentials: "same-origin",
     headers: {
       ...defaultHeaders,
       ...options.headers,
     },
-  }).then((response) => {
-    const refreshedToken = response.headers.get('X-Refreshed-Token');
-    if (refreshedToken) {
-      localStorage.setItem('auth-token', refreshedToken);
-    }
-    return response;
   });
 };
 
 // API endpoints
 export const api = {
-  // Auth endpoints (no token required)
-  auth: {
-    status: () => fetch(_apiUrl('/api/auth/status')),
-    login: (username, password) => fetch(_apiUrl('/api/auth/login'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    }),
-    register: (username, password) => fetch(_apiUrl('/api/auth/register'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    }),
-    user: () => authenticatedFetch('/api/auth/user'),
-    logout: () => authenticatedFetch('/api/auth/logout', { method: 'POST' }),
-  },
-
   // Protected endpoints
   // config endpoint removed - no longer needed (frontend uses window.location)
   // After the projectName → projectId migration the path/query identifier is

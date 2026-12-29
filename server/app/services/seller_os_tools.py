@@ -19,7 +19,6 @@ from urllib.parse import urlencode
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from app.core import permissions as module_permissions
 from app.core.config import settings
 from app.core.errors import ServiceError
 from app.services.capabilities import cards, grants, policy, registry, results, table, tasks
@@ -135,8 +134,11 @@ def _can_access(module: str, principal: dict[str, Any] | None = None) -> bool:
     principal = principal or _principal()
     if principal.get("role") == "admin":
         return True
-    if module in module_permissions.BASE_MODULES:
-        return True
+    if str(principal.get("email", "")).startswith("tradeos:"):
+        board = {"market": "analysis", "playbook": "analysis", "home": "analysis", "asin": "analysis",
+                 "assistant": "chat", "imagegen": "chat", "tools": "analysis"}.get(module, module)
+        from app.core.account_access import MODULES
+        return module == "inbox" or (board in MODULES and board in (principal.get("permissions") or []))
     # 页面对所有登录用户开放的板块（市场看板、ASIN 详情、收件箱…），工具也得开放。
     # 以前 home 不在任何一张授权表里，普通用户页面打得开、对话里却一个工具都没有。
     if table.BOARDS.get(module, ("", "", ""))[1] == "open":

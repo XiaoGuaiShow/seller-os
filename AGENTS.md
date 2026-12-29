@@ -88,7 +88,7 @@ systemctl restart seller-os     # 改后端后重启生效
 - **同一个参数不要在前后端各写一份默认值**，实际生效的是小的那个。
 - `package-lock.json` 的 `resolved` 必须指向公共 registry，不能是内网镜像
   （[ADR-0008](./docs/decisions/0008-lockfile-public-registry.md)）。
-- 环境变量前缀是 `SELLER_OS_*`，迁移老部署时 `SECRET` 和 `PASSWORD_HASH` 的值要原样保留。
+- SellerOS 仅通过 TradeOS 统一登录。迁移保留原签名密钥、账号关联、历史归属及数据目录。主机操作只认核验过的 `SELLER_OS_HOST_ADMIN` 绑定，不按用户名或个人功能权限推断。详见 [配置项参考](docs/CONFIG.md)。
 - 生产机上**严禁宽泛的 `pkill -f`**，只杀精确 PID。
 - 新加的服务绑 `127.0.0.1`，通过主入口鉴权后代理。
 - **不按「是哪一家智能体」分叉**：全局智能体可插拔，调用方只问 `capabilities()` 上的旗子或可选协议

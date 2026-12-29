@@ -7,6 +7,7 @@ import { boardPath, toolSections, type BoardEntry, type NavSection } from "../li
 import { getPinnedBoards, getRecentBoards, toggleBoardPin } from "../lib/boardPrefs";
 import { listKeywords, listWatch } from "../api/home";
 import { consoleSessions } from "../api/consoleSessions";
+import { listThreads } from "../api/personalChat";
 import { listTools } from "../api/skillTools";
 import { listProjects } from "../api/listing";
 
@@ -39,6 +40,9 @@ export type ToolsOverlayProps = {
 
 export default function ToolsOverlay({ open, onClose, anchor, visibility }: ToolsOverlayProps) {
   const navigate = useNavigate();
+  const canAnalyze = visibility.permissions.includes("analysis");
+  const canList = visibility.permissions.includes("listing");
+  const canChat = visibility.permissions.includes("chat");
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
   // pin 状态存在 localStorage 里，改完要重渲染 —— 用一个计数器当触发器，
@@ -65,7 +69,12 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     setPinTick((n) => n + 1);
     setRemote([]);
     let alive = true;
-    void Promise.allSettled([listWatch(), listKeywords(), listProjects()]).then(([w, k, l]) => {
+    void Promise.allSettled([
+      canAnalyze ? listWatch() : [],
+      canAnalyze ? listKeywords() : [],
+      canList ? listProjects() : [],
+      canChat ? listThreads() : [],
+    ]).then(([w, k, l, threads]) => {
       if (!alive) return;
       const hits: Hit[] = [];
       const seen = new Set<string>();
@@ -85,18 +94,23 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
         hits.push({ key: `lp:${x.id}`, group: "Listing 项目", icon: "listing", label: x.title || x.asin,
           sub: `${x.asin} · ${x.marketplace}`, to: `/listing?project=${encodeURIComponent(x.id)}` });
       }
+      if (threads.status === "fulfilled") for (const item of threads.value) {
+        hits.push({ key: `thread:${item.id}`, group: "会话", icon: "console", label: item.title,
+          sub: item.archived ? "个人会话 · 已归档" : "个人会话",
+          to: `/console?thread=${encodeURIComponent(item.id)}` });
+      }
       setLocal(hits);
     });
     inputRef.current?.focus({ preventScroll: true });
     return () => { alive = false; };
-  }, [open, anchor]);
+  }, [open, anchor, canAnalyze, canList, canChat]);
 
   // 会话 / 技能：输入停 250ms 再搜。少于 2 个字不搜 —— 一个字能命中几百条，没意义。
   useEffect(() => {
     if (!open) return;
     const kw = q.trim();
     const my = ++remoteSeq.current;
-    if (kw.length < 2) { setRemote([]); return; }
+    if (!visibility.isAdmin || kw.length < 2) { setRemote([]); return; }
     const t = window.setTimeout(() => {
       void Promise.allSettled([consoleSessions("", 6, "", kw), listTools(undefined, kw)]).then(([ss, tl]) => {
         if (my !== remoteSeq.current) return;
@@ -114,7 +128,7 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
       });
     }, 250);
     return () => window.clearTimeout(t);
-  }, [q, open]);
+  }, [q, open, visibility.isAdmin]);
 
   /** 搜索时板块之外的命中，按组排好。ASIN 形状的输入先给一条「打开 ASIN 详情」。 */
   const hits: Hit[] = useMemo(() => {
@@ -122,14 +136,14 @@ export default function ToolsOverlay({ open, onClose, anchor, visibility }: Tool
     if (!kw) return [];
     const out: Hit[] = [];
     const up = q.trim().toUpperCase();
-    if (ASIN_RE.test(up) && !local.some((h) => h.key.startsWith(`asin:${up}:`))) {
+    if (canAnalyze && ASIN_RE.test(up) && !local.some((h) => h.key.startsWith(`asin:${up}:`))) {
       out.push({ key: `asin-open:${up}`, group: "ASIN", icon: "market", label: `打开 ${up}`, sub: "ASIN 详情", to: `/asin/${up}` });
     }
     const match = (h: Hit) => `${h.label} ${h.sub || ""}`.toLowerCase().includes(kw);
     out.push(...local.filter(match).slice(0, 12));
     out.push(...remote);
     return out;
-  }, [q, local, remote]);
+  }, [q, local, remote, canAnalyze]);
 
   const recent = useMemo(() => {
     if (!open) return [];

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   insightDelete, insightError, insightJobs, insightKinds, insightStart, type InsightJob, type InsightJobMeta,
 } from "../../api/insight";
-import { HISTORY_LIMIT, importMarketHistory, reportHistory, type MarketEntry, type ReportEntry } from "../../api/reportHistory";
-import { canImportLegacy, personalWorkspace } from "../../lib/accountStorage";
+import { HISTORY_LIMIT, reportHistory, type MarketEntry, type ReportEntry } from "../../api/reportHistory";
+import { personalWorkspace } from "../../lib/accountStorage";
 import type { ReportMode, ReportRequests } from "../../api/reportStream";
 import { useAllSources } from "../../components/CrossCheck";
 import { Button, Notice } from "../../components/ds";
@@ -88,16 +88,6 @@ export function useReportHistory(stream: Stream, fields: Fields, options: {
       const rows = await api.list();
       if (!active) return;
       setEntries(rows);
-      if (kind !== "market" || !canImportLegacy()) return;
-      try {
-        const result = await importMarketHistory(rows);
-        if (!active) return;
-        if (result.entries !== rows) setEntries(result.entries);
-        if (result.pending) setLoadError("部分旧报告未确认导入，已保留在本浏览器。");
-      } catch {
-        if (active) setLoadError("旧报告导入未完成，本地记录已保留。请刷新后重试。");
-        return false;
-      }
     }
     insightKinds().then((r) => { if (active) setConfigured(!!r.configured); }).catch(() => {});
     const tasks = insightJobs({ group: kind }).then((list) => {
@@ -108,12 +98,12 @@ export function useReportHistory(stream: Stream, fields: Fields, options: {
     });
     Promise.allSettled([load(), tasks]).then((results) => {
       if (!active) return;
-      const failed = results.some((r) => r.status === "rejected" || r.value === false);
+      const failed = results.some((r) => r.status === "rejected");
       if (failed) setLoadError((msg) => msg || "历史记录未完整加载，请刷新后重试。");
       setLoadState(failed ? "failed" : "ready");
     });
     return () => { active = false; };
-  // 每页只加载一次，不随表单变化重新导入旧记录。
+  // 仅加载已确认归属的服务端记录，不读取无账号标识的旧缓存。
   }, [kind]);
 
   async function startJob(name: string, params: Record<string, unknown>) {

@@ -5,6 +5,7 @@
  * 从 Console.tsx 拆出（2026-12-09）。
  */
 import { useCallback, useEffect, useState } from "react";
+import { hostAssistantLinks } from "../../../api/assistant";
 import { insightJob } from "../../../api/insight";
 import { ivyeaKnowledgeUpload, ivyeaSessionFile } from "../../../api/ivyeaKnowledge";
 import type { ComposerDoc } from "../../../components/console/Composer";
@@ -23,7 +24,7 @@ export function useSessionAttachments(notify: Notify, insightJobId: string) {
       const got = await ivyeaSessionFile(file);
       setDocs((prev) => (prev.length >= MAX_DOCS
         ? (notify("warn", `一轮最多带 ${MAX_DOCS} 份附件，先去掉一份再加。`), prev)
-        : [...prev, { ...got, file }]));
+        : [...prev, { ...got, url: hostAssistantLinks(got.url), file }]));
     } catch (e: any) {
       notify("error", errText(e, "读取文件失败"));
     } finally {

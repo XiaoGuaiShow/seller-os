@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core import permissions, security
+from app.core import account_access, security
 from app.core.config import settings
 
 
@@ -25,15 +25,12 @@ def test_only_ai_management_remains():
     tools = {tool.name for tool in seller_os_tools.TOOLS}
     assert "monitor_token_usage" in tools
     assert not tools.intersection({"monitor_services", "monitor_snapshot"})
-    assert "terminal" not in permissions.GRANTABLE_KEYS
-    assert permissions.sanitize_permissions(["terminal", "servmon"]) == ["servmon"]
-    tech = permissions.POSITION_PRESETS["技术助理"]
-    assert "servmon" in tech and "terminal" not in tech
+    assert set(account_access.MODULES).isdisjoint({"terminal", "servmon", "agents", "skill-hub"})
 
 
 @pytest.mark.parametrize(("role", "grants", "expected"), [
     ("admin", [], [200, 200, 200, 200]),
-    ("user", ["servmon"], [200, 200, 403, 403]),
+    ("user", ["servmon"], [403, 403, 403, 403]),
     ("user", ["terminal"], [403, 403, 403, 403]),
 ])
 def test_ai_usage_access(monkeypatch, role, grants, expected):

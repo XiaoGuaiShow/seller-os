@@ -52,29 +52,34 @@ function pick(steps: AutoStep[]): string {
 }
 
 function AutomationInner() {
-  const { role } = useAuth();
+  const { role, permissions } = useAuth();
+  const personalSchedules = permissions.includes("schedules");
   const isAdmin = role === "admin";
   const [data, setData] = useState<AutoOverview | null>(null);
   const [err, setErr] = useState("");
   const [params, setParams] = useSearchParams();
   const want = params.get("step") || "";
-  const writing = params.get("new") === "1";
+  const writing = isAdmin && params.get("new") === "1";
+  const taskId = want.startsWith("task:") ? want.slice(5) : "";
+  const account = personalSchedules && (!isAdmin || (!writing && (want === "account" || /^(text|biz)-/.test(taskId))));
   const [auto, setAuto] = useState("");
 
   const load = useCallback(async (force = false) => {
+    if (!isAdmin) return;
     try {
       const d = await getAutomation(force);
       setData(d); setErr("");
       setAuto((x) => x || pick(d.steps));
     } catch (e) { setErr(errText(e, "读不到自动化状态")); }
-  }, []);
+  }, [isAdmin]);
 
   const busy = !!data?.header.running_count;
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
+    if (!isAdmin) return;
     const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(busy); }, busy ? 4000 : 30000);
     return () => window.clearInterval(t);
-  }, [load, busy]);
+  }, [load, busy, isAdmin]);
 
   const set = (next: Record<string, string>) => {
     const p = new URLSearchParams();
@@ -88,57 +93,62 @@ function AutomationInner() {
     return by;
   }, [data]);
 
-  if (!data) {
-    return (
-      <div className="auto dsx-enter">
-        <PageHeader title="自动化" />
-        {err ? <Notice tone="bad" action={<Button size="sm" onClick={() => void load()}>重试</Button>}>{err}</Notice> : <Card><Skeleton rows={6} height={20} /></Card>}
-      </div>
-    );
-  }
-
-  const h = data.header;
-  const cur = data.steps.find((s) => s.id === (want || auto));
-  const templateNames = data.steps.filter((s) => s.kind === "schedule").map((s) => s.name);
-  const waiting = h.pending_by?.mail && !h.pending_by?.approvals && !h.pending_by?.tickets ? "/inbox" : h.pending_by?.tickets && !h.pending_by?.approvals ? "/store?tab=tickets" : "/approvals";
+  const h = data?.header;
+  const cur = account ? undefined : data?.steps.find((s) => s.id === (want || auto));
+  const templateNames = data?.steps.filter((s) => s.kind === "schedule").map((s) => s.name);
+  const waiting = h?.pending_by?.mail && !h?.pending_by?.approvals && !h?.pending_by?.tickets ? "/inbox" : h?.pending_by?.tickets && !h?.pending_by?.approvals ? "/store?tab=tickets" : "/approvals";
 
   return (
     <div className={"auto dsx-enter" + (want || writing ? " has-pick" : "")}>
       <PageHeader title="自动化"
-        meta={<>
+        meta={h && <>
           <MetaItem>启用 {h.enabled} 项</MetaItem>
           {h.act > 0 && <MetaItem tone="warn">{h.act} 项有事要处理</MetaItem>}
           {h.running_count > 0 && <MetaItem tone="good">{h.running_count} 项正在跑</MetaItem>}
           {h.pending > 0 && <MetaItem><Link to={waiting}>等你点头 {h.pending}</Link></MetaItem>}
         </>}
-        actions={<Button icon="plus" onClick={() => set({ new: "1" })}>自己写一个</Button>} />
-      {err && <Notice tone="warn">{err}</Notice>}
+        actions={isAdmin && <Button icon="plus" onClick={() => set({ new: "1" })}>主机自定义任务</Button>} />
+      {err && <Notice tone="warn" action={<Button size="sm" onClick={() => void load()}>重试</Button>}>{err}</Notice>}
 
       <div className="auto-split">
         <nav className="auto-list" aria-label="环节">
-          {data.lanes.map((l) => {
+          {personalSchedules && <section>
+            <button type="button" className={"auto-row" + (account ? " on" : "")} aria-current={account}
+              onClick={() => set({ step: "account" })}>
+              <Icon name="schedule" size={16} />
+              <span className="auto-row-main"><span className="auto-row-hd"><b>个人计划</b></span></span>
+            </button>
+          </section>}
+          {isAdmin && !data && !err && <Card><Skeleton rows={4} /></Card>}
+          {data?.lanes.map((l) => {
             const rows = lanes[l.id] || [];
             if (!rows.length) return null;
             return (
               <section key={l.id}>
-                <h3>{l.name}</h3>
+                <h3>主机 · {l.name}</h3>
                 {rows.map((s) => <Row key={s.id} s={s} on={!writing && cur?.id === s.id} onClick={() => set({ step: s.id })} />)}
               </section>
             );
           })}
         </nav>
         <div className="auto-detail">
-          {writing ? (
+          {account ? (
+            <div className="auto-pane">
+              <Suspense fallback={<Skeleton rows={4} />}>
+                <Schedules key={"personal:" + taskId} scope="personal" taskId={taskId} />
+              </Suspense>
+            </div>
+          ) : writing && data ? (
             <div className="auto-pane">
               <header className="auto-pane-hd">
                 <button type="button" className="auto-back" onClick={() => set({})} aria-label="返回清单"><Icon name="chev-down" size={16} /></button>
-                <div className="auto-pane-t"><h2>自己写的任务</h2><p>用一句话说要 Agent 定时做什么，到点它自己跑，结论出现在左边。</p></div>
+                <div className="auto-pane-t"><h2>主机自定义任务</h2><p>用一句话说要 Agent 定时做什么，到点它自己跑，结论出现在左边。</p></div>
               </header>
               <Suspense fallback={<Skeleton rows={4} />}>
-                <Schedules exclude={templateNames} onChanged={() => void load(true)} />
+                <Schedules scope="host" exclude={templateNames} onChanged={() => void load(true)} />
               </Suspense>
             </div>
-          ) : cur ? (
+          ) : !data && !err ? <Skeleton rows={4} /> : cur ? (
             <StepPane key={cur.id} base={cur} isAdmin={isAdmin} reload={() => load(true)} onBack={() => set({})} />
           ) : <EmptyState title="选一个环节" />}
         </div>

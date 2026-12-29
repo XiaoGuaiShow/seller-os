@@ -1,21 +1,7 @@
-"""agents 板块的"调用者身份"绑定。
+"""主机智能体的二次授权。
 
-**为什么需要单独一个模块**：agents 的文件与项目接口里有若干"整机范围"的能力
-（浏览任意目录、在任意位置建项目、读项目外的绝对路径）。这些能力原本的正当性
-写在各自的注释里 —— "the agents board is admin-only"。这个前提**已经不成立**：
-main.py 用的是 ``require_module("agents")`` 而不是 ``require_admin``，而
-core/permissions.py 的「技术助理」预设默认就授予 agents。所以要在这些能力上
-真正区分管理员与普通成员，而判断依据必须可靠。
-
-**为什么不用 core.security.is_admin()**：它读的是 ``current_user`` ContextVar，
-而设置它的 ``require_user`` / ``require_module`` 都是**同步**依赖 —— FastAPI 把
-同步依赖丢进线程池执行，在那里写的 ContextVar 传不回事件循环里的异步路由。
-（security.py 自己的注释也提过这一点，那正是 require_admin 要重新解析一遍
-session 的原因。）
-
-这里的 ``bind_actor`` 是 **async** 依赖：它跑在事件循环上，与路由同一个上下文，
-写进去的值路由一定读得到。反过来，同步路由由线程池执行时会**复制**一份上下文
-进去，所以读同样是准的。
+整个 HTTP 路由组先校验唯一主机绑定。异步依赖再把本次请求的主机身份传给
+文件和项目等敏感操作，默认拒绝没有绑定身份的调用。
 """
 from __future__ import annotations
 

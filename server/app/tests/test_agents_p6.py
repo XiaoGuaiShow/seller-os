@@ -28,7 +28,8 @@ def client(tmp_path: Path, monkeypatch):
     importlib.reload(router_mod)
     from app import main as main_mod
     importlib.reload(main_mod)
-    cookie = sec_mod.issue_session("admin", "admin")
+    from conftest import sso_cookie
+    cookie = sso_cookie(monkeypatch, tmp_path)
     c = TestClient(main_mod.app)
     c.cookies.set(cfg_mod.settings.session_cookie_name, cookie)
     return c

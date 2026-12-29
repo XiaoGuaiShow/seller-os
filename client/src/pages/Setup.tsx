@@ -1,7 +1,7 @@
 /**
  * First-run Setup Wizard
  *
- * Shown once to new users who haven't set a password yet.
+ * Shown to the host administrator during initial configuration.
  * Six steps:
  *   0. Welcome
  *   1. Agent Detection + install

@@ -13,8 +13,7 @@
     "languageDescription": "选择您偏好的界面语言",
     "username": "用户名",
     "email": "邮箱",
-    "profile": "个人资料",
-    "changePassword": "修改密码"
+    "profile": "个人资料"
   },
   "mcp": {
     "title": "MCP 服务器",

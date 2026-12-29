@@ -75,7 +75,7 @@ def isolated(clients, monkeypatch, tmp_path):
 
 def test_analysis_gate_and_keys(isolated):
     a, b, admin = isolated
-    assert admin.get(SOURCE).status_code == 403
+    assert admin.get(SOURCE).status_code == 200
     assert a.get("/api/skill-tools/pinned").status_code == 403
     assert a.get("/api/ivyea-agent/chat/sessions").status_code == 403
     assert a.get("/api/selection/config").json()["credit_left"] == 1

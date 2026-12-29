@@ -238,7 +238,10 @@ def owned_sessions(principal: str, is_admin: bool, workspace: str = "",
     sql = "SELECT * FROM console_sessions"
     args: list[Any] = []
     where: list[str] = []
-    if not is_admin:
+    if is_admin:
+        where.append("principal IN (?, '')")
+        args.append(principal)
+    else:
         where.append("principal = ?")
         args.append(principal or "")
     if workspace:
@@ -254,19 +257,39 @@ def owned_sessions(principal: str, is_admin: bool, workspace: str = "",
     return {r["session_id"]: dict(r) for r in rows}
 
 
-def can_access(session_id: str, principal: str, is_admin: bool) -> bool:
-    """管理员看全部；普通用户只碰自己的。
+def unindexed_native_ids(rows: list[dict[str, Any]]) -> set[str]:
+    """Identify machine history in one lookup per page, before treating missing metadata as legacy."""
+    from app.services.console_bridge import store
 
-    索引里没有的会话（悬浮球开的、CLI 开的、装这套之前就有的）对普通用户一律
-    不可见 —— 宁可少给，不能把别人的对话端出去。
-    """
-    if is_admin:
-        return True
+    ids = {str(row["id"]) for row in rows if row.get("id") and not store.is_external(str(row["id"]))}
+    if not ids:
+        return set()
+    candidates = list(ids)
+    with _conn() as conn:
+        for offset in range(0, len(candidates), 500):
+            batch = candidates[offset:offset + 500]
+            placeholders = ",".join("?" for _ in batch)
+            found = conn.execute(f"SELECT session_id FROM console_sessions WHERE session_id IN ({placeholders})",
+                                 batch)
+            ids.difference_update(row[0] for row in found)
+    return ids
+
+
+def can_access(session_id: str, principal: str, is_admin: bool) -> bool:
+    """Host access includes unindexed machine history, never another indexed owner."""
     with _conn() as conn:
         row = conn.execute(
             "SELECT principal FROM console_sessions WHERE session_id = ?", (session_id,)
         ).fetchone()
-    return bool(row and row["principal"] == (principal or ""))
+    if not row:
+        if not is_admin:
+            return False
+        from app.services.console_bridge import store
+        if store.is_external(session_id):
+            row = store.session(session_id)
+            return bool(row and row["principal"] == principal)
+        return True
+    return row["principal"] == principal or (is_admin and not row["principal"])
 
 
 def session_row(session_id: str) -> dict[str, Any] | None:
@@ -310,9 +333,8 @@ def list_workspaces(principal: str, is_admin: bool) -> list[dict[str, Any]]:
     """工作区清单。默认工作区总在第一位，且不需要建。"""
     sql = "SELECT * FROM console_workspaces"
     args: list[Any] = []
-    if not is_admin:
-        sql += " WHERE principal = ?"
-        args.append(principal or "")
+    sql += " WHERE principal = ?"
+    args.append(principal or "")
     with _conn() as conn:
         rows = [dict(r) for r in conn.execute(sql + " ORDER BY created", args).fetchall()]
     out = [{"name": DEFAULT_WORKSPACE, "path": "", "builtin": True}]
@@ -360,13 +382,10 @@ def delete_workspace(name: str, principal: str, is_admin: bool) -> int:
     if not name or name == DEFAULT_WORKSPACE:
         raise ValueError("内置工作区不能删除")
     with _conn() as conn:
-        if is_admin:
-            conn.execute("DELETE FROM console_workspaces WHERE name = ?", (name,))
-        else:
-            conn.execute("DELETE FROM console_workspaces WHERE name = ? AND principal = ?",
-                         (name, principal or ""))
+        conn.execute("DELETE FROM console_workspaces WHERE name = ? AND principal = ?", (name, principal))
         cur = conn.execute(
-            "UPDATE console_sessions SET workspace = '' WHERE workspace = ?", (name,))
+            "UPDATE console_sessions SET workspace = '' WHERE workspace = ? AND principal = ?",
+            (name, principal))
         return int(cur.rowcount or 0)
 
 

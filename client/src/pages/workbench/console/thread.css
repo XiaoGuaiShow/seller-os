@@ -171,3 +171,11 @@ html[data-family="ivy"] .cc-page:not(.cc-embedded):has(> .cc-main > .cc-thread-w
     padding-bottom: 50px;
   }
 }
+
+.cc-semantic, .cc-source-detail {
+  font-size: var(--type-label);
+  color: var(--t2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cc-source-detail summary { cursor: pointer; }

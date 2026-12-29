@@ -2,21 +2,14 @@
 // Never use browser state as an authorization check. The server verifies each request.
 const CHANGE = "seller-os.auth.changed";
 let prefix: string | undefined;
-let personal = false;
-
+// 主机授权只作用于明确的主机入口。所有账号的业务模块和缓存都属于个人。
 export function personalWorkspace() {
-  return personal && prefix !== undefined;
+  return prefix !== undefined;
 }
 
-export function bindAccount(user: { role: "admin" | "user"; account_id?: string; personal_workspace?: boolean }) {
-  personal = !!user.personal_workspace;
-  prefix = user.role === "admin" && user.account_id === "admin" ? ""
-    : user.role === "user" && /^[1-9][0-9]*$/.test(user.account_id ?? "")
-      ? `seller-os.account.${user.account_id}:` : undefined;
-}
-
-export function canImportLegacy() {
-  return prefix === "";
+export function bindAccount(user: { account_id: string; personal_workspace: true }) {
+  prefix = user.personal_workspace && /^[1-9][0-9]*$/.test(user.account_id)
+    ? `seller-os.account.${user.account_id}:` : undefined;
 }
 
 function scoped(area: "localStorage" | "sessionStorage") {

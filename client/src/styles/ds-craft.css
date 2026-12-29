@@ -1739,31 +1739,19 @@ body:has(.fab-acc-host.is-default.below) .itx-ctrl:has(.itx-batch) {
 .smx-section-hd p { margin: 3px 0 0; font-size: var(--type-label); color: var(--x-ink-3); }
 :root .content .smx :is(.card, .met) { border-radius: var(--x-r-card) !important; }
 
-/* ── 32. 用户管理 ───────────────────────────────────────────────────── */
+/* ── 32. 账号权限 ───────────────────────────────────────────────────── */
 .usx { display: flex; flex-direction: column; gap: 0; }
 .usx-card { overflow: hidden; }
 .usx-card .dsx-table th { border-top: 0; }
-.usx-user { display: inline-flex; align-items: center; gap: 8px; max-width: min(30cqi, 320px); }
-.usx-avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: var(--type-label); font-weight: 600; color: var(--x-brand); background: var(--x-brand-soft); flex-shrink: 0; }
-.usx-email { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.usx-card .dsx-table td:first-child { overflow-wrap: anywhere; }
 .usx-perm { max-width: 300px; font-size: var(--type-label); color: var(--x-ink-3); }
-.usx-perm b { color: var(--x-ink); font-weight: 600; margin-right: 6px; }
-.usx-act { width: 1%; }
-.usx-actions, .usx-more-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-.usx-more-actions { margin-top: 4px; flex-wrap: wrap; }
-.usx-more-actions > button { flex: 1 0 auto; }
-.usx-card .dsx-table th:last-child { text-align: right; }
-.usx-more[aria-expanded=true] { text-decoration: underline; text-underline-offset: 3px; }
+.usx-card .dsx-table :is(th, td):last-child { text-align: right; white-space: nowrap; }
 @container workbench (width < 940px) {
   .usx-card .dsx-table :is(th, td) { padding-inline: 8px; }
-  .usx-card .usx-user { min-width: 22cqi; max-width: 24cqi; }
   .usx-card .usx-perm { min-width: 104px; overflow-wrap: anywhere; }
 }
 /* 放大界面或拖宽侧栏后，保留完整邮箱与行操作。 */
 @container workbench (width < 760px) {
-  .usx-card .usx-avatar { display: none; }
-  .usx-card .usx-user { min-width: 16cqi; max-width: 20cqi; }
-  .usx-act { --dsx-action-pad: 7px; }
   .usx-card .dsx-table :is(th, td):last-child {
     position: sticky; right: 0; z-index: 2; background: var(--x-card);
   }
@@ -1789,9 +1777,6 @@ body:has(.fab-acc-host.is-default.below) .itx-ctrl:has(.itx-batch) {
 .nfx-desc { font-size: var(--type-body); color: var(--x-ink-3); }
 .nfx-act { display: flex; gap: 8px; margin-top: 16px; }
 .nfx .dsx-btn { text-decoration: none; }
-.usx-card td.dsx-num { white-space: nowrap; }
-.usx-email { white-space: normal; overflow-wrap: anywhere; }
-.permission-body { overflow-wrap: anywhere; }
 
 /* 按钮：次要按钮一律白底 + 细边 + 轻投影，不再有「贴在背景上的文字」。
    ghost 只在卡片里当文字按钮用；放在页头、工具行这些灰底上时自动变成次要按钮。 */

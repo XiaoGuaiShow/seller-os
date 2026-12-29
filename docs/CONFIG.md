@@ -8,19 +8,31 @@ SellerOS 有两层配置。本文未列出的都是代码常量——没有其�
 
 服务启动时读取一次，是 SellerOS 能跑起来的前提。改完文件后需重启服务才生效。
 
-旧安装可以沿用 `IVYEA_OPS_*`。请保留原密钥、密码哈希和数据路径，切换前先看[迁移与回退指南](SELLEROS-UPGRADE.md)。
+旧安装可以沿用 `IVYEA_OPS_*`。请保留原密钥、账号关联和数据路径，切换前先看[迁移与回退指南](SELLEROS-UPGRADE.md)。
 
 | 键 | 用途 | 说明 |
 |---|---|---|
 | `SELLER_OS_HOST` | 监听地址（默认 `127.0.0.1`） | 不要直接对外暴露，由 nginx 反代。 |
 | `SELLER_OS_PORT` | 监听端口（默认 `8001`） | 必须与 nginx + systemd 模板一致。 |
-| `SELLER_OS_DEV` | `1` 时允许 Vite 开发服务器跨域并去掉 `Secure` cookie | 生产环境填 `0`。 |
+| `SELLER_OS_DEV` | `1` 时允许 Vite 开发服务器跨域，统一登录仍要求 HTTPS | 生产环境填 `0`。 |
 | `SELLER_OS_SECRET` | 会话 cookie 的 itsdangerous 签名密钥 | 必须稳定；重新生成会让所有人退出登录。 |
-| `SELLER_OS_USER` | 管理员用户名 | 单管理员，通常 `admin`。 |
-| `SELLER_OS_PASSWORD_HASH` | 管理员密码的 bcrypt 哈希 | 用 `python -m app.core.hashpw` 生成。 |
-| `SELLER_OS_ALLOWED_ORIGINS` | 允许发起 POST 的来源（逗号分隔） | 必填；CSRF 防护会拒绝其他来源。 |
-| `SELLER_OS_COOKIE_DOMAIN` | 会话 cookie 的域 | 留空 = 仅当前主机（最安全）；填 `.example.com` 可子域共享。 |
+| `TRADEOS_SSO_ENABLED` | 统一登录开关 | 设为 `1`。关闭或缺少配置时无法登录。 |
+| `TRADEOS_SSO_ISSUER` | TradeOS 的 HTTPS 源 | 例如 `https://trade.example.com`，不含路径或末尾斜杠。 |
+| `TRADEOS_SSO_SELLER_ORIGIN` | SellerOS 的 HTTPS 源 | 例如 `https://ops.example.com`。必须与浏览器访问地址和代理转发的 Host 一致，且和签发方不同。 |
+| `TRADEOS_SSO_SECRET` | 两端约定的单点登录密钥 | 43 至 128 个字母、数字、下划线或短横线，独立于会话密钥。 |
+| `SELLER_OS_ADMIN_BRIDGE_SECRET` | TradeOS 平台管理密钥 | 两端一致，格式同上，须独立生成。留空时平台管理接口不可用。 |
+| `SELLER_OS_HOST_ADMIN` | 唯一的主机管理员绑定 | 可选。留空不授予任何用户主机权限。 |
+| `SELLER_OS_USER` | 原主机会话和任务的历史归属标记 | 旧部署保留原值，不用于认证或授权。 |
+| `SELLER_OS_ALLOWED_ORIGINS` | 允许发起 POST 的来源（逗号分隔） | 包含 `TRADEOS_SSO_SELLER_ORIGIN` 填写的完整来源。 |
+| `SELLER_OS_COOKIE_DOMAIN` | 会话 cookie 的域 | 必须留空，登录会话只发给当前主机。 |
 | `SELLER_OS_DATA_DIR` | SQLite、上传、hub_settings.json 的存放目录 | 默认 `<repo>/data/`。 |
+
+### 统一登录与主机权限
+
+1. 对照实际域名填写两个 HTTPS 源，确认 TradeOS 已登记相同的 SellerOS 地址。会话密钥至少 32 个字符。新部署可分别运行 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成各自独立的密钥，分别安全配置，勿将密钥写进仓库或日志。
+2. 从 SellerOS 的 HTTPS 地址打开 `/login`，使用 TradeOS 账号登录。`/api/auth/tradeos/status` 的 `available` 只反映本机配置和请求地址是否匹配，仍需实际验证登录、退出和重新登录。
+3. 仅需启用主机管理时，在目标环境核验统一 admin 的身份及其已关联的 **SellerOS 数字 ID**。在 `server` 目录用服务虚拟环境运行 `python -m app.host_binding <SellerOS数字ID>`，将输出的 `tradeos:<SellerOS数字ID>:<sha256>` 填入 `SELLER_OS_HOST_ADMIN` 并重启服务。不得依据显示名、邮箱相似性或 TradeOS 的编号代填。
+4. 以统一 admin 复核主机功能和本人业务记录，再用其他账号确认只能看到本人获准的功能和数据。绑定本身不会迁移数据、改变历史归属或恢复停用任务。
 
 `.env.example` 里列出的其他项（`SELLER_OS_HERMES_BIN`、`APIMART_KEY`…）都是
 **可选**的，仅当对应的 hub_settings.json 条目为空时作为兜底使用。
@@ -48,12 +60,10 @@ UI 的结构（ADR-0043）：
     收信间隔（`mail_poll_minutes`，默认 5 分钟）、新邮件自动起草（`mail_auto_draft`，默认关）。
     `mail_enabled` 默认关，点「连接」成功后才打开。只处理亚马逊发来的邮件，见 ADR-0044。
   - **飞书 / Lark** —— 自建应用（app_id + app_secret + chat_id）或群机器人 webhook
-- **更多设置**：看图模型、生图模型、通知与 AI 预算、功能开关（能力市场 / 自动修复）、对外 MCP、用户与权限、账号安全
+- **更多设置**：看图模型、生图模型、通知与 AI 预算、功能开关（能力市场 / 自动修复）、对外 MCP、账号权限
 - **运维**：系统状态（含外部 CLI 安装修复）、路径（外部 CLI、用量监控读的数据库），全部可留空自动查找
 
 连接卡的状态来自 `GET /api/connections`，存储键与以前完全相同，只是界面重排。
-- **账号安全** —— 修改密码（把新哈希写入 hub_settings.json 的 `password_hash`，
-  优先级高于 `SELLER_OS_PASSWORD_HASH` 环境变量）
 
 ### 推荐 AI 配置阶梯（开源用户从这里开始）
 
@@ -151,7 +161,8 @@ ivyea retrieval embeddings --probe  # 实际编码一次做验证
 
 | 想改… | 在哪改 | 要重启吗？ |
 |---|---|---|
-| 管理员密码 | UI → 账号安全（或重新哈希 + `.env`） | 否 |
+| 登录账号 | TradeOS 统一管理 | 否 |
+| 个人功能权限 | 主机管理员打开「账号权限」 | 否 |
 | 主脑 / 看图 / 生图 / Sorftime 等 key | UI → 连接卡 / 更多设置 | 否 |
 | CPU 报警阈值 | UI → 高级/运维 | 否（下一次 cron） |
 | 飞书报警通道 | UI → 飞书 / Lark 通知 | 否（下一次 cron） |

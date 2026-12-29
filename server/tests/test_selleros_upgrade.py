@@ -28,7 +28,7 @@ def test_env_bootstrap_and_child_isolation(tmp_path, prefix):
 import os
 from app.core.config import settings
 assert settings.secret_key == 'fixture-only'
-assert settings.admin_password_hash == 'fixture-hash'
+assert not hasattr(settings, 'admin_password_hash')
 assert settings.port == 8137
 assert settings.data_dir == settings.root_dir / 'existing'
 assert not any(p+k in os.environ for p in ('IVYEA_OPS_', 'SELLER_OS_') for k in ('SECRET', 'PASSWORD_HASH'))
@@ -46,7 +46,10 @@ def test_conflict_fails_without_exposing_values():
     assert env["SELLER_OS_PORT"] == "8100"
 
 
-def test_old_session_http_and_socket_and_logout():
+def test_old_sessions_rejected_by_http_and_socket_and_cleared_on_logout(monkeypatch, tmp_path):
+    from conftest import sso_cookie
+
+    valid = sso_cookie(monkeypatch, tmp_path, uid=1, host=True)
     app = FastAPI()
     app.include_router(auth.router)
     settings = security.settings
@@ -59,14 +62,18 @@ def test_old_session_http_and_socket_and_logout():
         {"id": "admin", "r": "admin"}
     )
     old = {brand.LEGACY_COOKIE: token}
-    assert security.verify_session(brand.session_token(old, settings.session_cookie_name))
+    assert security.verify_session(brand.session_token(old, settings.session_cookie_name)) is None
     with TestClient(app) as client:
         client.cookies.update(old)
-        assert client.get("/protected").status_code == 200
-        client.cookies.set(settings.session_cookie_name, "bad")
         assert client.get("/protected").status_code == 401
-        client.cookies.set(settings.session_cookie_name, security.issue_session("admin", "admin"))
+        for claim in ({"id": "admin", "r": "admin"}, {"id": 1, "r": "user"}):
+            legacy = URLSafeTimedSerializer(settings.secret_key, salt="seller-os.session").dumps(claim)
+            client.cookies.set(settings.session_cookie_name, legacy)
+            assert client.get("/protected").status_code == 401
+            assert security.verify_session(legacy, module="agents") is None
+        client.cookies.set(settings.session_cookie_name, valid)
         assert client.get("/protected").status_code == 200
+        assert security.verify_session(valid, module="agents") == settings.admin_user
         removed = client.post("/logout").headers.get_list("set-cookie")
         for key in (settings.session_cookie_name, brand.LEGACY_COOKIE):
             assert any(h.startswith(key + "=") and "Max-Age=0" in h for h in removed)

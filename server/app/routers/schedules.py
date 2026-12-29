@@ -20,10 +20,11 @@ def _require_schedules(info: dict[str, Any] = Depends(require_user_info)) -> Non
         uid = info.get("id")
         if (info.get("personal_workspace") and info.get("role") == "user"
                 and type(uid) is int and uid > 0 and principal == f"tradeos:{uid}"
+                and "schedules" in info.get("permissions", [])
                 and current_user.get() == info and workspace_id() == uid):
             return
         raise HTTPException(403, "请使用统一登录进入个人工作区")
-    if info.get("role") != "admin" and "agents" not in (info.get("permissions") or []):
+    if info.get("role") != "admin":
         raise HTTPException(403, "无该板块访问权限")
 
 
@@ -61,7 +62,7 @@ def _who(info: dict[str, Any]) -> tuple[str, bool]:
 def _mine_or_404(task_id: str, info: dict[str, Any]) -> dict[str, Any]:
     principal, is_admin = _who(info)
     task = sc.get_task(task_id)
-    if not task or not sc.task_visible(task, principal, is_admin):
+    if not task or not sc.task_visible(task, principal, is_admin) or not sc.permitted_task(task, info):
         raise HTTPException(status_code=404, detail="定时任务不存在")
     return task
 
@@ -69,7 +70,7 @@ def _mine_or_404(task_id: str, info: dict[str, Any]) -> dict[str, Any]:
 @router.get("/schedules")
 def list_schedules(info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
     principal, is_admin = _who(info)
-    tasks = [sc.page_task(t) for t in sc.list_tasks(principal, is_admin)]
+    tasks = [sc.page_task(t) for t in sc.list_tasks(principal, is_admin) if sc.permitted_task(t, info)]
     for t in tasks:
         t["next_text"] = sc.describe_cron(t["cron"]) if t["enabled"] else "已停用"
     # 时区照实回传，别让前端猜。cron 走的是服务器本地时区，跨时区的人
@@ -81,6 +82,8 @@ def list_schedules(info: dict[str, Any] = Depends(require_user_info)) -> dict[st
 def create_schedule(body: TaskBody,
                     info: dict[str, Any] = Depends(require_user_info)) -> dict[str, Any]:
     principal, is_admin = _who(info)
+    if body.business and not is_admin and "store" not in info["permissions"]:
+        raise HTTPException(403, "经营任务需要店铺看板权限")
     try:
         task = sc.create_task(
             name=body.name, cron=body.cron, prompt=body.prompt, skill=body.skill,

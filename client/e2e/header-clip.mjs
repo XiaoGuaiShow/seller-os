@@ -42,7 +42,7 @@ async function checkPageWidth(send, route) {
 async function checkInventoryWidth(send) {
   await send("Emulation.setDeviceMetricsOverride", { width: 1912, height: 654, deviceScaleFactor: 1, mobile: false });
   await evaluate(send, 'localStorage.setItem("seller-os.sidebar.width", "257")');
-  await send("Page.navigate", { url: `${ORIGIN}/?r=/store&tab=inventory` });
+  await send("Page.navigate", { url: `${ORIGIN}/?r=/store&tab=inventory&as=workspace&bi=verified` });
   for (const [stage, selector] of [["加载中", ".dsx-skel"], ["明细", ".inv-board .inv-summary"]]) {
     await waitFor(send, `!!document.querySelector(".home-ops-scroll ${selector}")`, "库存" + stage, 30_000);
     const gaps = await evaluate(send, `(() => {
@@ -78,7 +78,7 @@ async function run() {
       const w = width, h = height;
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       const routes = ROUTES.filter((x) => !NO_HEADER.has(x.split("?")[0]));
-      if (w === 1912) routes.push("/users", "/hub-settings");
+      if (w === 1912) routes.push("/hub-settings");
       for (const r of routes) {
         // 开发服务器偶尔取不到模块（Failed to fetch dynamically imported module），页面白屏：重开一次，
         // 两次都没有页头才算失败。生产是构建好的文件 + lazyRetry，不受这个影响

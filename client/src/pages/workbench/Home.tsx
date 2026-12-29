@@ -13,7 +13,7 @@ import { LingXingProvider, useLingXing } from "./home/lingxingContext";
 import { listDatasets } from "../../api/lingxing";
 import type { Dataset } from "./lingxingTypes";
 import { errText } from "../../lib/errText";
-import { getDataSource, setDataSource, dataSourceMeta, type DataSourceId } from "../../lib/dataSource";
+import { getDataSource, setDataSource, dataSourceMeta, useDataSources, type DataSourceId } from "../../lib/dataSource";
 import DataSourcePicker from "../../components/DataSourcePicker";
 import AppDialog from "../../components/AppDialog";
 import MarketplacePicker from "../../components/MarketplacePicker";
@@ -120,8 +120,8 @@ function sideOf(v: string | null): TabGroup | null {
 function DataSourcePlaceholder({ name }: { name: string }) {
   return (
     <Card>
-      <EmptyState icon="report" title={`数据源「${name}」即将支持`}
-        desc={`当前只有 Sorftime 已接入。${name} 的数据客户端还在开发中，在「系统配置 → 数据源」填好密钥后，接入完成即可在这里切换。`} />
+      <EmptyState icon="report" title={`请核对个人 ${name} 连接`}
+        desc="在「分析工具」保存个人 Sorftime Key 后可查看市场数据。" />
     </Card>
   );
 }
@@ -333,36 +333,23 @@ function useWrongSideRedirect(side: TabGroup): string | null {
   return (belongs === "ops" ? "/store" : "/dashboard") + search;
 }
 
-/** 市场看板（/dashboard）：看别人。所有人可见。 */
+/** 经营数据只读当前账号，主机权限不授予任何店铺权限。 */
 export default function Home() {
-  const { role } = useAuth();
+  const { permissions } = useAuth();
   const redirect = useWrongSideRedirect("market");
-  // 非管理员带着经营侧 tab 进来：那一页他进不去，留在市场看板即可。
-  if (redirect && role === "admin") return <Navigate to={redirect} replace />;
+  if (redirect && permissions.includes("store")) return <Navigate to={redirect} replace />;
   return (
     <ToastProvider>
-      <Cockpit isAdmin={role === "admin"} side="market" />
+      <Cockpit isAdmin={false} side="market" />
     </ToastProvider>
   );
 }
 
-/**
- * 我的店铺（/store）。统一登录仅挂载个人只读看板，管理员保留工单和设置。
- *
- * LingXingProvider 只包这一页 —— 以前它包着整个驾驶舱，在「大盘流量」上也会去拉
- * 领星店铺列表，凭证失效时每切一个市场 tab 都要吃一次 400。
- */
 export function Store() {
-  const { role, personal } = useAuth();
+  const { permissions } = useAuth();
   const redirect = useWrongSideRedirect("ops");
-  if (personal) return <ToastProvider><PersonalStore /></ToastProvider>;
-  if (role !== "admin") return <Navigate to="/dashboard" replace />;
-  if (redirect) return <Navigate to={redirect} replace />;
-  return (
-    <ToastProvider>
-      <Cockpit isAdmin side="ops" />
-    </ToastProvider>
-  );
+  if (redirect && permissions.includes("analysis")) return <Navigate to={redirect} replace />;
+  return <ToastProvider><PersonalStore /></ToastProvider>;
 }
 
 function PersonalStore() {
@@ -462,6 +449,7 @@ function Cockpit({ isAdmin, side }: { isAdmin: boolean; side: TabGroup }) {
     setDataSourceState(id);
     setAlertReloadKey((k) => k + 1);
   };
+  useDataSources();
   const dsReady = dataSourceMeta(dataSource, "home").ready;
 
   useEffect(() => { accountLocal.setItem(STORAGE_MKT, marketplace); }, [marketplace]);

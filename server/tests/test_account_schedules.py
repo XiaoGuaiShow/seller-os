@@ -49,7 +49,7 @@ def test_account_schedule_visibility_and_edits(clients):
             assert other.get(url + "/runs").status_code == 404
             assert other.post(url + "/run").status_code == 404
             assert other.delete(url).status_code == 404
-    assert admin.patch(url, json={"skill": "local"}).status_code == 200
+    assert admin.patch(url, json={"skill": "local"}).status_code == 400
     for uid, client in enumerate((a, b), 1):
         mine, = client.get(API).json()["tasks"]
         assert mine["principal"] == f"tradeos:{uid}"
@@ -89,7 +89,7 @@ def test_private_execution_context_and_automation_guards(clients, monkeypatch):
     finally:
         ai.preferred_agent.reset(token)
     assert seen == [(1, "", BODY["prompt"], False)] * 2
-    assert inbox_service._schedule_runs("tradeos:1", False)[0]["link"] == "/automation"
+    assert a.get("/api/inbox").json()["items"][0]["link"] == f"/automation?step=task:{task['id']}"
     assert not inbox_service._schedule_runs("tradeos:2", False)
     assert not inbox_service._schedule_runs("admin", True)
     assert not automation._schedule_tasks()
@@ -134,16 +134,13 @@ def test_fail_closed_without_provider_details(clients, monkeypatch):
     assert "sensitive" not in result.text and not sc.live(task["id"])
 
 
-def test_schedule_gate_keeps_legacy_grants(monkeypatch):
+def test_schedule_gate_rejects_legacy_grants(monkeypatch):
     from app import main
 
     client = TestClient(main.app, base_url=test_account_business.BASE)
     assert client.get(API).status_code == 401
-    client.cookies.set(security.settings.session_cookie_name, security.issue_session(1, "user"))
-    # 没有统一登录凭据的旧会话，即使存有 agents 授权也不能进入个人计划。
-    assert client.get(API).status_code == 403
-    row = {"id": 1, "role": "user", "status": "active", "email": "local@example.test"}
-    monkeypatch.setattr(users, "get_by_id", lambda uid: row)
-    assert client.get(API).status_code == 403
-    row["permissions"] = ["agents"]
-    assert client.get(API).status_code == 200
+    token = security._serializer.dumps({"id": 1, "r": "user"})
+    client.cookies.set(security.settings.session_cookie_name, token)
+    monkeypatch.setattr(users, "get_by_id", lambda uid: {"permissions": ["agents"]})
+    for path in (API, "/api/host/schedules"):
+        assert client.get(path).status_code == 401

@@ -28,20 +28,22 @@ class InvokeError(Exception):
         self.detail, self.status, self.code = detail, status, code
 
 
-def resolve_user_id(principal: dict[str, Any]) -> Any:
-    """principal 的 id 可能是邮箱（定时任务就是），换成签会话要的用户 id。"""
+def _actor(principal: dict[str, Any]) -> dict[str, Any]:
+    """Resolve internal tools from the trusted execution owner, never a browser credential."""
+    from app.core import account_access, tradeos, users
     from app.core.config import settings
     from app.core.security import ADMIN_ID
-    pid = principal.get("id")
+
+    uid = principal.get("id")
     email = str(principal.get("email") or "")
-    if pid == ADMIN_ID or (email and email == settings.admin_user):
-        return ADMIN_ID
-    if isinstance(pid, int) or (isinstance(pid, str) and pid.isdigit()):
-        return int(pid)
-    from app.core import users as users_service
-    for u in users_service.list_users():
-        if users_service.identity_key(u) in (pid, email):
-            return u["id"]
+    if uid == ADMIN_ID and email == settings.admin_user and principal.get("role") == "admin":
+        return {"id": ADMIN_ID, "email": email, "role": "admin", "permissions": []}
+    if type(uid) is int and uid > 0 and email == f"tradeos:{uid}" and settings.tradeos_enabled:
+        subject = users.linked_subject(uid, settings.tradeos_issuer)
+        row = subject and users.session_user(uid, settings.tradeos_issuer, subject)
+        if row and tradeos.task_account_active(subject):
+            return {"id": uid, "email": email, "role": "user", "personal_workspace": True,
+                    "permissions": account_access.effective(row)}
     raise InvokeError("找不到这个用户，或账号已停用。", 403, "permission_denied")
 
 
@@ -59,7 +61,7 @@ def _read_file(ref: str) -> tuple[str, bytes]:
     ref = str(ref or "").strip()
     if not ref:
         raise InvokeError("文件参数为空")
-    m = re.match(r"^/api/assistant/session-(image|file)/([\w.-]+)$", ref)
+    m = re.match(r"^/api/(?:host/)?assistant/session-(image|file)/([\w.-]+)$", ref)
     if m:
         from app.services import assistant_media
         base = assistant_media.media_dir(m.group(1))
@@ -211,22 +213,21 @@ async def invoke(cap: Capability, args: dict[str, Any], principal: dict[str, Any
     if app is None:
         raise InvokeError("能力注册表还没就绪", 503)
     # Attachments are read while building the request, before HTTP auth runs.
-    from app.core.config import settings
-    from app.core.security import ADMIN_ID, current_user, issue_session
+    from app.core.security import current_user
+    import asyncio
 
-    # 读附件与签发内部会话共用一次身份解析，忽略调用方自报的角色。
-    uid = resolve_user_id(principal)
-    role = "admin" if uid == ADMIN_ID else "user"
-    previous = current_user.set({**principal, "id": uid, "role": role})
+    actor = await asyncio.to_thread(_actor, principal)
+    previous = current_user.set(actor)
     try:
         req = build_request(cap, args)
     finally:
         current_user.reset(previous)
-    name, token = settings.session_cookie_name, issue_session(uid, role)
-    # raise_app_exceptions=False：接口内部异常按 500 处理，别把这一轮对话也带崩
-    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url=_origin(), timeout=None,
-                                 cookies={name: token}) as client:
+
+    async def dispatch(scope, receive, send):
+        await app({**scope, "selleros.internal_actor": actor}, receive, send)
+
+    transport = httpx.ASGITransport(app=dispatch, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url=_origin(), timeout=None) as client:
         resp = await client.request(headers={"origin": _origin(), "x-ivyea-caller": "console"}, **req)
     ctype = resp.headers.get("content-type") or ""
     if resp.status_code >= 400:

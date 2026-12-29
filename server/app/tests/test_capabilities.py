@@ -275,14 +275,14 @@ def test_missing_tool_suggests_similar(app):
 # ── 进程内调用 ──────────────────────────────────────────────────────────────
 
 @pytest.fixture()
-def users(app):
-    from app.core import users as us
-    us.init_db()
-    u = next((x for x in us.list_users() if x["email"] == "op@example.com"), None)
-    u = u or us.create_user("op@example.com", "Passw0rd!x")
-    us.set_status(u["id"], "active")
-    us.set_permissions(u["id"], "运营专员", ["listing"])
-    return {"id": u["id"], "role": "user", "email": "op@example.com", "permissions": ["listing"]}
+def users(app, tmp_path, monkeypatch):
+    from conftest import sso_cookie
+    from app.core import account_access, tradeos, users as us
+
+    sso_cookie(monkeypatch, tmp_path, host=False)
+    monkeypatch.setattr(tradeos, "task_account_active", lambda subject: True)
+    us.update_grants(1, list(account_access.MODULES), ["listing"])
+    return {"id": 1, "role": "user", "email": "tradeos:1", "permissions": ["listing"]}
 
 
 def test_invoke_goes_through_real_auth(app, users):
@@ -303,7 +303,7 @@ def test_forged_admin_role_is_ignored(app, users):
 
 def test_permission_revoked_mid_turn_takes_effect(app, users):
     from app.core import users as us
-    us.set_permissions(users["id"], "", [])
+    us.update_grants(users["id"], ["listing"], [])
     with pytest.raises(inv.InvokeError) as e:
         run(inv.invoke(registry.get("listing.projects"), {}, users))
     assert e.value.status == 403

@@ -23,7 +23,7 @@ def test_memory_is_explicit_private_and_versioned(accounts, tmp_path, monkeypatc
     login, _ = accounts
     a, b = login(1), login(2)
     assert login(None).get(MEMORY).status_code == 401
-    assert login("admin").get(MEMORY).status_code == 403
+    assert login("admin").get(MEMORY).status_code == 200
     empty = a.get(MEMORY)
     assert "no-store" in empty.headers["cache-control"]
     before = empty.json()
@@ -61,7 +61,7 @@ def test_semantic_evidence_is_verbatim_scoped_and_opt_in(accounts, monkeypatch):
     login, _ = accounts
     a, b = login(1), login(2)
     query = {"mode": "semantic", "query": "顾客不满意如何处理"}
-    assert login("admin").post(SEARCH, json=query).status_code == 400
+    assert login("admin").post(SEARCH, json=query).status_code == 200
     assert b.post(SEARCH, json=query).json()["sampled"] == 0
     prompts = []
     path = "notes/faq.md"
@@ -140,7 +140,7 @@ def test_console_checks_session_before_report_never_runs_actions(business, accou
     task = a.post(API, json=BODY).json()["task"]
     assert a.post(API + "/" + task["id"] + "/run").json()["run"]["status"] == "done"
     assert b.post(messages, json=body).status_code == 400
-    assert accounts[0]("admin").post(messages, json=body).status_code == 403
+    assert accounts[0]("admin").post(messages, json=body).status_code == 400
     assert len(calls) == 3 and not prompts
     result = a.post(messages, json=body)
     assert result.status_code == 200, result.text

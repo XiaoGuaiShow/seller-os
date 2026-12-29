@@ -57,7 +57,13 @@ def accounts(tmp_path, monkeypatch):
         assert user["id"] == uid
         who = {"iss": ISSUER, "sid": secrets.token_urlsafe(32), "sub": sub}
         cookies[uid] = security.issue_session(uid, "user", tradeos=who)
-    cookies["admin"] = security.issue_session("admin", "admin")
+    from app.core import host_access
+    monkeypatch.setattr(host_access, "settings", settings)
+    subject = secrets.token_urlsafe(32)
+    admin = users.tradeos_user(ISSUER, subject, "host@example.test")
+    monkeypatch.setattr(settings, "host_admin", host_access.binding(admin["id"], ISSUER, subject))
+    cookies["admin"] = security.issue_session(admin["id"], "user", tradeos={
+        "iss": ISSUER, "sid": secrets.token_urlsafe(32), "sub": subject})
 
     def login(uid):
         client = TestClient(main.app, base_url=SITE, headers={"origin": SITE})
@@ -73,13 +79,13 @@ def test_boundaries(accounts, tmp_path):
     admin, first, other = login("admin"), login(1), login(2)
     assert login(None).get("/api/bi/status").status_code == 401
     invalid = login(None)
-    invalid.cookies.set(config.settings.session_cookie_name, security.issue_session(1, "user"))
-    assert invalid.get("/api/bi/status").status_code == 403
+    invalid.cookies.set(config.settings.session_cookie_name, security._serializer.dumps({"id": 1, "r": "user"}))
+    assert invalid.get("/api/bi/status").status_code == 401
     assert "bi" in first.get("/api/auth/me").json()["permissions"]
-    for url in ["/api/settings", "/api/lingxing/status", "/api/auth/admin/users", "/api/store/inventory"]:
+    for url in ["/api/settings", "/api/lingxing/status", "/api/auth/permissions", "/api/store/inventory"]:
         assert first.get(url).status_code == 403
-    assert admin.get("/api/bi/status").json()["stores"][0]["name"] == "historical"
-    assert admin.patch("/api/bi/currency", json={"currency": "USD"}).status_code == 403
+    assert admin.get("/api/bi/status").json()["stores"] == []
+    assert admin.patch("/api/bi/currency", json={"currency": "USD"}).status_code == 200
     before = hub_settings._path().read_bytes()
     url = "/api/bi/connection"
     setup = {"enabled": True, "appid": "test-app", "secret": "private-secret"}
@@ -110,7 +116,7 @@ def test_boundaries(accounts, tmp_path):
     assert res.json()["stores"] == [] and res.json()["personal"]["appid"] == ""
     assert warehouse.stores()[11]["name"] == "historical"
     assert not api._load_token() and not gateway.recent_audit()
-    users.set_status(1, "suspended")
+    users.set_linked_access(ISSUER, users.linked_subject(1, ISSUER), False)
     assert first.get("/api/bi/status").status_code == 403
 
 

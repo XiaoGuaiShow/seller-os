@@ -1,6 +1,5 @@
 """仅使用虚构账号，不启动任何宿主机程序。"""
 import copy
-import json
 import time
 
 import pytest
@@ -76,13 +75,13 @@ def test_roles_and_separation(source, monkeypatch):
         user = {"role": role, "id": 7, "email": "test@example.org", "permissions": ["servmon"]}
         monkeypatch.setattr(security, "_resolve_session_principal", lambda session: user)
         for res in (client.get("/api/monitor/quota"), client.post("/api/monitor/quota/refresh")):
+            if role != "admin":
+                assert res.status_code == 403
+                continue
             assert res.status_code == 200
             ids = [p["id"] for p in res.json()["providers"]]
-            if role == "admin":
-                assert len(ids) == 6 and "codex" not in ids and "antigravity" in ids and "orca:codex:current" in ids
-                assert res.json()["providers"][ids.index("antigravity")]["label"] == "Antigravity · 服务端"
-            else:
-                assert res.json() == before
+            assert len(ids) == 6 and "codex" not in ids and "antigravity" in ids and "orca:codex:current" in ids
+            assert res.json()["providers"][ids.index("antigravity")]["label"] == "Antigravity · 服务端"
         res = client.post("/api/monitor/quota/settings", json={"auto": True})
         if role == "admin":
             assert res.json()["providers"][0]["id"] == "orca:codex:current"

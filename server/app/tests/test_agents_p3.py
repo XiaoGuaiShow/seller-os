@@ -51,7 +51,8 @@ def ctx(tmp_path: Path, monkeypatch):
     from app import main as main_mod
     importlib.reload(main_mod)
 
-    cookie = sec_mod.issue_session("admin", "admin")
+    from conftest import sso_cookie
+    cookie = sso_cookie(monkeypatch, tmp_path)
     c = TestClient(main_mod.app)
     c.cookies.set(cfg_mod.settings.session_cookie_name, cookie)
     return c, str(proj), str(tmp_path)
@@ -110,7 +111,7 @@ def test_relative_paths_resolve_under_the_project_root(ctx):
     assert r.status_code == 404
 
 
-def test_member_with_agents_permission_stays_in_project(ctx, monkeypatch):
+def test_old_agents_permission_no_longer_opens_host_projects(ctx, monkeypatch):
     from app.core import security
 
     c, proj, root = ctx
@@ -120,7 +121,7 @@ def test_member_with_agents_permission_stays_in_project(ctx, monkeypatch):
     outside.mkdir()
     (outside / "private.txt").write_text("other project", encoding="utf-8")
     url = "/api/agents/projects/p1"
-    assert c.get(f"{url}/file", params={"filePath": "a.txt"}).json()["content"] == "hello"
+    assert c.get(f"{url}/file", params={"filePath": "a.txt"}).status_code == 403
     assert c.get(f"{url}/file", params={"filePath": "../other/private.txt"}).status_code == 403
     assert c.get("/api/agents/browse-filesystem", params={"path": root}).status_code == 403
     r = c.post(f"{url}/files/upload", files={"files": ("safe.txt", b"sample")},

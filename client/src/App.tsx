@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { isSharedBoard } from "./lib/navRegistry";
+import { canVisit, hostKnowledge } from "./lib/navRegistry";
 import MainLayout from "./layouts/MainLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ConfirmProvider } from "./components/ConfirmDialog";
@@ -23,11 +23,9 @@ const Market = lazyRetry(() => import("./pages/workbench/Market"));
 const Playbook = lazyRetry(() => import("./pages/workbench/Playbook"));
 const KeywordStrategy = lazyRetry(() => import("./pages/workbench/KeywordStrategy"));
 const HubSettings = lazyRetry(() => import("./pages/workbench/HubSettings"));
-const Users = lazyRetry(() => import("./pages/workbench/Users"));
+const AccountPermissions = lazyRetry(() => import("./pages/workbench/AccountPermissions"));
 const ImageTranslate = lazyRetry(() => import("./pages/workbench/ImageTranslate"));
 const LingXingRedirect = lazyRetry(() => import("./pages/workbench/LingXingRedirect"));
-const PersonalConsole = lazyRetry(() => import("./pages/workbench/PersonalConsole"));
-const Schedules = lazyRetry(() => import("./pages/workbench/Schedules"));
 const Console = lazyRetry(() => import("./pages/workbench/Console"));
 const Capabilities = lazyRetry(() => import("./pages/workbench/Capabilities"));
 const Approvals = lazyRetry(() => import("./pages/workbench/Approvals"));
@@ -44,7 +42,7 @@ import { getSetupStatus, type SetupChecks } from "./api/setup";
 // ---------------------------------------------------------------------------
 
 export type Role = "admin" | "user";
-type AccountContext = { role: Role; username: string; permissions: string[]; personal?: boolean };
+type AccountContext = { role: Role; username: string; permissions: string[] };
 const AuthCtx = createContext<AccountContext>({ role: "user", username: "", permissions: [] });
 export const useAuth = () => useContext(AuthCtx);
 
@@ -70,7 +68,7 @@ function isAuthRejection(err: unknown): boolean {
 }
 
 function RequireAuth({ children }: { children: JSX.Element }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [state, setState] = useState<AuthState>("loading");
   const [setupChecks, setSetupChecks] = useState<SetupChecks | null>(null);
   const [auth, setAuth] = useState<AccountContext>({ role: "user", username: "", permissions: [] });
@@ -93,10 +91,14 @@ function RequireAuth({ children }: { children: JSX.Element }) {
     meWithRetry()
       .then(async (u) => {
         if (cancelled) return;
+        if (u.personal_workspace !== true || !/^[1-9][0-9]*$/.test(u.account_id)) {
+          setState("offline");
+          return;
+        }
         bindAccount(u);
-        setAuth({ personal: !!u.personal_workspace, role: u.role, username: u.username, permissions: u.permissions || [] });
-        // First-run wizard is admin-only; registered users skip it.
-        if (u.role !== "admin") {
+        setAuth({ role: u.host_admin === true ? "admin" : "user", username: u.username, permissions: u.permissions || [] });
+        // Only the host administrator can configure this installation.
+        if (!u.host_admin) {
           setState("ok");
           return;
         }
@@ -160,7 +162,9 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       </div>
     );
   }
-  if (auth.personal && (pathname === "/" || isSharedBoard(pathname))) return <Navigate replace to="/bi" />;
+  if (!canVisit(pathname, { isAdmin: auth.role === "admin", permissions: auth.permissions }, search)) {
+    return <Navigate replace to={auth.role === "admin" || auth.permissions.includes("chat") ? "/console" : "/inbox"} />;
+  }
   if (state === "setup" && setupChecks) return <Setup checks={setupChecks} />;
   return (
     <AuthCtx.Provider value={auth}>
@@ -186,13 +190,10 @@ function SkillHubRedirect() {
   return <Navigate to={`/capabilities?${to}`} replace />;
 }
 
-/** `/skill/...` → 能力市场「技能 → 管理」。browse 的 ?name= 原样带过去。 */
-function ConsoleRoute() {
-  return useAuth().personal ? <PersonalConsole /> : <Console />;
-}
-
-function AutomationRoute() {
-  return useAuth().personal ? <Schedules /> : <Automation />;
+// 同一页面的两种数据归属不能共用已打开的文件、编辑内容或异步请求。
+function KnowledgeRoute() {
+  const { search } = useLocation();
+  return <Brain key={hostKnowledge(search) ? "host" : "personal"} />;
 }
 
 function SchedulesRedirect() {
@@ -239,14 +240,14 @@ export default function App() {
             }
           >
             <Route index element={<Navigate to="/console" replace />} />
-            <Route path="console" element={<ConsoleRoute />} />
+            <Route path="console" element={<Console />} />
             <Route path="capabilities" element={<Capabilities />} />
             <Route path="approvals" element={<Approvals />} />
             {/* 社区市场已并入「能力市场」的第一个 tab。这条老路径保留，
                 指过去即可 —— 已经发出去的链接不该 404。 */}
             <Route path="community-market"
                    element={<Navigate to="/capabilities?tab=community" replace />} />
-            <Route path="automation" element={<AutomationRoute />} />
+            <Route path="automation" element={<Automation />} />
             {/* 「定时任务」升级成了「自动化」。老链接（收件箱里的、书签里的）带着 ?task= 过来，
                 落到对应的环节上。 */}
             <Route path="schedules" element={<SchedulesRedirect />} />
@@ -263,14 +264,14 @@ export default function App() {
             {/* 资讯 / 头程比价已下线（90 天几乎无人使用，资讯 08-27 后再没更新）。
                 老书签不 404，送回驾驶舱。 */}
             <Route path="news" element={<Navigate to="/dashboard" replace />} />
-            <Route path="brain" element={<Brain />} />
+            <Route path="brain" element={<KnowledgeRoute />} />
             <Route path="agents" element={<Agents />} />
             <Route path="listing" element={<ListingWorkbench />} />
             <Route path="freight" element={<Navigate to="/dashboard" replace />} />
             <Route path="market" element={<Market />} />
             <Route path="playbook" element={<Playbook />} />
             <Route path="keywords" element={<KeywordStrategy />} />
-            <Route path="users" element={<Users />} />
+            <Route path="permissions" element={<AccountPermissions />} />
             {/* AI 问答 / AI 生图已并入任务台：问答就是任务台不带工具的那一档，
                 作图由任务台的 image_generate 工具直接调同一条链路。老书签和老会话
                 链接不能 404，一律接回任务台。 */}

@@ -149,7 +149,7 @@ def test_never_falls_back_or_fetches_business_data(assigned, monkeypatch, change
     monkeypatch.setattr(api, "call", provider)
     with personal():
         if change == "local":
-            users.set_status(1, "suspended")
+            users.set_linked_access(users.settings.tradeos_issuer, users.linked_subject(1, users.settings.tradeos_issuer), False)
         elif change == "remote":
             monkeypatch.setattr(tradeos, "task_account_active", lambda sub: False)
         elif change in ("bad", "empty", "identity"):
@@ -186,12 +186,12 @@ def test_inflight_change_never_replaces_a_day(assigned, monkeypatch, event):
 
     async def acquire(self):
         if event == "wait":
-            users.set_status(1, "suspended")
+            users.set_linked_access(users.settings.tradeos_issuer, users.linked_subject(1, users.settings.tradeos_issuer), False)
 
     async def call(route, params, **kwargs):
         sent.append(route)
         if event == "return":
-            users.set_status(1, "suspended")
+            users.set_linked_access(users.settings.tradeos_issuer, users.linked_subject(1, users.settings.tradeos_issuer), False)
         elif event == "flag":
             hub_settings.save({"bi_sync_enabled": False})
         elif event == "moved":

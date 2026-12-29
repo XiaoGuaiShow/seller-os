@@ -1,4 +1,4 @@
-"""经营分析。原管理员沿用历史仓，统一登录账号管理自己的领星只读连接与数据仓。"""
+"""经营分析。统一登录账号使用各自的领星只读连接与数据仓，主机授权不改变归属。"""
 from __future__ import annotations
 
 from typing import Any, Dict, Literal, Optional
@@ -29,7 +29,7 @@ router.include_router(personal_store.router)
 
 def require_personal() -> None:
     if workspace_id() is None:
-        raise HTTPException(403, "本地管理员请使用原领星配置入口")
+        raise HTTPException(403, "此操作需要个人工作区")
 
 
 class Currency(BaseModel):

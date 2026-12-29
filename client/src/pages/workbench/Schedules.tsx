@@ -16,13 +16,8 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { MarkdownReport } from "../../lib/reportFormat";
 import {
   CRON_PRESETS,
-  createSchedule,
-  deleteSchedule,
-  listSchedules,
-  patchSchedule,
-  previewCron,
-  runScheduleNow,
-  scheduleRuns,
+  scheduleApi,
+  type ScheduleScope,
   type ScheduleRun,
   type ScheduleTask,
 } from "../../api/schedules";
@@ -30,7 +25,7 @@ import { ivyeaSkills, type IvyeaSkillInfo } from "../../api/ivyeaAgentAdmin";
 import { errText } from "../../lib/errText";
 import Icon from "../../components/Icon";
 import {
-  Button, Card, EmptyState, Notice, PageHeader, Pill, Select, Skeleton, Switch,
+  Button, Card, EmptyState, Notice, Pill, Select, Skeleton, Switch,
 } from "../../components/ds";
 
 const BLANK = { name: "", cron: "0 9 * * *", prompt: "", skill: "", enabled: true };
@@ -51,15 +46,15 @@ function StatusPill({ status }: { status: string }) {
   return <Pill>{status}</Pill>;
 }
 
-function RunHistory({ taskId }: { taskId: string }) {
+function RunHistory({ taskId, scope }: { taskId: string; scope: ScheduleScope }) {
   const [runs, setRuns] = useState<ScheduleRun[] | null>(null);
   const [openRun, setOpenRun] = useState("");
 
   useEffect(() => {
     let alive = true;
-    scheduleRuns(taskId).then((r) => alive && setRuns(r)).catch(() => alive && setRuns([]));
+    scheduleApi(scope).scheduleRuns(taskId).then((r) => alive && setRuns(r)).catch(() => alive && setRuns([]));
     return () => { alive = false; };
-  }, [taskId]);
+  }, [taskId, scope]);
 
   if (runs === null) return <div className="schx-runs"><Skeleton rows={2} /></div>;
   if (!runs.length) return <div className="schx-runs"><div className="schx-runs-none">还没有运行记录。可以点「立即运行」先试一次。</div></div>;
@@ -92,14 +87,17 @@ function RunHistory({ taskId }: { taskId: string }) {
 }
 
 function TaskForm({
-  initial, skills, onCancel, onSaved,
+  initial, scope, skills, onCancel, onSaved,
 }: {
   initial?: ScheduleTask;
+  scope: ScheduleScope;
   skills: IvyeaSkillInfo[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { personal } = useAuth();
+  const personal = scope === "personal";
+  const store = useAuth().permissions.includes("store");
+  const { patchSchedule, createSchedule } = scheduleApi(scope);
   const notify = useToast();
   const [form, setForm] = useState(() => initial
     ? { name: initial.name, cron: initial.cron, prompt: initial.prompt,
@@ -118,10 +116,10 @@ function TaskForm({
   useEffect(() => {
     let alive = true;
     const t = window.setTimeout(() => {
-      previewCron(form.cron).then((d) => alive && setPreview(d)).catch(() => void 0);
+      scheduleApi(scope).previewCron(form.cron).then((d) => alive && setPreview(d)).catch(() => void 0);
     }, 300);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [form.cron]);
+  }, [form.cron, scope]);
 
   const save = async () => {
     if (!form.name.trim() || (business ? !business.sid : !form.prompt.trim())) {
@@ -151,7 +149,7 @@ function TaskForm({
                value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       </label>
 
-      {personal && (!initial || business) && <div className="schx-field">
+      {personal && store && (!initial || business) && <div className="schx-field">
         <span>任务类型</span>
         <Select<BusinessPlan["kind"] | "text"> value={business?.kind ?? "text"}
           options={[...(!initial ? [{ value: "text" as const, label: "生成文本" }] : []),
@@ -208,18 +206,24 @@ function TaskForm({
   );
 }
 
-function SchedulesInner({ exclude = [], onChanged }: {
+type ScheduleProps = {
+  scope: ScheduleScope;
+  taskId?: string;
   /** 不列出这些名字的任务（模板建的那些，由自动化页按环节展示）。 */
   exclude?: string[];
   onChanged?: () => void;
-} = {}) {
-  const { personal } = useAuth();
+};
+
+function SchedulesInner({ scope, taskId, exclude = [], onChanged }: ScheduleProps) {
+  const personal = scope === "personal";
+  const store = useAuth().permissions.includes("store");
+  const { listSchedules, patchSchedule, deleteSchedule, runScheduleNow } = scheduleApi(scope);
   const notify = useToast();
   const confirm = useConfirm();
   const [tasks, setTasks] = useState<ScheduleTask[] | null>(null);
   const [skills, setSkills] = useState<IvyeaSkillInfo[]>([]);
   const [editing, setEditing] = useState<string>("");     // task id 或 "new"
-  const [expanded, setExpanded] = useState("");
+  const [expanded, setExpanded] = useState(taskId || "");
   const [running, setRunning] = useState("");
 
   // 调度用的是**服务器**本地时区，不是浏览器的。不写出来，跨时区的人会按自己的
@@ -237,7 +241,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
       notify("error", errText(e, "读取定时任务失败"));
     }
     // exclude / onChanged 由父组件传常量，不随渲染变
-  }, [notify]);
+  }, [notify, scope]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -284,7 +288,6 @@ function SchedulesInner({ exclude = [], onChanged }: {
 
   return (
     <div className="schx dsx-enter schx-embedded">
-      {personal && <PageHeader title="定时任务" />}
       <div className={personal ? "schx-form-foot" : "schx-embed-bar"}>
         <span>{personal ? "店铺计划只读取本人授权的数据。生成文本会使用模型额度。" : "后台运行永远只读，改动会列成按钮等你点。"}{tz && `按服务器时区 ${tz} 触发。`}</span>
         {editing !== "new" && <Button kind="primary" size="sm" icon="plus" onClick={() => setEditing("new")}>新建任务</Button>}
@@ -292,7 +295,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
 
       {editing === "new" && (
         <Card title="新建定时任务" desc={personal ? "执行结果可在任务历史中查看" : "跑完的结果进收件箱"}>
-          <TaskForm skills={skills} onCancel={() => setEditing("")}
+          <TaskForm scope={scope} skills={skills} onCancel={() => setEditing("")}
                     onSaved={() => { setEditing(""); void load(); }} />
         </Card>
       )}
@@ -300,13 +303,13 @@ function SchedulesInner({ exclude = [], onChanged }: {
       <Card flush title={personal ? "我的任务" : "已有的"} desc={tasks && tasks.length ? `${tasks.filter((t) => t.enabled).length} 个在跑，共 ${tasks.length} 个` : undefined}>
         {tasks === null ? <div className="bi-pad"><Skeleton rows={3} /></div>
           : tasks.length === 0 ? (
-            <EmptyState icon="schedule" title="还没有定时任务" desc={personal ? "可定时同步经营数据、查看单店报告或生成文本。" : "比如「每天早上看看我的五个竞品有没有降价」。点右上角「新建任务」。"} />
+            <EmptyState icon="schedule" title="还没有定时任务" desc={personal ? "可按计划定时执行任务。" : "比如「每天早上看看我的五个竞品有没有降价」。点右上角「新建任务」。"} />
           ) : (
             <ul className="schx-list">
               {tasks.map((t) => (
                 <li key={t.id} className={t.enabled ? "" : "off"}>
                   <div className="schx-item">
-                    <Switch checked={t.enabled} onChange={() => void toggle(t)} />
+                    <Switch checked={t.enabled} disabled={!!t.business && !store && !t.enabled} onChange={() => void toggle(t)} />
                     <div className="schx-item-main">
                       <div className="schx-item-name">{t.name}{t.skill && <Pill>技能 {t.skill}</Pill>}</div>
                       <div className="schx-item-prompt">{t.business ? describePlan(t.business) : t.prompt}</div>
@@ -320,23 +323,23 @@ function SchedulesInner({ exclude = [], onChanged }: {
                       <span className="dsx-num">{fmt(t.last_run)}</span>
                     </div>
                     <div className="schx-item-act">
-                      <Button size="sm" icon="send" disabled={!!running} onClick={() => void runNow(t)}>
+                      <Button size="sm" icon="send" disabled={!!running || (!!t.business && !store)} onClick={() => void runNow(t)}>
                         {running === t.id ? "运行中…" : "立即运行"}
                       </Button>
                       <Button size="sm" kind="ghost" onClick={() => setExpanded(expanded === t.id ? "" : t.id)}>
                         {expanded === t.id ? "收起" : "历史"}
                       </Button>
-                      <Button size="sm" kind="ghost" onClick={() => setEditing(editing === t.id ? "" : t.id)}>编辑</Button>
+                      <Button size="sm" kind="ghost" disabled={!!t.business && !store} onClick={() => setEditing(editing === t.id ? "" : t.id)}>编辑</Button>
                       <button className="ac-icon" onClick={() => void remove(t)} title="删除" aria-label="删除"><Icon name="close" size={15} /></button>
                     </div>
                   </div>
                   {editing === t.id && (
                     <div className="schx-edit">
-                      <TaskForm initial={t} skills={skills} onCancel={() => setEditing("")}
+                      <TaskForm scope={scope} initial={t} skills={skills} onCancel={() => setEditing("")}
                                 onSaved={() => { setEditing(""); void load(); }} />
                     </div>
                   )}
-                  {expanded === t.id && <RunHistory taskId={t.id} />}
+                  {expanded === t.id && <RunHistory scope={scope} taskId={t.id} />}
                 </li>
               ))}
             </ul>
@@ -346,7 +349,7 @@ function SchedulesInner({ exclude = [], onChanged }: {
   );
 }
 
-export default function Schedules(props: { exclude?: string[]; onChanged?: () => void } = {}) {
+export default function Schedules(props: ScheduleProps) {
   return (
     <ToastProvider>
       <SchedulesInner {...props} />

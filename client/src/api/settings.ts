@@ -67,7 +67,6 @@ export interface HubSettings {
   sif_key: string;
   // SellerSprite — separate key, auto-registers stdio MCP server in Hermes
   sellersprite_key: string;
-  // Account (password_hash not exposed to frontend)
   // 以下几组由各自的面板读写（领星配置页 / 设置里的领星、邮箱面板），主设置页启动前的占位对象里没有，
   // 所以是可选的；服务端 GET /settings 总会带上全部键。含义见 server/app/core/hub_settings.py 的注释。
   // 领星（lingxing_*）
@@ -229,10 +228,6 @@ export interface AiCall {
 export async function getAiLog(): Promise<AiCall[]> {
   const { data } = await api.get<{ calls: AiCall[] }>("/settings/ai-log", { timeout: 8000 });
   return data.calls || [];
-}
-
-export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
-  await api.post("/auth/change-password", { old_password: oldPassword, new_password: newPassword });
 }
 
 export interface TestResult {

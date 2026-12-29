@@ -8,14 +8,14 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from app.core.security import require_personal_workspace
+from app.core.security import require_module, require_personal_workspace
 from app.routers import cockpit
 from app.services import ads_board_service, inventory_supply, lingxing_data, lingxing_service
 from app.services import promotions_service, store_accounts, store_insights_service
 from app.services.auto_reports import EngineError
 from app.services.bi import connection
 
-router = APIRouter(prefix="/store", dependencies=[Depends(require_personal_workspace)])
+router = APIRouter(prefix="/store", dependencies=[Depends(require_personal_workspace), Depends(require_module("store"))])
 
 
 @contextmanager

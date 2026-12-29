@@ -72,18 +72,15 @@ api.interceptors.response.use(
   },
 );
 
-export type AuthUser = { account_id: string; personal_workspace?: boolean; username: string; role: "admin" | "user"; permissions?: string[]; position?: string };
-
-export async function login(username: string, password: string) {
-  const { data } = await api.post<AuthUser>("/auth/login", { username, password });
-  notifyAccountChange();
-  return data;
-}
-
-export async function register(email: string, password: string) {
-  const { data } = await api.post<{ ok: boolean; message: string }>("/auth/register", { email, password });
-  return data;
-}
+export type AuthUser = {
+  account_id: string;
+  personal_workspace: true;
+  host_admin: boolean;
+  username: string;
+  role: "user";
+  permissions: string[];
+  position?: string;
+};
 
 export async function logout() {
   await api.post("/auth/logout");
@@ -93,64 +90,6 @@ export async function logout() {
 export async function me() {
   const { data } = await api.get<AuthUser>(SESSION_URL);
   return data;
-}
-
-// --- Admin: user management ---
-
-export type ManagedUser = {
-  id: number;
-  email: string;
-  role: string;
-  status: "pending" | "active" | "suspended";
-  created_at: number;
-  approved_at: number | null;
-  position?: string;
-  permissions?: string[];
-};
-
-export type PermModule = { key: string; label: string; sensitive: boolean };
-export type PermissionsCatalog = { modules: PermModule[]; positions: Record<string, string[]> };
-
-/**
- * 保证"该是数组的就是数组"。
- *
- * 后端正常时当然是数组，但**降级路径、代理错误页、鉴权跳转**都可能塞回别的东西 ——
- * 而调用方紧接着就是 `.map` / `.filter` / `.length`，一炸就被错误边界换成整页
- * 「页面渲染出错」，只能刷新。用户报的"偶尔渲染失败"就是这一类。
- * 收在 API 层比在每个页面里各写一遍 `?? []` 可靠：新页面天然就是安全的。
- */
-function asArray<T>(v: unknown): T[] {
-  return Array.isArray(v) ? (v as T[]) : [];
-}
-
-export async function adminListUsers() {
-  const { data } = await api.get<ManagedUser[]>("/auth/admin/users");
-  return asArray<ManagedUser>(data);
-}
-
-export async function adminSetUserStatus(uid: number, status: "active" | "suspended" | "pending") {
-  const { data } = await api.post(`/auth/admin/users/${uid}/status`, { status });
-  return data;
-}
-
-export async function adminResetUserPassword(uid: number, newPassword: string) {
-  const { data } = await api.post(`/auth/admin/users/${uid}/reset-password`, { new_password: newPassword });
-  return data;
-}
-
-export async function adminDeleteUser(uid: number) {
-  const { data } = await api.delete(`/auth/admin/users/${uid}`);
-  return data;
-}
-
-export async function adminPermissionsCatalog() {
-  const { data } = await api.get<PermissionsCatalog>("/auth/admin/permissions-catalog");
-  return data;
-}
-
-export async function adminSetUserPermissions(uid: number, position: string, permissions: string[]) {
-  const { data } = await api.post(`/auth/admin/users/${uid}/permissions`, { position, permissions });
-  return data as { ok: boolean; position: string; permissions: string[] };
 }
 
 // --- ASIN deep audit ---
@@ -686,15 +625,15 @@ export type CompanyPreview = {
 };
 
 export async function brainCompany(history = false) {
-  return (await api.get<CompanyStatus>("/brain/company", { params: { history } })).data;
+  return (await api.get<CompanyStatus>("/host/brain/company", { params: { history } })).data;
 }
 
 export async function brainCompanyPreview() {
-  return (await api.post<CompanyPreview>("/brain/company/preview", {}, { timeout: 60000 })).data;
+  return (await api.post<CompanyPreview>("/host/brain/company/preview", {}, { timeout: 60000 })).data;
 }
 
 export async function brainCompanyApply(preview_id: string) {
-  return (await api.post<CompanyStatus>("/brain/company/apply", { preview_id, confirm: true }, { timeout: 180000 })).data;
+  return (await api.post<CompanyStatus>("/host/brain/company/apply", { preview_id, confirm: true }, { timeout: 180000 })).data;
 }
 
 export type BrainSearchItem = {
@@ -728,14 +667,17 @@ export type BrainFilesResponse = {
   files: BrainFileItem[];
 };
 
-export async function brainOverview() {
-  const { data } = await api.get<BrainOverview>("/brain/overview");
+// Explicit scope keeps actor-specific clients and host operations on separate routes.
+type BrainRoot = "/brain" | "/host/brain";
+
+export async function brainOverview(root: BrainRoot) {
+  const { data } = await api.get<BrainOverview>(root + "/overview");
   return data;
 }
 
-export async function brainSearch(query: string, mode: BrainSearchResponse["mode"] = "search") {
+export async function brainSearch(root: BrainRoot, query: string, mode: BrainSearchResponse["mode"] = "search") {
   const { data } = await api.post<BrainSearchResponse>(
-    "/brain/search",
+    root + "/search",
     { query, mode },
     { timeout: mode === "semantic" ? 300000 : 90000 },
   );
@@ -743,39 +685,39 @@ export async function brainSearch(query: string, mode: BrainSearchResponse["mode
 }
 
 export async function brainGetPage(slug: string) {
-  const { data } = await api.post<{ slug: string; content: string }>("/brain/page", { slug });
+  const { data } = await api.post<{ slug: string; content: string }>("/host/brain/page", { slug });
   return data;
 }
 
-export async function brainFiles() {
-  const { data } = await api.get<BrainFilesResponse>("/brain/files");
+export async function brainFiles(root: BrainRoot) {
+  const { data } = await api.get<BrainFilesResponse>(root + "/files");
   return data;
 }
 
-export async function brainFileRead(path: string) {
+export async function brainFileRead(root: BrainRoot, path: string) {
   const { data } = await api.get<{ path: string; content: string; size: number; company?: CompanyItem }>(
-    "/brain/file",
+    root + "/file",
     { params: { path } },
   );
   return data;
 }
 
-export async function brainFileWrite(path: string, content: string) {
+export async function brainFileWrite(root: BrainRoot, path: string, content: string) {
   const { data } = await api.put<{ ok: boolean; path: string; size: number }>(
-    "/brain/file",
+    root + "/file",
     { path, content },
   );
   return data;
 }
 
-export async function brainFileDelete(path: string) {
-  const { data } = await api.delete<{ ok: boolean; path: string }>("/brain/file", { params: { path } });
+export async function brainFileDelete(root: BrainRoot, path: string) {
+  const { data } = await api.delete<{ ok: boolean; path: string }>(root + "/file", { params: { path } });
   return data;
 }
 
 export async function brainImport() {
   const { data } = await api.post<{ ok: boolean; raw: string; git_status: string }>(
-    "/brain/import",
+    "/host/brain/import",
     {},
     { timeout: 180000 },
   );
@@ -816,39 +758,39 @@ export type BrainUploadResponse = {
   source?: string;
 };
 
-export async function brainUpload(file: File, category: string, title: string, importAfterSave = true) {
+export async function brainUpload(root: BrainRoot, file: File, category: string, title: string, importAfterSave = true) {
   const form = new FormData();
   form.append("file", file);
   form.append("category", category);
   form.append("title", title);
   form.append("import_after_save", String(importAfterSave));
-  const { data } = await api.post<BrainUploadResponse>("/brain/upload", form, {
+  const { data } = await api.post<BrainUploadResponse>(root + "/upload", form, {
     timeout: 180000,
     headers: { "Content-Type": "multipart/form-data" },
   });
   return data;
 }
 
-export async function brainIngestText(text: string, importAfterSave = true) {
+export async function brainIngestText(root: BrainRoot, text: string, importAfterSave = true) {
   const { data } = await api.post<BrainUploadResponse>(
-    "/brain/ingest/text",
+    root + "/ingest/text",
     { text, import_after_save: importAfterSave },
     { timeout: 180000 },
   );
   return data;
 }
 
-export async function brainIngestUrl(url: string, importAfterSave = true) {
+export async function brainIngestUrl(root: BrainRoot, url: string, importAfterSave = true) {
   const { data } = await api.post<BrainUploadResponse>(
-    "/brain/ingest/url",
+    root + "/ingest/url",
     { url, import_after_save: importAfterSave },
     { timeout: 300000 },  // fetch + one model round-trip can run long on big pages
   );
   return data;
 }
 
-export async function brainUploads(limit = 50) {
-  const { data } = await api.get<{ uploads: BrainUploadItem[] }>("/brain/uploads", { params: { limit } });
+export async function brainUploads(root: BrainRoot, limit = 50) {
+  const { data } = await api.get<{ uploads: BrainUploadItem[] }>(root + "/uploads", { params: { limit } });
   return data;
 }
 
@@ -874,8 +816,8 @@ export async function checkPersonalFiles() {
   return (await api.get<FileChecks>("/brain/file-checks")).data;
 }
 
-export async function brainChatStatus() {
-  const { data } = await api.get<BrainChatStatus>("/brain/chat/status");
+export async function brainChatStatus(root: BrainRoot) {
+  const { data } = await api.get<BrainChatStatus>(root + "/chat/status");
   return data;
 }
 

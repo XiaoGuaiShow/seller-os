@@ -6,9 +6,7 @@
 # Certbot:
 #   sudo certbot certonly --nginx -d ${SERVER_NAME}
 
-# Rate-limit zone for the login endpoint. 10 r/m per client IP is well above
-# any legitimate human retry rate but low enough to blunt credential-stuffing.
-# 10m of shared memory tracks ~160k unique IPs, more than enough.
+# Rate-limit the TradeOS authorization callback.
 limit_req_zone $binary_remote_addr zone=selleros_login:10m rate=10r/m;
 
 # --- HTTP → HTTPS redirect ---
@@ -61,15 +59,11 @@ server {
         proxy_set_header Cookie $http_cookie;
     }
 
-    # --- Login rate limit ---
-    # Brute force against the single admin account gets throttled here.
-    # burst=5 nodelay allows a small flurry (form resubmit, double-click)
-    # before returning 429.
-    location = /api/auth/login {
+    location = /api/auth/tradeos/callback {
         limit_req zone=selleros_login burst=5 nodelay;
         limit_req_status 429;
         proxy_pass http://127.0.0.1:${SELLER_OS_PORT};
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
@@ -107,7 +101,7 @@ server {
     # FastAPI serves both /api/* and the built React SPA on 127.0.0.1:${SELLER_OS_PORT}.
     location / {
         proxy_pass http://127.0.0.1:${SELLER_OS_PORT};
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;

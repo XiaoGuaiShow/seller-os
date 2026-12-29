@@ -1,13 +1,4 @@
-"""Session token and authentication dependencies.
-
-Multi-user scheme:
-- Admin: a single special account (env / hub_settings password). role='admin'.
-- Registered users: rows in core.users, role='user', must be status='active'.
-- On login we issue a signed cookie carrying {id, role}. ``require_user``
-  decodes it, re-validates registered users against the DB (so suspend takes
-  effect immediately), stashes the resolved user in a contextvar, and returns
-  the identity string (email) for backward compatibility with existing routers.
-"""
+"""TradeOS session validation and separate host and personal request scopes."""
 from __future__ import annotations
 
 import time
@@ -16,12 +7,11 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
-import bcrypt
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from app.core.config import settings
-from app.core.brand import LEGACY_COOKIE
+from app.core import account_access, host_access
 from app.core.errors import ServiceError
 
 _serializer = URLSafeTimedSerializer(settings.secret_key, salt="seller-os.session")
@@ -37,7 +27,7 @@ _request_check: ContextVar[Optional[tuple]] = ContextVar("request_session_check"
 
 
 @asynccontextmanager
-async def request_identity(token: Optional[str]):
+async def request_identity(token: Optional[str], *, internal: dict | None = None):
     """Bind one outcome to this request, including failed checks. Never retry
     inside a sync dependency with a different async current_user context."""
     from starlette.concurrency import run_in_threadpool
@@ -45,7 +35,11 @@ async def request_identity(token: Optional[str]):
     user_reset = current_user.set(None)
     check_reset = _request_check.set(None)
     try:
-        if token:
+        if internal is not None:
+            # Only supplied by our in-process ASGI transport, never an HTTP header.
+            current_user.set(internal)
+            _request_check.set((token or "", internal, None, None))
+        elif token:
             try:
                 principal = await run_in_threadpool(_read_principal, token)
             except HTTPException as exc:
@@ -69,88 +63,49 @@ def _resolve_session_principal(session: str) -> Dict[str, Any]:
 
 
 def _read_principal(session: str) -> Dict[str, Any]:
-    """Decode one session cookie into a normalized principal dict.
+    from app.core import tradeos, users
 
-    Returns ``{"id", "role", "email"}`` or raises the same HTTP errors used by
-    the public auth dependencies. This avoids relying on ContextVar propagation
-    across FastAPI's sync dependency / endpoint thread hops.
-    """
-    if not session:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="not authenticated")
-
-    data = _decode(session)
-    if not data or "id" not in data:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid session")
-
+    data = _decode(session) if session else None
+    if not data or type(data.get("id")) is not int or data["id"] <= 0 or data.get("r") != "user":
+        raise HTTPException(401, "请使用 TradeOS 登录")
+    identity = data.get("tradeos")
+    if (not isinstance(identity, dict) or not settings.tradeos_enabled or not settings.tradeos_issuer
+            or identity.get("iss") != settings.tradeos_issuer
+            or not all(isinstance(identity.get(k), str) and tradeos.TOKEN.fullmatch(identity[k])
+                       for k in ("sub", "sid"))):
+        raise HTTPException(401, "统一登录凭据无效")
     uid = data["id"]
-    token_role = str(data.get("r") or "").strip().lower()
-    if uid == ADMIN_ID:
-        return {"id": ADMIN_ID, "role": token_role or "admin", "email": settings.admin_user}
-
-    from app.core import users as users_service
-
-    u = users_service.get_by_id(int(uid)) if isinstance(uid, int) or str(uid).isdigit() else None
-    if not u:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid session")
-    identity = users_service.identity_key(u)
-    if u.get("auth_source") == "tradeos" and identity.casefold() == settings.admin_user.strip().casefold():
-        raise HTTPException(403, "账号关联异常，请联系管理员。")
-    if "tradeos" in data:
-        from app.core.tradeos import check_session
-
-        if (u.get("auth_source") != "tradeos" or u["role"] != "user"
-                or u["email"].casefold() == settings.admin_user.strip().casefold()):
-            raise HTTPException(403, "账号关联异常，请联系管理员。")
-        try:
-            check_session(data["tradeos"])
-        except ServiceError as exc:
-            raise HTTPException(exc.status_code, exc.detail) from None
-    if u.get("status") != "active":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号未激活或已停用")
-    permissions = list(u.get("permissions") or [])
-    if "tradeos" in data:
-        # 仅授予已经按账号隔离的业务模块。主机、共享智能体和系统配置不随业务授权。
-        permissions = ["bi", "listing", "image-translate", "brain", "mail"]
+    try:
+        tradeos.check_session(identity)
+    except ServiceError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from None
+    user = users.session_user(uid, identity["iss"], identity["sub"])
+    if not user:
+        raise HTTPException(403, "账号已停用或关联不匹配")
+    owner = users.identity_key(user)
+    if settings.admin_user.strip().casefold() in (owner.casefold(), user["email"].casefold()):
+        raise HTTPException(403, "账号关联异常")
+    host = host_access.authorized(uid, identity["iss"], identity["sub"])
     return {
-        "id": u["id"],
-        "role": u.get("role", "user"),
-        # Keep the legacy business owner key separate from the display address.
-        "email": identity,
-        "display_email": u["email"],
-        "personal_workspace": "tradeos" in data,
-        "permissions": permissions,
-        "position": u.get("position", ""),
+        "id": uid, "role": "user", "email": owner, "display_email": user["email"],
+        "personal_workspace": True, "host_admin": host,
+        "permissions": account_access.effective(user),
+        "position": user.get("position", ""),
     }
 
 
-def verify_password(plain: str, hashed: str) -> bool:
-    if not hashed:
-        return False
-    try:
-        return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
-    except ValueError:
-        return False
-
-
-def hash_password(plain: str) -> str:
-    return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-
-def issue_session(user_id: Any, role: str, *, tradeos: Optional[dict] = None) -> str:
-    data = {"id": user_id, "r": role, "t": int(time.time())}
-    if tradeos is not None:
-        data["tradeos"] = {k: tradeos[k] for k in ("iss", "sub", "sid")}
-    return _serializer.dumps(data)
+def issue_session(user_id: int, role: str, *, tradeos: dict) -> str:
+    if type(user_id) is not int or user_id <= 0 or role != "user":
+        raise ValueError("仅能签发 TradeOS 工作区会话")
+    return _serializer.dumps({
+        "id": user_id, "r": role, "t": int(time.time()),
+        "tradeos": {k: tradeos[k] for k in ("iss", "sub", "sid")},
+    })
 
 
 def _decode(token: str) -> Optional[Dict[str, Any]]:
     try:
-        try:
-            data = _serializer.loads(token, max_age=settings.session_max_age_seconds)
-        except SignatureExpired:
-            return None
-        except BadSignature:
-            data = _serializer.loads(token, salt="ivyea-ops.session", max_age=settings.session_max_age_seconds)
+        data = _serializer.loads(token, max_age=settings.session_max_age_seconds)
     except (SignatureExpired, BadSignature):
         return None
     return data if isinstance(data, dict) else None
@@ -162,7 +117,9 @@ def verify_session(token: str, *, module: Optional[str] = None) -> Optional[str]
         user = _resolve_session_principal(token)
     except (HTTPException, ValueError, TypeError):
         return None
-    if module and user["role"] != "admin" and module not in user.get("permissions", []):
+    if module == "agents":
+        return settings.admin_user if user.get("host_admin") else None
+    if module and module not in user.get("permissions", []):
         return None
     return user["email"]
 
@@ -233,9 +190,8 @@ def business_job_key(job_id: str) -> BusinessJobKey:
 
 def _session_cookie(
     current: Optional[str] = Cookie(default=None, alias=settings.session_cookie_name),
-    legacy: Optional[str] = Cookie(default=None, alias=LEGACY_COOKIE),
 ) -> Optional[str]:
-    return current if current is not None else legacy
+    return current
 
 
 def require_user(
@@ -264,59 +220,56 @@ async def require_personal_workspace(user: dict = Depends(require_user_info)) ->
         raise HTTPException(403, "仅统一登录的个人工作区可用")
 
 
+async def host_scope(session: Optional[str] = Depends(_session_cookie)):
+    """Resolve host identity only for routers explicitly mounted as host operations."""
+    cached = _request_check.get()
+    if not session and not cached:
+        # The following require_user dependency is still mandatory.
+        yield
+        return
+    user = _resolve_session_principal(session or "")
+    if user.get("role") == "admin":
+        yield
+        return
+    if user.get("host_admin") is not True:
+        raise HTTPException(403, "需要主机管理员权限")
+    principal = {"role": "admin", "id": ADMIN_ID, "email": settings.admin_user,
+                 "permissions": [], "host_actor": user["email"]}
+    ctx = current_user.set(principal)
+    check = _request_check.set((session or "", principal, None, None))
+    try:
+        yield
+    finally:
+        _request_check.reset(check)
+        current_user.reset(ctx)
+
+
 def require_admin(
+    _scope: None = Depends(host_scope),
     _user: str = Depends(require_user),
     session: Optional[str] = Depends(_session_cookie),
 ) -> str:
-    """Dependency for admin-only routes/routers.
-
-    In production we resolve the principal from the session directly so sync
-    dependency/thread hops cannot drop the admin role. In tests, many fixtures
-    override ``require_user`` without issuing a cookie; when no session cookie is
-    present we trust that upstream override and keep the legacy behavior.
-    """
-    if not session:
+    if not session and not _request_check.get():
         return _user
-
-    cu = _resolve_session_principal(session)
-    current_user.set(cu)
+    cu = _resolve_session_principal(session or "")
     if cu.get("role") != "admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="需要管理员权限")
+        raise HTTPException(403, "需要主机管理员权限")
     return cu["email"]
 
 
-def require_module(module_key: str, *, personal_analysis: bool = False):
-    """Dependency factory gating a router/route behind a grantable module.
-
-    Admin passes unconditionally; a registered user passes only if the module
-    key is in their granted permissions. Used at the router level in main.py so
-    granted users reach the module's API while others get 403."""
-
+def require_module(module_key: str):
+    """Only scoped host operations have the internal admin principal."""
     def _dep(
         _user: str = Depends(require_user),
         session: Optional[str] = Depends(_session_cookie),
     ) -> str:
-        # No cookie → trust an upstream require_user override (test fixtures),
-        # matching require_admin's behavior.
-        #
-        # 这里必须走 Depends(require_user) 而不是直接 `return require_user(session)`：
-        # 直接调用是普通的 Python 函数调用，**绕过 FastAPI 的 dependency_overrides**，
-        # 于是上面这句注释描述的行为从来没有真的发生过 —— 测试里 override 了
-        # require_user 也没用，请求照样 401。app/tests 里 61 项常年红着就是这个原因
-        # （而它们不在 CI 里，所以没人知道）。
-        # 生产行为不变：没有 cookie 时 require_user 自己就会抛 401。
-        if not session:
+        if not session and not _request_check.get():
             return _user
-        cu = _resolve_session_principal(session)
-        if personal_analysis and module_key == "tools" and cu.get("personal_workspace"):
-            if current_user.get() != cu or workspace_id() is None:
-                raise HTTPException(403, "分析任务归属异常")
-            return cu["email"]
-        current_user.set(cu)
+        cu = _resolve_session_principal(session or "")
         if cu.get("role") == "admin":
             return cu["email"]
-        if module_key in (cu.get("permissions") or []):
+        if module_key in cu.get("permissions", []) and current_user.get() == cu and workspace_id() is not None:
             return cu["email"]
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无该板块访问权限")
+        raise HTTPException(403, "无该板块访问权限")
 
     return _dep

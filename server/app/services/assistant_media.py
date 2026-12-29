@@ -311,8 +311,8 @@ async def _run_local_job(job_id: str, target: dict, prompt: str, size: str, n: i
                     inputs.append((await _source_to_bytes(ref))[0])
                 except (OSError, ValueError) as exc:
                     raise ServiceError(400, "附图已过期或不存在，请重新上传原图") from exc
-            elif ref.startswith("/api/assistant/session-image/"):
-                path = _shot_file(ref.removeprefix("/api/assistant/session-image/"))
+            elif ref.startswith(("/api/assistant/session-image/", "/api/host/assistant/session-image/")):
+                path = _shot_file(ref.split("/session-image/", 1)[1])
                 if not path:
                     raise ServiceError(404, "会话图片已过期")
                 inputs.append(path.read_bytes())
@@ -533,7 +533,7 @@ def store_session_image(raw: bytes) -> tuple[str, int]:
     shots_dir.mkdir(parents=True, exist_ok=True)
     (shots_dir / name).write_bytes(raw)
     _prune_shots()
-    return f"/api/assistant/session-image/{name}", len(raw)
+    return f"{_media_prefix()}/session-image/{name}", len(raw)
 
 
 # ── 会话附件的原件 ──────────────────────────────────────────────────────────
@@ -572,7 +572,7 @@ def store_session_file(raw: bytes, filename: str) -> str:
             old.unlink(missing_ok=True)
     except Exception:
         logger.debug("会话附件清理失败（旁路，已忽略）", exc_info=True)
-    return f"/api/assistant/session-file/{name}"
+    return f"{_media_prefix()}/session-file/{name}"
 
 
 def session_file_download(name: str, filename: str = "") -> tuple[Path, str]:
@@ -665,3 +665,9 @@ def image_ready() -> bool:
 def media_dir(kind: str) -> Path:
     """会话媒体的落盘目录：``image`` = Agent 回答里的图，``file`` = 会话附件原件。"""
     return _scoped(_SHOTS_DIR if kind == "image" else _FILES_DIR)
+
+
+def _media_prefix() -> str:
+    from app.core.security import current_user
+
+    return "/api/host/assistant" if (current_user.get() or {}).get("role") == "admin" else "/api/assistant"
