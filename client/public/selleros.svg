@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="ink" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#437bff"/><stop offset="1" stop-color="#4132be"/></linearGradient></defs><g fill="url(#ink)"><path d="M59 5H22C2 5-2 33 18 37L41 42a2 2 0 0 1-1 4H16L5 59h37c21 0 24-28 4-32L23 22a2 2 0 0 1 1-4h24Z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SellerOS">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .top { fill: #6584ff; }
+      .fold { fill: #9066ff; }
+      .base { fill: #fff; }
+    }
+  </style>
+  <path class="fold" fill="#7952f8" d="M4 30.5V28L19 18 59 35 43 46 41 45.5Z"/>
+  <path class="top" fill="#0062ff" d="M4 17 19.5 2H61V18.5H22L4 30.5Z"/>
+  <path class="base" fill="#1b197f" d="M3 45.5H41L59 35V48L45 62H3Z"/>
+</svg>
