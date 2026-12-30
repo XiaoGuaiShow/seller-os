@@ -15,13 +15,14 @@ type SettingsProps = { section?: string; onClose: () => void };
 export default function SettingsDialog({ section, onClose }: SettingsProps) {
   const { role, permissions } = useAuth();
   // A section name from an event can never grant access to the host panel.
-  if (role === "admin" && section !== "personal") {
+  const personalText = section === "personal-text";
+  if (role === "admin" && section !== "personal" && !personalText) {
     return <HostSettingsDialog onClose={onClose} section={section === "host" ? undefined : section} />;
   }
   return (
     <AppDialog title="个人配置" onClose={onClose} width={860} icon={<Icon name="settings" size={17} />}>
       <Suspense fallback={<div className="app-dialog-loading">正在加载…</div>}>
-        <PersonalSettings permissions={permissions} onClose={onClose} />
+        <PersonalSettings permissions={permissions} initialSection={personalText ? "text" : undefined} onClose={onClose} />
       </Suspense>
     </AppDialog>
   );

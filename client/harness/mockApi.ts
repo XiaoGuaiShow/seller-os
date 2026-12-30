@@ -2624,6 +2624,7 @@ const LST_COPY = {
 export function installMockApi(): void {
   let granted = ["chat", "bi"];
   let personalModel = { provider: "", model: "" };
+  let rejectModel = new URLSearchParams(location.search).has("modelRejected");
   let personalAddress = "";
   let personalSynced = false;
   let imageModel = "";
@@ -2713,6 +2714,14 @@ export function installMockApi(): void {
         if (method === "patch") { session.archived = body.archived; saveThreads(); }
         if (post && full.endsWith("/messages")) {
           const user_message = { id: "q" + messages.length, role: "user", content: body.content };
+          if (rejectModel) {
+            rejectModel = false;
+            messages.push(user_message);
+            saveThreads();
+            throw Object.assign(new Error("model rejected"), {
+              isAxiosError: true, response: { status: 424, data: { detail: "请检查 API 密钥。问题已保留。" } },
+            });
+          }
           const assistant_message = { id: "a" + messages.length, role: "assistant", content: "这是当前账号的模拟答复",
             citations: body.report ? [{ path: "本轮报表 · Demo-US", snippet: "销售额 300 USD" }] : [] };
           if (!messages.length) session.title = body.content;

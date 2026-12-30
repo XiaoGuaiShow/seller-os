@@ -163,6 +163,34 @@ def test_console_generation_and_lookup_use_current_account(accounts, monkeypatch
         assert A["api_key"] not in response.text and B["api_key"] not in response.text
 
 
+@pytest.mark.parametrize(("status", "hint"), [
+    (400, "模型名称"), (401, "API 密钥"), (403, "模型使用权限"),
+    (404, "模型名称"), (422, "输入长度"), (429, None), (503, None),
+])
+def test_console_model_failure_keeps_question_and_session(accounts, monkeypatch, status, hint):
+    user, _, _ = accounts
+    assert user.put(PATH, json=A).is_success
+    sessions = "/api/brain/chat/sessions"
+    sid = user.post(sessions, json={"mode": "general"}).json()["session"]["id"]
+    url = f"{sessions}/{sid}"
+    calls = []
+
+    def reject(request):
+        calls.append(request.url.host)
+        return httpx.Response(status, text="private-provider-body " + A["api_key"])
+
+    mock_text(monkeypatch, reject)
+    response = user.post(url + "/messages", json={"content": "test-question"})
+    assert calls == ["api.deepseek.com"]
+    assert response.status_code == (424 if hint else 400)
+    assert "private-provider-body" not in response.text and A["api_key"] not in response.text
+    detail = response.json()["detail"]
+    assert "问题已保留" in detail and (hint or "稍后再试") in detail
+    assert user.get(PATH).json()["configured"]
+    saved = user.get(url).json()["messages"]
+    assert [(m["role"], m["content"]) for m in saved] == [("user", "test-question")]
+
+
 def test_reject_incomplete_response_and_bad_settings(accounts, monkeypatch, tmp_path):
     from app.core.errors import ServiceError
 

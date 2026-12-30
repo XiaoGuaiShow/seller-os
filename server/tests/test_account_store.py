@@ -1,10 +1,14 @@
 """同号店铺和活动在同一进程中并存。模拟上游，不连接真实领星。"""
+import os
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
+from app.core import hub_settings
 from app.core.security import workspace_id
 from app.services import ads_board_service as ads, inventory_supply, lingxing_data, promotions_service
 from app.services import store_insights_service as insights
-from app.services.bi import warehouse
+from app.services.bi import connection, scope, warehouse
 import test_account_bi
 from test_account_bi import api, owner
 
@@ -36,6 +40,72 @@ def stores(accounts, monkeypatch):
         assert saved.status_code == 200
         assert client.post("/api/bi/catalog").json() == {"verified": 1}
     return clients, sellers
+
+
+def test_catalog_survives_other_personal_settings(stores, monkeypatch):
+    (a, b), _ = stores
+
+    async def read(ids, **kwargs):
+        assert ids == [11]
+        return {"uid": workspace_id()}
+
+    monkeypatch.setattr(ads, "board", read)
+    with owner(1):
+        stamp = scope.catalog()["stamp"]
+        for key in ("mail_password", "personal_text_api_key", "image_api_key", "sorftime_key"):
+            hub_settings.save({key: "new-" + key})
+            assert scope.catalog()["stamp"] == stamp
+    assert a.get(ROOT + "/ads").json() == {"uid": 1}
+    assert b.get(ROOT + "/ads").json() == {"uid": 2}
+
+
+def test_catalog_requires_reverification_after_credential_changes(stores):
+    (a, _), _ = stores
+    original = {"enabled": True, "appid": "app1", "secret": "secret-1"}
+    for change in ({"enabled": False}, {**original, "secret": "rotated"}):
+        for body in (change, original):
+            assert a.put("/api/bi/connection", json=body).status_code == 200
+            with owner(1), pytest.raises(ValueError):
+                connection.personal_stores()
+            with owner(2):
+                assert connection.personal_stores()[11]["seller_id"] == "seller-2"
+        assert a.post("/api/bi/catalog").json() == {"verified": 1}
+
+
+def test_catalog_does_not_bind_an_inflight_result_to_a_new_connection(stores, monkeypatch):
+    (a, _), sellers = stores
+
+    async def change_during_fetch(*args, **kwargs):
+        hub_settings.save({"lingxing_openapi_secret": "rotated"})
+        return {"code": 0, "data": [sellers[1]]}
+
+    monkeypatch.setattr(api, "call", change_during_fetch)
+    assert a.post("/api/bi/catalog").status_code == 400
+    with owner(1), pytest.raises(ValueError):
+        connection.personal_stores()
+
+
+def test_catalog_rejects_stale_legacy_or_invalid_times(stores, monkeypatch):
+    with owner(1):
+        stamp = datetime.now(timezone.utc)
+        ph = lingxing_data._params_hash("sellers", {})
+        hit = lingxing_data._cache_get("sellers", ph, 1800)
+        with pytest.raises(ValueError):
+            scope.catalog(fresh_for=1800)
+        monkeypatch.setattr(lingxing_data, "_cache_get", lambda *args: hit)
+        with owner(2), pytest.raises(ValueError):
+            scope.catalog()
+        hit["synced_at"] = (stamp + timedelta(days=1)).isoformat()
+        with pytest.raises(ValueError):
+            scope.catalog()
+        # 旧目录没有连接标记，只能沿用配置文件时间门禁。
+        hit["payload"] = {"data": hit["payload"]["data"]}
+        hit["synced_at"] = stamp.isoformat()
+        assert scope.catalog()["stores"][11]["seller_id"] == "seller-1"
+        later = stamp.timestamp() + 10
+        os.utime(hub_settings._path(), (later, later))
+        with pytest.raises(ValueError):
+            scope.catalog()
 
 
 def test_personal_read_only(stores, accounts, monkeypatch):

@@ -368,6 +368,22 @@ def _params_hash(dataset: str, params: Dict[str, Any]) -> str:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
+def seller_binding() -> Optional[str]:
+    """个人目录只绑定当前工作区的领星连接。主机配置还受环境变量影响，保留原校验。"""
+    from app.core import hub_settings, security
+
+    uid = security.workspace_id()
+    if uid is None:
+        return None
+    # 个人设置按字段原样保留未改的密文。重新启用或轮换再改回时会生成新的密文，
+    # 因此同一 AppID 也不能复用上次连接的核验结果。缓存只保存摘要。
+    stored = hub_settings._read_stored(strict=True)
+    keys = ("lingxing_enabled", "lingxing_openapi_host", "lingxing_openapi_appid",
+            "lingxing_openapi_secret", "lingxing_accounts")
+    raw = json.dumps([uid, {k: stored.get(k) for k in keys}], sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def invalidate(dataset: str) -> int:
     """删掉一个数据集的全部缓存（加 / 删领星账号后店铺清单要立刻重拉）。返回删掉的行数。"""
     try:
@@ -522,8 +538,14 @@ async def fetch_dataset(dataset: str, params: Optional[Dict[str, Any]] = None, *
 
     if cache_only:
         raise CacheMiss
+    binding = seller_binding() if dataset == "sellers" else None
     payload = await _gw.call_openapi_read(spec["route"], resolved,
                                           method=spec["method"], caller=caller)
+    if binding is not None:
+        if binding != seller_binding():
+            raise ValueError("核验期间领星连接已变化，请重新核验店铺目录")
+        if isinstance(payload, dict):
+            payload = {**payload, "_seller_binding": binding}
     rows = _extract_rows(payload)
     if _gw.scheduled_read_check.get() is not None and dataset.startswith("promo_"):
         selected = {str(sid) for sid in resolved.get("sids", [])}

@@ -15,8 +15,9 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 from app.core.config import settings
+from app.core.errors import ServiceError
 from app.core import security
-from app.services import brain_files as bf, personal_knowledge as pk
+from app.services import brain_files as bf, personal_knowledge as pk, personal_text
 
 logger = logging.getLogger("seller_os.services.brain_chat_service")
 
@@ -959,6 +960,9 @@ def send_message(session_id: str, content: str, *, report: str = "", semantic: b
             answer = _global_answer_sync(_messages_to_hermes_prompt(messages))
             if not answer:
                 raise ValueError
+        except personal_text.ConfigurationError as exc:
+            # Only this dependency failure offers a shortcut to personal text settings.
+            raise ServiceError(424, f"{exc}。问题已保留。") from None
         except Exception:
             raise BrainChatError("未生成有效答复，问题已保留，请稍后再试") from None
     with _connect() as conn:
