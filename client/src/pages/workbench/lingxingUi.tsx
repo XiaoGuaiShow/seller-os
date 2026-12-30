@@ -9,7 +9,7 @@ import { errText } from "../../lib/errText";
 // 精装输入框（界面规范 v3）：和 components/ds 的 dsx-input 同一档 —— 白底、细边、8px 圆角、34px 高。
 // 领星那几块大量用行内样式引用它，改这一处全部跟着走。
 export const inputStyle: React.CSSProperties = {
-  background: "var(--x-card, #fff)", border: "1px solid rgb(13 18 16 / .15)", borderRadius: 8,
+  background: "var(--x-card)", border: "1px solid var(--x-line-2)", borderRadius: 8,
   height: 34, padding: "0 10px", fontSize: "var(--type-body)", color: "var(--x-ink, var(--t))", outline: "none",
   fontFamily: "inherit", boxSizing: "border-box",
 };

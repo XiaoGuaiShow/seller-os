@@ -48,7 +48,7 @@
 .ins-tbl td b { font-weight: 600; }
 .ins-sub { display: block; margin-top: 2px; font-size: var(--type-caption); color: var(--x-ink-3); font-family: var(--x-num); }
 /* 格内细条：同一列比大小（搜索量、相关度、覆盖率），数字照样在上面；右对齐列里条从右往左长 */
-.ins-bar { display: block; height: 3px; margin-top: 6px; min-width: 56px; border-radius: 2px; background: var(--x-line, #e6e8ea); overflow: hidden; }
+.ins-bar { display: block; height: 3px; margin-top: 6px; min-width: 56px; border-radius: 2px; background: var(--x-line); overflow: hidden; }
 .ins-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ins-bar, var(--x-brand)); }
 .ins-tbl td.num .ins-bar { margin-left: auto; display: flex; justify-content: flex-end; }
 .ins-tbl td.ins-t-warn .ins-bar > i { background: var(--x-warn); }

@@ -18,7 +18,7 @@
   --rf-line: var(--lc-hair);
   --rf-line-2: var(--lc-rule);
   --rf-line-3: rgb(var(--ag-n400));
-  --rf-field-ring: 0 0 0 3px rgb(var(--lc-c-brand) / .14);
+  --rf-field-ring: 0 0 0 3px var(--lc-brand-soft);
   --rf-canvas: var(--lc-canvas);
   --rf-card: var(--lc-paper);
   --rf-wash: var(--lc-wash);
@@ -51,10 +51,10 @@
   --rf-info-line: var(--lc-info-line);
   --rf-neutral-bg: var(--lc-sink);
 
-  --rf-sh-xs: 0 1px 2px rgb(var(--rf-tint-rgb) / .05);
+  --rf-sh-xs: var(--e1);
   --rf-sh-hover: 0 1px 2px rgb(var(--rf-tint-rgb) / .04), 0 6px 16px -6px rgb(var(--rf-tint-rgb) / .12);
-  --rf-sh-pop: 0 2px 6px rgb(var(--rf-tint-rgb) / .06), 0 16px 36px -10px rgb(var(--rf-tint-rgb) / .18);
-  --rf-sh-modal: 0 2px 8px rgb(var(--rf-tint-rgb) / .06), 0 24px 64px -16px rgb(var(--rf-tint-rgb) / .28);
+  --rf-sh-pop: var(--e3);
+  --rf-sh-modal: 0 2px 8px rgb(var(--rf-tint-rgb) / .05), 0 16px 48px -12px rgb(var(--rf-tint-rgb) / .20);
 
   /* ── 接到既有变量上：老组件、琉璃、ds、ds-craft 全部吃到同一套值 ── */
   --x-card: var(--rf-card);
@@ -77,6 +77,9 @@
   --x-warn: var(--rf-warn);
   --x-bad: var(--rf-bad);
   --x-info: var(--rf-info);
+  --x-overlay: rgb(var(--x-shadow-rgb) / .32);
+  --x-warn-line: var(--rf-warn-line);
+  --x-info-line: var(--rf-info-line);
   --x-good-line: var(--rf-good-line);
   --x-bad-line: var(--rf-bad-line);
   --x-good-soft: var(--rf-good-bg);
@@ -142,7 +145,7 @@ html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-sc
   display: inline-flex !important; align-items: center; justify-content: center; gap: 6px;
   border-radius: var(--x-r-ctl) !important;
   border: 1px solid var(--rf-line-2) !important;
-  background: #fff !important; color: var(--rf-ink-1) !important;
+  background: var(--x-card) !important; color: var(--rf-ink-1) !important;
   font-size: var(--type-label) !important; font-weight: 500 !important; line-height: var(--dsx-action-line, 20px) !important; letter-spacing: 0 !important;
   box-shadow: none !important;
   transform: none !important;
@@ -160,19 +163,19 @@ html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-sc
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .cs-btn, .lst-btn, .market-btn, .mk-btn, .hs-save-btn, .hs-test-btn,
   .ap-btn, .sl-btn, .drawer-btn, .fm-btn, .ds-btn, .cds-btn, .rf-btn):not(#rf):not(#rf2):disabled {
   opacity: 1 !important; color: var(--rf-ink-4) !important; border-color: var(--rf-line) !important;
-  background: #fff !important; box-shadow: none !important; cursor: not-allowed;
+  background: var(--x-card) !important; box-shadow: none !important; cursor: not-allowed;
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn, .tbtn, .cp-btn, .lst-btn, .market-btn, .ds-btn, .rf-btn) svg { flex-shrink: 0; }
 
 /* 主按钮 */
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .hs-save-btn.primary, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2) {
-  background: var(--lc-brand) !important; border-color: transparent !important; color: #fff !important;
+  background: var(--lc-brand) !important; border-color: transparent !important; color: var(--on-acc) !important;
   box-shadow: none !important;
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .hs-save-btn.primary, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2):hover:not(:disabled) {
-  background: var(--lc-brand-text) !important; border-color: transparent !important; color: #fff !important;
+  background: var(--lc-brand-text) !important; border-color: transparent !important; color: var(--on-acc) !important;
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.primary, .mk-btn-primary, .cs-btn-primary, .tbtn.primary, .tbtn-acc, .btn-acc, .market-btn-submit, .confirm-ok-normal, .cp-btn.primary, .lst-btn.primary, .ds-btn.primary, .market-btn.primary,
   .ap-btn.primary, .market-gen-btn, .mk-btn.primary, .mk-install, .rf-btn.primary):not(#rf):not(#rf2):active:not(:disabled) {
@@ -191,12 +194,12 @@ html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-sc
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) .dsx-btn.ghost:not(#rf):not(#rf2):hover:not(:disabled) { background: var(--rf-hover) !important; color: var(--rf-ink-1) !important; border-color: transparent !important; }
 /* 灰底（页头、工具行）上的幽灵按钮自动变次要按钮 —— 规范 v3.1 的约定，保留 */
 html[data-family="ivy"] :is(.dsx-head-actions, .dsx-toolbar, .ads-toolbar, .skx-toolbar, .capx-section-hd, .tlx-deep) .dsx-btn.ghost:not(#rf):not(#rf2) {
-  background: #fff !important; border-color: var(--rf-line-2) !important; box-shadow: var(--rf-sh-xs) !important; color: var(--rf-ink-1) !important;
+  background: var(--x-card) !important; border-color: var(--rf-line-2) !important; box-shadow: var(--rf-sh-xs) !important; color: var(--rf-ink-1) !important;
 }
 
 /* 危险：白底红字；实心红只留给确认对话框（.rf-btn.danger-solid / 对话框里的 danger） */
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.danger, .dsx-btn.tmx-danger, .rf-btn.danger, .tbtn.danger, .cds-btn-danger):not(#rf):not(#rf2) {
-  background: #fff !important; color: var(--rf-bad) !important; border-color: var(--rf-line-2) !important;
+  background: var(--x-card) !important; color: var(--rf-bad) !important; border-color: var(--rf-line-2) !important;
 }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-scope) :is(.dsx-btn.danger, .dsx-btn.tmx-danger, .rf-btn.danger, .tbtn.danger, .cds-btn-danger):not(#rf):not(#rf2):hover:not(:disabled) {
   background: var(--rf-bad-bg) !important; border-color: var(--rf-bad-line) !important; color: var(--rf-bad) !important;
@@ -205,7 +208,7 @@ html[data-family="ivy"] :is(.main > .content, .app-dialog, .confirm-card, .rf-sc
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3) { color: var(--rf-bad) !important; }
 html[data-family="ivy"] :is(.main > .content, .app-dialog, .rf-scope) .dsx-btn.ghost.usx-del:not(#rf):not(#rf2):not(#rf3):hover:not(:disabled) { background: var(--rf-bad-bg) !important; color: var(--rf-bad) !important; }
 html[data-family="ivy"] :is(.app-dialog, .confirm-card, .rf-dialog) .dsx-btn.danger:not(#rf):not(#rf2):not(#rf3) {
-  background: var(--rf-bad) !important; color: #fff !important; border-color: transparent !important;
+  background: var(--rf-bad) !important; color: var(--on-acc) !important; border-color: transparent !important;
 }
 
 /* 小号 */
@@ -231,7 +234,7 @@ html[data-family="ivy"] .content :is(input.input, .input:not(div), .ds-input, .h
 html[data-family="ivy"] .content :is(input[type=text], input[type=search], input[type=number], input[type=email], input[type=password], input[type=url], input[type=date], input:not([type]), select):not(.xterm-helper-textarea):not(#rf):not(#rf2) {
   border-radius: var(--x-r-ctl) !important;
   border: 1px solid var(--rf-line-2) !important;
-  background-color: #fff !important;
+  background-color: var(--x-card) !important;
   color: var(--rf-ink-1) !important;
   font-size: var(--type-label) !important; font-weight: 400 !important;
   box-shadow: none !important;
@@ -268,18 +271,18 @@ html[data-family="ivy"] .content select:not([multiple]):not(#rf):not(#rf2) {
   background-size: 14px 14px !important;
 }
 html[data-family="ivy"] .content textarea:not(.xterm-helper-textarea):not(.cc-input):not(#rf):not(#rf2) {
-  border-radius: var(--x-r-ctl) !important; border: 1px solid var(--rf-line-2) !important; background-color: #fff !important;
+  border-radius: var(--x-r-ctl) !important; border: 1px solid var(--rf-line-2) !important; background-color: var(--x-card) !important;
   color: var(--rf-ink-1) !important; font-size: var(--type-label) !important; font-weight: 400 !important; line-height: 1.6 !important;
 }
 html[data-family="ivy"] :is(input[type=checkbox], input[type=radio]):not(#rf) {
   accent-color: var(--lc-brand); width: 16px; height: 16px; cursor: pointer;
 }
-html[data-family="ivy"] .dsx-switch:not(#rf) { background: #dbdfe4; }
+html[data-family="ivy"] .dsx-switch:not(#rf) { background: var(--x-line-2); }
 html[data-family="ivy"] .dsx-switch.on:not(#rf) { background: var(--lc-brand); }
 
 /* 自绘下拉（dsx-picker）与次要按钮同一张脸 */
 html[data-family="ivy"] .content .dsx-picker:not(#rf) {
-  height: var(--wb-control); border-radius: var(--x-r-ctl) !important; border: 1px solid var(--rf-line-2) !important; background: #fff !important;
+  height: var(--wb-control); border-radius: var(--x-r-ctl) !important; border: 1px solid var(--rf-line-2) !important; background: var(--x-card) !important;
   box-shadow: none !important; color: var(--rf-ink-1) !important; font-size: var(--type-label); font-weight: 500;
 }
 html[data-family="ivy"] .content .dsx-picker:not(#rf):hover { border-color: var(--rf-line-3) !important; }
@@ -300,14 +303,14 @@ html[data-family="ivy"] .content .dsx-tab.on:not(#rf) { color: var(--lc-brand-te
 html[data-family="ivy"] .content .dsx-tab-badge:not(#rf) {
   min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px;
   font-family: var(--x-num); font-size: var(--type-count); font-weight: 600; line-height: 18px; text-align: center;
-  background: var(--rf-bad); color: #fff; display: inline-block; vertical-align: 1px;
+  background: var(--rf-bad); color: var(--on-acc); display: inline-block; vertical-align: 1px;
 }
 html[data-family="ivy"] .content .dsx-tab-badge.soft:not(#rf) { background: var(--rf-neutral-bg); color: var(--rf-ink-2); }
 html[data-family="ivy"] .content .dsx-tab-badge:empty:not(#rf) {
   min-width: 0; width: 6px; height: 6px; padding: 0; vertical-align: 8px; margin-left: 4px;
 }
 
-/* 分段控件：中性灰槽 + 白色选中段。选中项用靛蓝文字。 */
+/* 分段控件：中性灰槽 + 白色选中段。选中项用纯净蓝文字。 */
 html[data-family="ivy"] .content .dsx-seg:not(#rf),
 html[data-family="ivy"] .content :is(.itx-seg, .rf-seg):not(#rf) {
   background: var(--lc-sink) !important; border: 0 !important; border-radius: 8px !important; padding: 2px !important; gap: 0 !important; box-shadow: none !important;
@@ -327,7 +330,7 @@ html[data-family="ivy"] .content .dsx-seg > button.on .dsx-seg-n:not(#rf) { colo
 /* 筛选芯片 */
 html[data-family="ivy"] .content :is(.cap-scope-btn, .ov-chip, .market-example-chip, .pulse-example-btn, .ds-chip, .rf-chip):not(#rf) {
   height: calc(var(--wb-control) - 4px) !important; padding: 0 10px !important; border-radius: 999px !important;
-  border: 1px solid var(--rf-line-2) !important; background: #fff !important; color: var(--rf-ink-2) !important;
+  border: 1px solid var(--rf-line-2) !important; background: var(--x-card) !important; color: var(--rf-ink-2) !important;
   font-size: var(--type-label) !important; font-weight: 500 !important; box-shadow: none !important;
 }
 html[data-family="ivy"] .content :is(.cap-scope-btn, .ov-chip, .market-example-chip, .pulse-example-btn, .ds-chip, .rf-chip):not(#rf):hover {
@@ -414,7 +417,7 @@ html[data-family="ivy"] .content .dsx-empty-desc:not(#rf) { font-size: var(--typ
 
 /* ── 9. 弹层 / 菜单 / 对话框 ────────────────────────────────────────────── */
 html[data-family="ivy"] :is(.dsx-pop, .dsx-menu, .sb-menu):not(#rf) {
-  background: #fff !important; border: 1px solid rgb(var(--rf-tint-rgb) / .08) !important; border-radius: 12px !important;
+  background: var(--x-card) !important; border: 1px solid rgb(var(--rf-tint-rgb) / .08) !important; border-radius: 12px !important;
   box-shadow: var(--rf-sh-pop) !important; padding: 4px !important;
   animation: rf-pop .14s cubic-bezier(.2, .7, .2, 1);
 }
@@ -466,7 +469,7 @@ html[data-family="ivy"] .sb :is(.ni-count):not(#rf) {
   font-family: var(--x-num); font-size: var(--type-count) !important; font-weight: 600 !important; line-height: 18px; text-align: center; border: 0 !important;
 }
 html[data-family="ivy"] .sb .ni-badge:not(#rf) {
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--rf-bad) !important; color: #fff !important;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--rf-bad) !important; color: var(--on-acc) !important;
   font-family: var(--x-num); font-size: var(--type-caption) !important; font-weight: 600 !important; line-height: 18px; text-align: center;
 }
 html[data-family="ivy"] .sb .ni-caret:not(#rf) { color: var(--rf-ink-4) !important; }
@@ -484,7 +487,7 @@ html[data-family="ivy"] .sb-acct:not(#rf):hover { background: var(--rf-hover) !i
 /* ── 11. 页面级 ─────────────────────────────────────────────────────────── */
 /* 内容区底色 */
 html[data-family="ivy"] .app .content:not(#rf) { background: var(--rf-canvas); }
-/* 列表里的选中项：不浮起，浅蓝底 + 左侧 2px 靛蓝条（自动化环节列表、Listing 项目列表） */
+/* 列表里的选中项：不浮起，浅蓝底 + 左侧 2px 纯净蓝条（自动化环节列表、Listing 项目列表） */
 html[data-family="ivy"] .content :is(.auto-row.on, .lsx .lst-project-card.active, .rf-row.on):not(#rf) {
   background: var(--lc-brand-soft) !important; box-shadow: inset 2px 0 0 var(--lc-brand) !important; border-color: transparent !important;
 }
@@ -521,18 +524,18 @@ html[data-family="ivy"] .sb .sb-ws-count:not(#rf) { font-family: var(--x-num); f
 /* 图片翻译：网格里的一张图 */
 .itx-tile { position: relative; cursor: pointer; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
   background: var(--x-wash, var(--bg2)); box-shadow: 0 0 0 1px var(--x-line, var(--b)); transition: box-shadow .12s; }
-.itx-tile:hover { box-shadow: 0 0 0 1px var(--x-line-2, var(--b2)), 0 4px 12px -4px rgb(0 0 0 / .14); }
+.itx-tile:hover { box-shadow: 0 0 0 1px var(--x-line-2, var(--b2)), 0 4px 12px -4px rgb(var(--x-shadow-rgb) / 0.14); }
 .itx-tile.on { box-shadow: 0 0 0 2px var(--acc); }
 .itx-select { width: 100%; height: 100%; display: block; padding: 0; border: 0; cursor: pointer; background: var(--x-wash); }
 .itx-select > img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .itx-tile :is(.itx-select, .itx-tile-act):focus-visible { outline-offset: -3px; }
 .itx-tile:focus-within .itx-tile-act { opacity: 1; }
 .itx-tile-tag { position: absolute; top: 6px; left: 6px; height: 18px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center;
-  font-size: var(--type-caption); font-weight: 500; line-height: 1; color: #fff; background: rgb(var(--rf-tint-rgb) / .6); backdrop-filter: blur(4px); }
+  font-size: var(--type-caption); font-weight: 500; line-height: 1; color: var(--on-acc); background: rgb(var(--rf-tint-rgb) / .6); backdrop-filter: blur(4px); }
 .itx-tile-check { position: absolute; left: 6px; bottom: 6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
-  color: #fff; background: var(--acc); box-shadow: 0 0 0 2px #fff; }
+  color: var(--on-acc); background: var(--acc); box-shadow: 0 0 0 2px #fff; }
 .itx-tile-act { position: absolute; width: 26px; height: 26px; border: 0; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
-  color: #fff; background: rgb(var(--rf-tint-rgb) / .55); opacity: 0; transition: opacity .12s, background-color .12s; }
+  color: var(--on-acc); background: rgb(var(--rf-tint-rgb) / .55); opacity: 0; transition: opacity .12s, background-color .12s; }
 .itx-tile:hover .itx-tile-act, .itx-tile-act:focus-visible { opacity: 1; }
 .itx-tile-act:hover { background: rgb(var(--rf-tint-rgb) / .8); }
 .itx-tile-zoom { right: 6px; bottom: 6px; }
@@ -540,7 +543,7 @@ html[data-family="ivy"] .sb .sb-ws-count:not(#rf) { font-family: var(--x-num); f
 .itx-grid > .itx-tile { box-shadow: 0 0 0 1px var(--x-line, var(--b)) !important; }
 .itx-grid > .itx-tile.on { box-shadow: 0 0 0 2px var(--acc) !important; }
 .itx-lang { gap: 6px !important; }
-.itx-lang .rf-flag, .rf-flag { width: 18px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / .1); flex-shrink: 0; }
+.itx-lang .rf-flag, .rf-flag { width: 18px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(var(--x-shadow-rgb) / 0.1); flex-shrink: 0; }
 .itx-lang.on { font-weight: 500 !important; }
 .itx-newfolder { display: inline-flex; align-items: center; gap: 4px; }
 
@@ -551,7 +554,7 @@ html[data-family="ivy"] .sb .sb-ws-count:not(#rf) { font-family: var(--x-num); f
 .mt-alert-dir { display: inline-grid; vertical-align: -2px; }
 .amx-chg { display: inline-flex !important; align-items: center; gap: 2px; }
 .amx-num .amx-chg { display: flex !important; justify-content: flex-end; }
-.amx-star { display: inline-grid; vertical-align: 0; color: #d99a0e; }
+.amx-star { display: inline-grid; vertical-align: 0; color: var(--x-warn); }
 .amx-star svg { fill: currentColor; }
 /* 从字符换成图标后的对齐 */
 :is(.xsel-caret, .market-dl-arrow, .sb-ws-caret, .ni-caret) { display: inline-grid !important; place-items: center; line-height: 0; }
@@ -610,7 +613,7 @@ html[data-family="ivy"] .hs-control > button:focus-visible:not(#rf) { outline-of
 .smx .gauge-val { white-space: nowrap; min-width: 56px; text-align: right; }
 .smx .gauge-label:not(.rf-ellipsis) { overflow-wrap: anywhere; }
 
-/* 任务台输入框：静止时只有发丝线 + 一层浅阴影；聚焦时显示靛蓝描边与外环 */
+/* 任务台输入框：静止时只有发丝线 + 一层浅阴影；聚焦时显示纯净蓝描边与外环 */
 html[data-family="ivy"] :is(.content, .ivyea-agent-panel) .cc-composer:not(#rf) {
   border: 1px solid var(--rf-line-2) !important; border-radius: 16px !important;
   box-shadow: 0 1px 2px rgb(var(--rf-tint-rgb) / .05), 0 8px 24px -8px rgb(var(--rf-tint-rgb) / .10) !important;
@@ -643,7 +646,7 @@ html[data-family="ivy"] .nfx-code:not(#rf) { font-weight: 400 !important; }
 
 html[data-family="ivy"] .ivyea-agent-panel .cc-composer:not(#rf):not(#rf2) { border-radius: 12px !important; }
 
-/* ── v4.1 热力：工作台靛蓝顺序色板（由浅到深五档实色，亮度单调递减）。 */
+/* ── v4.1 热力：工作台纯净蓝顺序色板（由浅到深五档实色，亮度单调递减）。 */
 html[data-family="ivy"] .heat-l1 { background: var(--rf-heat-1); }
 html[data-family="ivy"] .heat-l2 { background: var(--rf-heat-2); }
 html[data-family="ivy"] .heat-l3 { background: var(--rf-heat-3); }

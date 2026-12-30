@@ -398,8 +398,8 @@ export default function AdAuditPanel() {
           } : {
             marginTop: 12,
             padding: 10,
-            background: "rgba(248,113,113,.08)",
-            border: "1px solid rgba(248,113,113,.25)",
+            background: "var(--x-bad-soft)",
+            border: "1px solid var(--x-bad-line)",
             borderRadius: "var(--r)",
             color: "var(--red)",
             fontSize: "var(--type-body)",
@@ -470,8 +470,8 @@ function UploadedForm({
           style={{
             padding: 8,
             marginBottom: 10,
-            background: "rgba(59,130,246,.08)",
-            border: "1px solid rgba(59,130,246,.25)",
+            background: "var(--x-brand-soft)",
+            border: "1px solid var(--x-brand-line)",
             borderRadius: "var(--r)",
             fontSize: "var(--type-label)",
             color: "var(--t2)",
@@ -493,7 +493,7 @@ function UploadedForm({
             style={{
               padding: 8,
               border: `1px solid ${goal === g.value ? "var(--acc)" : "var(--b)"}`,
-              background: goal === g.value ? "rgba(34,197,94,.06)" : "var(--bg3)",
+              background: goal === g.value ? "var(--x-brand-soft)" : "var(--x-card)",
               borderRadius: "var(--r)",
               cursor: "pointer",
               display: "flex",
@@ -525,7 +525,7 @@ function UploadedForm({
         <label style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
           <input type="radio" name="ad-output-mode" checked={outputMode === "xlsx_plan"} onChange={() => setOutputMode("xlsx_plan")} />
           <span style={{ fontSize: "var(--type-body)", color: "var(--t)" }}>📊 8-Sheet 优化方案 xlsx</span>
-          <span className="tag" style={{ fontSize: "var(--type-caption)", background: "var(--acc)", color: "#fff", marginLeft: 4 }}>NEW</span>
+          <span className="tag" style={{ fontSize: "var(--type-caption)", background: "var(--acc)", color: "var(--x-card)", marginLeft: 4 }}>NEW</span>
         </label>
       </div>
 
@@ -971,8 +971,8 @@ function AdResultPanel({ data, onReset }: { data: AdAuditFull; onReset: () => vo
               padding: 14,
               fontSize: "var(--type-body)",
               color: "var(--t2)",
-              background: "rgba(34,197,94,.06)",
-              border: "1px solid rgba(34,197,94,.25)",
+              background: "var(--x-good-soft)",
+              border: "1px solid var(--x-good-line)",
               borderRadius: "var(--r)",
               marginBottom: 10,
             }}
@@ -1079,7 +1079,7 @@ function AdOverview({ ov, verdict }: {
         <div
           style={{
             padding: 8,
-            background: "rgba(34,197,94,.06)",
+            background: "var(--x-good-soft)",
             borderLeft: "3px solid var(--acc)",
             fontSize: "var(--type-body)",
             color: "var(--t)",
@@ -1112,9 +1112,9 @@ function AdCrossCampaignPanel({ items }: { items: AdCrossCampaignInsight[] }) {
   const typeLabel: Record<string, { label: string; icon: string; color: string }> = {
     black_hole_campaign: { label: "黑洞活动", icon: "🕳", color: "var(--red)" },
     budget_reallocation: { label: "预算重分配", icon: "💰", color: "var(--acc)" },
-    keyword_migration:   { label: "关键词迁移", icon: "➡", color: "#3b82f6" },
-    match_type_gap:      { label: "匹配类型缺口", icon: "◇", color: "#a855f7" },
-    placement_shift:     { label: "位置调整", icon: "📍", color: "#eab308" },
+    keyword_migration:   { label: "关键词迁移", icon: "➡", color: "var(--x-brand)" },
+    match_type_gap:      { label: "匹配类型缺口", icon: "◇", color: "var(--purple)" },
+    placement_shift:     { label: "位置调整", icon: "📍", color: "var(--x-warn)" },
   };
   return (
     <>

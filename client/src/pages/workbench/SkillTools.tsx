@@ -191,7 +191,7 @@ export default function SkillTools({ embedded }: { embedded?: boolean } = {}) {
           </span>
           <button
             className="tbtn"
-            style={{ color: "var(--red)", borderColor: "rgba(248,113,113,.35)" }}
+            style={{ color: "var(--red)", borderColor: "var(--x-bad-line)" }}
             onClick={() => handleDelete(activeTool)}
           >
             删除工具
@@ -677,7 +677,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
           <button className="tbtn" onClick={fillSample} style={{ fontSize: "var(--type-label)" }}>填充示例</button>
         )}
         {loading && (
-          <button className="tbtn" onClick={() => abortRef.current?.abort()} style={{ fontSize: "var(--type-label)", color: "var(--red)", borderColor: "rgba(248,113,113,.35)" }}>
+          <button className="tbtn" onClick={() => abortRef.current?.abort()} style={{ fontSize: "var(--type-label)", color: "var(--red)", borderColor: "var(--x-bad-line)" }}>
             停止
           </button>
         )}
@@ -687,12 +687,12 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       {interruption && <div role="status" style={{ marginTop: 12, color: "var(--t2)" }}>{interruption}</div>}
       {error && (
         <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: "var(--type-label)", color: "var(--red)", background: "rgba(248,113,113,.07)", border: "1px solid rgba(248,113,113,.25)", borderLeft: "3px solid var(--red)", borderRadius: "var(--r)", padding: "8px 12px", lineHeight: 1.65 }}>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--red)", background: "var(--x-bad-soft)", border: "1px solid var(--x-bad-line)", borderLeft: "3px solid var(--red)", borderRadius: "var(--r)", padding: "8px 12px", lineHeight: 1.65 }}>
             {error}
           </div>
           {!repair && (
             <button className="tbtn" onClick={doRepair} disabled={repairing}
-              style={{ fontSize: "var(--type-label)", marginTop: 6, color: "var(--amber)", borderColor: "rgba(251,191,36,.35)" }}>
+              style={{ fontSize: "var(--type-label)", marginTop: 6, color: "var(--amber)", borderColor: "var(--x-warn-line)" }}>
               {repairing ? <><span className="spin" style={{ marginRight: 5 }} />AI 分析中…</> : "🛠 让 AI 修复此工具"}
             </button>
           )}
@@ -731,7 +731,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
 
       {/* ── Repair proposal ── */}
       {repair && (
-        <div style={{ marginTop: 12, background: "var(--bg2)", border: "1px solid rgba(251,191,36,.30)", borderLeft: "3px solid var(--amber)", borderRadius: "var(--r)", padding: "10px 12px" }}>
+        <div style={{ marginTop: 12, background: "var(--bg2)", border: "1px solid var(--x-warn-line)", borderLeft: "3px solid var(--amber)", borderRadius: "var(--r)", padding: "10px 12px" }}>
           <div style={{ fontSize: "var(--type-label)", fontWeight: 600, color: "var(--amber)", marginBottom: 8 }}>AI 提议的修复（审核后应用）</div>
           {!repair.validation.ok && (
             <div style={{ fontSize: "var(--type-caption)", color: "var(--red)", marginBottom: 8 }}>

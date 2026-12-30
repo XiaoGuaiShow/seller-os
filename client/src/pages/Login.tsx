@@ -7,8 +7,7 @@ import Icon from "../components/Icon";
 import BrandLogo from "../components/BrandLogo";
 import "../styles/login.css";
 
-// 点阵地球来自官网自制插画，陆地轮廓采用公有领域的 Natural Earth 1:110m land 4.1.0。
-const loginWorld = new URL("../assets/login-world.webp", import.meta.url).href;
+const loginStore = new URL("../assets/login-store.webp", import.meta.url).href;
 
 export default function Login() {
   const navigate = useNavigate();
@@ -59,8 +58,8 @@ export default function Login() {
           <p>对比店铺销售与广告表现，在任务台继续分析。</p>
         </div>
         <picture>
-          <source media="(min-width: 900px)" srcSet={loginWorld} />
-          <img className="login-world" src={BRAND.logo} width={1080} height={911}
+          <source media="(min-width: 900px)" srcSet={loginStore} />
+          <img className="login-store" src={BRAND.logo} width={1344} height={896}
                draggable={false} alt="" />
         </picture>
       </aside>

@@ -6,6 +6,30 @@
 //      agents 自身的 reset 由 index.css 作用域化到 #agents-root 容器内承担
 import typography from '@tailwindcss/typography';
 
+// 通道值保留 /60 等透明度修饰符。状态浅底、边线、文字均来自同一色板。
+const channel = name => `rgb(var(--${name}) / <alpha-value>)`;
+const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const neutral = Object.fromEntries(steps.map(n => [n, channel('ag-n' + n)]));
+const interaction = {
+  50: channel('ag-b50'), 100: channel('lc-c-brand-soft'), 200: channel('lc-c-brand-line'),
+  300: channel('ag-b300'), 400: channel('ag-b400'), 500: channel('lc-c-brand'),
+  600: channel('lc-c-brand'), 700: channel('lc-c-brand-text'), 800: channel('lc-c-brand-pressed'),
+  900: channel('ag-b900'), 950: channel('ag-b900'),
+};
+function statusColors(role, ink = role) {
+  const surface = channel('lc-c-' + role + '-bg');
+  const line = channel('lc-c-' + role + '-line');
+  const text = channel('lc-c-' + ink);
+  const dark = `color-mix(in srgb, ${text} 85%, ${neutral[900]})`;
+  return {
+    50: surface, 100: surface, 200: line, 300: line, 400: text, 500: text,
+    600: text, 700: dark, 800: dark, 900: dark, 950: dark,
+  };
+}
+const success = statusColors('ok');
+const warning = statusColors('warn');
+const danger = statusColors('bad', 'accent');
+
 export default {
   content: ['./src/agents/**/*.{js,jsx,ts,tsx}'],
   // 所有 utility 类生成为 `#agents-root .xxx` —— 自动限定在 agents 容器内,
@@ -31,36 +55,14 @@ export default {
         mono: ['var(--mono)'],
       },
       colors: {
-        // 外部智能体的灰阶来自 lucent-tokens.css 中的 --ag-n*。
-        // 必须写成 `rgb(var(--x) / <alpha-value>)` 而不是 `var(--x)`：
-        // agents 里有 362 处带透明度修饰符的写法（`bg-gray-800/60`），
-        // 后一种写法会让它们**静默失效**。
-        // 智能体原生控件使用 blue-*，保留 Tailwind 透明度修饰符。
-        blue: {
-          50: 'rgb(var(--ag-b50) / <alpha-value>)',
-          100: 'rgb(var(--lc-c-brand-soft) / <alpha-value>)',
-          200: 'rgb(var(--lc-c-brand-line) / <alpha-value>)',
-          300: 'rgb(var(--ag-b300) / <alpha-value>)',
-          400: 'rgb(var(--ag-b400) / <alpha-value>)',
-          500: 'rgb(var(--ag-b500) / <alpha-value>)',
-          600: 'rgb(var(--lc-c-brand) / <alpha-value>)',
-          700: 'rgb(var(--lc-c-brand-text) / <alpha-value>)',
-          800: 'rgb(var(--lc-c-brand-pressed) / <alpha-value>)',
-          900: 'rgb(var(--ag-b900) / <alpha-value>)',
-        },
-        gray: {
-          50:  'rgb(var(--ag-n50)  / <alpha-value>)',
-          100: 'rgb(var(--ag-n100) / <alpha-value>)',
-          200: 'rgb(var(--ag-n200) / <alpha-value>)',
-          300: 'rgb(var(--ag-n300) / <alpha-value>)',
-          400: 'rgb(var(--ag-n400) / <alpha-value>)',
-          500: 'rgb(var(--ag-n500) / <alpha-value>)',
-          600: 'rgb(var(--ag-n600) / <alpha-value>)',
-          700: 'rgb(var(--ag-n700) / <alpha-value>)',
-          800: 'rgb(var(--ag-n800) / <alpha-value>)',
-          900: 'rgb(var(--ag-n900) / <alpha-value>)',
-          950: 'rgb(var(--ag-n950) / <alpha-value>)',
-        },
+        // 智能体 UI 沿用工作台语义。图表、终端和代码语法保留独立色板。
+        gray: neutral, slate: neutral, zinc: neutral,
+        blue: interaction, indigo: interaction, sky: interaction,
+        purple: interaction, violet: interaction, pink: interaction,
+        teal: interaction, cyan: interaction,
+        green: success, emerald: success,
+        amber: warning, yellow: warning, orange: warning,
+        red: danger, rose: danger,
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
@@ -73,6 +75,11 @@ export default {
         accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
         popover: { DEFAULT: 'hsl(var(--popover))', foreground: 'hsl(var(--popover-foreground))' },
         card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
+      },
+      textColor: {
+        gray: { 400: neutral[500] },
+        slate: { 400: neutral[500] },
+        zinc: { 400: neutral[500] },
       },
       borderRadius: {
         lg: 'var(--radius)',

@@ -48,8 +48,8 @@
    原来 52px + 重投影，在每一页都压着内容（图表坐标轴、表格最后一列、「原文」链接）。
    现在 40px、浅投影、半透明，鼠标靠近才完全显出来；键盘聚焦同样显出来。 */
 .ivyea-agent-fab{width:40px;height:40px;right:18px;bottom:18px;
-  box-shadow:0 6px 18px rgb(0 0 0 / .14);opacity:.72;transition:opacity .18s,transform .18s,box-shadow .18s}
-.ivyea-agent-fab:hover,.ivyea-agent-fab:focus-visible{opacity:1;box-shadow:0 10px 26px rgb(0 0 0 / .20)}
+  box-shadow:0 6px 18px rgb(var(--x-shadow-rgb) / 0.14);opacity:.72;transition:opacity .18s,transform .18s,box-shadow .18s}
+.ivyea-agent-fab:hover,.ivyea-agent-fab:focus-visible{opacity:1;box-shadow:0 10px 26px rgb(var(--x-shadow-rgb) / 0.2)}
 .ivyea-agent-fab svg{width:18px;height:18px}
 .ivyea-agent-fab-dot{right:4px;top:4px;width:7px;height:7px}
 
@@ -175,7 +175,7 @@
 .ad-mkt{margin-left:8px}
 
 /* ── 收件箱（ib-）与侧栏未读徽标 ──────────────────────────────────────────── */
-.ni-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;
+.ni-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:var(--on-acc);
   font-size:var(--type-caption);font-weight:600;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 .sb.collapsed .ni-badge{position:absolute;top:4px;right:6px;min-width:8px;height:8px;padding:0;font-size:0}
 .ib-page{display:flex;flex-direction:column;gap:14px}
@@ -227,7 +227,7 @@ a.asin-card-title:hover{color:var(--acc)}
 .bi-compare{display:inline-flex;align-items:center;gap:6px;font-size:var(--type-body);color:var(--t2);cursor:pointer}
 .bi-stores{position:relative}
 .bi-stores-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:200px;max-height:320px;overflow:auto;
-  background:var(--bg);border:1px solid var(--b);border-radius:10px;box-shadow:0 12px 32px rgb(0 0 0 / .12);padding:6px}
+  background:var(--bg);border:1px solid var(--b);border-radius:10px;box-shadow:0 12px 32px rgb(var(--x-shadow-rgb) / 0.12);padding:6px}
 .bi-stores-menu label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:var(--type-body);cursor:pointer}
 .bi-stores-menu label:hover{background:var(--bg2)}
 .bi-stores-all{width:100%;text-align:left;border:0;background:none;padding:6px 8px;font-size:var(--type-body);color:var(--acc);cursor:pointer;font-family:inherit}

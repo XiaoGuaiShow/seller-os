@@ -56,8 +56,8 @@ function SourceTag({ entry }: { entry: MemoryEntry }) {
     <span
       className="mem-tag"
       style={{
-        background: inferred ? "var(--warn-bg, #fff7ed)" : "var(--ok-bg, #f0fdf4)",
-        color: inferred ? "var(--warn, #b45309)" : "var(--ok, #15803d)",
+        background: inferred ? "var(--x-warn-soft)" : "var(--x-good-soft)",
+        color: inferred ? "var(--x-warn)" : "var(--x-good)",
       }}
       title={entry.evidence || ""}
     >

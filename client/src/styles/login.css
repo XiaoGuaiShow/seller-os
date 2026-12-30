@@ -1,8 +1,5 @@
 /* 公开登录入口。滚动留在当前页，表单随输入法、窗口和浏览器字号调整。 */
 .login-wrap {
-  --login-navy: #060d20;
-  --login-deep: #0b1c40;
-  --login-cyan: #53e4f9;
   --login-radius: 10px;
   --r-sm: var(--login-radius);
   display: grid;
@@ -94,41 +91,38 @@
     overflow: hidden;
     isolation: isolate;
     padding: clamp(40px, 7vh, 92px) var(--login-inset) 0;
-    background:
-      radial-gradient(ellipse at 20% 94%, rgb(var(--lc-c-brand) / .25), transparent 62%),
-      radial-gradient(ellipse at 88% 46%, color-mix(in srgb, var(--login-cyan) 8%, transparent), transparent 60%),
-      linear-gradient(145deg, var(--login-navy) 4%, var(--login-deep));
-    color: var(--lc-paper);
+    background: var(--lc-canvas);
+    border-right: 1px solid var(--lc-hair);
+    color: var(--lc-ink);
   }
   .login-art picture { display: contents; }
-  .login-art .login-logo { filter: brightness(0) invert(1); }
   .login-art-copy {
     position: relative;
     z-index: 1;
     margin-top: clamp(48px, 10vh, 142px);
     font-size: clamp(15px, 1.2vw, 19px);
     line-height: 1.7;
-    color: rgb(var(--lc-c-paper) / .8);
+    color: var(--lc-faint);
     text-wrap: pretty;
   }
   .login-art-title {
     margin-bottom: 14px;
-    color: var(--lc-paper);
+    color: var(--lc-ink);
     font-size: clamp(30px, 3.05vw, 58px);
     font-weight: 650;
     letter-spacing: .012em;
     line-height: 1.35;
   }
-  .login-world {
+  .login-store {
     display: block;
-    width: calc(100% + 2 * var(--login-inset));
+    width: calc(100% + .7 * var(--login-inset));
     max-width: none;
     height: auto;
-    min-height: 0;
+    min-height: 165px;
     flex: 1 1 0;
-    margin: 0 calc(-1 * var(--login-inset));
+    margin: clamp(28px, 5vh, 80px) calc(-.35 * var(--login-inset)) clamp(44px, 7vh, 112px);
     object-fit: contain;
-    mix-blend-mode: screen;
+    mix-blend-mode: multiply;
     pointer-events: none;
   }
 }

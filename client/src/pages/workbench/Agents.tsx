@@ -29,7 +29,7 @@ class CcuiBoundary extends Component<{ children: ReactNode }, { err: Error | nul
         );
       }
       return (
-        <pre style={{ padding: 16, margin: 0, color: '#ff9090', whiteSpace: 'pre-wrap', fontSize: "var(--type-body)", lineHeight: 1.5, overflow: 'auto', height: '100%', fontFamily: 'var(--mono)' }}>
+        <pre style={{ padding: 16, margin: 0, color: 'var(--x-bad)', whiteSpace: 'pre-wrap', fontSize: "var(--type-body)", lineHeight: 1.5, overflow: 'auto', height: '100%', fontFamily: 'var(--mono)' }}>
           {'这一页出错了：\n\n' + this.state.err.message + '\n\n' + (this.state.err.stack || '')}
         </pre>
       );

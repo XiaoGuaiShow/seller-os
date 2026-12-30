@@ -239,7 +239,7 @@ export default function SkillEditor({ name, onClose, onDeleted }: SkillEditorPro
       <header className="sks-detail-head">
         <span className="n">
           {name}
-          {readOnly && <span className="sks-badge" style={{ background: "rgba(239,68,68,.12)", color: "var(--red)" }}>只读</span>}
+          {readOnly && <span className="sks-badge" style={{ background: "var(--x-bad-soft)", color: "var(--red)" }}>只读</span>}
           {detail.pinned && <span className="sks-badge">PINNED</span>}
         </span>
         <div className="sks-head-right">

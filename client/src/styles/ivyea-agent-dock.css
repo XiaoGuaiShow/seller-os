@@ -20,7 +20,7 @@
   color: var(--acc);
   display: grid;
   place-items: center;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .28);
+  box-shadow: 0 14px 34px rgb(var(--x-shadow-rgb) / 0.28);
   cursor: grab;
 
   user-select: none;
@@ -68,7 +68,7 @@
   border-radius: 8px;
   background: var(--ivyea-agent-surface);
   color: var(--t);
-  box-shadow: 0 26px 80px rgba(0, 0, 0, .44);
+  box-shadow: 0 26px 80px rgb(var(--x-shadow-rgb) / 0.44);
   animation: ivyeaAgentPanelIn .18s cubic-bezier(.2, .8, .2, 1);
 }
 
@@ -249,7 +249,7 @@
   padding: 10px 11px;
   cursor: pointer;
   min-height: 54px;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, .04);
+  box-shadow: 0 1px 0 rgb(var(--x-shadow-rgb) / 0.04);
 }
 
 .ivyea-agent-history-item + .ivyea-agent-history-item {
@@ -282,9 +282,9 @@
   cursor: pointer;
 }
 .ivyea-agent-history-del:hover {
-  color: #dc2626;
-  border-color: color-mix(in srgb, #dc2626 40%, var(--b));
-  background: color-mix(in srgb, #dc2626 8%, transparent);
+  color: var(--x-bad);
+  border-color: color-mix(in srgb, var(--x-bad) 40%, var(--b));
+  background: color-mix(in srgb, var(--x-bad) 8%, transparent);
 }
 
 .ivyea-agent-history-item:hover {
@@ -766,10 +766,10 @@ body > button.ivyea-agent-fab {
   width: 44px; height: 44px; right: calc(20px + var(--fab-shift, 0px)); bottom: calc(20px + var(--fab-lift, 0px) + var(--fab-reserve, 0px)); opacity: 1;
   border: 1px solid color-mix(in srgb, var(--ag-ink) 8%, transparent);
   background: var(--ag-surface);
-  box-shadow: 0 2px 6px rgb(16 24 20 / .06), 0 10px 24px -8px rgb(16 24 20 / .18);
+  box-shadow: 0 2px 6px rgb(var(--x-shadow-rgb) / 0.06), 0 10px 24px -8px rgb(var(--x-shadow-rgb) / 0.18);
   transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
 }
-body > button.ivyea-agent-fab:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgb(16 24 20 / .08), 0 14px 30px -8px rgb(16 24 20 / .24); }
+body > button.ivyea-agent-fab:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgb(var(--x-shadow-rgb) / 0.08), 0 14px 30px -8px rgb(var(--x-shadow-rgb) / 0.24); }
 body > button.ivyea-agent-fab.is-hidden { opacity: 0; pointer-events: none; transform: scale(.9); }
 .ivyea-agent-fab-logo { width: 22px; height: 22px; object-fit: contain; pointer-events: none; }
 body > button.ivyea-agent-fab .ivyea-agent-fab-dot { right: 2px; top: 2px; width: 10px; height: 10px; border: 2px solid var(--ag-surface); background: var(--ag-ink-3); }
@@ -781,7 +781,7 @@ body > section.ivyea-agent-panel {
   width: min(420px, calc(100vw - 48px)); height: min(680px, calc(100vh - 48px)); min-height: 0;
   border-radius: 16px; border: 1px solid color-mix(in srgb, var(--ag-ink) 8%, transparent);
   background: var(--ag-surface); color: var(--ag-ink);
-  box-shadow: 0 2px 8px rgb(16 24 20 / .06), 0 24px 64px -16px rgb(16 24 20 / .28);
+  box-shadow: 0 2px 8px rgb(var(--x-shadow-rgb) / 0.06), 0 24px 64px -16px rgb(var(--x-shadow-rgb) / 0.28);
   transform-origin: bottom right; animation: ivyeaAgentIn .18s cubic-bezier(.2, .8, .2, 1);
   transition: width .2s ease, height .2s ease;
 }
@@ -812,10 +812,10 @@ body > section.ivyea-agent-panel .ivyea-agent-icon-btn:focus-visible { outline: 
 .ivyea-agent-note {
   display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 16px; flex-shrink: 0;
   font-size: var(--type-label); line-height: 1.5; color: var(--x-warn, var(--amber));
-  background: color-mix(in srgb, var(--x-warn, var(--amber)) 8%, var(--ag-surface, #fff));
+  background: color-mix(in srgb, var(--x-warn, var(--amber)) 8%, var(--ag-surface));
   border-bottom: 1px solid color-mix(in srgb, var(--x-warn, var(--amber)) 18%, transparent);
 }
-.ivyea-agent-note.bad { color: var(--x-bad, var(--red)); background: color-mix(in srgb, var(--x-bad, var(--red)) 7%, var(--ag-surface, #fff)); border-bottom-color: color-mix(in srgb, var(--x-bad, var(--red)) 16%, transparent); }
+.ivyea-agent-note.bad { color: var(--x-bad, var(--red)); background: color-mix(in srgb, var(--x-bad, var(--red)) 7%, var(--ag-surface)); border-bottom-color: color-mix(in srgb, var(--x-bad, var(--red)) 16%, transparent); }
 .ivyea-agent-note span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ivyea-agent-note button { flex-shrink: 0; border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 500; color: inherit; cursor: pointer; display: inline-grid; place-items: center; border-radius: 6px; }
 .ivyea-agent-note button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }

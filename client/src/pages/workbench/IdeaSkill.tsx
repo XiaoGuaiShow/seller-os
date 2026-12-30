@@ -394,8 +394,8 @@ export default function IdeaSkill({ embedded }: { embedded?: boolean } = {}) {
             </div>
           )}
           {generated.validation?.ok && generated.validation.warnings.length > 0 && (
-            <div style={{ fontSize: "var(--type-label)", color: "var(--amber)", background: "rgba(245,158,11,.08)",
-              border: "1px solid rgba(245,158,11,.25)", borderRadius: 6, padding: "8px 10px", marginBottom: 10, lineHeight: 1.6 }}>
+            <div style={{ fontSize: "var(--type-label)", color: "var(--amber)", background: "var(--x-warn-soft)",
+              border: "1px solid var(--x-warn-line)", borderRadius: 6, padding: "8px 10px", marginBottom: 10, lineHeight: 1.6 }}>
               提示（不影响使用）：
               <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
                 {generated.validation.warnings.map((w, i) => <li key={i}>{w}</li>)}

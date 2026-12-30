@@ -402,11 +402,11 @@ function Diff({ text }: { text: string }) {
           key={i}
           style={{
             color: l.startsWith("+")
-              ? "#4caf50"
+              ? "var(--x-good)"
               : l.startsWith("-")
-              ? "var(--amber, #e57373)"
+              ? "var(--x-bad)"
               : l.startsWith("@@")
-              ? "var(--accent, #6cf)"
+              ? "var(--x-brand)"
               : "var(--t3)",
           }}
         >
