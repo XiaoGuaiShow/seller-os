@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { api } from "./client";
 import { accountSession } from "../lib/accountStorage";
 import type { StoreRequest } from "./schedules";
@@ -39,6 +40,11 @@ export async function readMemory() {
 
 export async function saveMemory(text: string, revision: string) {
   return (await api.put<Memory>("/brain/memory", { text, revision })).data;
+}
+
+/** A provider rejection is distinct from an expired TradeOS session or a temporary outage. */
+export function needsModelSettings(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 424;
 }
 
 export async function answer(id: string, content: string, report?: StoreRequest, semantic = false) {

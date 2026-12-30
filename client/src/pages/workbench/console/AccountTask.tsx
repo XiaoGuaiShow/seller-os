@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { openSettings } from "../../../lib/settingsNav";
 import { accountSession } from "../../../lib/accountStorage";
 import {
-  answer, archiveThread, openThread, startThread,
+  answer, archiveThread, needsModelSettings, openThread, startThread,
   type Message, type Mode, type Session,
 } from "../../../api/personalChat";
 import type { ReadKind, StoreRequest } from "../../../api/schedules";
@@ -61,7 +62,7 @@ export default function AccountTask({ query }: { query: URLSearchParams }) {
   const [semantic, setSemantic] = useState(false);
   const [loading, setLoading] = useState(!!id && id !== "new");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; checkModel?: boolean }>();
   const active = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const turns = useMemo<Turn[]>(() => {
@@ -82,7 +83,7 @@ export default function AccountTask({ query }: { query: URLSearchParams }) {
         setMode(thread.session.mode);
         setMessages(thread.messages);
       }).catch(e => {
-        if (active.current) setError(errText(e, "读取会话失败"));
+        if (active.current) setError({ message: errText(e, "读取会话失败") });
       }).finally(() => { if (active.current) setLoading(false); });
     } else if (/^[a-f0-9-]{36}$/.test(reportId)) {
       const key = "report." + reportId;
@@ -103,7 +104,7 @@ export default function AccountTask({ query }: { query: URLSearchParams }) {
       notifyConsoleSessionsChanged();
       if (active.current) setCurrent(result.session);
     } catch (e) {
-      setError(errText(e, "更新会话失败"));
+      setError({ message: errText(e, "更新会话失败") });
     } finally { setBusy(false); }
   }
 
@@ -114,12 +115,12 @@ export default function AccountTask({ query }: { query: URLSearchParams }) {
     const question = text.trim();
     if (busy || readOnly || !question) return;
     if (semantic && question.length > 500) {
-      setError("语义检索每次最多 500 字，请缩短问题或取消语义检索。");
+      setError({ message: "语义检索每次最多 500 字，请缩短问题或取消语义检索。" });
       return;
     }
     setBusy(true);
     setPending(question);
-    setError("");
+    setError(undefined);
     let session = current;
     try {
       if (!session) {
@@ -134,7 +135,10 @@ export default function AccountTask({ query }: { query: URLSearchParams }) {
       if (draft.trim() === question) setDraft("");
       if (session.id !== id) navigate("/console?thread=" + encodeURIComponent(session.id), { replace: true });
     } catch (e) {
-      setError(errText(e, "未收到完整答复，请先核对本轮对话，再决定是否重发。"));
+      setError({
+        message: errText(e, "未收到完整答复，请先核对本轮对话，再决定是否重发。"),
+        checkModel: needsModelSettings(e),
+      });
       if (session && active.current) {
         const saved = await openThread(session.id).catch(() => null);
         if (saved) setMessages(saved.messages);
@@ -164,7 +168,10 @@ export default function AccountTask({ query }: { query: URLSearchParams }) {
     </label>}
   </>;
   const composer = <>
-    {error && <Notice tone="bad">{error}</Notice>}
+    {error && <Notice tone="bad" action={error.checkModel &&
+      <Button size="sm" onClick={() => openSettings("personal-text")}>检查文本模型</Button>}>
+      {error.message}
+    </Notice>}
     {denied && <Notice tone="warn">当前账号没有知识库权限，无法在此会话继续提问。</Notice>}
     {readOnly ? <div className="cc-bar-left">{tools}</div> :
       <Composer value={{ text: pending ? "" : draft, workspace: "", approval: "ask", skill: "" }}

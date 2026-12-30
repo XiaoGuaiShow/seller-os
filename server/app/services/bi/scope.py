@@ -41,11 +41,15 @@ def catalog(*, complete: bool = False, fresh_for: int = 0) -> dict:
     if not hit:
         raise ValueError("本地店铺目录缺失或已过期，请先单独核验店铺目录")
     stamp = datetime.fromisoformat(hit["synced_at"])
-    path = hub_settings._path()
-    if (stamp.tzinfo is None or stamp > datetime.now(timezone.utc)
-            or (path.exists() and stamp.timestamp() < path.stat().st_mtime)):
-        raise ValueError("目录时间异常或配置已变化，请重新核验店铺目录")
     payload = hit["payload"]
+    if isinstance(payload, dict) and "_seller_binding" in payload:
+        binding = data.seller_binding()
+        changed = binding is None or payload["_seller_binding"] != binding
+    else:
+        path = hub_settings._path()
+        changed = path.exists() and stamp.timestamp() < path.stat().st_mtime
+    if stamp.tzinfo is None or stamp > datetime.now(timezone.utc) or changed:
+        raise ValueError("目录时间异常或配置已变化，请重新核验店铺目录")
     rows = data._extract_rows(payload)
     if (not isinstance(payload, dict) or not isinstance(rows, list) or not rows
             or payload.get("_account_errors") or payload.get("code", 0) not in (0, "0")):

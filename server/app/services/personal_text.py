@@ -17,6 +17,10 @@ _MODEL = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,119}")
 _KEY = re.compile(r"[!-~]{1,512}")
 
 
+class ConfigurationError(RuntimeError):
+    """Only fixed, user-safe guidance. Never include the remote response or credentials."""
+
+
 @dataclass(frozen=True)
 class Connection:
     provider: str

@@ -48,14 +48,25 @@ class _PersonalText:
     async def generate(self, req: TextRequest) -> AsyncGenerator[str, None]:
         target = self.target
         if not target.valid():
-            raise RuntimeError("文本模型配置不完整，请重新保存或移除")
+            raise personal_text.ConfigurationError("个人文本模型配置不完整，请重新保存或移除配置")
         try:
             async for part in _stream_openai_compat(
                 target.api_key, target.endpoint, target.model, req.prompt, personal=True,
             ):
                 yield part
         except httpx.HTTPStatusError as exc:
-            raise RuntimeError(f"个人文本服务返回 HTTP {exc.response.status_code}，请核对模型和密钥") from None
+            # Never forward provider bodies or treat their 401 as a TradeOS session failure.
+            status = exc.response.status_code
+            advice = {
+                400: "服务商未接受请求，请检查模型名称和输入长度",
+                401: "服务商认证失败，请检查 API 密钥是否正确、有效",
+                403: "服务商拒绝访问，请检查 API 密钥和模型使用权限",
+                404: "服务商未找到请求的资源，请检查服务商和模型名称",
+                422: "服务商未接受请求，请检查模型名称和输入长度",
+            }.get(status)
+            if advice:
+                raise personal_text.ConfigurationError(f"{advice}（HTTP {status}）") from None
+            raise RuntimeError(f"个人文本服务返回 HTTP {status}") from None
         except (httpx.HTTPError, ValueError, TypeError, AttributeError, IndexError, KeyError):
             raise RuntimeError("个人文本服务连接失败或未返回完整文本") from None
 
@@ -765,6 +776,8 @@ async def generate_text(prompt: str,
     backend = _backend()
     try:
         parts = [chunk async for chunk in backend.generate(TextRequest(prompt=prompt, retrieval=inject_retrieval))]
+    except personal_text.ConfigurationError:
+        raise
     except Exception as exc:  # noqa: BLE001
         raise RuntimeError(brain_error(exc)) from exc
     text = "".join(parts).strip()

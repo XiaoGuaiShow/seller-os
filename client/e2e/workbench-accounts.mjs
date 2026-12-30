@@ -117,6 +117,18 @@ try {
   await write(".cc-input", "仅限管理员的历史记录");
   await click(send, ".cc-send");
   await wait(has("这是当前账号的模拟答复"), "管理员个人会话");
+  for (const role of ["workspace", "admin"]) {
+    await open(role, "/console", "&thread=new&modelRejected=1");
+    await wait(has("个人记忆") + " && !!document.querySelector('.cc-input')", "进入个人任务");
+    await write(".cc-input", "保留本次提问");
+    await click(send, ".cc-send");
+    await wait(has("请检查 API 密钥") + " && " + has("保留本次提问"), "个人模型错误");
+    await byText("检查文本模型");
+    await wait("!!document.querySelector('.app-dialog[aria-label=个人配置] .ps-panel[aria-label=\"AI 文本模型\"] select')", "直达个人文本模型");
+    assert.equal(await read("!!document.querySelector('.hs-in-dialog')"), false);
+    assert.equal(await read("window.requests.filter(p => p.endsWith('/messages')).length"), 1);
+    if (role === "workspace") await forbidden(hostApi);
+  }
   await open("admin", "/automation", "&new=1");
   await wait("window.requests.includes('/host/schedules')", "主机计划路径");
   assert.equal(await read("window.requests.includes('/schedules')"), false);

@@ -72,9 +72,13 @@ function ImageSettings() {
     : <span role="status">正在读取生图接口…</span>;
 }
 
-export default function PersonalSettings({ permissions, onClose }: { permissions: string[]; onClose: () => void }) {
+export default function PersonalSettings({ permissions, initialSection, onClose }: {
+  permissions: string[];
+  initialSection?: typeof sections[number]["key"];
+  onClose: () => void;
+}) {
   const available = sections.filter(section => section.grants.some(key => permissions.includes(key)));
-  const [selected, select] = useState<string>();
+  const [selected, select] = useState(initialSection);
   const active = available.find(row => row.key === selected) ?? available[0];
   if (!active) return <div className="app-dialog-loading">当前账号没有可配置的个人功能，请联系管理员开通。</div>;
   return (
