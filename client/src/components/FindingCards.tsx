@@ -63,7 +63,7 @@ function RawRows({ loadTrace, target }: { loadTrace: LoadTrace; target: string }
   }
 
   return (
-    <div style={{ marginTop: 6, overflowX: "auto", border: "1px solid #e3e7e4", borderRadius: 6 }}>
+    <div style={{ marginTop: 6, overflowX: "auto", border: "1px solid var(--x-line)", borderRadius: 6 }}>
       <div style={{ fontSize: "var(--type-body)", color: "var(--t3)", padding: "5px 8px" }}>
         {res!.file} · 命中 {res!.total} 行
         {res!.truncated ? `（只显示前 ${res!.rows!.length} 行）` : ""}
@@ -73,7 +73,7 @@ function RawRows({ loadTrace, target }: { loadTrace: LoadTrace; target: string }
           <tr>
             {(res!.columns || []).map((c, i) => (
               <th key={i} style={{ padding: "3px 8px", textAlign: "left", color: "var(--t2)",
-                                   borderTop: "1px solid #e3e7e4", whiteSpace: "nowrap" }}>{c}</th>
+                                   borderTop: "1px solid var(--x-line)", whiteSpace: "nowrap" }}>{c}</th>
             ))}
           </tr>
         </thead>
@@ -81,7 +81,7 @@ function RawRows({ loadTrace, target }: { loadTrace: LoadTrace; target: string }
           {(res!.rows || []).map((r, i) => (
             <tr key={i}>
               {r.map((c, j) => (
-                <td key={j} style={{ padding: "3px 8px", borderTop: "1px solid #f0f2f1",
+                <td key={j} style={{ padding: "3px 8px", borderTop: "1px solid var(--x-line)",
                                      whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                   {String(c)}
                 </td>
@@ -131,7 +131,7 @@ function FindingCard({ item, unsupported, loadTrace }: {
   return (
     <div
       style={{
-        border: "1px solid #d2d8d3",
+        border: "1px solid var(--x-line-2)",
         borderLeft: `3px solid ${sev.color}`,
         borderRadius: 2,
         padding: "12px 14px",

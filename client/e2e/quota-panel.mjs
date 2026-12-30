@@ -164,7 +164,7 @@ async function run() {
     // 当前会话余量偏低，本周余量正常。
     const bars = await evaluate(send, barColors("Claude Code"));
     assert.notEqual(bars[0], bars[1]);
-    assert.equal(bars[1], "rgb(8, 113, 78)", "正常余量应使用成功色");
+    assert.equal(bars[1], "rgb(33, 104, 79)", "正常余量应使用成功色");
 
     // 5
     await send("Page.navigate", { url: `${ORIGIN}/?r=/inbox` });

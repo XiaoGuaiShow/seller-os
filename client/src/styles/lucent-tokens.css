@@ -1,59 +1,64 @@
-/* SellerOS 靛蓝。应用和智能体共用浅色灰阶，交互、业务状态与图表分别取色。 */
+/* SellerOS 纯净蓝。应用和智能体共用浅色灰阶，交互、业务状态与图表分别取色。 */
 :root[data-family="ivy"] {
-  --lc-c-canvas: 243 245 250;
+  --lc-c-canvas: 246 246 247;
   --lc-c-paper: 255 255 255;
-  --lc-c-wash: 246 248 252;
-  --lc-c-sink: 235 239 246;
-  --lc-c-hair: 225 230 240;
-  --lc-c-rule: 203 212 227;
-  --lc-c-ink: 22 34 55;
-  --lc-c-muted: 53 67 91;
-  --lc-c-faint: 86 100 123;
+  --lc-c-wash: 250 250 250;
+  --lc-c-sink: 241 241 243;
+  --lc-c-hair: 230 230 233;
+  --lc-c-rule: 214 214 218;
+  --lc-c-ink: 29 29 31;
+  --lc-c-muted: 61 61 66;
+  --lc-c-faint: 96 96 101;
   --lc-c-shadow: var(--lc-c-ink);
 
-  --lc-c-brand: 64 84 214;
-  --lc-c-brand-text: 48 68 184;
-  --lc-c-brand-pressed: 37 55 153;
+  --lc-c-brand: 0 102 204;
+  --lc-c-brand-text: 0 91 182;
+  --lc-c-brand-pressed: 0 74 159;
   --lc-brand-pressed: rgb(var(--lc-c-brand-pressed));
-  --lc-c-brand-soft: 235 239 255;
+  --lc-c-brand-soft: 237 245 255;
   --lc-brand-soft: rgb(var(--lc-c-brand-soft));
-  --lc-c-brand-line: 201 210 252;
+  --lc-c-brand-line: 193 220 253;
   --lc-brand-line: rgb(var(--lc-c-brand-line));
-  --lc-brand-fill: #5870e0;
+  --lc-brand-fill: #3584d8;
 
   /* 智能体子树使用 Tailwind 的 blue-* 工具类，补齐交互色阶的中间档。 */
-  --ag-b50: 245 247 255;
-  --ag-b300: 165 178 250;
-  --ag-b400: 124 145 241;
-  --ag-b500: 78 98 207;
-  --ag-b900: 31 46 115;
+  --ag-b50: 245 250 255;
+  --ag-b300: 155 203 255;
+  --ag-b400: 101 169 241;
+  --ag-b900: 0 58 122;
 
   --ag-n50:  var(--lc-c-wash);
   --ag-n100: var(--lc-c-canvas);
   --ag-n200: var(--lc-c-hair);
   --ag-n300: var(--lc-c-rule);
-  --ag-n400: 124 139 164;
+  --ag-n400: 148 148 153;
   --ag-n500: var(--lc-c-faint);
-  --ag-n600: 69 83 106;
+  --ag-n600: 74 74 80;
   --ag-n700: var(--lc-c-muted);
-  --ag-n800: 36 49 70;
+  --ag-n800: 43 43 48;
   --ag-n900: var(--lc-c-ink);
-  --ag-n950: 14 23 39;
+  --ag-n950: 20 20 22;
 
-  --lc-c-accent: 186 41 58;
-  --lc-c-ok: 8 113 78;
-  --lc-c-info: 34 92 146;
-  --lc-c-warn: 147 80 9;
+  --lc-c-accent: 171 53 64;
+  --lc-c-ok: 33 104 79;
+  --lc-c-info: 0 97 186;
+  --lc-c-warn: 134 82 23;
   --lc-c-hint: 107 67 167;
   --lc-c-calm: 20 102 120;
-  --lc-ok-bg: #e6f6ef;
-  --lc-ok-line: #b5e7d2;
-  --lc-warn-bg: #fff4dd;
-  --lc-warn-line: #f5d7a5;
-  --lc-bad-bg: #fff0f1;
-  --lc-bad-line: #f9c9d1;
-  --lc-info-bg: #eaf4fe;
-  --lc-info-line: #c9e2f6;
+  --lc-c-ok-bg: 237 247 242;
+  --lc-ok-bg: rgb(var(--lc-c-ok-bg));
+  --lc-c-ok-line: 204 229 216;
+  --lc-ok-line: rgb(var(--lc-c-ok-line));
+  --lc-c-warn-bg: 252 245 232;
+  --lc-warn-bg: rgb(var(--lc-c-warn-bg));
+  --lc-c-warn-line: 236 219 188;
+  --lc-warn-line: rgb(var(--lc-c-warn-line));
+  --lc-c-bad-bg: 252 240 241;
+  --lc-bad-bg: rgb(var(--lc-c-bad-bg));
+  --lc-c-bad-line: 239 208 212;
+  --lc-bad-line: rgb(var(--lc-c-bad-line));
+  --lc-info-bg: #eef6ff;
+  --lc-info-line: #c5ddf5;
 
   /* 销售、流量、退款、广告。指标不跟随按钮换色。 */
   --ds-series-1: #128368;
@@ -101,9 +106,9 @@
   --lc-blur-ultrathin: saturate(160%) blur(18px);
 
   --e0: none;
-  --e1: 0 .5px 1px rgb(var(--lc-c-shadow) / .05), 0 1px 3px rgb(var(--lc-c-shadow) / .06);
-  --e2: 0 1px 2px  rgb(var(--lc-c-shadow) / .06), 0 4px 12px rgb(var(--lc-c-shadow) / .08);
-  --e3: 0 2px 6px  rgb(var(--lc-c-shadow) / .08), 0 12px 32px rgb(var(--lc-c-shadow) / .12);
+  --e1: 0 1px 2px rgb(var(--lc-c-shadow) / .03);
+  --e2: 0 1px 2px rgb(var(--lc-c-shadow) / .04), 0 4px 12px rgb(var(--lc-c-shadow) / .06);
+  --e3: 0 2px 5px rgb(var(--lc-c-shadow) / .04), 0 10px 28px rgb(var(--lc-c-shadow) / .09);
   --e4: 0 8px 24px rgb(var(--lc-c-shadow) / .10), 0 32px 64px rgb(var(--lc-c-shadow) / .18);
   --e-hl: inset 0 1px 0 rgb(255 255 255 / .60);
 

@@ -57,7 +57,7 @@
 .lst-blank p{max-width:460px;margin:0 auto;color:var(--t3);font-size:var(--type-body);line-height:1.8}
 .lst-loading{padding:14px}
 .lst-callout{padding:9px 11px;border:1px solid var(--b);border-radius:6px;font-size:var(--type-label);line-height:1.7;color:var(--t2)}
-.lst-callout.warn{border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.07)}
+.lst-callout.warn{border-color:var(--x-warn-line);background:var(--x-warn-soft)}
 .lst-callout.info{border-left:3px solid var(--acc);background:var(--bg2)}
 .lst-tag-row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
 
@@ -70,7 +70,7 @@
 .lst-job-pct{flex-shrink:0;color:var(--t3);font:600 var(--type-caption)/1 var(--mono)}
 .lst-job-bar{height:3px;margin-top:6px;border-radius:2px;background:var(--bg3,var(--bg2));overflow:hidden}
 .lst-job-bar i{display:block;height:100%;border-radius:2px;background:var(--acc);transition:width .5s ease}
-.lst-job-failed{border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.05)}
+.lst-job-failed{border-color:var(--x-bad-line);background:var(--x-bad-soft)}
 .lst-job-failed>svg{color:var(--red)}
 .lst-job-failed .lst-job-msg{white-space:normal;color:var(--t2)}
 
@@ -94,17 +94,17 @@
 .lst-save-badge{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;padding:3px 8px;border:1px solid var(--b);border-radius:20px;color:var(--t3);font-size:var(--type-caption);white-space:nowrap}
 .lst-save-badge.saved{border-color:color-mix(in srgb,var(--x-good) 45%,var(--b));color:var(--x-good)}
 .lst-save-badge.saving{color:var(--t2)}
-.lst-save-badge.error{border-color:rgba(248,113,113,.5);color:var(--red)}
+.lst-save-badge.error{border-color:var(--x-bad-line);color:var(--red)}
 .lst-save-badge.muted{opacity:.7}
 
 /* ── 素材图上传 ───────────────────────────────────────────────────────── */
 .lst-upload-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:9px}
 .lst-upload-item{display:flex;flex-direction:column;gap:4px;width:76px}
-.lst-role{width:76px;height:24px;padding:0 4px;border:1px solid var(--b);border-radius:6px;background:var(--bg1,#fff);color:var(--t2);font:inherit;font-size:var(--type-label)}
+.lst-role{width:76px;height:24px;padding:0 4px;border:1px solid var(--b);border-radius:6px;background:var(--bg1);color:var(--t2);font:inherit;font-size:var(--type-label)}
 .lst-upload-thumb{position:relative}
 .lst-upload-thumb img{width:76px;height:76px;object-fit:cover;border:1px solid var(--b);border-radius:6px;cursor:zoom-in}
-.lst-upload-thumb button{position:absolute;top:-5px;right:-5px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:var(--red);color:#fff;cursor:pointer}
-.lst-white-badge{position:absolute;left:3px;bottom:3px;display:inline-flex;align-items:center;gap:2px;padding:2px 5px;border-radius:4px;background:rgba(0,0,0,.62);color:var(--acc);font-size:var(--type-caption);font-weight:700}
+.lst-upload-thumb button{position:absolute;top:-5px;right:-5px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:var(--red);color:var(--on-acc);cursor:pointer}
+.lst-white-badge{position:absolute;left:3px;bottom:3px;display:inline-flex;align-items:center;gap:2px;padding:2px 5px;border-radius:4px;background:rgb(var(--x-shadow-rgb) / 0.62);color:var(--acc);font-size:var(--type-caption);font-weight:700}
 .lst-dropzone{display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;border:2px dashed var(--b);border-radius:7px;color:var(--t3);font-size:var(--type-label);cursor:pointer;transition:border-color .15s,background .15s}
 .lst-dropzone:hover,.lst-dropzone.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 5%,transparent);color:var(--t2)}
 
@@ -131,13 +131,13 @@
 .lst-copy-index.acc{color:var(--acc)}
 .lst-copy-text{flex:1;color:var(--t);font-size:var(--type-label);line-height:1.7}
 .lst-copy-text.breakall{word-break:break-all;color:var(--t2)}
-.lst-charmeter{flex-shrink:0;color:#16a34a;font:700 var(--type-caption)/1.7 var(--mono);font-style:normal}
-.lst-charmeter.over{color:#dc2626}
+.lst-charmeter{flex-shrink:0;color:var(--x-good);font:700 var(--type-caption)/1.7 var(--mono);font-style:normal}
+.lst-charmeter.over{color:var(--x-bad)}
 .lst-copy-btn{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;padding:3px 7px;border:1px solid var(--b);border-radius:4px;background:var(--bg1);color:var(--t2);font-size:var(--type-caption);cursor:pointer;transition:border-color .12s}
 .lst-copy-btn:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--b));color:var(--t)}
 
 /* ── 视觉步骤补充 ─────────────────────────────────────────────────────── */
-.lst-card-refreshing{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;background:rgba(0,0,0,.62);color:var(--acc);font-size:var(--type-caption);font-weight:700}
+.lst-card-refreshing{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;background:rgb(var(--x-shadow-rgb) / 0.62);color:var(--acc);font-size:var(--type-caption);font-weight:700}
 
 /* ── 交付步骤 ─────────────────────────────────────────────────────────── */
 .lst-checklist{display:flex;flex-wrap:wrap;gap:6px}

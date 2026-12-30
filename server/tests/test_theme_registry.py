@@ -1,4 +1,4 @@
-"""靛蓝工作台的样式契约。页面行为由 workbench-defaults.mjs 验证。"""
+"""统一工作台的样式契约。页面行为由 workbench-defaults.mjs 验证。"""
 
 import re
 from pathlib import Path
@@ -44,12 +44,12 @@ def test_palette_covers_workbench_and_agent_colors():
     used.update(re.findall(r"var\((--(?:ag-[nb]\d+|lc-[\w-]+))", tailwind))
     used.update(f"--ag-n{n}" for n in (50, *range(100, 1000, 100), 950))
     assert not used - defined
-    assert re.search(r"--lc-c-brand:\s*64\s+84\s+214\s*;", css)
+    assert re.search(r"--lc-c-brand:\s*0\s+102\s+204\s*;", css)
     assert re.search(r"--ivy:\s*var\(--lc-brand-text\);", css)
     assert re.search(r"color-scheme:\s*light\s*;", css)
 
 
-def test_indigo_palette_text_contrast():
+def test_workbench_palette_text_contrast():
     """只用基础色板中的实际颜色，检查按钮、辅助文字和状态标签。"""
     css = _css(_STYLES / "lucent-tokens.css")
     colors = dict(re.findall(r"--lc-([\w-]+):\s*([^;]+);", css))
@@ -65,8 +65,8 @@ def test_indigo_palette_text_contrast():
     for foreground, background in [
         ("c-paper", "c-brand"), ("c-brand-text", "c-brand-soft"),
         ("c-faint", "c-canvas"), ("c-faint", "c-hair"),
-        ("c-ok", "ok-bg"), ("c-warn", "warn-bg"),
-        ("c-accent", "bad-bg"), ("c-info", "info-bg"),
+        ("c-ok", "c-ok-bg"), ("c-warn", "c-warn-bg"),
+        ("c-accent", "c-bad-bg"), ("c-info", "info-bg"),
     ]:
         dark, light = sorted((luminance(foreground), luminance(background)))
         assert (light + .05) / (dark + .05) >= 4.5, (foreground, background)
@@ -95,3 +95,12 @@ def test_active_tab_has_visible_edges_without_tinting_header():
     for selector, body in rules:
         if selector.endswith(".dsx-head.has-tabs"):
             assert not re.search(r"background(?:-color)?\s*:\s*(?!none\b|transparent\b)\S", body)
+
+
+def test_agent_status_channels():
+    css = _css(_STYLES / "lucent-tokens.css")
+    for key in ("ok", "warn", "bad"):
+        for part in ("bg", "line"):
+            assert f"--lc-{key}-{part}: rgb(var(--lc-c-{key}-{part}));" in css
+    for key in ("brand", "brand-text", "brand-pressed", "ok", "warn", "accent"):
+        assert re.search(rf"--lc-c-{key}:\s*\d+\s+\d+\s+\d+;", css)

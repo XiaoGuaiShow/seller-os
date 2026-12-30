@@ -461,35 +461,35 @@ function renderHtmlPage(text: string, page: {
 <title>${esc(page.title)}</title>
 <style>
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.8;color:#1a1a2e;background:#fff;max-width:960px;margin:0 auto;padding:36px 28px 72px}
-  .rpt-header{border-bottom:3px solid #16a34a;padding-bottom:18px;margin-bottom:32px}
-  .rpt-header h1{font-size:22px;color:#1a1a2e;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:10px}
-  .rpt-header h1 .ico{color:#16a34a}
-  .rpt-meta{font-size:12px;color:#6b7280;display:flex;flex-wrap:wrap;gap:6px 20px}
-  h1{font-size:19px;font-weight:700;color:#1a1a2e;border-bottom:2px solid #16a34a;padding-bottom:8px;margin:28px 0 14px}
-  h2{font-size:16px;font-weight:600;color:#1a1a2e;margin:22px 0 10px;padding-left:10px;border-left:3px solid #16a34a}
-  h3{font-size:14px;font-weight:600;color:#374151;margin:16px 0 8px}
-  p{margin:6px 0;color:#374151}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.8;color:#1d1d1f;background:#fff;max-width:960px;margin:0 auto;padding:36px 28px 72px}
+  .rpt-header{border-bottom:3px solid #0066cc;padding-bottom:18px;margin-bottom:32px}
+  .rpt-header h1{font-size:22px;color:#1d1d1f;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+  .rpt-header h1 .ico{color:#0066cc}
+  .rpt-meta{font-size:12px;color:#606065;display:flex;flex-wrap:wrap;gap:6px 20px}
+  h1{font-size:19px;font-weight:700;color:#1d1d1f;border-bottom:2px solid #0066cc;padding-bottom:8px;margin:28px 0 14px}
+  h2{font-size:16px;font-weight:600;color:#1d1d1f;margin:22px 0 10px;padding-left:10px;border-left:3px solid #0066cc}
+  h3{font-size:14px;font-weight:600;color:#3d3d42;margin:16px 0 8px}
+  p{margin:6px 0;color:#3d3d42}
   ul,ol{padding-left:22px;margin:8px 0}
-  li{margin:4px 0;line-height:1.7;color:#374151}
-  ul li::marker{color:#16a34a}
-  blockquote{border-left:3px solid #16a34a;padding:6px 0 6px 16px;color:#6b7280;font-style:italic;margin:10px 0;background:#f0fdf4;border-radius:0 4px 4px 0}
-  hr{border:none;border-top:1px solid #e5e7eb;margin:20px 0}
-${page.richLinks ? `  .md-img{max-width:100%;border-radius:8px;border:1px solid #e5e7eb;margin:10px 0}
-  a{color:#16a34a}
-` : ""}  code{background:#f0fdf4;padding:2px 6px;border-radius:4px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:0.87em;color:#166534;border:1px solid #bbf7d0}
-  pre{background:#f8fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px 18px;overflow-x:auto;margin:14px 0}
-  pre .lang{font-size:10px;color:#9ca3af;letter-spacing:.06em;margin-bottom:8px;text-transform:uppercase}
-  pre code{background:none;border:none;padding:0;font-size:12.5px;color:#1f2937;white-space:pre}
+  li{margin:4px 0;line-height:1.7;color:#3d3d42}
+  ul li::marker{color:#0066cc}
+  blockquote{border-left:3px solid #0066cc;padding:6px 0 6px 16px;color:#606065;font-style:italic;margin:10px 0;background:#edf5ff;border-radius:0 4px 4px 0}
+  hr{border:none;border-top:1px solid #e6e6e9;margin:20px 0}
+${page.richLinks ? `  .md-img{max-width:100%;border-radius:8px;border:1px solid #e6e6e9;margin:10px 0}
+  a{color:#0066cc}
+` : ""}  code{background:#edf5ff;padding:2px 6px;border-radius:4px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:0.87em;color:#005bb6;border:1px solid #c1dcfd}
+  pre{background:#fafafa;border:1px solid #e6e6e9;border-radius:8px;padding:14px 18px;overflow-x:auto;margin:14px 0}
+  pre .lang{font-size:10px;color:#68686d;letter-spacing:.06em;margin-bottom:8px;text-transform:uppercase}
+  pre code{background:none;border:none;padding:0;font-size:12.5px;color:#1d1d1f;white-space:pre}
   table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-  thead{background:#f0fdf4}
-  th{text-align:left;padding:9px 14px;border-bottom:2px solid #16a34a;font-weight:600;color:#1a1a2e;white-space:nowrap;font-size:12px;letter-spacing:.02em}
-  td{padding:8px 14px;border-bottom:1px solid #f3f4f6;color:#374151;vertical-align:top}
+  thead{background:#edf5ff}
+  th{text-align:left;padding:9px 14px;border-bottom:2px solid #0066cc;font-weight:600;color:#1d1d1f;white-space:nowrap;font-size:12px;letter-spacing:.02em}
+  td{padding:8px 14px;border-bottom:1px solid #efeff1;color:#3d3d42;vertical-align:top}
   tr:last-child td{border-bottom:none}
-  tbody tr:hover td{background:#fafff9}
-  strong{font-weight:600;color:#111827}
-  em{font-style:italic;color:#6b7280}
-  .chart-wrap{margin:6px 0 28px;background:#fafff9;border:1px solid #dcfce7;border-radius:10px;padding:16px 20px}
+  tbody tr:hover td{background:#fafafa}
+  strong{font-weight:600;color:#1d1d1f}
+  em{font-style:italic;color:#606065}
+  .chart-wrap{margin:6px 0 28px;background:#fafafa;border:1px solid #e6e6e9;border-radius:10px;padding:16px 20px}
   .chart-wrap canvas{max-height:300px}
   @media print{
     body{max-width:100%;padding:20px}
@@ -535,7 +535,7 @@ function detectChartForTable(
       if (vals.filter((v) => !isNaN(v)).length >= Math.floor(rows.length * 0.5)) numericCols.push(ci);
     }
     if (numericCols.length === 0) return null;
-    const palette = ["#16a34a", "#3b82f6", "#f59e0b"];
+    const palette = ["#128368", "#286bbe", "#c5601f"];
     return {
       id: chartId,
       type: "line",
@@ -562,7 +562,7 @@ function detectChartForTable(
       type: "bar",
       title: heading || "价格区间分布",
       labels: firstColVals,
-      datasets: [{ label: headers[targetCol] || "数量", data: rows.map((r) => parseNum(r[targetCol])), color: "#16a34a" }],
+      datasets: [{ label: headers[targetCol] || "数量", data: rows.map((r) => parseNum(r[targetCol])), color: "#128368" }],
     };
   }
 
@@ -573,7 +573,7 @@ function detectChartForTable(
       type: "doughnut",
       title: heading || "市场份额",
       labels: firstColVals.slice(0, 8),
-      datasets: [{ label: "市场份额", data: rows.slice(0, 8).map((r) => parseNum(r[shareColIdx])), color: "#16a34a" }],
+      datasets: [{ label: "市场份额", data: rows.slice(0, 8).map((r) => parseNum(r[shareColIdx])), color: "#128368" }],
     };
   }
 
@@ -655,7 +655,7 @@ function buildHtmlWithCharts(text: string, chartSpecs: HtmlChartSpec[], richLink
 
 function buildChartInitJs(specs: HtmlChartSpec[]): string {
   const js = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/[\r\n]/g, "");
-  const PALETTE = ["#16a34a","#3b82f6","#f59e0b","#ef4444","#8b5cf6","#06b6d4","#ec4899","#14b8a6","#f97316","#6366f1"];
+  const PALETTE = ["#128368","#286bbe","#c5601f","#8050c1","#ab3540","#146678","#a24c75","#3c7662","#966333","#55489b"];
   const lines: string[] = ["(function(){var C=window.Chart;if(!C)return;"];
   for (const spec of specs) {
     lines.push(`(function(){var el=document.getElementById('${spec.id}');if(!el)return;`);
@@ -667,7 +667,7 @@ function buildChartInitJs(specs: HtmlChartSpec[]): string {
     } else if (spec.type === "bar") {
       const data = JSON.stringify(spec.datasets[0]?.data ?? []).replace(/\bNaN\b/g, "0");
       const lbl = js(spec.datasets[0]?.label ?? "");
-      lines.push(`new C(el,{type:'bar',data:{labels:${labels},datasets:[{label:'${lbl}',data:${data},backgroundColor:'rgba(22,163,74,0.65)',borderColor:'#16a34a',borderWidth:1,borderRadius:4}]},options:{responsive:true,plugins:{legend:{display:false},title:{display:true,text:'${js(spec.title)}',font:{size:13,weight:'600'}}},scales:{y:{beginAtZero:true,grid:{color:'#f3f4f6'}}}}});`);
+      lines.push(`new C(el,{type:'bar',data:{labels:${labels},datasets:[{label:'${lbl}',data:${data},backgroundColor:'rgba(18,131,104,0.65)',borderColor:'#128368',borderWidth:1,borderRadius:4}]},options:{responsive:true,plugins:{legend:{display:false},title:{display:true,text:'${js(spec.title)}',font:{size:13,weight:'600'}}},scales:{y:{beginAtZero:true,grid:{color:'#f3f4f6'}}}}});`);
     } else {
       const datasets = spec.datasets.map((ds) => {
         const data = JSON.stringify(ds.data).replace(/\bNaN\b/g, "null");

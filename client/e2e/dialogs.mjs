@@ -63,7 +63,7 @@ try {
   assert.deepEqual(await read(`(() => {
     const s = getComputedStyle(document.querySelector(".tour-foot .primary"));
     return [s.color, s.backgroundColor];
-  })()`), ["rgb(255, 255, 255)", "rgb(64, 84, 214)"]);
+  })()`), ["rgb(255, 255, 255)", "rgb(0, 102, 204)"]);
   for (let step = 1; step <= 5; step++) {
     await waitFor(send, `document.querySelector('.tour-count')?.innerText === '${step} / 5'`, "步骤 " + step);
     await checkCard(".tour-card");

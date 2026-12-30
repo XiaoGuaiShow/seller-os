@@ -11,17 +11,17 @@
   color: var(--t2); font-size: var(--type-body); border-bottom: 2px solid transparent;
 }
 .mem-tab:hover { color: var(--t1); }
-.mem-tab.on { color: var(--t1); border-bottom-color: var(--accent, #2563eb); font-weight: 600; }
+.mem-tab.on { color: var(--t1); border-bottom-color: var(--accent); font-weight: 600; }
 .mem-badge {
   margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: var(--type-caption);
-  background: var(--chip-bg, rgba(37, 99, 235, .12)); color: var(--accent, #2563eb);
+  background: var(--chip-bg, var(--x-brand-soft)); color: var(--accent);
 }
 
 .mem-body { display: flex; flex-direction: column; gap: 10px; }
 
 .mem-msg {
   padding: 8px 10px; border-radius: 6px; cursor: pointer;
-  background: var(--chip-bg, rgba(37, 99, 235, .08)); color: var(--t1); font-size: var(--type-body);
+  background: var(--chip-bg, var(--x-brand-soft)); color: var(--t1); font-size: var(--type-body);
 }
 
 .mem-card {
@@ -31,16 +31,16 @@
 .mem-card-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mem-desc { color: var(--t1); font-size: var(--type-body); }
 .mem-sub { color: var(--t2); font-size: var(--type-body); }
-.mem-sub.bad { color: var(--danger, #dc2626); }
+.mem-sub.bad { color: var(--danger, var(--x-bad)); }
 
 .mem-tag {
   padding: 1px 7px; border-radius: 10px; font-size: var(--type-caption); white-space: nowrap;
-  background: var(--chip-bg, rgba(0, 0, 0, .05)); color: var(--t2);
+  background: var(--chip-bg, rgb(var(--x-shadow-rgb) / 0.05)); color: var(--t2);
 }
 
 /* 记忆正文经常是多行结论，等宽 + 保留换行才读得下去；但要能横向滚，不能撑破布局。 */
 .mem-pre {
-  margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--pre-bg, rgba(0, 0, 0, .04));
+  margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--pre-bg, rgb(var(--x-shadow-rgb) / 0.04));
   font-size: var(--type-body); line-height: 1.6; white-space: pre-wrap; word-break: break-word;
   max-height: 320px; overflow: auto;
 }
@@ -83,7 +83,7 @@
 .mem-stat span { color: var(--t2); font-size: var(--type-body); }
 
 .mem-modal {
-  position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .38);
+  position: fixed; inset: 0; z-index: 60; background: var(--x-overlay);
   display: flex; align-items: center; justify-content: center; padding: 20px;
 }
 .mem-modal-box {

@@ -15,7 +15,7 @@ function CodeBlock({ inline, className, children }: { inline?: boolean; classNam
 
   if (!isBlock) {
     return (
-      <code style={{ background: "rgba(255,255,255,.06)", border: "1px solid var(--b)", borderRadius: 4, padding: "1px 5px", fontSize: "var(--type-code)", fontFamily: "var(--mono)" }}>
+      <code style={{ background: "var(--x-wash)", border: "1px solid var(--b)", borderRadius: 4, padding: "1px 5px", fontSize: "var(--type-code)", fontFamily: "var(--mono)" }}>
         {children}
       </code>
     );
@@ -24,7 +24,7 @@ function CodeBlock({ inline, className, children }: { inline?: boolean; classNam
   const lang = (/language-(\w+)/.exec(className || "") || [])[1] || "";
   return (
     <div style={{ position: "relative", margin: "8px 0" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 8px", background: "rgba(255,255,255,.04)", border: "1px solid var(--b)", borderBottom: "none", borderTopLeftRadius: 6, borderTopRightRadius: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 8px", background: "var(--x-wash)", border: "1px solid var(--b)", borderBottom: "none", borderTopLeftRadius: 6, borderTopRightRadius: 6 }}>
         <span style={{ color: "var(--t3)", fontSize: "var(--type-label)", textTransform: "uppercase", letterSpacing: 0.5 }}>{lang || "code"}</span>
         <button
           className="tbtn"
@@ -34,7 +34,7 @@ function CodeBlock({ inline, className, children }: { inline?: boolean; classNam
           {copied ? "已复制" : "复制"}
         </button>
       </div>
-      <pre style={{ margin: 0, padding: 10, background: "rgba(0,0,0,.22)", border: "1px solid var(--b)", borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 6, borderBottomRightRadius: 6, overflow: "auto", fontSize: "var(--type-body)", lineHeight: 1.55 }}>
+      <pre style={{ margin: 0, padding: 10, background: "var(--x-wash)", border: "1px solid var(--b)", borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 6, borderBottomRightRadius: 6, overflow: "auto", fontSize: "var(--type-body)", lineHeight: 1.55 }}>
         <code style={{ fontFamily: "var(--mono)", color: "var(--t)" }}>{raw.replace(/\n$/, "")}</code>
       </pre>
     </div>
@@ -54,7 +54,7 @@ const components = {
   blockquote: ({ children }: any) => <blockquote style={{ margin: "7px 0", paddingLeft: 10, borderLeft: "3px solid var(--b)", color: "var(--t2)" }}>{children}</blockquote>,
   hr: () => <hr style={{ border: "none", borderTop: "1px solid var(--b)", margin: "10px 0" }} />,
   table: ({ children }: any) => <div style={{ overflowX: "auto", margin: "7px 0" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: "var(--type-body)" }}>{children}</table></div>,
-  th: ({ children }: any) => <th style={{ border: "1px solid var(--b)", padding: "4px 8px", textAlign: "left", background: "rgba(255,255,255,.04)" }}>{children}</th>,
+  th: ({ children }: any) => <th style={{ border: "1px solid var(--b)", padding: "4px 8px", textAlign: "left", background: "var(--x-wash)" }}>{children}</th>,
   td: ({ children }: any) => <td style={{ border: "1px solid var(--b)", padding: "4px 8px", verticalAlign: "top" }}>{children}</td>,
 };
 

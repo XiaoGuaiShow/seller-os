@@ -49,10 +49,10 @@ try {
     return getComputedStyle(el).${prop};
   })()`);
   const white = "rgb(255, 255, 255)";
-  const indigo = "rgb(64, 84, 214)";
-  const selected = "rgb(235, 239, 255)";
-  const canvas = "rgb(243, 245, 250)";
-  assert.equal(await color(".ni-action"), indigo);
+  const primaryColor = "rgb(0, 102, 204)";
+  const selected = "rgb(237, 245, 255)";
+  const canvas = "rgb(246, 246, 247)";
+  assert.equal(await color(".ni-action"), primaryColor);
   assert.equal(await color(".ni-action", "color"), white);
   assert.equal(await color(".sb"), white);
   assert.equal(await color(".sb", "backgroundImage"), "none");
@@ -61,7 +61,7 @@ try {
 
   await read("document.querySelector('.cc-hero .cc-input').focus()");
   assert.equal(await color(".cc-hero .cc-input", "outlineStyle"), "none");
-  assert.equal(await color(".cc-hero .cc-composer", "borderTopColor"), indigo);
+  assert.equal(await color(".cc-hero .cc-composer", "borderTopColor"), primaryColor);
 
   // 已核验店铺保留选中态、预警与缺货三种视觉语义。运行中的绿点在自动化页面验证。
   await open("/store", "&tab=inventory&as=workspace&bi=verified");
@@ -69,19 +69,20 @@ try {
   assert.equal(await color(".content"), canvas);
   assert.equal(await color(".content", "backgroundImage"), "none");
   assert.equal(await color(".dsx-head"), white);
-  assert.equal(await color(".dsx-tab.on", "borderBottomColor"), indigo);
-  assert.equal(await color(".dsx-tab.on", "color"), "rgb(48, 68, 184)");
+  assert.equal(await color(".dsx-tab.on", "borderBottomColor"), primaryColor);
+  assert.equal(await color(".dsx-tab.on", "color"), "rgb(0, 91, 182)");
   assert.equal(await color(".dsx-ftile.on"), selected);
-  assert.equal(await color(".inv-summary .dsx-pill.warn", "color"), "rgb(147, 80, 9)");
-  assert.equal(await color(".inv-summary .dsx-pill.bad", "color"), "rgb(186, 41, 58)");
-  assert.equal(await color(".inv-board thead th"), "rgb(246, 248, 252)");
+  assert.equal(await color(".inv-summary .dsx-pill.warn", "color"), "rgb(134, 82, 23)");
+  assert.equal(await color(".inv-summary .dsx-pill.bad", "color"), "rgb(171, 53, 64)");
+  assert.equal(await color(".inv-board thead th"), "rgb(250, 250, 250)");
 
   await open("/bi", "&as=workspace&bi=verified");
   await waitFor(send, "!!document.querySelector('.bi-daily .lc-svg')", "经营分析销售总览");
   assert.equal(await color(".bi-daily"), white);
   assert.equal(await color(".bi-daily", "backgroundImage"), "none");
-  assert.equal(await color(".dsx-delta.good", "color"), "rgb(8, 113, 78)");
+  assert.equal(await color(".dsx-delta.good", "color"), "rgb(33, 104, 79)");
 
+  assert.equal(await color(".dsx-delta.good"), "rgb(237, 247, 242)");
 
   const dimensions = () => read(`[
     document.documentElement.dataset.density, document.querySelector(".sb").offsetWidth,
@@ -113,7 +114,7 @@ try {
 
   await open("/automation");
   await waitFor(send, "!!document.querySelector('.dsx-head-meta .dsx-dot.good')", "自动化运行状态");
-  assert.equal(await color(".dsx-head-meta .dsx-dot.good"), "rgb(8, 113, 78)");
+  assert.equal(await color(".dsx-head-meta .dsx-dot.good"), "rgb(33, 104, 79)");
 
   // 旧版配色与经典布局不再生效。侧栏、分组仍按设备保存。
   for (const [prefix, old, version] of [
@@ -180,7 +181,7 @@ try {
   assert.deepEqual(await imageLayout(), desktopForm);
   for (const row of ["#image .hs-model-row", "#image .hs-secret-row"]) {
     await read(`document.querySelector('${row} input').focus()`);
-    assert.equal(await color(row, "borderColor"), indigo);
+    assert.equal(await color(row, "borderColor"), primaryColor);
     assert.notEqual(await color(row, "boxShadow"), "none");
     assert.equal(await color(row + " input", "boxShadow"), "none");
     assert.equal(await color(row + " input", "outlineStyle"), "none");
@@ -231,12 +232,12 @@ try {
     })()`), "登录页入口、表单和标志适应 " + width + "px");
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await waitFor(send, 'document.querySelector(".login-world")?.naturalWidth > 0', "品牌地球加载");
+  await waitFor(send, 'document.querySelector(".login-store")?.naturalWidth > 0', "店铺模型加载");
   assert.deepEqual(await read(`[".login-art", ".login-box", ".login-submit"].map(s =>
     document.querySelector(s).offsetWidth)`), [720, 400, 400]);
-  assert.equal(await color(".login-world", "mixBlendMode"), "screen");
+  assert.equal(await color(".login-store", "mixBlendMode"), "multiply");
   assert.equal(await color(".login-submit", "borderRadius"), "10px");
-  console.log("workbench-defaults: OK", indigo);
+  console.log("workbench-defaults: OK", primaryColor);
 } finally {
   chrome?.kill("SIGTERM");
   harness.kill("SIGTERM");

@@ -58,16 +58,16 @@ function readColor(cs: CSSStyleDeclaration, name: string, fallback: string): str
 
 export function applySellerOSTheme(root: HTMLElement): void {
   const cs = getComputedStyle(document.documentElement);
-  const bg     = readColor(cs, '--x-canvas', '#f3f5fa');
+  const bg     = readColor(cs, '--x-canvas', '#f6f6f7');
   const bg1    = readColor(cs, '--x-card', '#ffffff');
-  const bg2    = readColor(cs, '--x-wash', '#f6f8fc');
-  const border = readColor(cs, '--x-line', '#e1e6f0');
-  const fg     = readColor(cs, '--x-ink', '#162237');
-  const fgMut  = readColor(cs, '--x-ink-3', '#56647b');
-  const acc    = readColor(cs, '--x-brand', '#4054d6');
-  const soft   = readColor(cs, '--x-brand-soft', '#ebefff');
-  const active = readColor(cs, '--acc-ink', '#3044b8');
-  const danger = readColor(cs, '--x-bad', '#ba293a');
+  const bg2    = readColor(cs, '--x-wash', '#fafafa');
+  const border = readColor(cs, '--x-line', '#e6e6e9');
+  const fg     = readColor(cs, '--x-ink', '#1d1d1f');
+  const fgMut  = readColor(cs, '--x-ink-3', '#606065');
+  const acc    = readColor(cs, '--x-brand', '#0066cc');
+  const soft   = readColor(cs, '--x-brand-soft', '#edf5ff');
+  const active = readColor(cs, '--acc-ink', '#005bb6');
+  const danger = readColor(cs, '--x-bad', '#ab3540');
 
   const vars: Record<string, string> = {
     '--background':             bg,

@@ -39,35 +39,35 @@
    */
   #agents-root {
     --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --foreground: 240 3.33% 11.76%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 240 3.33% 11.76%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
+    --popover-foreground: 240 3.33% 11.76%;
+    --primary: 210 100% 40%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 98%;
+    --secondary-foreground: 240 3.33% 11.76%;
+    --muted: 0 0% 98%;
+    --muted-foreground: 240 2.54% 38.63%;
+    --accent: 213.33 100% 96.47%;
+    --accent-foreground: 210 100% 35.69%;
+    --destructive: 354.4 52.68% 43.92%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 6.38% 90.78%;
+    --input: 240 6.38% 90.78%;
+    --ring: 210 100% 40%;
     --radius: 0.5rem;
 
     /* Nav design tokens */
     --nav-glass-bg: 0 0% 100% / 0.7;
     --nav-glass-blur: 20px;
     --nav-glass-saturate: 1.8;
-    --nav-tab-glow: 221.2 83.2% 53.3% / 0.18;
-    --nav-tab-ring: 221.2 83.2% 53.3% / 0.10;
-    --nav-divider-color: 214.3 31.8% 91.4% / 0.5;
-    --nav-input-bg: 210 40% 96.1% / 0.5;
-    --nav-input-focus-ring: 221.2 83.2% 53.3% / 0.22;
+    --nav-tab-glow: 210 100% 40% / 0.18;
+    --nav-tab-ring: 210 100% 40% / 0.10;
+    --nav-divider-color: 240 6.38% 90.78% / 0.5;
+    --nav-input-bg: 0 0% 98% / 0.5;
+    --nav-input-focus-ring: 210 100% 40% / 0.22;
   }
 }
 
