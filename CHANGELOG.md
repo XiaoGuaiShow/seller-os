@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 更新 SellerOS 品牌图标为与 TradeOS 同源的「Twin Monolith」极简几何 `S` 标识（同步更新 `selleros.svg`、`selleros.png`、`favicon.png`、`apple-touch-icon.png` 与 `favicon.ico`），在浅色工作台与深浅浏览器标签页均保持统一清晰度。
+
 - 统一 SellerOS 与 TradeOS 视觉细节：左下角账户菜单新增「前往 TradeOS」入口；浮层、菜单、弹窗与状态点收口为与 TradeOS 一致的实底细边线和紧凑圆角，清理高频业务页与导出报告中的装饰性表情符号，并将内置智能体子树杂色收归纯净蓝。
 
 - 移除 SellerOS 独立登录页。打开工作台或旧登录书签时，浏览器会自动通过 TradeOS 验证身份。注册和密码管理统一在 TradeOS 完成。退出 SellerOS 后，当前浏览器的工作台标签页返回 TradeOS 官网，TradeOS 仍保持登录。
