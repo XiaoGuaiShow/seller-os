@@ -19,6 +19,11 @@ const imageRefStub = {
   configureServer(server: any) {
     server.middlewares.use((req: any, res: any, next: any) => {
       const url = String(req.url || "");
+      // 整页跳转不经过 axios。验证台只记录落点，不访问真实 TradeOS。
+      if (url === "/api/auth/tradeos/start" || url === "/api/auth/tradeos/home") {
+        res.setHeader("Content-Type", "text/plain");
+        return res.end(url);
+      }
       // 两条图片出口同理：`/image/ref/` 是用户贴的原图，`/session-image/` 是
       // Agent 用 show_image 夹进回答里的图。都得回得出一张真图，否则截图里
       // 是碎图，看不出"图到底渲染出来没有"。

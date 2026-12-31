@@ -43,6 +43,7 @@ try {
   await resize(1024, 480);
   await open("/console&wn=fresh");
   await wait(".tour-count");
+  const hostTour = ["从主机任务开始", "提交前检查工作区和审批方式", "新建独立任务"];
   await read("document.fonts.ready.then(() => true)");
   for (const [width, height] of [[1024, 480], [1440, 900], [1280, 720], [1024, 480]]) {
     await resize(width, height);
@@ -51,7 +52,7 @@ try {
       Math.abs(document.querySelector('.tour-card').getBoundingClientRect().y * 2 +
       document.querySelector('.tour-card').offsetHeight - innerHeight) < 2`, "引导居中");
     await checkCard(".tour-card");
-    assert.equal(await read("document.querySelector('.tour-count').innerText"), "1 / 5");
+    assert.equal(await read("document.querySelector('.tour-count').innerText"), `1 / ${hostTour.length}`);
     for (const selector of width >= 371 ? [".tour-title", ".tour-count"] : [".tour-count"]) {
       assert.equal(await read(`(() => {
         const range = document.createRange();
@@ -64,8 +65,9 @@ try {
     const s = getComputedStyle(document.querySelector(".tour-foot .primary"));
     return [s.color, s.backgroundColor];
   })()`), ["rgb(255, 255, 255)", "rgb(0, 102, 204)"]);
-  for (let step = 1; step <= 5; step++) {
-    await waitFor(send, `document.querySelector('.tour-count')?.innerText === '${step} / 5'`, "步骤 " + step);
+  for (const [index, title] of hostTour.entries()) {
+    await waitFor(send, `document.querySelector('.tour-count')?.innerText === '${index + 1} / ${hostTour.length}'`, title);
+    assert.equal(await read("document.querySelector('.tour-title').innerText"), title);
     await checkCard(".tour-card");
     assert.ok(await read(`document.querySelector(".tour-foot").getBoundingClientRect().bottom <= innerHeight`));
     await click(".tour-foot .primary");

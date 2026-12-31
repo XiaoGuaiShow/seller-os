@@ -29,21 +29,31 @@ function scoped(area: "localStorage" | "sessionStorage") {
 export const accountLocal = scoped("localStorage");
 export const accountSession = scoped("sessionStorage");
 
-export function notifyAccountChange() {
+export function notifyAccountChange(action: "login" | "logout") {
   prefix = undefined;
-  try { localStorage.setItem(CHANGE, crypto.randomUUID()); } catch { /* storage may be disabled */ }
+  try { localStorage.setItem(CHANGE, action + ":" + crypto.randomUUID()); } catch { /* storage may be disabled */ }
+}
+
+// 统一登录仍有效时，回到工作台会马上重新登录。由同源服务决定已配置的官网地址。
+export function leaveWorkspace() {
+  prefix = undefined;
+  window.location.replace("/api/auth/tradeos/home");
 }
 
 export function watchAccountChanges() {
-  const leave = () => {
+  const refresh = (change: string | null) => {
+    if (change?.startsWith("logout:")) return leaveWorkspace();
     prefix = undefined;
     window.location.replace("/");
   };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === CHANGE) leave();
+    if (event.key === CHANGE) refresh(event.newValue);
   };
   const onShow = (event: PageTransitionEvent) => {
-    if (event.persisted) leave();
+    if (!event.persisted) return;
+    let change = null;
+    try { change = localStorage.getItem(CHANGE); } catch { /* storage may be disabled */ }
+    refresh(change);
   };
   window.addEventListener("storage", onStorage);
   window.addEventListener("pageshow", onShow);

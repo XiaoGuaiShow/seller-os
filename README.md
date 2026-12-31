@@ -104,7 +104,7 @@ bash scripts/install.sh
 bash scripts/start.sh
 ```
 
-打开已配置的 SellerOS HTTPS 地址，点击「使用 TradeOS 登录」。登录后在「系统配置 → 连接」中设置 AI 模型和所需的数据源。
+打开已配置的 SellerOS HTTPS 地址，浏览器会自动通过 TradeOS 验证身份。首次使用可在 TradeOS 注册。进入工作台后，在「系统配置 → 连接」中设置 AI 模型和所需的数据源。
 
 - 已有 IvyeaOps 实例请先阅读[迁移与回退](docs/SELLEROS-UPGRADE.md)，保留登录配置和原始数据。
 - 团队共享和容器部署见[部署指南](docs/INSTALL.md)。遇到问题可查阅[故障排查](docs/TROUBLESHOOTING.md)。

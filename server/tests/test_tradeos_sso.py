@@ -163,6 +163,17 @@ class TradeLogin(unittest.TestCase):
         self.assertEqual(self.finish().status_code, 200)
         self.assertNotEqual(users.identity_key(first), users.identity_key(users.list_users()[0]))
 
+    def test_leave_workspace_uses_configured_home_without_authorization(self):
+        result = self.client.get(BASE + "home", params={"next": "https://other.test/"})
+        self.assertEqual(result.status_code, 303)
+        self.assertEqual(result.headers["location"], ISSUER + "/")
+        self.assertNotIn("set-cookie", result.headers)
+        self.assertEqual(result.headers["cache-control"], "no-store")
+        self.assertEqual(result.headers["referrer-policy"], "no-referrer")
+        wrong_host = self.client.get(BASE + "home", headers={"host": "other.test"})
+        self.assertEqual(wrong_host.headers["location"], "/login?tradeos=unavailable")
+        self.network.assert_not_called()
+
     def test_sso_only_even_when_unconfigured_or_wrong_host(self):
         available = self.client.get(BASE + "status").json()
         self.assertEqual(available, {"enabled": True, "available": True})
@@ -171,6 +182,7 @@ class TradeLogin(unittest.TestCase):
         with patch.object(settings, "tradeos_enabled", False):
             self.assertEqual(self.client.get(BASE + "status").json(), {"enabled": True, "available": False})
             self.assertEqual(self.client.get(BASE + "start").headers["location"], "/login?tradeos=unavailable")
+            self.assertEqual(self.client.get(BASE + "home").headers["location"], "/login?tradeos=unavailable")
             for path in ("login", "register", "change-password", "admin/users/1/reset-password"):
                 self.assertEqual(self.client.post("/api/auth/" + path).status_code, 404)
             self.assertEqual(self.client.get("/api/auth/admin/users").status_code, 404)

@@ -1,5 +1,5 @@
 import axios, { type AxiosResponse } from "axios";
-import { notifyAccountChange } from "../lib/accountStorage";
+import { leaveWorkspace, notifyAccountChange, personalWorkspace } from "../lib/accountStorage";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -31,26 +31,40 @@ export function isRequestInterrupted(error: unknown): boolean {
   return error.code === "ERR_NETWORK" || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
 }
 
-// 会话探测由 RequireAuth 和登录页处理。这里再改 location 会让未登录访问重载整个网页。
+// 认证请求的失败由各自的调用方处理，避免回调或退出被 401 拦截器重新送去登录。
 const SESSION_URL = "/auth/me";
+const CALLBACK_URL = "/auth/tradeos/callback";
+const LOGOUT_URL = "/auth/logout";
 
-export async function tradeLoginStatus() {
-  const { data } = await api.get<{ enabled: boolean; available: boolean }>("/auth/tradeos/status");
-  return data;
+export function startTradeLogin() {
+  window.location.replace("/api/auth/tradeos/start");
 }
 
 export async function completeTradeLogin(code: string, state: string) {
-  await api.post("/auth/tradeos/callback", { code, state });
-  notifyAccountChange();
+  await api.post(CALLBACK_URL, { code, state });
+}
+
+// 业务接口的 401 也可能来自上游服务。并发失败只复核一次，避免工作台反复重载。
+let checkingSession = false;
+async function recheckSession() {
+  if (checkingSession || !personalWorkspace()) return;
+  checkingSession = true;
+  try {
+    await me();
+  } catch (err) {
+    if (!personalWorkspace()) return;
+    if (requestStatus(err) === 401) startTradeLogin();
+    else window.location.replace("/"); // 由入口处理拒绝访问和网络异常。
+  } finally {
+    checkingSession = false;
+  }
 }
 
 api.interceptors.response.use(
   (resp) => resp,
   (err) => {
-    if (err.response?.status === 401 && err.config?.url !== SESSION_URL) {
-      if (!window.location.pathname.startsWith("/login")) {
-        window.location.href = "/login";
-      }
+    if (err.response?.status === 401 && ![SESSION_URL, CALLBACK_URL, LOGOUT_URL].includes(err.config?.url)) {
+      void recheckSession();
     }
     // 只跳过网关错误的 AI 修复提示，仍把原始失败交给页面处理。
     const status = err.response?.status;
@@ -83,12 +97,16 @@ export type AuthUser = {
 };
 
 export async function logout() {
-  await api.post("/auth/logout");
-  notifyAccountChange();
+  await api.post(LOGOUT_URL);
+  notifyAccountChange("logout");
+  leaveWorkspace();
 }
 
-export async function me() {
-  const { data } = await api.get<AuthUser>(SESSION_URL);
+export async function me(afterCallback = false) {
+  // 回调时 index.html 预加载的 /me 对应兑换前的 Cookie，必须用新会话重新请求。
+  const { data } = await api.get<AuthUser>(SESSION_URL, {
+    params: afterCallback ? { after_tradeos: 1 } : undefined,
+  });
   return data;
 }
 

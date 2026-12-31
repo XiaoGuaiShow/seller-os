@@ -30,7 +30,7 @@
 ### 统一登录与主机权限
 
 1. 对照实际域名填写两个 HTTPS 源，确认 TradeOS 已登记相同的 SellerOS 地址。会话密钥至少 32 个字符。新部署可分别运行 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成各自独立的密钥，分别安全配置，勿将密钥写进仓库或日志。
-2. 从 SellerOS 的 HTTPS 地址打开 `/login`，使用 TradeOS 账号登录。`/api/auth/tradeos/status` 的 `available` 只反映本机配置和请求地址是否匹配，仍需实际验证登录、退出和重新登录。
+2. 访问 SellerOS 的 HTTPS 根地址，浏览器会自动发起 TradeOS 统一授权。保留 `/login` 供授权回调，反向代理须将其交给工作台前端。`/api/auth/tradeos/status` 的 `available` 只反映本机配置和请求地址是否匹配。实际验收要检查未登录访问、授权后返回、退出后到达已配置的 TradeOS 首页，以及再次进入工作台。
 3. 仅需启用主机管理时，在目标环境核验统一 admin 的身份及其已关联的 **SellerOS 数字 ID**。在 `server` 目录用服务虚拟环境运行 `python -m app.host_binding <SellerOS数字ID>`，将输出的 `tradeos:<SellerOS数字ID>:<sha256>` 填入 `SELLER_OS_HOST_ADMIN` 并重启服务。不得依据显示名、邮箱相似性或 TradeOS 的编号代填。
 4. 以统一 admin 复核主机功能和本人业务记录，再用其他账号确认只能看到本人获准的功能和数据。绑定本身不会迁移数据、改变历史归属或恢复停用任务。
 
