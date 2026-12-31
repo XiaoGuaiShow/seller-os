@@ -46,7 +46,7 @@ function HeaderIconButton({ title, onClick, icon, active = false }: HeaderIconBu
       className={cn(
         'p-2 rounded-md min-w-0 min-h-0 flex items-center justify-center transition-colors',
         active
-          ? 'text-purple-600 bg-purple-50'
+          ? 'text-blue-700 bg-blue-50'
           : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100',
       )}
     >
@@ -78,14 +78,14 @@ export default function PrdEditorHeader({
   return (
     <div className="flex min-w-0 flex-shrink-0 items-center justify-between border-b border-gray-200 p-4">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-purple-600">
+        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-blue-600">
           <FileText className="h-4 w-4 text-white" />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              <div className="flex min-w-0 flex-1 items-center rounded-md border border-gray-200 bg-gray-50 px-3 py-2 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500">
+              <div className="flex min-w-0 flex-1 items-center rounded-md border border-gray-200 bg-gray-50 px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100">
                 <input
                   ref={fileNameInputRef}
                   type="text"
@@ -102,7 +102,7 @@ export default function PrdEditorHeader({
 
               <button
                 onClick={() => fileNameInputRef.current?.focus()}
-                className="p-1 text-gray-400 transition-colors hover:text-purple-600"
+                className="p-1 text-gray-400 transition-colors hover:text-blue-600"
                 title="Focus filename input"
               >
                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -117,7 +117,7 @@ export default function PrdEditorHeader({
             </div>
 
             <div className="flex flex-shrink-0 items-center gap-2">
-              <span className="whitespace-nowrap rounded bg-purple-100 px-2 py-1 text-xs text-purple-600">
+              <span className="whitespace-nowrap rounded bg-blue-50 px-2 py-1 text-xs text-blue-700">
                 PRD
               </span>
               {isNewFile && (
@@ -160,7 +160,7 @@ export default function PrdEditorHeader({
           disabled={!canGenerateTasks}
           className={cn(
             'px-3 py-2 rounded-md disabled:opacity-50 flex items-center gap-2 transition-colors text-sm font-medium text-white min-h-0',
-            'bg-purple-600 hover:bg-purple-700',
+            'bg-blue-600 hover:bg-blue-700',
           )}
           title="Generate tasks from PRD content"
         >
@@ -173,7 +173,7 @@ export default function PrdEditorHeader({
           disabled={saving}
           className={cn(
             'px-3 py-2 text-white rounded-md disabled:opacity-50 flex items-center gap-2 transition-colors min-h-0',
-            saveSuccess ? 'bg-green-600 hover:bg-green-700' : 'bg-purple-600 hover:bg-purple-700',
+            saveSuccess ? 'bg-green-600 hover:bg-green-700' : 'bg-blue-600 hover:bg-blue-700',
           )}
         >
           {saveSuccess ? (

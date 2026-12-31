@@ -20,8 +20,8 @@ const KANBAN_COLUMN_CONFIG = [
     id: 'done',
     titleKey: 'kanban.done',
     status: 'done',
-    color: 'bg-emerald-50 border-emerald-200',
-    headerColor: 'bg-emerald-100 text-emerald-800',
+    color: 'bg-green-50 border-green-200',
+    headerColor: 'bg-green-100 text-green-800',
   },
   {
     id: 'blocked',

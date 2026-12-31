@@ -173,12 +173,12 @@ export default function TaskBoardToolbar({
                   <>
                     <button
                       onClick={() => setIsPrdDropdownOpen((current) => !current)}
-                      className="flex items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 font-medium text-white hover:bg-purple-700"
+                      className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700"
                       title={t('buttons.prdsAvailable', { count: existingPrds.length })}
                     >
                       <FileText className="h-4 w-4" />
                       <span className="inline ">{t('buttons.prds')}</span>
-                      <span className="min-w-5 rounded-full bg-purple-500 px-1.5 py-0.5 text-center text-xs">
+                      <span className="min-w-5 rounded-full bg-blue-500 px-1.5 py-0.5 text-center text-xs">
                         {existingPrds.length}
                       </span>
                       <ChevronDown className={cn('w-3 h-3 transition-transform block ', isPrdDropdownOpen && 'rotate-180')} />
@@ -192,7 +192,7 @@ export default function TaskBoardToolbar({
                               onCreatePrd();
                               setIsPrdDropdownOpen(false);
                             }}
-                            className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm font-medium text-purple-700 hover:bg-purple-50"
+                            className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm font-medium text-blue-700 hover:bg-blue-50"
                           >
                             <Plus className="h-4 w-4" />
                             {t('buttons.createNewPRD')}
@@ -220,7 +220,7 @@ export default function TaskBoardToolbar({
                 ) : (
                   <button
                     onClick={onCreatePrd}
-                    className="flex items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 font-medium text-white hover:bg-purple-700"
+                    className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700"
                     title={t('buttons.addPRD')}
                   >
                     <FileText className="h-4 w-4" />

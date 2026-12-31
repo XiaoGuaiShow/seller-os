@@ -85,13 +85,13 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   white-space: normal; text-wrap: balance; overflow-wrap: anywhere; text-align: left; line-height: 18px;
 }
-.dsx-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: var(--x-ink-3); }
-.dsx-dot.good { background: var(--x-good); box-shadow: 0 0 0 3px var(--x-good-soft); }
-.dsx-dot.warn { background: var(--x-warn); box-shadow: 0 0 0 3px var(--x-warn-soft); }
-.dsx-dot.bad { background: var(--x-bad); box-shadow: 0 0 0 3px var(--x-bad-soft); }
-.dsx-dot.idle { background: color-mix(in srgb, var(--x-ink-3) 60%, transparent); }
-.dsx-dot.brand { background: var(--x-brand); box-shadow: 0 0 0 3px var(--x-brand-soft); }
-.dsx-dot.info { background: var(--x-info); box-shadow: 0 0 0 3px var(--x-info-soft); }
+.dsx-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: var(--x-ink-3); }
+.dsx-dot.good { background: var(--x-good); }
+.dsx-dot.warn { background: var(--x-warn); }
+.dsx-dot.bad { background: var(--x-bad); }
+.dsx-dot.idle { background: transparent; border: 1.5px solid var(--lc-rule); }
+.dsx-dot.brand { background: var(--x-brand); }
+.dsx-dot.info { background: var(--x-info); }
 
 /* 标签在页头那一行里：撑满行高，文字垂直居中，选中线贴底。
    nav 是横滑容器（overflow 会连带裁掉 y 方向），所以选中线画在 bottom:0 而不是 -1px。 */

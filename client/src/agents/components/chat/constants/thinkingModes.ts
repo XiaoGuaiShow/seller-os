@@ -23,7 +23,7 @@ export const thinkingModes = [
     description: 'More thorough evaluation',
     icon: Zap,
     prefix: 'think hard',
-    color: 'text-purple-600'
+    color: 'text-blue-600'
   },
   {
     id: 'think-harder',
@@ -31,7 +31,7 @@ export const thinkingModes = [
     description: 'Deep analysis with alternatives',
     icon: Sparkles,
     prefix: 'think harder',
-    color: 'text-indigo-600'
+    color: 'text-blue-700'
   },
   {
     id: 'ultrathink',

@@ -69,8 +69,8 @@ const namespaceIcons: Record<string, LucideIcon> = {
 const namespaceAccentClasses: Record<string, string> = {
   frequent: 'border-amber-200 bg-amber-50 text-amber-700',
   builtin: 'border-sky-200 bg-sky-50 text-sky-700',
-  skill: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  project: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+  skill: 'border-green-200 bg-green-50 text-green-700',
+  project: 'border-blue-200 bg-blue-50 text-blue-700',
   user: 'border-rose-200 bg-rose-50 text-rose-700',
   other: 'border-gray-200 bg-gray-50 text-gray-600',
 };

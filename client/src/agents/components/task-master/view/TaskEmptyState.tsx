@@ -59,7 +59,7 @@ export default function TaskEmptyState({
   return (
     <div className={cn('text-center py-12', className)}>
       <div className="mx-auto max-w-4xl">
-        <div className="mb-6 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-6 text-left">
+        <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-6 text-left">
           <div className="mb-4 flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-100">
               <FileText className="h-5 w-5 text-blue-600" />
@@ -77,7 +77,7 @@ export default function TaskEmptyState({
 
               <button
                 onClick={onCreatePrd}
-                className="inline-flex items-center gap-2 rounded bg-purple-100 px-2 py-1 text-xs text-purple-700 hover:bg-purple-200"
+                className="inline-flex items-center gap-2 rounded bg-blue-50 px-2 py-1 text-xs text-blue-700 hover:bg-blue-100"
               >
                 <FileText className="h-3 w-3" />
                 {t('gettingStarted.steps.createPRD.addButton')}
@@ -120,7 +120,7 @@ export default function TaskEmptyState({
 
           <button
             onClick={onCreatePrd}
-            className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 font-medium text-white hover:bg-purple-700"
+            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
           >
             <FileText className="h-4 w-4" />
             {t('buttons.addPRD')}

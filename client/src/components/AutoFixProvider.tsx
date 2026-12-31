@@ -218,7 +218,7 @@ export default function AutoFixProvider({ children }: { children: React.ReactNod
               {ctx?.detail && <Detail>{ctx.detail}</Detail>}
               <Row>
                 <button className="tbtn" onClick={startFix}>
-                  ⚡ 启动修复
+                  启动修复
                 </button>
                 <button className="tbtn" onClick={close}>
                   忽略

@@ -20,7 +20,7 @@ const S = {
   // thin section divider
   divider: { height: 1, background: "var(--b)", margin: "12px 0" } as React.CSSProperties,
   // section label (like .sl in CSS but without extra top margin here)
-  sectionLabel: { fontSize: "var(--type-caption)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase" as const, marginBottom: 6 },
+  sectionLabel: { fontSize: "var(--type-caption)", fontWeight: 500, color: "var(--t3)", marginBottom: 6 },
 };
 
 // ── Kind badge (uses the existing .tag colour variants) ──────────────────────
@@ -402,7 +402,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
           onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--b2)")}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--b)")}
         >
-          <span style={{ fontSize: "var(--type-section)" }}>📎</span>
+          <Icon name="attach" size={14} />
           <span>{val ? "已选择图片 ✓" : (inp.placeholder || "点击选择图片…")}</span>
           <input type="file" accept="image/*,application/pdf" style={{ display: "none" }}
             onChange={async (e) => {
@@ -604,7 +604,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       {/* ── Agent-execution notice for doc-style skills ── */}
       {needsTask && (
         <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", background: "color-mix(in srgb, var(--blue) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--blue) 22%, transparent)", borderLeft: "3px solid var(--blue)", borderRadius: "var(--r)", padding: "10px 12px", marginBottom: 14, lineHeight: 1.7 }}>
-          🤖 这是一个文档型技能，没有参数表单——在下面描述你的任务，Agent 会按该技能的文档来执行。
+          这是一个文档型技能，没有参数表单——在下面描述你的任务，Agent 会按该技能的文档来执行。
           需要固定参数表单的话，可在「管理」中编辑该 Skill 补充 inputs。
         </div>
       )}
@@ -645,7 +645,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
                 title="让 AI 分析该技能文档，生成固定参数表单（审核后应用），把它变成填参数即用的可视化工具"
                 style={{ fontSize: "var(--type-caption)", color: "var(--acc)", borderColor: "color-mix(in srgb, var(--acc) 35%, transparent)" }}
               >
-                {enriching ? <><span className="spin" style={{ marginRight: 4 }} />分析中…</> : "⚡ AI 工具化（生成参数表单）"}
+                {enriching ? <><span className="spin" style={{ marginRight: 4 }} />分析中…</> : "生成参数表单"}
               </button>
             )}
           </div>
@@ -693,7 +693,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
           {!repair && (
             <button className="tbtn" onClick={doRepair} disabled={repairing}
               style={{ fontSize: "var(--type-label)", marginTop: 6, color: "var(--amber)", borderColor: "var(--x-warn-line)" }}>
-              {repairing ? <><span className="spin" style={{ marginRight: 5 }} />AI 分析中…</> : "🛠 让 AI 修复此工具"}
+              {repairing ? <><span className="spin" style={{ marginRight: 5 }} />分析中…</> : "自动修复此工具"}
             </button>
           )}
         </div>
@@ -703,7 +703,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
       {enrich && (
         <div style={{ marginTop: 12, background: "var(--bg2)", border: "1px solid color-mix(in srgb, var(--acc) 30%, transparent)", borderLeft: "3px solid var(--acc)", borderRadius: "var(--r)", padding: "10px 12px" }}>
           <div style={{ fontSize: "var(--type-label)", fontWeight: 600, color: "var(--acc)", marginBottom: 4 }}>
-            ⚡ AI 提议的参数表单（审核后应用）
+            建议的参数表单（审核后应用）
           </div>
           <div style={{ fontSize: "var(--type-caption)", color: "var(--t3)", marginBottom: 8 }}>
             提炼出 {(enrich.frontmatter as any)?.inputs?.length ?? 0} 个参数
@@ -756,7 +756,7 @@ function ToolPanel({ tool, onToolChanged }: { tool: SkillToolMeta; onToolChanged
         <div style={{ marginTop: 14 }}>
           {/* Output header */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, ...S.accentBar }}>
-            <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", letterSpacing: ".10em", textTransform: "uppercase", flex: 1 }}>
+            <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)", fontWeight: 500, flex: 1 }}>
               {loading ? <><span className="spin" style={{ marginRight: 4 }} />生成中…</> : "输出结果"}
             </span>
             {provider && <span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>via {provider}</span>}

@@ -486,7 +486,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
             title="多 sheet Excel 表格，可直接在 Excel / WPS 打开"
             style={{ textDecoration: "none" }}
           >
-            📊 Excel
+            Excel
           </a>
           <a
             className="tbtn"
@@ -495,7 +495,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
             title="单文件网页版，内嵌样式，浏览器直接打开，便于转发"
             style={{ textDecoration: "none" }}
           >
-            🌐 HTML
+            HTML
           </a>
           <a
             className="tbtn"
@@ -503,7 +503,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
             download
             style={{ textDecoration: "none" }}
           >
-            📄 Markdown
+            Markdown
           </a>
           <a
             className="tbtn"
@@ -511,7 +511,7 @@ function ResultPanel({ data, onCollapse }: { data: AuditFull; onCollapse: () => 
             download
             style={{ textDecoration: "none" }}
           >
-            🧾 JSON
+            JSON
           </a>
           <button className="tbtn" onClick={onCollapse}>↑ 收起</button>
         </div>
@@ -642,7 +642,7 @@ function ListingProfile({
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
       <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 10, fontWeight: 600 }}>
-        📋 Listing 全景画像
+        Listing 全景画像
       </div>
 
       {/* Overview */}
@@ -678,13 +678,13 @@ function ListingProfile({
 
       {/* Semantic blind spots (板块③ Listing文案) */}
       {semanticBlindSpots && semanticBlindSpots.length > 0 && (
-        <EvidenceSection title="🔍 语义检索盲区" groups={semanticBlindSpots} groupKey="aspect" />
+        <EvidenceSection title="语义检索盲区" groups={semanticBlindSpots} groupKey="aspect" />
       )}
 
       {/* COSMO nodes (板块④ A+内容) */}
       {cosmoNodes && cosmoNodes.length > 0 && (
         <>
-          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>🧠 COSMO 知识图谱</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>COSMO 知识图谱</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 6, marginBottom: 8 }}>
             {cosmoNodes.map((n) => (
               <div key={n.node} style={{ padding: "6px 8px", background: "var(--bg3)", borderRadius: "var(--r)", border: "1px solid var(--b)" }}>
@@ -703,7 +703,7 @@ function ListingProfile({
       {/* Rufus Q&A (板块⑤) */}
       {rufusQa && rufusQa.length > 0 && (
         <>
-          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>🤖 Rufus 问答能力</div>
+          <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", margin: "8px 0 4px" }}>Rufus 问答能力</div>
           <table className="tbl" style={{ marginBottom: 8 }}>
             <thead><tr><th>问题</th><th style={{ width: 50 }}>判定</th><th>证据</th></tr></thead>
             <tbody>
@@ -721,18 +721,18 @@ function ListingProfile({
 
       {/* Behavior signals (板块⑥ Reviews) */}
       {behaviorSignals && behaviorSignals.length > 0 && (
-        <EvidenceSection title="👥 用户行为信号" groups={behaviorSignals} groupKey="category" />
+        <EvidenceSection title="用户行为信号" groups={behaviorSignals} groupKey="category" />
       )}
 
       {/* Competitor diff (板块⑦ 价格与变体/竞品) */}
       {competitorDiff && competitorDiff.length > 0 && (
-        <EvidenceSection title="⚔️ 竞品差异化" groups={competitorDiff} groupKey="topic" />
+        <EvidenceSection title="竞品差异化" groups={competitorDiff} groupKey="topic" />
       )}
 
       {/* Rewrites preview */}
       {rewrites && (
         <details style={{ marginTop: 8 }}>
-          <summary style={{ fontSize: "var(--type-label)", color: "var(--t3)", cursor: "pointer" }}>✍️ 改写建议（标题 / 五点 / A+ / 后台词）</summary>
+          <summary style={{ fontSize: "var(--type-label)", color: "var(--t3)", cursor: "pointer" }}>改写建议（标题 / 五点 / A+ / 后台词）</summary>
           <div style={{ marginTop: 6, padding: 8, background: "var(--bg3)", borderRadius: "var(--r)", fontSize: "var(--type-label)" }}>
             {rewrites.title && <div style={{ marginBottom: 4 }}><b>标题：</b>{rewrites.title}</div>}
             {rewrites.bullets && rewrites.bullets.length > 0 && (
@@ -753,17 +753,17 @@ function VisualReport({ imagePlan }: { imagePlan: NonNullable<NonNullable<AuditS
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
       <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
-        🖼️ 视觉与图片方案
+        视觉与图片方案
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 10 }}>
         {imagePlan.main_image && imagePlan.main_image.length > 0 && (
-          <ImageColumn title="主图" icon="📸" items={imagePlan.main_image} />
+          <ImageColumn title="主图" icon="" items={imagePlan.main_image} />
         )}
         {imagePlan.aux_images && imagePlan.aux_images.length > 0 && (
-          <ImageColumn title="辅图" icon="🔲" items={imagePlan.aux_images} />
+          <ImageColumn title="辅图" icon="" items={imagePlan.aux_images} />
         )}
         {imagePlan.scene_images && imagePlan.scene_images.length > 0 && (
-          <ImageColumn title="场景图" icon="🌄" items={imagePlan.scene_images} />
+          <ImageColumn title="场景图" icon="" items={imagePlan.scene_images} />
         )}
       </div>
     </div>
@@ -789,7 +789,7 @@ function TrafficStructureChart({ scorecard }: { scorecard: NonNullable<AuditStru
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
       <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
-        📈 流量结构 · 7 维雷达
+        流量结构 · 7 维雷达
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {scorecard.map((it) => {
@@ -821,7 +821,7 @@ function KeywordPositionMatrix({ adPlan }: { adPlan: NonNullable<AuditStructured
   return (
     <div className="card" style={{ padding: "12px 14px", marginBottom: 12 }}>
       <div style={{ fontSize: "var(--type-body)", color: "var(--t)", marginBottom: 8, fontWeight: 600 }}>
-        🎯 关键词阵地矩阵
+        关键词阵地矩阵
       </div>
       {adPlan.objective && <div style={{ fontSize: "var(--type-label)", color: "var(--t2)", marginBottom: 8 }}>目标：{adPlan.objective}</div>}
 
@@ -859,10 +859,10 @@ function KeywordPositionMatrix({ adPlan }: { adPlan: NonNullable<AuditStructured
       {(negImm.length > 0 || negWatch.length > 0) && (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           {negImm.length > 0 && (
-            <div><span style={{ fontSize: "var(--type-caption)", color: "var(--red)" }}>🚫 立即否定：</span><span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{negImm.join("、")}</span></div>
+            <div><span style={{ fontSize: "var(--type-caption)", color: "var(--red)" }}>立即否定：</span><span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{negImm.join("、")}</span></div>
           )}
           {negWatch.length > 0 && (
-            <div><span style={{ fontSize: "var(--type-caption)", color: "var(--amber)" }}>👁 观察否定：</span><span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{negWatch.join("、")}</span></div>
+            <div><span style={{ fontSize: "var(--type-caption)", color: "var(--amber)" }}>观察否定：</span><span style={{ fontSize: "var(--type-caption)", color: "var(--t3)" }}>{negWatch.join("、")}</span></div>
           )}
         </div>
       )}

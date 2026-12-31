@@ -8,20 +8,19 @@
  */
 html[data-family="ivy"] { --r: var(--r-md); }
 
-/* 大面：浮层、模态、抽屉 */
-html[data-family="ivy"] .tv-panel { border-radius: var(--r-lg) !important; }
-/* 输入器是整屏视觉重心，半径最大（会话态 22 / 首屏 26，后者见 ④） */
-html[data-family="ivy"] .cc-composer { border-radius: var(--r-xl) !important; }
+/* 大面：浮层、模态、抽屉（与 TradeOS 统一 6 / 8 / 10px 紧凑圆角） */
+html[data-family="ivy"] .tv-panel { border-radius: 10px !important; }
+html[data-family="ivy"] .cc-composer { border-radius: var(--r-md) !important; }
 /* 中面：菜单、气泡、卡片 */
 html[data-family="ivy"] .sb-menu,
 html[data-family="ivy"] .cmdk-modal,
-html[data-family="ivy"] .qs-popover { border-radius: var(--r-md) !important; }
-html[data-family="ivy"] .cc-bubble  { border-radius: var(--r-md) var(--r-md) var(--r-xs) var(--r-md) !important; }
+html[data-family="ivy"] .qs-popover { border-radius: var(--r-sm) !important; }
+html[data-family="ivy"] .cc-bubble  { border-radius: var(--r-sm) var(--r-sm) var(--r-xs) var(--r-sm) !important; }
 html[data-family="ivy"] .card,
 html[data-family="ivy"] .hs-section,
 html[data-family="ivy"] .hs-agent-card,
 html[data-family="ivy"] .cs-approval,
-html[data-family="ivy"] .wb-toast    { border-radius: var(--r-md) !important; }
+html[data-family="ivy"] .wb-toast    { border-radius: var(--r-sm) !important; }
 /* 小控件：按钮、输入、列表项 */
 html[data-family="ivy"] .tbtn,
 html[data-family="ivy"] .cs-btn,
@@ -34,7 +33,7 @@ html[data-family="ivy"] .tv-card,
 html[data-family="ivy"] input:not([type="checkbox"]):not([type="radio"]),
 html[data-family="ivy"] select,
 html[data-family="ivy"] textarea:not(.cc-input),
-html[data-family="ivy"] .hs-input  { border-radius: var(--r-sm) !important; }
+html[data-family="ivy"] .hs-input  { border-radius: var(--r-xs) !important; }
 /* 最小：芯片、标签、场景入口保持胶囊（形状即语义：它们是"一颗一颗"的） */
 html[data-family="ivy"] .cc-chip,
 html[data-family="ivy"] .cc-scene  { border-radius: 999px !important; }
@@ -51,40 +50,38 @@ html[data-family="ivy"] .tv-kbd    { border-radius: var(--r-xs) !important; }
  * 少写一行的表现是"在 Mac 上是玻璃、在别处是一块半透明色板"。
  */
 
-/* 2.1 regular —— 菜单 / 浮层 / 模态 / ⌘K / 快捷弹层 */
+/* 2.1 regular —— 菜单 / 浮层 / 模态 / ⌘K / 快捷弹层：实底 + 1px 细边线（与 TradeOS 统一） */
 html[data-family="ivy"] .sb-menu,
 html[data-family="ivy"] .tv-panel,
 html[data-family="ivy"] .cmdk-modal,
 html[data-family="ivy"] .qs-popover {
-  background: var(--lc-mat-regular) !important;
-  -webkit-backdrop-filter: var(--lc-blur-regular);
-  backdrop-filter: var(--lc-blur-regular);
-  border: none !important;
-  box-shadow: var(--e3), var(--lc-mat-edge) !important;
+  background: var(--lc-paper) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--lc-hair) !important;
+  box-shadow: var(--e3) !important;
 }
 /* 模态是全屏级的打断，比浮层再高一档 */
 html[data-family="ivy"] .cmdk-modal {
-  box-shadow: var(--e4), var(--lc-mat-edge) !important;
+  box-shadow: var(--e3) !important;
 }
 
-/* 2.2 thin —— toast。短暂、小面积，透一点让它不像一块贴纸 */
+/* 2.2 thin —— toast：实底细边框 */
 html[data-family="ivy"] .wb-toast {
-  background: var(--lc-mat-thin) !important;
-  -webkit-backdrop-filter: var(--lc-blur-thin);
-  backdrop-filter: var(--lc-blur-thin);
-  border: none !important;
-  box-shadow: var(--e3), var(--lc-mat-edge) !important;
+  background: var(--lc-paper) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--lc-rule) !important;
+  box-shadow: var(--e2) !important;
 }
 
-/* 2.4 遮罩。原值是 rgba(0,0,0,.55)+blur(2~4px)：在浅色主题下那是一块纯黑幕布，
-   把整页压成夜里。玻璃语汇里遮罩应该是**把底下洗淡**，不是盖黑 —— 用页面底色
-   的半透明 + 更大的模糊，深色主题下它自然还是深的（--lc-c-canvas 本来就近黑）。 */
+/* 2.4 遮罩：与 TradeOS --el-mask-color 一致的 32% 中性遮罩，不做重度模糊 */
 html[data-family="ivy"] .cmdk-backdrop,
 html[data-family="ivy"] .onb-backdrop,
 html[data-family="ivy"] .mcp-backdrop {
-  background: rgb(var(--lc-c-canvas) / .62) !important;
-  -webkit-backdrop-filter: saturate(140%) blur(12px);
-  backdrop-filter: saturate(140%) blur(12px);
+  background: rgb(var(--lc-c-ink) / .32) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[data-family="ivy"] .sb {
@@ -110,15 +107,15 @@ html[data-family="ivy"] .skill-card,
 html[data-family="ivy"] .hs-section,
 html[data-family="ivy"] .hs-agent-card {
   background: var(--bg1) !important;
-  box-shadow: var(--e1), var(--e-hl) !important;
+  box-shadow: var(--e1) !important;
 }
-/* hover 抬一档。位移只有 1px —— 卡片是"轻轻浮起"，不是"跳起来"。 */
 html[data-family="ivy"] .card:hover,
 html[data-family="ivy"] .agent-card:hover,
 html[data-family="ivy"] .skill-card:hover,
 html[data-family="ivy"] .hs-agent-card:hover {
-  box-shadow: var(--e2), var(--e-hl) !important;
-  transform: translateY(-1px);
+  border-color: var(--lc-rule) !important;
+  box-shadow: var(--e1) !important;
+  transform: none;
 }
 /* 审批卡是"需要你处理"，静谧给它留了边框（白名单 4.3）。琉璃在保留边框的
    同时再抬一档 —— 它必须是这一屏里最先被看到的东西。 */

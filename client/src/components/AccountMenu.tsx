@@ -98,6 +98,17 @@ export default function AccountMenu(props: AccountMenuProps) {
             </button>
           )}
           <div className="sb-menu-sep" />
+          <button
+            role="menuitem"
+            className="sb-menu-item"
+            onClick={run(() => {
+              window.open("/api/auth/tradeos/home", "_blank", "noopener,noreferrer");
+            })}
+          >
+            <i className="sb-menu-ic"><Icon name="external" size={15} /></i>
+            <span className="sb-menu-label">前往 TradeOS</span>
+          </button>
+          <div className="sb-menu-sep" />
           <button role="menuitem" className="sb-menu-item" onClick={run(onLogout)}>
             <i className="sb-menu-ic"><Icon name="logout" size={15} /></i>
             <span className="sb-menu-label">退出登录</span>

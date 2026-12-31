@@ -477,13 +477,13 @@ function UploadedForm({
             color: "var(--t2)",
           }}
         >
-          🔗 多报告模式：已启用跨活动分析（预算重分配 / 黑洞活动识别 / 关键词迁移）。
+          多报告模式：已启用跨活动分析（预算重分配 / 黑洞活动识别 / 关键词迁移）。
           请在下方填写 <b>目标 ASIN</b>（必填）以关联同一产品的多个活动。
           {!hasBudgets && "建议为每个活动填写每日预算，便于给出预算重分配建议。"}
         </div>
       )}
 
-      <div style={{ fontSize: "var(--type-body)", color: "var(--t2)", marginBottom: 6 }}>📝 任务上下文</div>
+      <div style={{ fontSize: "var(--type-body)", color: "var(--t2)", marginBottom: 6 }}>任务上下文</div>
 
       {/* Goal selector */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, marginBottom: 10 }}>
@@ -524,7 +524,7 @@ function UploadedForm({
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
           <input type="radio" name="ad-output-mode" checked={outputMode === "xlsx_plan"} onChange={() => setOutputMode("xlsx_plan")} />
-          <span style={{ fontSize: "var(--type-body)", color: "var(--t)" }}>📊 8-Sheet 优化方案 xlsx</span>
+          <span style={{ fontSize: "var(--type-body)", color: "var(--t)" }}>8-Sheet 优化方案 xlsx</span>
           <span className="tag" style={{ fontSize: "var(--type-caption)", background: "var(--acc)", color: "var(--x-card)", marginLeft: 4 }}>NEW</span>
         </label>
       </div>
@@ -568,12 +568,12 @@ function UploadedForm({
               ? [{ value: "auto", label: "自动" }]
               : runners.map((r) => ({
                   value: r.name,
-                  label: `${r.available ? "🤖 " : "⊘ "}${r.label}${!r.available && r.reason ? `（${r.reason}）` : ""}`,
+                  label: `${r.available ? "" : "不可用 · "}${r.label}${!r.available && r.reason ? `（${r.reason}）` : ""}`,
                   disabled: !r.available,
                 }))
           }
         />
-        <button className="tbtn" onClick={onStart}>🚀 开始分析</button>
+        <button className="tbtn" onClick={onStart}>开始分析</button>
         <span style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>预计 3-8 分钟</span>
       </div>
     </>
@@ -679,7 +679,7 @@ function SourcesPanel({
           {uploading ? (
             <><span className="spin" style={{ marginRight: 4 }} />追加中…</>
           ) : (
-            <>➕ 添加另一份报告</>
+            <>添加另一份报告</>
           )}
         </button>
         <span style={{ marginLeft: 8, fontSize: "var(--type-label)", color: "var(--t3)" }}>
@@ -813,7 +813,7 @@ function HistoryList({
               style={{ marginLeft: "auto" }}
               disabled={!items.some((h) => h.status === "failed" || h.status === "cancelled")}
               onClick={onClearFailed}
-            >🗑 清空失败</button>
+            >清空失败</button>
           </div>
           <table className="tbl">
             <thead>
@@ -943,23 +943,23 @@ function AdResultPanel({ data, onReset }: { data: AdAuditFull; onReset: () => vo
           </span>
         )}
         <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-          <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "xlsx")} download style={{ textDecoration: "none" }}>{data.output_mode === "xlsx_plan" ? "📊 优化方案 xlsx" : "📊 Excel（带色块）"}</a>
+          <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "xlsx")} download style={{ textDecoration: "none" }}>{data.output_mode === "xlsx_plan" ? "优化方案 xlsx" : "Excel（带色块）"}</a>
           {/* 交付物：结论一页、证据一页（指标/数值/时间窗/来源）、说明一页。
               和上面那份原始报表的区别是「能直接发给别人」—— 被追问时翻证据页。 */}
           <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "deliverable")} download
-            title="结论 + 证据 + 说明，直接发给老板/客户" style={{ textDecoration: "none" }}>📑 交付物（带证据页）</a>
+            title="结论 + 证据 + 说明，直接发给老板/客户" style={{ textDecoration: "none" }}>交付物（带证据页）</a>
           <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "brief")} download
-            title="同样内容的 Markdown，贴进飞书文档 / Notion" style={{ textDecoration: "none" }}>📝 结论摘要</a>
+            title="同样内容的 Markdown，贴进飞书文档 / Notion" style={{ textDecoration: "none" }}>结论摘要</a>
           <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "pptx")} download
-            title="经营周报：每条结论一页，证据就在同一页上" style={{ textDecoration: "none" }}>📊 周报 PPT</a>
+            title="经营周报：每条结论一页，证据就在同一页上" style={{ textDecoration: "none" }}>周报 PPT</a>
           {/* PDF 需要服务器上有 Chrome。没有时后端回 501 并说明可以从 HTML 里
               Ctrl+P —— 所以这个按钮照常给，点了会得到一句能看懂的话。 */}
           <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "pdf")} download
             title="PDF（需服务器已安装 Chrome；没有的话可从 HTML 报告里打印）"
-            style={{ textDecoration: "none" }}>📕 PDF</a>
-          <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "html")} download title="单文件网页版" style={{ textDecoration: "none" }}>🌐 HTML</a>
-          <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "md")} download style={{ textDecoration: "none" }}>📄 Markdown</a>
-          {data.output_mode !== "xlsx_plan" && <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "json")} download style={{ textDecoration: "none" }}>🧾 JSON</a>}
+            style={{ textDecoration: "none" }}>PDF</a>
+          <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "html")} download title="单文件网页版" style={{ textDecoration: "none" }}>HTML</a>
+          <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "md")} download style={{ textDecoration: "none" }}>Markdown</a>
+          {data.output_mode !== "xlsx_plan" && <a className="tbtn" href={adAuditDownloadUrl(data.job_id, "json")} download style={{ textDecoration: "none" }}>JSON</a>}
           <button className="tbtn" onClick={onReset}>↑ 收起</button>
         </div>
       </div>
@@ -976,7 +976,7 @@ function AdResultPanel({ data, onReset }: { data: AdAuditFull; onReset: () => vo
               borderRadius: "var(--r)",
               marginBottom: 10,
             }}
-          >📊 已生成 8-Sheet 广告优化方案 xlsx，请点击上方「Excel」按钮下载。</div>
+          >已生成 8-Sheet 广告优化方案 xlsx，请点击上方「优化方案 xlsx」按钮下载。</div>
         ) : (
           <div
             style={{
@@ -1006,7 +1006,7 @@ function AdResultPanel({ data, onReset }: { data: AdAuditFull; onReset: () => vo
             <AdProtectedTable items={s.protected_keywords_status} />
           )}
           {s.high_performers && s.high_performers.length > 0 && (
-            <AdKwTable title="🚀 高效词 Top-20" items={s.high_performers} />
+            <AdKwTable title="高效词 Top-20" items={s.high_performers} />
           )}
           {s.low_performers && s.low_performers.length > 0 && (
             <AdKwTable title="低效词 Top-20" items={s.low_performers} />
@@ -1060,10 +1060,10 @@ function AdResultPanel({ data, onReset }: { data: AdAuditFull; onReset: () => vo
   );
 }
 
-function SectionHeader({ icon, text }: { icon: string; text: string }) {
+function SectionHeader({ icon, text }: { icon?: string; text: string }) {
   return (
-    <div style={{ fontSize: "var(--type-body)", color: "var(--t)", margin: "12px 0 6px", display: "flex", gap: 6 }}>
-      <span>{icon}</span><span>{text}</span>
+    <div style={{ fontSize: "var(--type-body)", fontWeight: 600, color: "var(--t)", margin: "12px 0 6px", display: "flex", alignItems: "center", gap: 6 }}>
+      {icon && <span>{icon}</span>}<span>{text}</span>
     </div>
   );
 }
@@ -1074,7 +1074,7 @@ function AdOverview({ ov, verdict }: {
 }) {
   return (
     <>
-      <SectionHeader icon="📋" text="整体概览" />
+      <SectionHeader text="整体概览" />
       {verdict && (
         <div
           style={{
@@ -1086,7 +1086,7 @@ function AdOverview({ ov, verdict }: {
             marginBottom: 8,
             borderRadius: 3,
           }}
-        >💡 {verdict}</div>
+        >{verdict}</div>
       )}
       <table className="tbl">
         <tbody>
@@ -1109,19 +1109,19 @@ function AdOverview({ ov, verdict }: {
 }
 
 function AdCrossCampaignPanel({ items }: { items: AdCrossCampaignInsight[] }) {
-  const typeLabel: Record<string, { label: string; icon: string; color: string }> = {
-    black_hole_campaign: { label: "黑洞活动", icon: "🕳", color: "var(--red)" },
-    budget_reallocation: { label: "预算重分配", icon: "💰", color: "var(--acc)" },
-    keyword_migration:   { label: "关键词迁移", icon: "➡", color: "var(--x-brand)" },
-    match_type_gap:      { label: "匹配类型缺口", icon: "◇", color: "var(--purple)" },
-    placement_shift:     { label: "位置调整", icon: "📍", color: "var(--x-warn)" },
+  const typeLabel: Record<string, { label: string; color: string }> = {
+    black_hole_campaign: { label: "黑洞活动", color: "var(--red)" },
+    budget_reallocation: { label: "预算重分配", color: "var(--acc)" },
+    keyword_migration:   { label: "关键词迁移", color: "var(--x-brand)" },
+    match_type_gap:      { label: "匹配类型缺口", color: "var(--purple)" },
+    placement_shift:     { label: "位置调整", color: "var(--x-warn)" },
   };
   return (
     <>
-      <SectionHeader icon="🔗" text={`跨活动洞察（${items.length} 条）`} />
+      <SectionHeader text={`跨活动洞察（${items.length} 条）`} />
       <div style={{ display: "grid", gap: 6 }}>
         {items.map((it, i) => {
-          const meta = typeLabel[it.insight_type] || { label: it.insight_type, icon: "•", color: "var(--t2)" };
+          const meta = typeLabel[it.insight_type] || { label: it.insight_type, color: "var(--t2)" };
           return (
             <div
               key={i}
@@ -1134,7 +1134,6 @@ function AdCrossCampaignPanel({ items }: { items: AdCrossCampaignInsight[] }) {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4, flexWrap: "wrap" }}>
-                <span style={{ fontSize: "var(--type-body)" }}>{meta.icon}</span>
                 <span style={{ fontSize: "var(--type-label)", color: meta.color, fontWeight: 600 }}>{meta.label}</span>
                 {it.from_campaign && (
                   <span style={{ fontSize: "var(--type-label)", color: "var(--t3)" }}>
@@ -1168,7 +1167,7 @@ function AdCrossCampaignPanel({ items }: { items: AdCrossCampaignInsight[] }) {
 function AdActionTable({ items }: { items: NonNullable<AdAuditStructured["action_summary"]> }) {
   return (
     <>
-      <SectionHeader icon="🎯" text="建议汇总（按优先级）" />
+      <SectionHeader text="建议汇总（按优先级）" />
       <table className="tbl">
         <thead>
           <tr>
@@ -1196,7 +1195,7 @@ function AdActionTable({ items }: { items: NonNullable<AdAuditStructured["action
 function AdProtectedTable({ items }: { items: NonNullable<AdAuditStructured["protected_keywords_status"]> }) {
   return (
     <>
-      <SectionHeader icon="🛡" text="守护关键词状态" />
+      <SectionHeader text="守护关键词状态" />
       <table className="tbl">
         <thead>
           <tr>
@@ -1275,7 +1274,7 @@ function AdKwTable({ title, items }: {
 function AdNewKwTable({ items }: { items: NonNullable<AdAuditStructured["new_keyword_candidates"]> }) {
   return (
     <>
-      <SectionHeader icon="✨" text="新增关键词候选" />
+      <SectionHeader text="新增关键词候选" />
       <table className="tbl">
         <thead>
           <tr>
@@ -1307,7 +1306,7 @@ function AdNewKwTable({ items }: { items: NonNullable<AdAuditStructured["new_key
 function AdNegTable({ items }: { items: NonNullable<AdAuditStructured["negative_suggestions"]> }) {
   return (
     <>
-      <SectionHeader icon="🚫" text="否词建议" />
+      <SectionHeader text="否词建议" />
       <table className="tbl">
         <thead>
           <tr>
@@ -1337,7 +1336,7 @@ function AdNegTable({ items }: { items: NonNullable<AdAuditStructured["negative_
 function AdPlacementTable({ items }: { items: NonNullable<AdAuditStructured["placement_diagnosis"]> }) {
   return (
     <>
-      <SectionHeader icon="📍" text="位置诊断" />
+      <SectionHeader text="位置诊断" />
       <table className="tbl">
         <thead>
           <tr>

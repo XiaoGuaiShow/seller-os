@@ -238,7 +238,7 @@ export default function ActivityFeed({
                 <div className="af-item" key={item.key}>
                   <div className="af-line af-think">
                     <span className="af-mark" />
-                    <i className="af-icon">🧠</i>
+                    <i className="af-icon"><Icon name="tool-memory" size={14} /></i>
                     <span className="af-kind">记忆</span>
                     <span className="af-text">
                       · 回忆了 {item.names.length} 条 ·{" "}

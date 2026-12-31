@@ -83,7 +83,7 @@ export default function ClaudeStatus({
           <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/20 ring-1 ring-primary/10">
             <SessionProviderLogo provider={provider} className="h-3.5 w-3.5" />
             {isLoading && (
-              <span className="absolute inset-0 animate-pulse rounded-full ring-2 ring-emerald-500/20" />
+              <span className="absolute inset-0 rounded-full ring-2 ring-blue-500/20" />
             )}
           </div>
 
@@ -92,7 +92,7 @@ export default function ClaudeStatus({
               {providerLabel}
             </span>
             <div className="flex items-center gap-1.5">
-              <span className={cn("h-1.5 w-1.5 rounded-full", isLoading ? "bg-emerald-500 animate-pulse" : "bg-amber-500")} />
+              <span className={cn("h-1.5 w-1.5 rounded-full", isLoading ? "bg-blue-600" : "bg-amber-500")} />
               <p className="truncate text-xs font-medium text-foreground">
                 {statusText}<span className="inline-block w-4 text-primary">{isLoading ? dots : ''}</span>
               </p>
