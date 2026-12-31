@@ -115,6 +115,14 @@ def status(request: Request, response: Response) -> dict:
     return {"enabled": True, "available": tradeos.configured() and _canonical(request)}
 
 
+@router.get("/home")
+def home(request: Request):
+    """Leave SellerOS without starting a new authorization or signing out of TradeOS."""
+    if not tradeos.configured() or not _canonical(request):
+        return RedirectResponse("/login?tradeos=unavailable", 303, headers=_HEADERS)
+    return RedirectResponse(settings.tradeos_issuer + "/", 303, headers=_HEADERS)
+
+
 @router.get("/start")
 def start(request: Request, source: str = "public"):
     if not tradeos.configured() or not _canonical(request):

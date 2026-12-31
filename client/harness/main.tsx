@@ -13,10 +13,10 @@ installMockApi();
 // URL 里的路由要在 App 挂载前写进 history —— App 用的是 BrowserRouter，
 // 它读的是真实地址栏。
 const q = new URLSearchParams(location.search);
-// 未登录时 HTTP 客户端会整页跳转到 /login，保留真实落点。
+// 直接访问回调地址时保留真实路径和授权片段。
 const route = q.get("r") || (location.pathname === "/" ? "/console" : location.pathname);
 if (location.pathname !== route) {
-  history.replaceState(null, "", route + location.search);
+  history.replaceState(null, "", route + location.search + location.hash);
 }
 
 // 未指定侧栏状态时沿用浏览器偏好，以便验证刷新后的行为。

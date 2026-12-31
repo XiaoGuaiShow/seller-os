@@ -1,19 +1,19 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { canVisit, hostKnowledge } from "./lib/navRegistry";
 import MainLayout from "./layouts/MainLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import AutoFixProvider from "./components/AutoFixProvider";
-import Login from "./pages/Login";
+import { errText } from "./lib/errText";
 import NotFound from "./pages/NotFound";
 import Home, { Store } from "./pages/workbench/Home";
 import Setup from "./pages/Setup";
 // Workbench boards are lazy-loaded (each becomes its own chunk fetched on first
 // navigation), so the initial bundle no longer ships every board up front. The
 // Suspense boundary lives in MainLayout (around <Outlet/> and the persistent /
-// keep-alive boards). Home / Login / NotFound / Setup stay eager (shell).
+// keep-alive boards). Home / NotFound / Setup stay eager (shell).
 const Tools = lazyRetry(() => import("./pages/workbench/Tools"));
 const AiUsage = lazyRetry(() => import("./pages/workbench/AiUsage"));
 const Brain = lazyRetry(() => import("./pages/workbench/Brain"));
@@ -33,8 +33,8 @@ const Automation = lazyRetry(() => import("./pages/workbench/Automation"));
 const AsinDetail = lazyRetry(() => import("./pages/workbench/AsinDetail"));
 const Inbox = lazyRetry(() => import("./pages/workbench/Inbox"));
 const BiPage = lazyRetry(() => import("./pages/workbench/bi/BiPage"));
-import { me } from "./api/client";
-import { bindAccount, watchAccountChanges } from "./lib/accountStorage";
+import { completeTradeLogin, me, requestStatus, startTradeLogin } from "./api/client";
+import { bindAccount, notifyAccountChange, watchAccountChanges } from "./lib/accountStorage";
 import { getSetupStatus, type SetupChecks } from "./api/setup";
 
 // ---------------------------------------------------------------------------
@@ -50,25 +50,76 @@ export const useAuth = () => useContext(AuthCtx);
 // Auth guard — also checks whether the first-run wizard is needed (admin only).
 // ---------------------------------------------------------------------------
 
-type AuthState = "loading" | "setup" | "ok" | "no" | "offline";
+function AuthFailure({ message }: { message: string }) {
+  return (
+    <main style={{ display: "grid", placeItems: "center", height: "100%", padding: 24 }}>
+      <div style={{ maxWidth: 400, textAlign: "center" }}>
+        <p role="alert">{message}</p>
+        <button className="tbtn" onClick={startTradeLogin}>重试统一登录</button>
+      </div>
+    </main>
+  );
+}
+
+// TradeOS 固定回传到 /login。旧书签走普通会话校验，授权码只在这里消费一次。
+function TradeOSCallback() {
+  const navigate = useNavigate();
+  const { hash, search } = useLocation();
+  const exchange = useRef<Promise<void> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!exchange.current) {
+      const params = new URLSearchParams(hash.slice(1));
+      const result = new URLSearchParams(search).get("tradeos");
+      if (hash) window.history.replaceState(window.history.state, "", "/login");
+      if (result !== null) {
+        setError("TradeOS 统一登录暂不可用，请联系管理员检查登录配置。");
+        return;
+      }
+      if (!hash) {
+        navigate("/", { replace: true });
+        return;
+      }
+      const code = params.get("tradeos");
+      const state = params.get("state");
+      if (!code || !state) {
+        setError("统一登录信息不完整，请重新授权。");
+        return;
+      }
+      exchange.current = completeTradeLogin(code, state);
+    }
+    let cancelled = false;
+    exchange.current.then(() => {
+      if (!cancelled) navigate("/", { replace: true, state: { tradeosReturn: true } });
+    }).catch((err) => {
+      if (cancelled) return;
+      const status = requestStatus(err);
+      setError(status && status >= 400 && status < 500
+        ? errText(err, "统一授权未完成，请重试。")
+        : "暂时无法核验 TradeOS 授权，请稍后重试。");
+    });
+    return () => { cancelled = true; };
+  }, [hash, search, navigate]);
+  return error ? <AuthFailure message={error} /> : null;
+}
+
+type AuthState = "loading" | "setup" | "ok" | "offline" | { error: string };
 
 /**
- * 校验登录态失败时，只有服务端**明确说**未登录（401/403）才算「没登录」。
- *
- * 以前任何失败都直接跳登录页：网络抖一下、服务重启那几秒 nginx 回 502，用户的会话
- * 明明还有效，刷新一下就被踢回登录页，还以为是被登出了。现在网络错误和 5xx 先重试
- * （间隔 1/2/3/4 秒，覆盖一次服务重启），仍失败就显示「暂时连不上服务器」并继续
+ * 仅普通访问的 401 自动发起授权。停用、关联异常和回调后缺少会话时停止，避免循环。
+ * 网络错误和 5xx 先按 1/2/3/4 秒间隔重试，仍失败就显示「暂时连不上服务器」并继续
  * 每 5 秒自动重试，恢复后直接进入，不需要重新登录。
  */
 const AUTH_RETRY_DELAYS = [1000, 2000, 3000, 4000];
 
 function isAuthRejection(err: unknown): boolean {
-  const status = (err as { response?: { status?: number } })?.response?.status;
+  const status = requestStatus(err);
   return status === 401 || status === 403;
 }
 
 function RequireAuth({ children }: { children: JSX.Element }) {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state: entry } = useLocation();
+  const [afterCallback] = useState(() => entry?.tradeosReturn === true);
   const [state, setState] = useState<AuthState>("loading");
   const [setupChecks, setSetupChecks] = useState<SetupChecks | null>(null);
   const [auth, setAuth] = useState<AccountContext>({ role: "user", username: "", permissions: [] });
@@ -81,7 +132,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
     const meWithRetry = async () => {
       for (let i = 0; ; i += 1) {
         try {
-          return await me();
+          return await me(afterCallback);
         } catch (err) {
           if (isAuthRejection(err) || i >= AUTH_RETRY_DELAYS.length || cancelled) throw err;
           await new Promise((r) => setTimeout(r, AUTH_RETRY_DELAYS[i]));
@@ -95,6 +146,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
           setState("offline");
           return;
         }
+        if (afterCallback) notifyAccountChange("login");
         bindAccount(u);
         setAuth({ role: u.host_admin === true ? "admin" : "user", username: u.username, permissions: u.permissions || [] });
         // Only the host administrator can configure this installation.
@@ -116,10 +168,18 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setState(isAuthRejection(err) ? "no" : "offline");
+        if (!isAuthRejection(err)) {
+          setState("offline");
+        } else if (requestStatus(err) === 403) {
+          setState({ error: "当前账号无法访问 SellerOS，请联系管理员检查账号状态和关联。" });
+        } else if (afterCallback) {
+          setState({ error: "未能建立 SellerOS 会话，请检查浏览器是否允许本站使用 Cookie。" });
+        } else {
+          startTradeLogin();
+        }
       });
     return () => { cancelled = true; };
-  }, [attempt]);
+  }, [afterCallback, attempt]);
 
   // 连不上时每 5 秒自己再试一次，恢复后无感进入。
   useEffect(() => {
@@ -148,7 +208,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       </div>
     );
   }
-  if (state === "no") return <Navigate to="/login" replace />;
+  if (typeof state === "object") return <AuthFailure message={state.error} />;
   if (state === "offline") {
     return (
       <div style={{ display: "grid", placeItems: "center", height: "100%", background: "var(--bg)", padding: 24 }}>
@@ -230,7 +290,7 @@ export default function App() {
       <ConfirmProvider>
       <ErrorBoundary>
         <Routes>
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<TradeOSCallback />} />
           <Route
             path="/"
             element={

@@ -3,6 +3,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { lazyRetry } from "../lib/lazyRetry";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../api/client";
+import { useDialogs } from "../lib/dialogs";
 import { useAuth } from "../App";
 import { resetBodyScrollLock } from "../lib/scrollLock";
 import {
@@ -72,6 +73,7 @@ const HIDDEN_STYLE: CSSProperties = {
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { notify } = useDialogs();
   const { role, username, permissions } = useAuth();
   const isAdmin = role === "admin";
   const canOpenConsole = isAdmin || permissions.includes("chat");
@@ -277,8 +279,8 @@ export default function MainLayout() {
   const handleLogout = async () => {
     try {
       await logout();
-    } finally {
-      navigate("/login");
+    } catch {
+      notify("退出 SellerOS 未成功，请检查网络后重试。");
     }
   };
 

@@ -144,6 +144,7 @@ git log 记得住「改了什么」，记不住「为什么不选另一条路」
 | [0124](./0124-platform-maintenance.md) | TradeOS Admin 管理主机策略与独立目录恢复 | 2026-12-29 |
 | [0125](./0125-unified-workbench.md) | TradeOS 统一登录与工作台的主机权限边界 | 2026-12-29 |
 | [0126](./0126-personal-settings.md) | 个人连接与主机管理分开配置 | 2026-12-30 |
+| [0127](./0127-direct-tradeos-auth.md) | SellerOS 直接进入 TradeOS 统一授权，退出后返回官网 | 2026-12-31 |
 
 ## 模板
 

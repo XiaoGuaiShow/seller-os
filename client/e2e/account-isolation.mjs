@@ -76,11 +76,18 @@ try {
   await go("/dashboard", "workspace", "market");
   await waitFor(send, category + ' === "user-query"', "再次切回普通账号");
   const other = await tab();
-  await other("Page.navigate", { url: ORIGIN + "/?r=/login&as=anon" });
-  await waitFor(other, 'location.origin === "' + ORIGIN + '"', "打开第二个标签");
-  await evaluate(other, 'localStorage.setItem("seller-os.auth.changed", "changed")');
-  await waitFor(send, '!location.search.includes("as=workspace") && !document.body.innerText.includes("user-query")', "其他标签更新登录后重置页面");
-  console.log("旧数据保护、账号分开存储、切换账号和多标签登录同步通过");
+  await other("Page.navigate", { url: ORIGIN + "/login?as=workspace#tradeos=once&state=check" });
+  await waitFor(other, 'location.pathname === "/console" && !!document.querySelector(".sb-acct")', "第二个标签完成统一登录");
+  await waitFor(send, 'location.pathname === "/console" && !location.search.includes("as=workspace") && !!document.querySelector(".sb-acct")', "其他标签更新登录后重置页面");
+  await evaluate(other, 'document.querySelector(".sb-acct").click()');
+  const exit = '[...document.querySelectorAll("[role=menuitem]")].find(b => b.innerText.includes("退出登录"))';
+  await waitFor(other, '!!' + exit, "退出菜单");
+  await evaluate(other, exit + ".click()");
+  for (const page of [other, send]) {
+    await waitFor(page, 'location.pathname === "/api/auth/tradeos/home"', "退出后两个标签都回官网");
+    assert.ok(await evaluate(page, 'localStorage.getItem("seller-os.auth.changed")?.startsWith("logout:")'));
+  }
+  console.log("旧数据保护、账号分开存储、切换账号和多标签登录退出同步通过");
 } finally {
   chrome?.kill("SIGTERM");
   harness.kill("SIGTERM");

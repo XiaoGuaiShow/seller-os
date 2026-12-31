@@ -209,34 +209,13 @@ try {
     const boxes = [...row.querySelectorAll(".hs-field > :is(.hs-input, .hs-control)")].map(el => el.getBoundingClientRect());
     return boxes.length === 3 && boxes.every(box => box.height === 32 && Math.abs(box.top - boxes[0].top) < 1);
   })()`), "必填标记或下拉框导致三栏错位");
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await send("Page.navigate", { url: ORIGIN + "/?r=/login&as=anon" });
-  await waitFor(send, "!!document.querySelector('.login-box button[type=submit]')", "登录页");
-  assert.equal(await color(".login-wrap"), white);
-  assert.equal(await read("document.querySelector('.login-submit').innerText.trim()"), "使用 TradeOS 登录");
-  assert.equal(await read("document.querySelector('.login-box').getAttribute('action')"), "/api/auth/tradeos/start");
-  assert.ok(await read("!document.querySelector('.login-box :is(input, a)')"), "只有统一登录入口");
-  for (const width of [320, 390, 430]) {
-    await send("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: true });
-    await waitFor(send, "window.innerWidth === " + width, "登录窗口调整");
-    assert.ok(await read(`(() => {
-      const wrap = document.querySelector(".login-wrap");
-      const controls = [...wrap.querySelectorAll("input, button, a")];
-      return !wrap.querySelector(".login-art").offsetWidth &&
-        wrap.querySelector(".login-box .login-logo").offsetWidth > 0 &&
-        wrap.scrollWidth === innerWidth && controls.some(el => el.type === "submit") &&
-        controls.every(el => {
-          const r = el.getBoundingClientRect();
-          return r.height >= 44 && r.left >= 0 && r.right <= innerWidth;
-        });
-    })()`), "登录页入口、表单和标志适应 " + width + "px");
-  }
-  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await waitFor(send, 'document.querySelector(".login-store")?.naturalWidth > 0', "店铺模型加载");
-  assert.deepEqual(await read(`[".login-art", ".login-box", ".login-submit"].map(s =>
-    document.querySelector(s).offsetWidth)`), [720, 400, 400]);
-  assert.equal(await color(".login-store", "mixBlendMode"), "multiply");
-  assert.equal(await color(".login-submit", "borderRadius"), "10px");
+  await send("Page.navigate", { url: ORIGIN + "/login#tradeos=missing-state" });
+  await waitFor(send, 'document.querySelector("main [role=alert]")?.innerText.includes("信息不完整")', "回调信息缺失时停止");
+  assert.equal(await read("location.hash"), "");
+  assert.equal(await read('document.querySelectorAll("form, input").length'), 0);
+  assert.equal(await color("main button", "display") === "none", false);
+  await send("Page.navigate", { url: ORIGIN + "/login?as=anon" });
+  await waitFor(send, 'location.pathname === "/api/auth/tradeos/start"', "旧书签直接进入统一授权");
   console.log("workbench-defaults: OK", primaryColor);
 } finally {
   chrome?.kill("SIGTERM");

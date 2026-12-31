@@ -43,7 +43,6 @@
     { "path": "/skill/market",    "name": "Skill 商店" },
     { "path": "/skill/trash",     "name": "Skill 回收站" },
     { "path": "/skill/settings",  "name": "Skill 设置" },
-    { "path": "/login",           "name": "登录页", "anon": true },
     { "path": "/__no_such_page",  "name": "404 页" }
   ],
 

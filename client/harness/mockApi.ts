@@ -809,7 +809,8 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/agents/projects/archived", []],
   ["/agents/projects", []],
   ["/agents/user/onboarding-status", { hasCompletedOnboarding: true }],
-  ["/auth/tradeos/status", { enabled: true, available: true }],
+  ["/auth/logout", { ok: true }],
+  ["/auth/tradeos/callback", { ok: true }],
   // ?as=user 无模块权限，?as=workspace 使用个人业务模块，默认额外拥有主机权限。
   ["/auth/me", () => ({
     account_id: mockAccountId,
@@ -2892,7 +2893,7 @@ export function installMockApi(): void {
         unread: items.filter(it => !it.read).length, errors };
       return r as never;
     }
-    // ?as=anon —— 没登录：/auth/me 回 401。只用来看登录页本身长什么样。
+    // ?as=anon —— /auth/me 回 401，由浏览器导航至验证台的统一授权起点。
     if (anon && full.startsWith("/auth/me")) {
       throw Object.assign(new Error("Request failed with status code 401"), {
         isAxiosError: true, config, response: { status: 401, data: { detail: "未登录" } },
