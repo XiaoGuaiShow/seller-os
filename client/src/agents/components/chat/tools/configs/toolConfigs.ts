@@ -259,7 +259,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       action: 'none',
       colorScheme: {
         primary: 'text-gray-500',
-        border: 'border-violet-400'
+        border: 'border-blue-400'
       }
     },
     result: {
@@ -294,8 +294,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       action: 'none',
       colorScheme: {
         primary: 'text-gray-700',
-        border: 'border-violet-400',
-        icon: 'text-violet-500'
+        border: 'border-blue-400',
+        icon: 'text-blue-600'
       }
     },
     result: {
@@ -317,8 +317,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       action: 'none',
       colorScheme: {
         primary: 'text-gray-700',
-        border: 'border-violet-400',
-        icon: 'text-violet-500'
+        border: 'border-blue-400',
+        icon: 'text-blue-600'
       }
     },
     result: {
@@ -334,8 +334,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       action: 'none',
       colorScheme: {
         primary: 'text-gray-500',
-        border: 'border-violet-400',
-        icon: 'text-violet-500'
+        border: 'border-blue-400',
+        icon: 'text-blue-600'
       }
     },
     result: {
@@ -357,8 +357,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       action: 'none',
       colorScheme: {
         primary: 'text-gray-700',
-        border: 'border-violet-400',
-        icon: 'text-violet-500'
+        border: 'border-blue-400',
+        icon: 'text-blue-600'
       }
     },
     result: {
@@ -419,8 +419,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
         };
       },
       colorScheme: {
-        border: 'border-purple-500',
-        icon: 'text-purple-500'
+        border: 'border-blue-500',
+        icon: 'text-blue-600'
       }
     },
     result: {

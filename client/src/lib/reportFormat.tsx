@@ -421,7 +421,7 @@ export interface HtmlPageMeta {
   title: string;
   /** Icon glyph shown before the heading. */
   icon?: string;
-  /** Meta chips under the heading, e.g. ["🔍 wireless earbuds", "🌍 US"]. */
+  /** Meta chips under the heading, e.g. ["关键词: wireless earbuds", "站点: US"]. */
   meta?: string[];
 }
 
@@ -430,9 +430,9 @@ export function marketReportHtml(
   text: string, query: string, marketplace: string, provider: string, elapsedS: number | null, dataSource: string,
 ): string {
   const date = new Date().toLocaleString("zh-CN");
-  const metaHtml = `<span>🔍 ${esc(query)}</span>
-    <span>🌍 ${esc(marketplace)}</span>
-    <span>📅 ${date}</span><span>📊 ${esc(dataSource)}</span>${provider ? `\n    <span>🤖 ${esc(provider)}</span>` : ""}${elapsedS !== null ? `\n    <span>⏱ ${elapsedS}s</span>` : ""}`;
+  const metaHtml = `<span>关键词：${esc(query)}</span>
+    <span>站点：${esc(marketplace)}</span>
+    <span>${date}</span><span>数据源：${esc(dataSource)}</span>${provider ? `\n    <span>${esc(provider)}</span>` : ""}${elapsedS !== null ? `\n    <span>耗时 ${elapsedS}s</span>` : ""}`;
   return renderHtmlPage(text, {
     title: `市场调研：${query} (${marketplace})`, heading: "亚马逊市场调研报告",
     icon: "◈", metaHtml, richLinks: false,
@@ -440,7 +440,7 @@ export function marketReportHtml(
 }
 
 export function markdownToHtmlPage(text: string, page: HtmlPageMeta): string {
-  const chips = [...(page.meta ?? []), `📅 ${new Date().toLocaleString("zh-CN")}`];
+  const chips = [...(page.meta ?? []), new Date().toLocaleString("zh-CN")];
   return renderHtmlPage(text, {
     title: page.title, heading: page.title, icon: page.icon ?? "◈", richLinks: true,
     metaHtml: chips.map((chip) => `<span>${esc(chip)}</span>`).join("\n    "),

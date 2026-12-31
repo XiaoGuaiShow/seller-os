@@ -365,7 +365,7 @@ export default function IdeaSkill({ embedded }: { embedded?: boolean } = {}) {
 
           <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
             <button className="market-btn market-btn-submit" onClick={confirmAndGenerate}>
-              🚀 确认并生成
+              确认并生成
             </button>
             <button className="tbtn" onClick={() => { setPhase("idle"); setPlan(null); }} style={{ fontSize: "var(--type-body)" }}>
               取消
@@ -428,7 +428,7 @@ export default function IdeaSkill({ embedded }: { embedded?: boolean } = {}) {
               onClick={async () => { const ok = await save(); if (ok && savedName) navigate(`/skill-hub?tab=tools&tool=${encodeURIComponent(savedName)}`); }}
               disabled={saving}
             >
-              {saving ? "保存中…" : "🚀 保存并打开工具"}
+              {saving ? "保存中…" : "保存并打开工具"}
             </button>
             <button className="tbtn" onClick={save} disabled={saving || saved} style={{ fontSize: "var(--type-body)" }}>
               {saved ? "✓ 已保存" : "仅保存到 Skill 库"}

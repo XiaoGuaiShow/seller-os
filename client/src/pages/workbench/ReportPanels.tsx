@@ -60,9 +60,9 @@ export function ReportResult({ stream, query, marketplace, price }: ResultProps)
             title: `亚马逊打法手册：${query} (${marketplace})`,
             icon: "◎",
             meta: [
-              `🛠 ${query}`, `🌍 ${marketplace}`, `📊 ${actualSourceLabel}`, `💲 目标价 ${targetPrice}`,
-              ...(provider ? [`🤖 ${provider}`] : []),
-              ...(elapsedS !== null ? [`⏱ ${elapsedS}s`] : []),
+              `关键词：${query}`, `站点：${marketplace}`, `数据源：${actualSourceLabel}`, `目标价 ${targetPrice}`,
+              ...(provider ? [provider] : []),
+              ...(elapsedS !== null ? [`耗时 ${elapsedS}s`] : []),
             ],
           })
         : marketReportHtml(report, query, marketplace, provider, elapsedS, actualSourceLabel);

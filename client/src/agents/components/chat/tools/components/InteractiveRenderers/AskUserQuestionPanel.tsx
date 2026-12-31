@@ -151,29 +151,25 @@ export const AskUserQuestionPanel: React.FC<PermissionPanelProps> = ({
         mounted ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
       }`}
     >
-      <div className="relative overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-lg">
-        {/* Accent line */}
-        <div className="absolute left-0 right-0 top-0 h-[2px] bg-gradient-to-r from-blue-500 via-cyan-400 to-teal-400" />
-
+      <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
         {/* Header + Question — compact */}
         <div className="px-4 pb-2 pt-3.5">
           <div className="mb-1.5 flex items-center gap-2.5">
             {/* Question icon */}
             <div className="relative flex-shrink-0">
-              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500/10 to-cyan-500/10">
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50">
                 <svg className="h-3.5 w-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827m0 3h.01" />
                 </svg>
               </div>
-              <div className="absolute -right-0.5 -top-0.5 h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
             </div>
 
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="text-[length:var(--type-label)] font-medium uppercase tracking-wide text-gray-400">
+              <span className="text-[length:var(--type-label)] font-medium text-gray-500">
                 Claude needs your input
               </span>
               {q.header && (
-                <span className="inline-flex items-center rounded border border-blue-100 bg-blue-50 px-1.5 py-px text-xs font-semibold uppercase tracking-wider text-blue-600">
+                <span className="inline-flex items-center rounded border border-blue-200 bg-blue-50 px-1.5 py-px text-xs font-medium text-blue-700">
                   {q.header}
                 </span>
               )}

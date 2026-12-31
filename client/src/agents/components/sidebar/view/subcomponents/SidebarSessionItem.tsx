@@ -124,8 +124,7 @@ export default function SidebarSessionItem({
           <Tooltip content={t('tooltips.activeSessionIndicator', { defaultValue: '正在执行' })} position="right">
             <span role="status" aria-label="正在执行"
                   className="relative inline-flex h-2 w-2 items-center justify-center">
-              <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/70" />
-              <span className="absolute inset-0 scale-50 animate-pulse rounded-full bg-emerald-500" />
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
             </span>
           </Tooltip>
         </div>

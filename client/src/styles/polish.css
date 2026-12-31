@@ -42,8 +42,8 @@
 .home-cockpit .home-alerts-empty{font-size:var(--type-body)}
 .home-alerts-label{flex-shrink:0;font-size:var(--type-body);color:var(--t3)}
 .home-cockpit .home-alert-chip{
-  font-size:var(--type-body);padding:4px 10px;border-radius:999px;gap:6px;
-  background:var(--bg2);border:1px solid transparent;
+  font-size:var(--type-body);padding:4px 10px;border-radius:var(--r-xs);gap:6px;
+  background:var(--bg2);border:1px solid var(--b);
 }
 .home-cockpit .home-alert-chip:hover{border-color:var(--b2)}
 .home-cockpit .home-alert-asin{max-width:150px}
@@ -72,9 +72,9 @@
 /* 经营组的状态标记（替代原来三个并排彩点） */
 .home-ops-state{
   display:inline-flex;align-items:center;gap:6px;font-size:var(--type-body);color:var(--t2);
-  padding:4px 10px;border-radius:999px;background:var(--bg2);cursor:default;white-space:nowrap;
+  padding:4px 10px;border-radius:var(--r-xs);border:1px solid var(--b);background:var(--bg2);cursor:default;white-space:nowrap;
 }
-.home-ops-dot{width:7px;height:7px;border-radius:50%;background:var(--t3);flex-shrink:0}
+.home-ops-dot{width:6px;height:6px;border-radius:50%;background:var(--t3);flex-shrink:0}
 .home-ops-state.ok .home-ops-dot{background:var(--x-good)}
 .home-ops-state.warn{color:var(--amber)}
 .home-ops-state.warn .home-ops-dot{background:var(--amber)}

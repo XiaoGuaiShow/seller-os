@@ -32,7 +32,7 @@ export default function TaskHelpModal({ isOpen, onClose, onCreatePrd }: TaskHelp
       index: 2,
       title: t('gettingStarted.steps.generateTasks.title'),
       description: t('gettingStarted.steps.generateTasks.description'),
-      accent: 'border-emerald-200 bg-emerald-50',
+      accent: 'border-green-200 bg-green-50',
     },
     {
       index: 3,
@@ -44,7 +44,7 @@ export default function TaskHelpModal({ isOpen, onClose, onCreatePrd }: TaskHelp
       index: 4,
       title: t('gettingStarted.steps.startBuilding.title'),
       description: t('gettingStarted.steps.startBuilding.description'),
-      accent: 'border-purple-200 bg-purple-50',
+      accent: 'border-blue-200 bg-blue-50',
     },
   ];
 
@@ -88,7 +88,7 @@ export default function TaskHelpModal({ isOpen, onClose, onCreatePrd }: TaskHelp
                         onCreatePrd();
                         onClose();
                       }}
-                      className="mt-3 inline-flex items-center gap-2 rounded-lg bg-purple-100 px-3 py-1.5 text-sm text-purple-700 hover:bg-purple-200"
+                      className="mt-3 inline-flex items-center gap-2 rounded-md bg-blue-50 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-100"
                     >
                       <FileText className="h-4 w-4" />
                       {t('buttons.addPRD')}

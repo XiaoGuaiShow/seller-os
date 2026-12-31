@@ -68,7 +68,7 @@ const TABS: { key: Tab; icon: string; label: string; hint: string }[] = [
   { key: "skills", icon: "✦", label: "技能", hint: "把好方法固化成可复用的流程" },
   { key: "mcp", icon: "⚑", label: "MCP", hint: "让 Agent 连得上工具和数据" },
   { key: "agents", icon: "◉", label: "智能体", hint: "预设打法与可选 provider" },
-  { key: "auth", icon: "🔑", label: "授权", hint: "数据源密钥的接入状态" },
+  { key: "auth", icon: "◈", label: "授权", hint: "数据源密钥的接入状态" },
 ];
 
 function Section({ title, sub, action, children }: {

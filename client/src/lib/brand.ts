@@ -3,6 +3,6 @@ export const BRAND = {
   name: "SellerOS",
   agentName: "SellerAgent",
   title: "SellerOS · 卖家操作系统",
-  tagline: "AI 驱动的电商运营平台",
+  tagline: "跨境电商经营与分析工作台",
   logo: "/selleros.svg",
 } as const;

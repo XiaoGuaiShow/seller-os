@@ -124,17 +124,17 @@ export default function NextTaskBanner({ onShowAllTasks = null, onStartTask = nu
   if (nextTask) {
     return (
       <>
-        <div className={cn('bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4', className)}>
+        <div className={cn('bg-gray-50 border border-gray-200 rounded-lg p-3 mb-4', className)}>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-center gap-2">
-                <div className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100">
+                <div className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-50">
                   <Target className="h-3 w-3 text-blue-600" />
                 </div>
-                <span className="text-xs font-medium text-slate-600">Task {nextTask.id}</span>
+                <span className="text-xs font-medium text-gray-600">Task {nextTask.id}</span>
                 <PriorityIndicator priority={nextTask.priority} />
               </div>
-              <p className="line-clamp-1 text-sm font-medium text-slate-900">{nextTask.title}</p>
+              <p className="line-clamp-1 text-sm font-medium text-gray-900">{nextTask.title}</p>
             </div>
 
             <div className="flex flex-shrink-0 items-center gap-1">
@@ -148,7 +148,7 @@ export default function NextTaskBanner({ onShowAllTasks = null, onStartTask = nu
 
               <button
                 onClick={() => setShowTaskDetail(true)}
-                className="rounded-md border border-slate-300 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
+                className="rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-100"
                 title="View task details"
               >
                 <Eye className="h-3 w-3" />
@@ -157,7 +157,7 @@ export default function NextTaskBanner({ onShowAllTasks = null, onStartTask = nu
               {onShowAllTasks && (
                 <button
                   onClick={onShowAllTasks}
-                  className="rounded-md border border-slate-300 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
+                  className="rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-100"
                   title="View all tasks"
                 >
                   <List className="h-3 w-3" />
@@ -183,10 +183,10 @@ export default function NextTaskBanner({ onShowAllTasks = null, onStartTask = nu
     const completedTasks = tasks.filter((task) => task.status === 'done').length;
 
     return (
-      <div className={cn('bg-purple-50 border border-purple-200 rounded-lg p-3 mb-4', className)}>
+      <div className={cn('bg-green-50 border border-green-200 rounded-lg p-3 mb-4', className)}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-purple-600" />
+            <CheckCircle className="h-4 w-4 text-green-700" />
             <span className="text-sm font-medium text-gray-900">
               {completedTasks === tasks.length ? 'All tasks complete' : 'No pending tasks'}
             </span>
@@ -198,7 +198,7 @@ export default function NextTaskBanner({ onShowAllTasks = null, onStartTask = nu
             {onShowAllTasks && (
               <button
                 onClick={onShowAllTasks}
-                className="rounded bg-purple-600 px-2 py-1 text-xs text-white transition-colors hover:bg-purple-700"
+                className="rounded bg-blue-600 px-2 py-1 text-xs text-white transition-colors hover:bg-blue-700"
               >
                 Review
               </button>

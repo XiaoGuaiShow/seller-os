@@ -121,7 +121,7 @@ function MetricCard({
     tone === 'primary'
       ? 'border-primary/35 bg-primary/10 text-primary'
       : tone === 'success'
-        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'
+        ? 'border-green-200 bg-green-50 text-green-700'
         : 'border-border/70 bg-background/75 text-muted-foreground';
 
   return (
@@ -433,7 +433,7 @@ function ModelsContent({
                       isCurrent
                         ? 'border-primary/45 bg-primary/10'
                         : isPendingSelection
-                          ? 'border-emerald-500/35 bg-emerald-500/10'
+                          ? 'border-green-200 bg-green-50'
                           : 'border-border/70 bg-background/80 hover:border-primary/30 hover:bg-background'
                     }`}
                     style={{ animationDelay: `${Math.min(index * 14, 180)}ms` }}
@@ -457,7 +457,7 @@ function ModelsContent({
                       )}
                       {isCurrent && <span className="mt-2 block text-sm font-semibold uppercase tracking-[0.16em] text-primary">Current selection</span>}
                       {isPendingSelection && !isCurrent && (
-                        <span className="mt-2 block text-sm font-semibold uppercase tracking-[0.16em] text-emerald-400">
+                        <span className="mt-2 block text-sm font-semibold text-green-700">
                           Next response selection
                         </span>
                       )}
@@ -579,18 +579,17 @@ function StatusContent({ data }: { data: StatusCommandData }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-3xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+      <div className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 p-4">
         <div className="flex items-center gap-3">
           <span className="relative flex h-3 w-3">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-600" />
           </span>
           <div>
             <p className="text-sm font-semibold text-foreground">Runtime online</p>
             <p className="text-xs text-muted-foreground">Process {data.pid ? `#${data.pid}` : 'status'} is responding.</p>
           </div>
         </div>
-        <Badge className="rounded-full bg-emerald-500 text-white hover:bg-emerald-500">Healthy</Badge>
+        <Badge className="rounded-md bg-green-600 text-white hover:bg-green-600">Healthy</Badge>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
