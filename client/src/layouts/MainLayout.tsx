@@ -40,7 +40,8 @@ import Icon from "../components/Icon";
 import ToolsOverlay from "../components/ToolsOverlay";
 import SessionRail from "../components/console/SessionRail";
 import { BOARD_PREFS_EVENT, getPinnedBoards, pushRecentBoard } from "../lib/boardPrefs";
-import { TOURS, hasTour } from "../lib/tours";
+import { pageTour } from "../lib/tours";
+import { accountLocal } from "../lib/accountStorage";
 import { INBOX_CHANGED_EVENT, fetchInbox } from "../api/insights";
 import BrandLogo from "../components/BrandLogo";
 
@@ -244,22 +245,22 @@ export default function MainLayout() {
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
   }, []);
 
-  // 引导：**只有任务台首次进入时自动弹**，其余板块在账户菜单里「重看引导」。
-  // 以前每个板块第一次进都弹一套（驾驶舱 8 步），新用户点一圈要关十几次浮层。
+  // 仅首次进入任务台时自动展示。共用浏览器的不同账号分别记录。
+  const tourSteps = pageTour(location.pathname, location.search, visibility);
   const [tourOn, setTourOn] = useState(false);
   useEffect(() => {
-    const p = location.pathname;
-    if (!hasTour(p)) { setTourOn(false); return; }
-    if (!canOpenConsole || p !== "/console") { setTourOn(false); return; }
+    setTourOn(false);
+    if (!canOpenConsole || location.pathname !== "/console") return;
+    const key = "seller-os-tour:/console";
     let seen = false;
-    try { seen = localStorage.getItem("seller-os-tour:" + p) === "1"; } catch { /* ignore */ }
+    try { seen = accountLocal.getItem(key) === "1"; } catch { /* ignore */ }
     if (seen) return;
     const t = window.setTimeout(() => {
       setTourOn(true);
-      try { localStorage.setItem("seller-os-tour:" + p, "1"); } catch { /* ignore */ }
+      try { accountLocal.setItem(key, "1"); } catch { /* ignore */ }
     }, 700); // let the board render first
     return () => clearTimeout(t);
-  }, [location.pathname, canOpenConsole]);
+  }, [location.pathname, canOpenConsole, tourSteps]);
 
   const toggleSidebar = () => {
     const next = !collapsed;
@@ -475,7 +476,7 @@ export default function MainLayout() {
           username={username}
           isAdmin={isAdmin}
           onManual={() => setManualOpen(true)}
-          onTour={hasTour(location.pathname) ? () => setTourOn(true) : null}
+          onTour={tourSteps ? () => setTourOn(true) : null}
           onLogout={handleLogout}
         />
         {/* 拖宽把手。只在展开态出现 —— 收起态是固定的图标条，拖它没有意义。
@@ -547,8 +548,8 @@ export default function MainLayout() {
       {settingsSection !== null && (
         <SettingsDialog section={settingsSection || undefined} onClose={() => setSettingsSection(null)} />
       )}
-      {tourOn && hasTour(location.pathname) && (
-        <Tour steps={TOURS[location.pathname]} onClose={() => setTourOn(false)} />
+      {tourOn && tourSteps && (
+        <Tour key={location.pathname} steps={tourSteps} onClose={() => setTourOn(false)} />
       )}
       {/* 任务台和外部智能体本身就是对话页，不挂悬浮助手。 */}
       {isAdmin && !["/console", "/agents"].includes(location.pathname) && <IvyeaAgentDock />}

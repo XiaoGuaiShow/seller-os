@@ -221,6 +221,30 @@ try {
   await click(send, ".host-settings-links a[href='/permissions']");
   await wait("location.pathname === '/permissions' && !document.querySelector('.hs-in-dialog')", "账号权限跳转");
 
+  await open("user", "/inbox", "&inbox=empty");
+  await wait(has("刷新权限"), "无授权时说明开通方法");
+  assert.equal(await read(has("打开任务台")), false);
+  await open("bi-only", "/inbox", "&inbox=empty");
+  await byText("打开经营分析");
+  await wait("location.pathname === '/bi'", "只推荐已有权限的入口");
+  await open("workspace", "/inbox", "&inbox=partial");
+  await wait(has("重新读取"), "消息读取不完整");
+  assert.equal(await read(has("收件箱是空的")), false);
+
+  await open("workspace", "/console", "&wn=fresh");
+  await wait(has("从一个具体问题开始"), "首次个人任务引导");
+  assert.equal(await read(has("工作区和审批方式")), false);
+  await byText("跳过", ".tour-card");
+  await open("admin", "/console", "&wn=fresh");
+  await wait(has("从主机任务开始"), "主机任务引导");
+  await byText("跳过", ".tour-card");
+  await open("workspace", "/console", "&wn=keep");
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.equal(await read("!!document.querySelector('.tour-card')"), false);
+  await settingsMenu();
+  await byText("本页引导", ".sb-menu");
+  await wait(has("从一个具体问题开始"), "手动重看个人引导");
+
   assert.deepEqual(errors, []);
   console.log("完整任务台、账号隔离、刷新归档、计划范围、越权拦截、主机独立授权、个人配置与主机管理通过");
 } finally {

@@ -6,14 +6,15 @@
 //
 // 和产品的唯一差别是 mockApi 换掉了 axios 适配器与 /api 的 fetch。
 // 组件树、路由、懒加载、样式引入顺序全部走 src/main.tsx 的真实路径。
-import { installMockApi } from "./mockApi";
+import { installMockApi, mockAccountId } from "./mockApi";
 
 installMockApi();
 
 // URL 里的路由要在 App 挂载前写进 history —— App 用的是 BrowserRouter，
 // 它读的是真实地址栏。
 const q = new URLSearchParams(location.search);
-const route = q.get("r") || "/console";
+// 未登录时 HTTP 客户端会整页跳转到 /login，保留真实落点。
+const route = q.get("r") || (location.pathname === "/" ? "/console" : location.pathname);
 if (location.pathname !== route) {
   history.replaceState(null, "", route + location.search);
 }
@@ -25,6 +26,9 @@ if (q.has("sb")) {
 
 // 模拟首次访问，跳过验证台预设的偏好和引导记录。
 const fresh = q.get("wn") === "fresh";
+const consoleTour = `seller-os.account.${mockAccountId}:seller-os-tour:/console`;
+if (fresh) localStorage.removeItem(consoleTour);
+else if (q.get("wn") !== "keep") localStorage.setItem(consoleTour, "1");
 if (fresh) {
   for (const k of ["lingxing.ui.v1", "seller-os-home-tab", "seller-os-tour:/dashboard", "seller-os-tour:/console"]) {
     localStorage.removeItem(k);
