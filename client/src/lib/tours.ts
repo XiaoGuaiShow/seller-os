@@ -1,3 +1,5 @@
+import { hostKnowledge, type Visibility } from "./navRegistry";
+
 export type TourStep = {
   /** CSS selector of the element to highlight. Omit for a centered intro step. */
   sel?: string;
@@ -7,140 +9,108 @@ export type TourStep = {
   pad?: number;
 };
 
-/**
- * Interactive tours, keyed by route pathname. Each board's tour auto-runs on the
- * user's first visit (once, remembered in localStorage) and can be replayed via
- * the "?" button in the top bar.
- *
- * Steps target elements by a stable CSS selector (existing class or a
- * `[data-tour="…"]` attribute added on the element); a step without `sel` shows
- * a centered intro card. A selector that matches nothing also renders centered,
- * so steps degrade gracefully.
- *
- * To add a board: add an entry here (+ tag its key element with `data-tour="…"`
- * if it has no stable class).
- */
-// 市场看板的引导。"/" 也指向它（"/" 只做落地分流，键留着让老的已看过记录继续有效）。
+// 只有任务台首次进入时自动展示。其它页面可从左下角账户菜单重看。
 const DASHBOARD_TOUR: TourStep[] = [
-  { title: "市场看板", body: "看别人：大盘趋势、关键词、竞品、自有 ASIN。数据来自 Sorftime，按站点取数。" },
-  { sel: '[data-tour="home-source"]', title: "数据源与站点", body: "右上角切换。换了之后整页重新取数。" },
-  { sel: ".home-tabs", title: "四个标签", body: "大盘（趋势 + 类目快照）、关键词、竞品、自有 ASIN。点 ASIN 能进它的详情页。" },
+  { sel: '[data-tour="home-source"]', title: "先选数据源和站点", body: "切换到已接入的数据源，再看大盘、关键词和竞品。连接不可用时，到左下角「个人配置」检查对应的市场数据密钥。" },
+  { title: "查看单个商品", body: "点 ASIN 查看详情。比较不同商品前，先确认站点、数据源和统计时间一致。" },
 ];
 
-const STORE_TOUR: TourStep[] = [
-  { title: "我的店铺", body: "看自己：促销日历、广告看板、优化建议、工单。数据来自领星，按店铺取数。" },
-  { sel: '[data-tour="home-ops-status"]', title: "连接状态", body: "红色表示领星连不上，点「怎么修」看原因。凭证和开关在「领星工具 → 配置」。" },
-  { title: "改投放走工单", body: "广告看板里的调整会生成工单：护栏 → 复核 → 你确认 → 留回滚快照。待确认的张数挂在「工单」上。" },
-];
-
-export const TOURS: Record<string, TourStep[]> = {
-  // ── 任务台 ────────────────────────────────────────────────────────────────
-  "/console": [
-    {
-      title: "任务台 · 一个入口把活派出去",
-      body: "不用再想「这件事该去哪个板块」。直接说需求，SellerOS 会自己挑技能、调板块能力去拿真实数据，再把结论给你。",
-    },
-    { sel: ".cc-scenes", title: "不知道说什么？点场景", body: "这些是常见的开场，点一下就把提示词填进输入框，改改就能发。" },
-    { sel: ".cc-bar", title: "输入框下面这一行是真开关", body: "工作区 / 审批档位 / 模型，选了就真的按那个跑。审批分三档：默认「只读」只分析绝不动数据；「审批放行」每次写入弹确认卡；「完全放行」这一轮直接执行。技能按对话自动匹配，不用挑。" },
-    { sel: '[data-tour="console-new"]', title: "开新任务", body: "换个话题就点「新建任务」，上一轮的上下文不会串进来。" },
-    { title: "问答和作图也在这里", body: "不需要工具的纯写作/问答直接问就行。说「画一张主图」会自动调生图链路，出的图就显示在回答里；贴一张图再说怎么改，就是在你这张图上改图。点回答里的图可以拿它接着改。" },
-  ],
-
-  // ── 能力市场 ──────────────────────────────────────────────────────────────
-  "/capabilities": [
-    { title: "能力市场", body: "Agent 能用什么，都摊在这一页：技能、社区市场、MCP、智能体、授权。看得见才谈得上组合。" },
-    { sel: ".home-tabs", title: "五类能力", body: "技能=可复用的做法（原「Skill 中心」已并进来）；社区市场=别人做好的方法装过来；MCP=连数据和工具的通道；智能体=主脑模型；授权=数据源密钥状态。" },
-    { sel: ".cap-seg", title: "技能的三个动作", body: "同一批技能，三件事：「运行」填参数就跑、「创建」一句话生成、「管理」编辑文件和快照。以前这三块在单独的 Skill 中心里，同一批技能被列了三遍。" },
-    { title: "用起来", body: "Agent 内置技能点「在任务台用」会带着它跳回任务台并预选好；自己的技能在「运行」里直接填参数执行。" },
-  ],
-
-  // ── 自动化（原定时任务）────────────────────────────────────────────────────
-  "/automation": [
-    { title: "自动化", body: "左边每一行直接写着那个环节这次的结论：有几件事要处理、没事、没数据，还是出错了。" },
-    { sel: ".auto-detail", title: "完整报告在右边", body: "数字由程序算好，AI 只负责看出问题。每条要处理的事都带依据和能点的按钮；处理过的、这次消失的也会写明。" },
-    { title: "启用、改参数、立即跑", body: "右上角三个按钮。后台运行永远只读；会改真实数据的动作一律停在「待确认」等你点。" },
-  ],
-
-  // ── 控制台总览（运营驾驶舱）───────────────────────────────────────────────
-  "/dashboard": DASHBOARD_TOUR,
-  "/store": STORE_TOUR,
-  // "/" 现在只是按外壳模式分流的落地跳转，几乎停不住；键留着是为了老的
-  // "已看过" 记录（seller-os-tour:/）仍然有效。**必须和 /dashboard 共用同一份步骤** ——
-  // 这里以前是手抄的第二份，于是驾驶舱改版之后它还在讲"五个标签页"。
+const TOURS: Record<string, TourStep[]> = {
   "/": DASHBOARD_TOUR,
-
-  // ── 系统配置 ───────────────────────────────────────────────────────────────
-  "/hub-settings": [
-    { title: "系统配置：先把连接连上", body: "最上面一排是连接卡：AI 模型、领星、亚马逊、市场数据、飞书。每张卡只问两三项，点「连接」会保存并真查一次，连没连上、错在哪一眼就能看到。" },
-    { sel: '#connections', title: "★ 先连 AI 模型", body: "全站 AI 都靠它。选一家厂商（国内推荐 DeepSeek，直连、便宜）+ 填 Key，点连接。出错时卡片会写明是 Key 不对、余额不足还是网络不通。" },
-    { sel: '#more', title: "其余设置都在这里", body: "在这里查看看图模型、生图模型和通知设置，或进入账号权限页面。" },
+  "/dashboard": DASHBOARD_TOUR,
+  "/console": [
+    { title: "从一个具体问题开始", body: "例如「帮我列一份新品上架前的检查清单」。需要设置模型时，点左下角账号，打开「个人配置」里的「AI 文本模型」。" },
+    { sel: ".cc-bar", title: "检查对话模式和个人记忆", body: "普通对话可以直接提问。点「个人记忆」查看可供对话参考的内容。发送前确认资料适合交给模型。" },
+    { sel: '[data-tour="console-new"]', title: "换话题时新建任务", body: "旧对话可在个人会话中找回。以后想再看操作说明，点左下角账号，选择「本页引导」。" },
   ],
-
-  // ── 市场调研 ───────────────────────────────────────────────────────────────
+  "/inbox": [
+    { title: "从「要处理」开始", body: "这里汇总已开通功能的消息。打开一条消息查看来源和处理要求。列表为空时，可先使用侧栏里的功能。" },
+  ],
+  "/automation": [
+    { title: "建立第一条个人计划", body: "点「新建任务」选择任务类型，核对数据范围、执行时间和服务器时区。生成文本会使用模型额度，确认后再启用。" },
+  ],
+  "/bi": [
+    { title: "先核验自己的店铺", body: "从「领星连接」检查本账号的配置，核验店铺后再选日期和币种。没看到数据时，检查同步状态与日期范围。" },
+  ],
+  "/store": [
+    { title: "查看自己的店铺", body: "先检查个人领星连接并核验店铺，再按店铺查看广告、利润、库存和促销。核对店铺及时间范围后再比较数据。" },
+  ],
+  "/asin": [
+    { title: "核对站点和 ASIN", body: "先确认商品及行情更新时间。没有行情时检查个人数据源。估算销量可用于比较趋势，实际销量请以店铺报表为准。" },
+  ],
   "/market": [
-    { title: "市场调研", body: "输入关键词或 ASIN，一键生成结构化的市场调研报告（市场规模、竞争格局、机会风险、SWOT、行动清单）。" },
-    { sel: ".market-query-input", title: "输入调研对象", body: "选「关键词 / ASIN」模式，填入内容，并在右侧选数据源与站点。" },
-    { sel: ".market-btn-submit", title: "生成报告", body: "点这里开始生成。由主脑写，过程会流式输出。" },
-    { title: "深入分析 & 历史", body: "出报告后，报告下方会出现「深入分析」：选一个角度 + 智能体，把整份报告带进「智能体会话」继续追问。历史记录自动保存，可随时载入 / 导出。" },
+    { sel: ".market-query-input", title: "用关键词或 ASIN 调研", body: "选输入类型，填一个关键词或 ASIN，再核对数据源和站点。缺少连接时，先到「个人配置」检查相应密钥。" },
+    { title: "先查看历史记录", body: "同一对象已有报告时可先打开核对日期。生成新报告前请确认本次的用量提示。" },
   ],
-
-  // ── Listing 工作台 ───────────────────────────────────────────────────────────
-  "/listing": [
-    { title: "Listing 工作台", body: "从产品采集到 Listing 文案、图文整套直出和交付的生产流水线，按 ① 素材与洞察 → ② Listing 文案 → ③ 视觉套图 → ④ 交付推进。" },
-    { sel: '[data-tour="listing-tabs"]', title: "四步流程", body: "视觉套图会自动使用前两步内容和白底产品图，并把手动创意需求编译成整套统一的最终生图提示词。" },
-    { title: "开始：新建 / 选 ASIN", body: "左侧填 ASIN 新建项目，点「采集 ASIN 数据」开始。采集、分析、文案、生图全部在服务端后台运行——可以随时刷新或离开页面，回来自动恢复进度；产品信息修改后自动保存。" },
-  ],
-
-  // ── 打法推荐 ───────────────────────────────────────────────────────────────
   "/playbook": [
-    { title: "打法推荐", body: "输入产品词或竞品 ASIN + 目标售价，生成一份纯白帽站内打法手册：选品定价、关键词布局、广告结构、节奏排期、广告批量表。" },
-    { sel: ".market-query-input", title: "输入产品词 / 竞品 ASIN", body: "选「关键词 / ASIN」模式填入；右侧的「目标售价」必填（USD），成本选填。" },
-    { sel: ".market-btn-submit", title: "生成手册", body: "点这里生成。出报告后有「深入分析」（落地执行 / 广告细化 / 风险推演）、历史记录、以及 .csv 广告批量表导出。" },
+    { title: "按同一件商品估算", body: "输入类目词或竞品 ASIN，选好站点，按相同币种和单件口径填写目标售价、采购和头程成本。生成后先检查利润假设。" },
   ],
-
-  // ── 分析工具 ───────────────────────────────────────────────────────────────
+  "/keywords": [
+    { title: "从 ASIN 或种子词开始", body: "选好站点，填写售价和目标 ACoS。补充产品规格有助于区分相似商品，投放前逐项复核分组、出价和否定词。" },
+  ],
+  "/listing": [
+    { title: "一次处理一个商品", body: "从左侧选择或新建项目，采集资料或手工填写产品信息。先核对型号、规格和原图，再进行 AI 分析。" },
+    { sel: '[data-tour="listing-tabs"]', title: "按步骤检查成品", body: "确认素材和文案后再制作视觉套图。交付前对照实物核对图片、文字和站点语言。" },
+  ],
+  "/image-translate": [
+    { title: "先试一张图和一种语言", body: "可先上传并选中源图。翻译前配置本人的生图接口，核对源图数和语言数，生成后检查型号、数字和单位。" },
+  ],
   "/tools": [
-    { title: "分析工具", body: "三组工具：① ASIN 深度审计  ② 广告 search-term 审计  ③ 深入分析小工具（关键词竞争 / 竞品流量 / 流量诊断 / 评论聚类 / Listing 改写）。" },
-    { sel: '[data-tour="tools-asin"]', title: "ASIN 深度审计", body: "输入竞品 ASIN，由 SellerAgent 取数并生成 COSMO/Rufus 维度的审计报告。" },
-    { title: "广告审计 & 深入分析", body: "往下还有「广告 search-term 审计」（上传 SP/SB/SD 搜索词 xlsx 做根因分析）和「深入分析小工具」。多数出报告后可一键带入「智能体会话」深挖。" },
+    { title: "按问题选择分析工具", body: "查单品可从 ASIN 深度审计开始，查广告可选择对应的搜索词报告。先看分析历史，避免重复取数。" },
+    { sel: '[data-tour="tools-asin"]', title: "开始单品审计前", body: "填写商品 ASIN，核对站点和分析深度。确认数据源已接入，并检查用量提示。" },
   ],
-
-  // ── 领星 ERP ─────────────────────────────────────────────────────────────────
-  // 板块已并入运营驾驶舱，这三步的内容并进了 DASHBOARD_TOUR。这里不能留一个
-  // "/lingxing" 键：MainLayout 用的是 TOURS[location.pathname] 精确匹配，而
-  // /lingxing 现在只是个重定向，那个键永远取不到 —— 留着就是纯死代码。
-
-  // ── Skill 中心 ───────────────────────────────────────────────────────────────
-  // Skill 中心的引导并进了能力市场（见 "/capabilities"）。
-
-  // AI 问答 / AI 生图的引导跟着板块一起并进了任务台（见 "/console"）。
-
-  // ── 智能体会话 ───────────────────────────────────────────────────────────────
-  "/agents": [
-    { title: "外部智能体", body: "在一个文件夹里用 Claude Code、Codex、Hermes 改文件、写代码、跑命令。查数据、做运营的事去任务台更顺手。" },
-    { title: "先看能不能用", body: "首屏每张卡写着装没装、登录没有、什么版本。差什么，卡上就有对应的按钮：安装、登录或去配置。" },
-    { title: "添加文件夹", body: "点左上角的 + 选一个文件夹，就能在里面开会话。这台机器上用过的会话会自动出现在左边。" },
-  ],
-
-  // ── 知识库工作台 ─────────────────────────────────────────────────────────────
   "/brain": [
-    { title: "知识库工作台", body: "上传、粘贴、URL 入库、编辑、搜索，以及基于知识库的对话。" },
-    { sel: ".tabs", title: "功能标签", body: "对话 / 上传 / 搜索 / 页面 / 模板 / 概览 / 设置。右下角 SellerAgent 知识库页可把 ~/brain 迁移到 ~/.ivyea/knowledge。" },
-    { title: "配置", body: "不需要任何配置——知识库由内置的 SellerAgent 提供，装完即用，语义检索也是自带的。" },
+    { title: "检索自己的资料", body: "先用文件名或正文关键词搜索。没有资料时，从「上传」添加允许使用的文件，处理完成后再搜索并核对原文。" },
   ],
-
+  "/capabilities": [
+    { title: "先查看能力详情", body: "按任务查找技能，核对来源、所需授权和输入参数。安装或运行前，请确认对主机文件及外部服务的影响。" },
+  ],
+  "/approvals": [
+    { title: "先看待审批内容", body: "打开请求，核对发起来源、操作对象和实际内容。发送前逐项确认收件人和草稿，信息不全时保留待审批状态。" },
+  ],
+  "/agents": [
+    { title: "检查外部智能体", body: "先确认运行和登录状态。添加文件夹时只选择本次允许访问的目录，执行命令或改动文件前检查操作范围。" },
+  ],
   "/servmon": [
-    { title: "AI 用量与账号", body: "查看 AI 订阅剩余额度和重置时间。管理员还可以管理登录账号、设置自动切换并查看最近的 AI 调用。" },
-    { sel: "#quota", title: "AI 额度", body: "查看各账号的额度提醒。向下滚动可查看 Token 用量和参考费用。" },
+    { title: "按账号核对用量", body: "先确认当前账号、用量窗口和重置时间，再看 Token 明细。核对费用时以服务商实际账单为准。" },
   ],
-
   "/permissions": [
-    { title: "账号权限", body: "按账号设置可用的业务功能。每位用户只能访问自己的业务数据。" },
+    { title: "给新账号开通功能", body: "先核对账号和启用状态，点「编辑权限」选择需要的个人功能。保存后让用户刷新工作台，确认菜单是否出现。" },
   ],
-
+  "/hub-settings": [
+    { title: "核对主机的共享配置", body: "按需要检查模型、数据源和服务状态。连接测试可能向外部服务发送请求，请先确认使用的是主机获准使用的凭据。" },
+  ],
 };
 
-/** Whether a board at `pathname` has a tour. */
-export function hasTour(pathname: string): boolean {
-  return Array.isArray(TOURS[pathname]) && TOURS[pathname].length > 0;
+const HOST_CONSOLE: TourStep[] = [
+  { title: "从主机任务开始", body: "先描述目标、可用资料和允许的操作范围。可以先让智能体列出计划，核对后再继续。" },
+  { sel: ".cc-bar", title: "提交前检查工作区和审批方式", body: "初次排查可选择只读。涉及文件改动或外部操作时，请先确认授权和审批范围。" },
+  { sel: '[data-tour="console-new"]', title: "新建独立任务", body: "切换工作内容时新建任务。左下角账号菜单中的「本页引导」可随时重看。" },
+];
+const HOST_KNOWLEDGE: TourStep[] = [
+  { title: "核对共享知识的来源", body: "这里管理主机知识。先查看来源和变更内容，确认共享范围后再发布。个人资料请留在个人空间。" },
+];
+const HOST_AUTOMATION: TourStep[] = [
+  { title: "检查主机自动化", body: "先看每个环节的最近结果，再打开报告检查数据来源和异常。启用或立即运行前先确认影响范围和上次执行结果。" },
+];
+const REQUEST_ACCESS: TourStep[] = [
+  { title: "先开通需要的功能", body: "请将登录账号和所需功能告知主机管理员。管理员在「账号权限」中开通后，刷新页面即可查看入口。" },
+];
+const MAIL_INBOX: TourStep[] = [
+  { title: "查看买家来信", body: "点「我的邮箱」检查个人邮箱连接。打开来信后先核对订单和买家原话，发送前再确认收件人和回复内容。" },
+];
+
+export function pageTour(path: string, search: string, { isAdmin, permissions }: Visibility): TourStep[] | undefined {
+  const params = new URLSearchParams(search);
+  if (path === "/inbox" && !isAdmin && !permissions.length) return REQUEST_ACCESS;
+  if (path === "/inbox" && !isAdmin && permissions.length === 1 && permissions.includes("mail")) return MAIL_INBOX;
+  if (isAdmin && path === "/console" && !params.has("thread") && !params.has("report")) return HOST_CONSOLE;
+  if (isAdmin && path === "/brain" && hostKnowledge(search)) return HOST_KNOWLEDGE;
+  if (isAdmin && path === "/automation") {
+    const step = params.get("step") || "";
+    const personal = permissions.includes("schedules") && params.get("new") !== "1"
+      && (step === "account" || /^task:(text|biz)-/.test(step));
+    if (!personal) return HOST_AUTOMATION;
+  }
+  return TOURS[path.startsWith("/asin/") ? "/asin" : path];
 }

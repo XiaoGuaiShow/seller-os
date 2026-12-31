@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../App";
+import { primaryItems, toolSections } from "../../lib/navRegistry";
 import PersonalMailbox from "./inbox/PersonalMailbox";
 import MailView from "./inbox/MailView";
 import {
@@ -59,7 +60,10 @@ function bodyParts(body: string) {
 }
 
 export default function Inbox() {
-  const { permissions } = useAuth();
+  const { role, permissions } = useAuth();
+  const visibility = { isAdmin: role === "admin", permissions };
+  const firstBoard = primaryItems(visibility).find(item => item.to !== "/inbox")
+    ?? toolSections(visibility)[0]?.items[0];
   const canUseMail = permissions.includes("mail");
   const canSchedule = permissions.includes("schedules");
   const canAnalyze = permissions.includes("analysis");
@@ -174,7 +178,7 @@ export default function Inbox() {
         title="收件箱"
         meta={data && <>
           {todo > 0 ? <MetaItem tone="warn">{todo} 件要处理</MetaItem>
-            : !incomplete && <MetaItem tone="good">没有要处理的</MetaItem>}
+            : !incomplete && (firstBoard || canUseMail) && <MetaItem tone="good">没有要处理的</MetaItem>}
           {data.unread > 0 && <MetaItem>{data.unread} 条未读</MetaItem>}
         </>}
         actions={<>
@@ -205,8 +209,21 @@ export default function Inbox() {
 
       {loading && !data ? <Card><Skeleton rows={4} height={20} /></Card> : items.length === 0 ? !incomplete && (
         <Card>
-          <EmptyState icon="bell" title={filter === "all" ? "收件箱是空的" : "这一类没有消息"}
-            desc={filter === "all" ? "Agent 停下来等你确认、领星工单、买家来信、ASIN 异动和定时任务的结果，都会出现在这里。" : undefined} />
+          {filter !== "all" ? (
+            <EmptyState icon="bell" title="这一类没有消息"
+              action={<Button onClick={() => setFilter("all")}>查看全部消息</Button>} />
+          ) : firstBoard ? (
+            <EmptyState icon="bell" title="收件箱是空的"
+              desc="已开通功能的消息会显示在这里。点左下角账号，选择「本页引导」可查看当前页面的用法。"
+              action={<Button onClick={() => navigate(firstBoard.to)}>打开{firstBoard.label}</Button>} />
+          ) : canUseMail ? (
+            <EmptyState icon="mail" title="暂无来信" desc="在「我的邮箱」里检查邮箱连接和同步状态。"
+              action={!showMailbox && <Button onClick={() => setShowMailbox(true)}>打开我的邮箱</Button>} />
+          ) : (
+            <EmptyState icon="bell" title="当前账号尚未开通业务功能"
+              desc="请将登录账号和需要的功能告知主机管理员。在「账号权限」中开通后，刷新页面即可查看入口。"
+              action={<Button onClick={() => window.location.reload()}>刷新权限</Button>} />
+          )}
         </Card>
       ) : (
         <div className="dsx-stack">

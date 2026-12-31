@@ -325,6 +325,7 @@ const accountType = harnessQuery.get("as") || (!harnessQuery.has("r") && session
 sessionStorage.setItem("harness.as", accountType);
 const singleGrant = mockModules.find(module => accountType === module + "-only");
 const personalBi = accountType === "workspace" || !!singleGrant;
+export const mockAccountId = personalBi ? "7" : accountType === "user" ? "2" : "1";
 const verifiedStore = personalBi && new URLSearchParams(location.search).get("bi") === "verified";
 const personalConnection = { appid: verifiedStore ? "demo" : "", enabled: verifiedStore, verified: verifiedStore };
 // ?bi=progress&done=4 模拟后台从最近一天起逐店入库。改地址参数即可推进批次，无需重载页面。
@@ -811,7 +812,7 @@ const ROUTES: Array<[string, Canned | ((url: string) => Canned)]> = [
   ["/auth/tradeos/status", { enabled: true, available: true }],
   // ?as=user 无模块权限，?as=workspace 使用个人业务模块，默认额外拥有主机权限。
   ["/auth/me", () => ({
-    account_id: personalBi ? "7" : accountType === "user" ? "2" : "1",
+    account_id: mockAccountId,
     username: personalBi ? "demo" : accountType === "user" ? "zhang" : "admin",
     role: "user", host_admin: !personalBi && accountType !== "user", personal_workspace: true,
     permissions: singleGrant ? [singleGrant] : ["user", "host-only"].includes(accountType) ? [] : mockModules,
@@ -2894,7 +2895,7 @@ export function installMockApi(): void {
     // ?as=anon —— 没登录：/auth/me 回 401。只用来看登录页本身长什么样。
     if (anon && full.startsWith("/auth/me")) {
       throw Object.assign(new Error("Request failed with status code 401"), {
-        isAxiosError: true, response: { status: 401, data: { detail: "未登录" } },
+        isAxiosError: true, config, response: { status: 401, data: { detail: "未登录" } },
       });
     }
     if (full === "/cockpit/status" && new URLSearchParams(location.search).get("adsync") === "ready") {

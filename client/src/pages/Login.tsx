@@ -69,7 +69,7 @@ export default function Login() {
           <BrandLogo className="login-logo" />
           <span>{BRAND.name}</span>
         </div>
-        <h1 id="login-title">欢迎回来</h1>
+        <h1 id="login-title">登录 SellerOS</h1>
         {checking ? (
           <p className="login-progress" role="status">
             {hasCallback || returning.current ? "正在核验 TradeOS 登录…" : "正在检查登录状态…"}
@@ -77,7 +77,7 @@ export default function Login() {
         ) : (
           <>
             <p className="login-sub" role="status">
-              {available ? "使用 TradeOS 账号进入 SellerOS。" : "TradeOS 统一登录暂不可用，请重试或联系管理员检查登录配置。"}
+              {available ? "已有 TradeOS 账号可直接登录。首次使用可在下一页选择「注册账号」，登录并授权后返回这里。" : "TradeOS 统一登录暂不可用，请重试或联系管理员检查登录配置。"}
             </p>
             {error && <div className="err" role="alert">{error}</div>}
             <button className="login-submit" type="submit">
