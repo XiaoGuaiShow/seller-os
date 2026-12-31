@@ -1,12 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SellerOS">
   <style>
     @media (prefers-color-scheme: dark) {
-      .top { fill: #6584ff; }
-      .fold { fill: #9066ff; }
-      .base { fill: #fff; }
+      .monolith { fill: #f8fafc; }
     }
   </style>
-  <path class="fold" fill="#7952f8" d="M4 30.5V28L19 18 59 35 43 46 41 45.5Z"/>
-  <path class="top" fill="#0062ff" d="M4 17 19.5 2H61V18.5H22L4 30.5Z"/>
-  <path class="base" fill="#1b197f" d="M3 45.5H41L59 35V48L45 62H3Z"/>
+  <path class="monolith" fill="#0e1015" d="M12 10H54L48 20.5H23.5V27H32.5L26.5 37H12V10Z"/>
+  <path class="monolith" fill="#0e1015" d="M52 54H10L16 43.5H40.5V37H31.5L37.5 27H52V54Z"/>
 </svg>
