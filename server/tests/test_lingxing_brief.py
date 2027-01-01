@@ -145,6 +145,9 @@ def inventory(monkeypatch):
 
 
 def run(card, last=None):
+    if last:
+        start = datetime.fromisoformat(last["end"]) + timedelta(days=1)
+        card.update(start=str(start.date()), end=str((start + timedelta(days=6)).date()))
     asyncio.run(brief.investigate(card, ("prev", last) if last else None, 0))
     return render([card], True)
 
@@ -253,3 +256,30 @@ def test_next_check_is_limited():
     assert not brief.next_check(now, (0, 9, 0), 0, False)
     assert "无后续" in brief.next_check(now, (0, 9, 0), int(now.timestamp()) + 1, True)
     assert "北京时间" in brief.next_check(now, (0, 9, 0), 0, True)
+
+
+def test_same_window_rechecks_without_suppressing_decision(inventory):
+    first = sample()
+    run(first)
+    current = sample()
+    asyncio.run(brief.investigate(current, ("prev", first), 0))
+    assert not render([current])["decisions"][0]["repeat"]
+
+
+def test_missing_item_list_isolated_by_exact_asin():
+    c = sample()
+    a, b = "EXAMPLE001", "EXAMPLE002"
+    children = c["portfolio"]["children"]
+    children[a]["refunds"] = 2
+    children[b] = deepcopy(children[a])
+    row = {
+        "amazon_order_id": "demo",
+        "total_refund_amount_currency_code": "$",
+        "item_list": [sale_line(a, c["end"], 2)],
+    }
+    failed = {"asin": b, "item_list": []}
+    results = brief._returns(c, [failed, row], {a, b})
+    assert results[a]["orders"] == 1 and results[a]["refunds"] == 2 and "gap" in results[b]
+    assert "gap" in brief._returns(c, [row, {"asin": a, "item_list": []}], {a})[a]
+    with pytest.raises(ValueError):
+        brief._returns(c, [row, {"item_list": []}], {a})
