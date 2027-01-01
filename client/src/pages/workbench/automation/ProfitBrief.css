@@ -1,0 +1,38 @@
+.profit-brief {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  container: profit-brief / inline-size; color: var(--x-ink); font-size: var(--type-body); line-height: 1.6; overflow-wrap: anywhere;
+}
+.profit-brief .pb-intro, .profit-brief .pb-plan { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.profit-brief .pb-intro strong { font-size: 18px; font-weight: 640; }
+.profit-brief :is(small,.pb-case ul) { color: var(--x-ink-2); font-size: var(--type-label); }
+.profit-brief .pb-case {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 14px; border-top: 1px solid var(--x-line);
+}
+.profit-brief > .pb-case { padding: 14px 16px; background: var(--x-wash); border: 1px solid var(--x-line); border-radius: 10px; }
+.pb-case > header { display: grid; gap: 3px; }
+.pb-case > header > strong { color: var(--x-ink); font-size: 16px; font-weight: 620; }
+.pb-case > :is(p,dl,ul), .pb-case > dl dd { margin: 0; }
+.pb-case > p { color: var(--x-ink-2); }
+.pb-case > dl > div { display: grid; grid-template-columns: 5.7em minmax(0, 1fr); }
+.pb-case > dl dt { font-size: inherit; color: var(--x-ink-2); }
+.pb-case > dl > div:first-child :is(dt,dd) { color: var(--x-brand); font-weight: 560; }
+.pb-case > ul { padding-left: 1.2em; list-style: disc; }
+.profit-brief summary { cursor: pointer; }
+.profit-brief summary:focus-visible, .profit-brief input:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
+.pb-list { border-top: 1px solid var(--x-line); }
+.pb-list > summary { display: flex; align-items: center; gap: 6px; padding-top: 12px; font-weight: 560; list-style: none; }
+.pb-list > summary::-webkit-details-marker { display: none; }
+.pb-list[open] > summary { margin-bottom: 12px; }
+.pb-list[open] > summary svg { transform: rotate(90deg); }
+.pb-list > summary:hover, .pb-source > summary { color: var(--x-brand); }
+.pb-source > summary { font-size: var(--type-label); }
+.pb-source[open] > summary { margin-bottom: 10px; }
+.pb-list > input {
+  display: block; width: min(100%, 320px); margin-bottom: 10px; box-sizing: border-box; color: var(--x-ink); background: var(--x-card);
+  border: 1px solid var(--x-line-2); border-radius: 7px; padding: 7px 10px; font-size: var(--type-label);
+}
+
+@container profit-brief (max-width: 330px) {
+  .pb-case > dl > div { grid-template-columns: minmax(0,1fr); margin-block: 6px; }
+  .pb-case > dl dt { font-size: var(--type-caption); }
+}

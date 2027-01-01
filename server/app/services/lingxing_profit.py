@@ -732,7 +732,7 @@ def diagnostic_tables(cards: list, items: list, diagnostic_only: bool) -> list:
     return [{"title": t, "columns": cols, "rows": rows} for t, cols, rows in specs if rows]
 
 
-def report(run: dict, muted: dict) -> dict:
+def report(run: dict, muted: dict, *, freeze=False) -> dict:
     from app.services.auto_reports import model
 
     scope = run["scope"]
@@ -889,7 +889,7 @@ def report(run: dict, muted: dict) -> dict:
         f"每店按当地日期分析 {scope['days']} 天，剔除最近 {scope['excluded_days']} 天，归因和费用可能回补。",
         "父体销售额、订单预估毛利及广告费使用经营分析折算币种。SP 活动和定向按站点本币展示，不将父体亏损直接归因于广告。",
         ("仅试用，按唯一匹配的 SP 活动合计计算 ACOS，未调用模型或生成工单。" if trial and sp_checked else
-         "仅试用，仅使用经营分析，未扫描 SP 或调用模型。" if trial else
+         "仅试用，未扫描 SP 或调用模型。" if trial else
          "目标或调整幅度待核，仅使用经营分析检查风险，未扫描 SP 或调用模型。" if diagnostic_only else
          "先扫描 SP 活动，按店轮流选取候选。未匹配或多父体活动不建单。"),
         "以最近 7 天判断当周盈亏，近四周至少两周亏损且 14 或 30 天仍亏时加注复发。只计有广告费且变体可比的周。",
@@ -914,4 +914,15 @@ def report(run: dict, muted: dict) -> dict:
             ("可建单", count),
         ],
     )
-    return model.finish(rep, None, muted, limit=max(30, len(items)))
+    rep = model.finish(rep, None, muted, limit=max(30, len(items)))
+    if trial and diagnostic_only and not count:
+        from app.services import lingxing_brief
+        brief = rep["brief"] = lingxing_brief.build(scope, rep["items"], freeze=freeze, muted=muted)
+        n = len(brief["decisions"])
+        available = any(c.get("portfolio") and c.get("owner") for c in cards)
+        rep["verdict"] = "act" if n else "ok" if available else "nodata"
+        head = f"{n} 项待决策" if n else "已核实事项无需操作" if available else "经营数据待核"
+        rep["headline"] = f'{head}，跟进 {len(brief["tracking"])} 项，已排查 {len(brief["archived"])} 项'
+        if brief["gaps"]:
+            rep["headline"] += "，部分数据待核实"
+    return rep

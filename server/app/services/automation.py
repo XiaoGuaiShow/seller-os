@@ -116,6 +116,8 @@ def _run_view(r: Dict[str, Any], *, full: bool = False) -> Dict[str, Any]:
         "count": len((rep or {}).get("items") or []), "new": int((rep or {}).get("new_count") or 0),
         "session_id": r.get("session_id") or "",
     }
+    if rep and "brief" in rep:
+        v["decision_count"] = len(rep["brief"]["decisions"])
     if full:
         v["report"] = rep
         v["text"] = text if not rep or rep.get("body") is None else (rep.get("body") or ("" if rep.get("items") or rep.get("stats") else text))

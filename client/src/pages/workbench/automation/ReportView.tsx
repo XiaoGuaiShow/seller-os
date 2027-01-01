@@ -14,6 +14,7 @@ import { openSettings } from "../../../lib/settingsNav";
 import { useToast } from "../../../components/toast";
 import { errText } from "../../../lib/errText";
 import { MarkdownReport } from "../../../lib/reportFormat";
+import ProfitBrief from "./ProfitBrief";
 import ProfitReview from "./ProfitReview";
 
 export const VERDICT: Record<Verdict, { word: string; icon: string }> = {
@@ -23,8 +24,9 @@ export const VERDICT: Record<Verdict, { word: string; icon: string }> = {
   error: { word: "没跑成", icon: "step-err" },
 };
 
-export function VerdictMark({ v, live }: { v: Verdict; live?: boolean }) {
-  return <span className={"rp-mark is-" + v}><Icon name={VERDICT[v].icon} size={13} />{live && v === "ok" ? "正常" : VERDICT[v].word}</span>;
+export function VerdictMark({ v, live, brief }: { v: Verdict; live?: boolean; brief?: boolean }) {
+  const word = brief && v === "ok" ? "无需决策" : brief && v === "act" ? "待决策" : live && v === "ok" ? "正常" : VERDICT[v].word;
+  return <span className={"rp-mark is-" + v}><Icon name={VERDICT[v].icon} size={13} />{word}</span>;
 }
 
 export function go(to: string, navigate: (p: string) => void) {
@@ -151,6 +153,15 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
     return [...m.entries()];
   }, [rep.items]);
   const body = rep.body || text;
+  const brief = isAdmin && stepId === "lx_advisory" && runId.startsWith("lx:") ? rep.brief : undefined;
+  const diagnostics = groups.map(([g, items]) => (
+    <section key={g} className="rp-group">
+      {g && groups.length > 1 && <div className="rp-sub">{g}<em>{items.length}</em></div>}
+      <ul className="rp-items">
+        {items.map((it) => <Row key={it.id} it={it} runId={runId} stepId={stepId} isAdmin={isAdmin} onChanged={onChanged} />)}
+      </ul>
+    </section>
+  ));
 
   const ask = () => {
     const lines = rep.items.slice(0, 8).map((i) => `- ${i.title}${i.why ? `：${i.why}` : ""}`);
@@ -160,7 +171,7 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
 
   return (
     <div className="rp">
-      <div className={"rp-hero is-" + rep.verdict}>
+      {brief ? <ProfitBrief brief={brief} /> : <div className={"rp-hero is-" + rep.verdict}>
         <VerdictMark v={rep.verdict} live={live} />
         <h3>{rep.headline}</h3>
         {rep.fix && (
@@ -168,7 +179,7 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
             {rep.fix_link && <Button size="sm" onClick={() => go(rep.fix_link, navigate)}>现在去</Button>}
           </p>
         )}
-      </div>
+      </div>}
 
       {!!rep.stats.length && (
         <dl className="rp-stats">
@@ -180,14 +191,10 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
         rep.profit_review &&
         <ProfitReview key={runId} runId={runId} visibleItems={rep.items} />}
 
-      {groups.map(([g, items]) => (
-        <section key={g} className="rp-group">
-          {g && groups.length > 1 && <div className="rp-sub">{g}<em>{items.length}</em></div>}
-          <ul className="rp-items">
-            {items.map((it) => <Row key={it.id} it={it} runId={runId} stepId={stepId} isAdmin={isAdmin} onChanged={onChanged} />)}
-          </ul>
-        </section>
-      ))}
+      {brief && diagnostics.length ? <details className="rp-body">
+        <summary>查看原始诊断 · {rep.items.length} 条</summary>
+        {diagnostics}
+      </details> : diagnostics}
 
       {!!rep.gone.length && (
         <div className="rp-gone"><Icon name="step-ok" size={14} />上次有、这次没了：{rep.gone.join("、")}</div>
@@ -205,7 +212,7 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
           {!!rep.muted && <li>{rep.muted} 条设了不再提醒，没有列出来</li>}
         </ul>
       )}
-      {rep.verdict === "act" && !live && (
+      {rep.verdict === "act" && !live && !brief && (
         <div className="rp-foot">
           <Button kind="ghost" icon="console" onClick={ask}>拿去任务台追问</Button>
           {sessionId && <Button kind="ghost" icon="history" onClick={() => navigate(`/console?session=${encodeURIComponent(sessionId)}`)}>看执行过程</Button>}

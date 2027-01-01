@@ -29,6 +29,7 @@ from app.services import lingxing_data as _data
 from app.services import lingxing_advice as advice
 from app.services import lingxing_profit as profit
 from app.services import lingxing_products as goods
+from app.services import lingxing_brief as brief
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.lingxing_automation")
@@ -198,6 +199,8 @@ async def _collect(sids: List[int], days: int, max_campaigns: int,
                 card["sp_scanned"] = scan
                 if sp_gap:
                     card["gap"] = "，".join(filter(None, (card.get("gap"), sp_gap)))
+                if scope.get("trial") and card.get("portfolio"):
+                    await brief.investigate(card, earlier.get(card["sid"]), scope.get("trial_until", 0))
                 scope["stores"].append(card)
             rows.extend(batch)
         if scope is not None:
@@ -423,6 +426,13 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
                 covered = f"核对 {n} 条店铺商品记录" if n else "没有可核实的经营明细"
                 run.update(status="done", summary=f"{reason}，{covered}，未生成调整建议。",
                            proposals=[], finished_at=datetime.now(timezone.utc).isoformat())
+                if trial:
+                    # 保存完整核查依据。仅展示时应用当前的隐藏偏好，避免调度反向依赖控制台。
+                    run["scope"]["next_check"] = brief.next_check(
+                        datetime.now(timezone.utc), advisory_time(), run["scope"]["trial_until"],
+                        bool(cfg.get("lingxing_auto_enabled")))
+                    rep = profit.report(run, {}, freeze=True)
+                    run["summary"] = rep["headline"]
                 _save_run(run)
                 if not trial:
                     await _notify_run(run)
