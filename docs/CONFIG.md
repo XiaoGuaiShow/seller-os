@@ -21,6 +21,7 @@
 | `TRADEOS_SSO_SELLER_ORIGIN` | SellerOS 的 HTTPS 源 | 例如 `https://ops.example.com`。必须与浏览器访问地址和代理转发的 Host 一致，且和签发方不同。 |
 | `TRADEOS_SSO_SECRET` | 两端约定的单点登录密钥 | 43 至 128 个字母、数字、下划线或短横线，独立于会话密钥。 |
 | `SELLER_OS_ADMIN_BRIDGE_SECRET` | TradeOS 平台管理密钥 | 两端一致，格式同上，须独立生成。留空时平台管理接口不可用。 |
+| `SELLER_OS_PROFIT_TRIAL_RESEARCH_UNTIL` | 商品盈利限期只读研判 | 默认不启用。填写与已配置的 `lingxing_profit_trial_until` 完全相同的未来 Unix 时间戳（秒），仅对已核验同步主体的主机试用生效。移除后重建应用即可关闭后续研判。不会延长试用、开启排程或允许写操作。 |
 | `SELLER_OS_HOST_ADMIN` | 唯一的主机管理员绑定 | 可选。留空不授予任何用户主机权限。 |
 | `SELLER_OS_USER` | 原主机会话和任务的历史归属标记 | 旧部署保留原值，不用于认证或授权。 |
 | `SELLER_OS_ALLOWED_ORIGINS` | 允许发起 POST 的来源（逗号分隔） | 包含 `TRADEOS_SSO_SELLER_ORIGIN` 填写的完整来源。 |

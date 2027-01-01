@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import math
+from datetime import timedelta
 from typing import Any, Optional
 from weakref import WeakValueDictionary
 
@@ -102,6 +103,53 @@ async def _pages(route, params, key, size=200):
         if len(result) == total:
             return result
     raise ValueError("超过读取上限")
+
+
+async def shipments(catalog, today):
+    """只保留核对货件所需字段。is_closed 是 ERP 标记，不能替代亚马逊货件状态。"""
+    params = {
+        "sid": ",".join(sorted(catalog)),
+        "start_date": str(today - timedelta(days=179)),
+        "end_date": str(today),
+    }
+
+    def identity(row):
+        sid, shipment = _quantity(row.get("sid")), _text(row.get("shipment_id"))
+        _require(str(sid) in catalog and shipment)
+        return sid, shipment
+
+    rows = await _pages(_FBA_SHIPMENTS, params, identity, size=100)
+    out = []
+    for row in rows:
+        sid, shipment = identity(row)
+        status = _text(row.get("shipment_status")).upper()
+        flag = _quantity(row.get("is_awd"))
+        if status in ("DELETED", "CANCELLED"):
+            continue
+        items = row.get("item_list")
+        _require(isinstance(items, list) and items)
+        seen = set()
+        for item in items:
+            _require(isinstance(item, dict))
+            # 同一货件重复返回某商品时无法分辨多个批次与重复行，整批降级。
+            msku, fnsku, asin = (_text(item.get(k)) for k in ("msku", "fnsku", "asin"))
+            _require(msku and (msku, fnsku, asin) not in seen)
+            seen.add((msku, fnsku, asin))
+            out.append(
+                {
+                    "sid": sid,
+                    "shipment": shipment,
+                    "status": status,
+                    "from_awd": bool(flag) if flag in (0, 1) else None,
+                    "msku": msku,
+                    "fnsku": fnsku,
+                    "asin": asin,
+                    "sku": _text(item.get("sku")),
+                    "sent": _quantity(item.get("quantity_shipped")),
+                    "received": _quantity(item.get("quantity_received")),
+                }
+            )
+    return out
 
 
 async def _listings(catalog):

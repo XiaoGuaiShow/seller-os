@@ -164,6 +164,7 @@ try {
   assert.equal(await trial.isChecked(),false);
   assert.equal(await floor.inputValue(),"");
   await trial.check();
+  await page.getByText(/大模型研判由主机单独启用/).waitFor();
   await floor.fill("101");
   assert.ok(await button("保存广告设置").isDisabled());
   await floor.fill("10");
@@ -175,6 +176,7 @@ try {
   await custom.fill("101 B000000008 17.5");
   await page.getByLabel(/Demo-US/).check();
   await button("保存广告设置").click();
+  await dialog.getByText(/可能消耗模型额度/).waitFor();
   await button("确认保存",dialog).click();
   await page.locator(".ad-policy").waitFor({state:"detached"});
   const writes = () => page.evaluate(() => window.mutations);

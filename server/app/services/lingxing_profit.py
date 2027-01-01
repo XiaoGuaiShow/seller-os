@@ -888,7 +888,8 @@ def report(run: dict, muted: dict, *, freeze=False) -> dict:
     notes = [
         f"每店按当地日期分析 {scope['days']} 天，剔除最近 {scope['excluded_days']} 天，归因和费用可能回补。",
         "父体销售额、订单预估毛利及广告费使用经营分析折算币种。SP 活动和定向按站点本币展示，不将父体亏损直接归因于广告。",
-        ("仅试用，按唯一匹配的 SP 活动合计计算 ACOS，未调用模型或生成工单。" if trial and sp_checked else
+        ("只读研判仅使用核验后的数据，未生成工单。模型调用和查证情况见经营简报。" if trial and scope.get("research") else
+         "仅试用，按唯一匹配的 SP 活动合计计算 ACOS，未调用模型或生成工单。" if trial and sp_checked else
          "仅试用，未扫描 SP 或调用模型。" if trial else
          "目标或调整幅度待核，仅使用经营分析检查风险，未扫描 SP 或调用模型。" if diagnostic_only else
          "先扫描 SP 活动，按店轮流选取候选。未匹配或多父体活动不建单。"),
@@ -909,7 +910,7 @@ def report(run: dict, muted: dict, *, freeze=False) -> dict:
             ("扫描活动", "未扫描" if not sp_checked else sum(c["scanned"] for c in cards)),
             ("有花费", "—" if not sp_checked else sum(c["active"] for c in cards)),
             ("匹配父体", "—" if not sp_checked else sum(c["mapped"] for c in cards)),
-            ("AI 研判", f"{len(rows)} / {scope['eligible']}"),
+            ("广告调价候选" if trial else "AI 研判", f"{len(rows)} / {scope['eligible']}"),
             ("通用目标", f"{scope['target_acos']:.2%}" if scope.get("target_acos") else "未设置"),
             ("可建单", count),
         ],
@@ -918,6 +919,9 @@ def report(run: dict, muted: dict, *, freeze=False) -> dict:
     if trial and diagnostic_only and not count:
         from app.services import lingxing_brief
         brief = rep["brief"] = lingxing_brief.build(scope, rep["items"], freeze=freeze, muted=muted)
+        if scope.get("research"):
+            from app.services import lingxing_research
+            lingxing_research.attach(scope, brief)
         n = len(brief["decisions"])
         available = any(c.get("portfolio") and c.get("owner") for c in cards)
         rep["verdict"] = "act" if n else "ok" if available else "nodata"

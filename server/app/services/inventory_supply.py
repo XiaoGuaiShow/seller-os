@@ -8,8 +8,8 @@ from datetime import datetime, timedelta, timezone
 from app.services import inventory_data, lingxing_data as data
 from app.services.auto_reports import Ctx, EngineError, stores
 from app.services.inventory_data import (
-    _AWD, _AWD_PLANS, _CALLER, _FBA_SHIPMENTS, _OWS, _PERFORMANCE,
-    _pages, _quantity as qty, _require, _text,
+    _AWD, _AWD_PLANS, _CALLER, _FBA_SHIPMENTS as _FBA_SHIPMENTS, _OWS, _PERFORMANCE,
+    _pages, _quantity as qty, _require, _text, shipments as _shipments,
 )
 
 _WAREHOUSES = "/erp/sc/data/local_inventory/warehouse"
@@ -208,53 +208,6 @@ async def _orders(catalog, today):
                     exchanged=qty(item.get("quantity_exchange")),
                     due=_text(item.get("expect_arrive_time")),
                 )
-            )
-    return out
-
-
-async def _shipments(catalog, today):
-    """只保留核对货件所需字段。is_closed 是 ERP 标记，不能替代亚马逊货件状态。"""
-    params = {
-        "sid": ",".join(sorted(catalog)),
-        "start_date": str(today - timedelta(days=179)),
-        "end_date": str(today),
-    }
-
-    def identity(row):
-        sid, shipment = qty(row.get("sid")), _text(row.get("shipment_id"))
-        _require(str(sid) in catalog and shipment)
-        return sid, shipment
-
-    rows = await _pages(_FBA_SHIPMENTS, params, identity, size=100)
-    out = []
-    for row in rows:
-        sid, shipment = identity(row)
-        status = _text(row.get("shipment_status")).upper()
-        flag = qty(row.get("is_awd"))
-        if status in ("DELETED", "CANCELLED"):
-            continue
-        items = row.get("item_list")
-        _require(isinstance(items, list) and items)
-        seen = set()
-        for item in items:
-            _require(isinstance(item, dict))
-            # 同一货件重复返回某商品时无法分辨多个批次与重复行，整批降级。
-            msku, fnsku, asin = (_text(item.get(k)) for k in ("msku", "fnsku", "asin"))
-            _require(msku and (msku, fnsku, asin) not in seen)
-            seen.add((msku, fnsku, asin))
-            out.append(
-                {
-                    "sid": sid,
-                    "shipment": shipment,
-                    "status": status,
-                    "from_awd": bool(flag) if flag in (0, 1) else None,
-                    "msku": msku,
-                    "fnsku": fnsku,
-                    "asin": asin,
-                    "sku": _text(item.get("sku")),
-                    "sent": qty(item.get("quantity_shipped")),
-                    "received": qty(item.get("quantity_received")),
-                }
             )
     return out
 
