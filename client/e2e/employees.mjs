@@ -1,0 +1,299 @@
+// 运行时需要 Playwright 和本机 Chrome。
+// HARNESS_PORT=52641 node e2e/employees.mjs · 真实 App，仅替换主机回执，拒绝站外请求
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { ORIGIN, startHarness } from "./harnessServer.mjs";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const service = await startHarness();
+let browser, p;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  p = await browser.newPage({ viewport: { width: 1480, height: 920 }, reducedMotion: "reduce" });
+  p.setDefaultTimeout(9000);
+  const errors = [];
+  p.on("pageerror", e => errors.push(e.message));
+  await p.route("**/*", route => new URL(route.request().url()).origin === ORIGIN ? route.continue() : route.abort());
+  await p.addInitScript(() => {
+    window.calls = [];
+    window.addEventListener("harness:request", e => window.calls.push(e.detail));
+  });
+  const button = name => p.getByRole("button", { name, exact: true });
+  const link = name => p.getByRole("link", { name, exact: true });
+  const tab = name => p.locator(".em-tabs a").filter({hasText: name}).click();
+  const preview = async name => {
+    if (!process.env.SELLER_OS_PREVIEW_DIR) return;
+    await p.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([".em-face", ".em-floor"].map(async selector => {
+        const el = document.querySelector(selector);
+        if (!el) return;
+        const url = getComputedStyle(el).backgroundImage.match(/url\("(.+)"\)/);
+        if (url) { const img = new Image(); img.src = url[1]; await img.decode(); }
+      }));
+    });
+    await p.screenshot({path: process.env.SELLER_OS_PREVIEW_DIR + "/" + name + ".png",animations:"disabled"});
+  };
+  const fit = async selector => {
+    const layout = await p.locator(selector).first().evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return { width: el.clientWidth, scroll: el.scrollWidth, right:r.right, screen:innerWidth, display:getComputedStyle(el).display };
+    });
+    assert.ok(layout.display !== "none" && layout.width && layout.scroll <= layout.width + 2 &&
+      layout.right <= layout.screen + 2, selector + " " + JSON.stringify(layout));
+  };
+  await p.goto(ORIGIN + "/?r=/automation&as=admin&step=account");
+  await p.locator(".auto-list .auto-row").first().waitFor();
+  await p.evaluate(async () => {
+    const { api } = await import(performance.getEntriesByType("resource").find(e => e.name.includes("/src/api/client.ts")).name);
+    const orig = api.defaults.adapter;
+    window.writes = [];
+    const order = window.order = {
+      id:"t42", status:"awaiting_human", source:"run:a1", created_at:new Date().toISOString(),
+      review_label:"三重复核通过", guardrail:{ok:true,checks:[]}, reviews:{approved:true,reviews:[]},
+      intent:{sid:101, op_type:"target_bid", target_id:"99887766", target_name:"Demo-US · 庭院遮阳伞", op_label:"商品定向竞价",
+        before:{bid:2,currency:"USD"}, change:{bid:1.7}, rationale:"定向花费超过归因销售额。仅降低该定向竞价，保持活动预算不变。",
+        specialist:{owner:{currency:"USD"},start:"2026-11-01",end:"2026-11-14",target_acos:.24,lag:7,
+          family:{parent:"B000000008",profit:-31.72,currency:"USD",amount:122.3,units:4},metric:{spend:67.2,sales:56.95,clicks:25,orders:1}}}
+    };
+    const now = Date.now()/1000;
+    const run = (id, headline, seconds) => ({id, headline, status:"done", at:now-seconds, verdict:"ok", count:0, new:0});
+    const tasks = {
+      lx_advisory:{last:{...run("lx:a1","已分析 315 个广告活动",100),verdict:"act",count:1},state:"normal",state_word:"在岗",pending:1},
+      stock_alert:{last:null,running:true,progress:"正在核对库存周转",state:"normal",state_word:"在岗",error:""},
+      listing_watch:{last:run("listing","已检查 12 条商品信息，未发现异常",860),state:"normal",state_word:"在岗"},
+      category_weekly:{last:run("market","本周类目和竞品周报已生成",1740),running:false,progress:"",state:"normal",state_word:"在岗"},
+    };
+    const finding = (id, group, level, sid, parent, why, metrics) => ({
+      id, group, level, title:(sid === "101" ? "Demo-US" : "Demo-UK") + " · " + metrics[0] + " · " + parent,
+      why, actions:[], facts:[
+        ["店铺 SID",sid],["父 ASIN",parent],["ASIN",parent.slice(0,-1)+"6"],["观察期","2026-11-01 至 2026-11-30"],
+        ["毛利币种",sid === "101" ? "USD" : "GBP"],...metrics.slice(1)
+      ].map(([label,value]) => ({label,value})),
+    });
+    const first = finding("a","商品盈利","high","101","B000000008",
+      "加回广告费仍未盈利。对照退款明细、优惠、成交价、采购成本与履约费用。",
+      ["先核退款与成本",["子体毛利","-31.72"],["加回广告费","-9.60"],["父体毛利","-24.30"]]);
+    window.result = {
+      at:now-60, verdict:"act", headline:"先核对亏损父体和周转风险，再评估增长机会。", items:[
+        first,
+        finding("b","库存与资金","mid","102","B000000008",
+          "期末可售少于本期销量。先核对当前可售与在途，再决定补货或控量。",
+          ["核实可售库存",["期末可售","42"],["本期销量","88"],["子体毛利","54.00"]]),
+        finding("d","质量与售后","mid","101","B000000035",
+          "退货件数增加。对照销量、退货原因及批次，跨期退货不能直接认定为质量问题。",
+          ["核查退货增加",["退货件数","2 → 8"],["销量","50 → 67"],["子体毛利","14.10 → 9.70"]]),
+        finding("e","数据复核","mid","101","B000000012",
+          "同一期间毛利已回填。请重核旧判断，差额不能计作执行收益。",
+          ["历史盈亏方向变化",["原观察期","2026-10-01 至 2026-10-30"],["毛利回填","-3.00 → 1.20"]]),
+        finding("c","商品增长","low","101","B000000023",
+          "销量回升，先检查可售库存与单件利润是否支持放量。",["评估增长机会",["销量变化","+18%"]]),
+        first, {...first,id:"ticket",group:"",actions:[{type:"ticket"}]},
+      ],
+    };
+    window.tasks = tasks;
+    const enrich = step => {
+      const extra = tasks[step.id];
+      return extra ? {...step,...extra,last_at:extra.last?.at || now,runs:extra.last ? [extra.last] : []} : step;
+    };
+    api.defaults.adapter = async config => {
+      const path = decodeURIComponent(config.url);
+      const response = data => ({ data:structuredClone(data),status:200,headers:{},config });
+      if (config.method !== "get" && path !== "/lingxing/read/sellers") window.writes.push(path);
+      if (path === "/automation/overview") {
+        const r = await orig(config);
+        return response({...r.data,steps:r.data.steps.map(enrich),header:{...r.data.header,pending_by:{tickets:1}}});
+      }
+      if (path === "/automation/steps/lx_advisory/enable") {
+        const enabled = JSON.parse(config.data).enabled;
+        Object.assign(tasks.lx_advisory, {state:enabled ? "normal" : "stopped",state_word:enabled ? "在岗" : "已暂停"});
+        return response({...tasks.lx_advisory,id:"lx_advisory"});
+      }
+      if (path.startsWith("/automation/steps/")) return response(enrich((await orig(config)).data));
+      if (path === "/automation/runs/lx:a1") return response({...tasks.lx_advisory.last,
+        id:window.responseId || "lx:a1",report:window.result,text:"广告分析汇报"});
+      if (path === "/lingxing/operate/tickets") {
+        if (window.failTickets === "missing") return response({});
+        if (window.failTickets) throw new Error("读取工单失败");
+        return response({tickets:[order]});
+      }
+      if (path === "/lingxing/operate/tickets/t42") return response(order);
+      if (path === "/lingxing/status") return response({master_enabled:true,operate_active:false,require_human:true,scope_stores:"101"});
+      if (path === "/settings") return response({settings:{lingxing_auto_report_days:14,lingxing_target_acos_override:.24,
+        lingxing_opt_exclude_recent_days:7,lingxing_scope_stores:"101",lingxing_fast_lane_enabled:false}});
+      return orig(config);
+    };
+  });
+  await link("AI 员工").click();
+  const findings = p.locator(".em-finding");
+  await findings.nth(4).waitFor();
+  assert.equal(await findings.count(),5);
+  assert.equal(await p.locator(".em-desk .em-summary").count(),1);
+  assert.ok(await p.locator(".em-desk").getByText("$1.70").count());
+  assert.ok((await link("报告与试跑").getAttribute("href")).includes("member=lx_advisory&panel=runs"));
+  await preview("E-经营助理");
+  for (const width of [980,480,390]) {
+    await p.setViewportSize({width,height:920});
+    await fit(".em-desk"); await fit(".em-finding"); await fit(".em-page");
+  }
+  await preview("F-经营助理窄屏");
+  await p.setViewportSize({width:1480,height:920});
+  await button("库存与资金 1").click();
+  assert.equal(await findings.count(),1);
+  await p.getByLabel("搜索经营事项").fill("101");
+  await p.getByText("没有匹配的经营事项").waitFor();
+  await p.getByLabel("搜索经营事项").fill("B000000008");
+  await button("只读调查").click();
+  const draft = await p.locator(".em-chat textarea").first().inputValue();
+  for (const term of ["店铺 SID", "102", "B000000008", "B000000006", "2026-11-30", "在途", "GBP", "lx:a1"]) assert.ok(draft.includes(term),term);
+  assert.ok(!draft.includes("Demo-US") && !p.url().includes("B000000008"));
+  assert.equal(await p.evaluate(()=>!!window.__lastChatBody),false);
+  await p.locator(".em-head a").click();
+  await findings.first().waitFor();
+  await p.evaluate(() => {
+    window.result.at -= 10*86400;
+    window.result.items[0].facts[0].value = "";
+    window.result.items[1].facts[3].value = "2026-11-04 至 2026-11-31";
+    window.result.items[2].facts[2].value = "父体汇总";
+  });
+  await button("刷新团队").click();
+  await p.getByText(/往期报告/).waitFor();
+  assert.equal(await findings.getByText(/商品标识、时间或依据不完整/).count(),2);
+  assert.equal(await button("只读调查").count(),3);
+  await p.evaluate(() => { window.responseId = "lx:wrong"; });
+  await button("刷新团队").click();
+  await p.getByText(/报告与最近运行记录不一致/).waitFor();
+  assert.equal(await findings.count(),0);
+  await p.evaluate(() => { window.responseId = ""; window.result.verdict = "nodata"; window.result.headline = "缺少经营日数据"; });
+  await button("刷新团队").click();
+  await p.getByText(/经营数据不足/).waitFor();
+  assert.equal(await findings.count(),0);
+  await p.evaluate(() => { window.tasks.lx_advisory.running = true; });
+  await button("刷新团队").click();
+  await p.getByText(/正在分析商品经营情况/).waitFor();
+  await p.evaluate(() => { window.tasks.lx_advisory.running = false; window.result = null; });
+  await button("刷新团队").click();
+  await p.getByText(/没有可读取的经营明细/).waitFor();
+  assert.deepEqual(await p.evaluate(()=> window.writes.filter(v=>/^\/(automation|lingxing|settings)/.test(v))),[]);
+  await tab("我的团队");
+  const cards = p.locator(".em-member");
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),4);
+  const faces = await cards.locator(".em-face").evaluateAll(nodes => nodes.map(el => getComputedStyle(el).backgroundPosition));
+  assert.equal(new Set(faces).size,4);
+  assert.ok(await p.locator(".em-rail").getByText("$1.70").count());
+  await preview("A-我的团队");
+  await p.locator(".em-rail").getByText("查看依据").click();
+  await p.locator(".em-choice").waitFor();
+  assert.match(await p.locator(".em-choice").innerText(), /−\$31.72/);
+  await preview("B-待我决策");
+  const requests = p.locator(".em-requests a");
+  assert.equal(await requests.count(),1);
+  await p.evaluate(() => { window.order.source = "run:older"; });
+  await button("刷新团队").click();
+  await requests.nth(1).waitFor();
+  assert.equal(await requests.count(),2);
+  await p.evaluate(() => { window.order.source = "run:a1"; });
+  await button("刷新团队").click();
+  await requests.nth(1).waitFor({state:"detached"});
+  await p.getByLabel("搜索工作事项").fill("无匹配");
+  await p.getByText("未找到相关事项").waitFor();
+  await p.getByLabel("搜索工作事项").fill("");
+  await p.evaluate(() => { window.order.intent.specialist.family.currency = "CNY"; });
+  await button("刷新团队").click();
+  await p.getByText("-31.72 CNY").waitFor();
+  await p.getByText("$67.20").waitFor();
+  await link("进入审批").click();
+  await p.locator(".lxt-detail").getByText("待确认").first().waitFor();
+  assert.ok(p.url().includes("step=ad_tickets&focus=t42"));
+  assert.ok(await button("确认执行").isDisabled());
+  await link("AI 员工").click();
+  await tab("虚拟办公室");
+  const seats = p.locator(".em-seat");
+  await seats.first().waitFor();
+  for (const i of [1,2,3,0]) {
+    await seats.nth(i).click();
+    assert.equal(await seats.nth(i).getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator(".em-office .em-person h3").innerText(),["商品盈利管理专员","库存专员","Listing 专员","竞品分析专员"][i]);
+  }
+  const floor = await p.locator(".em-floor").boundingBox();
+  await p.mouse.click(floor.x + floor.width * .41, floor.y + floor.width * .29);
+  assert.equal(await seats.nth(1).getAttribute("aria-pressed"),"true");
+  await seats.first().click();
+  await preview("C-虚拟办公室");
+  await link("查看工作").click();
+  await p.locator(".em-brief").waitFor();
+  await preview("D-员工详情");
+  await tab("工作计划");
+  await p.locator(".em-page .auto-set").waitFor();
+  await tab("权限范围");
+  await p.getByText("以下是主机广告共享设置", {exact:false}).waitFor();
+  await tab("执行记录");
+  await p.locator(".ad-advisor").waitFor();
+  await tab("工作汇报");
+  await p.getByLabel("给专员交代任务").fill("请复盘上周竞价，请勿调价");
+  await button("打开会话").click();
+  const chat = p.locator(".em-chat textarea").first();
+  await chat.waitFor();
+  assert.match(await chat.inputValue(),/请复盘/);
+  assert.equal(await p.evaluate(() => !!window.__lastChatBody),false);
+  await p.locator(".em-chat .cc-send").click();
+  await p.waitForFunction(()=>!!window.__lastChatBody);
+  const body=await p.evaluate(()=>window.__lastChatBody);
+  assert.equal(body.approval,"none"); assert.equal(body.plan_mode,true);
+  assert.ok(JSON.stringify(body).includes("商品盈利管理专员"));
+  await p.waitForFunction(()=>Object.keys(localStorage).some(k=>k.endsWith("employees.session.lx_advisory")));
+  await p.locator(".em-head a").click();
+  await cards.nth(1).getByText("交代任务").click();
+  await chat.waitFor();
+  assert.ok(!/商品盈利|请复盘/.test(await chat.inputValue()));
+  await p.locator(".em-head a").click();
+  await button("添加员工").click();
+  await p.locator(".em-dialog input").first().check();
+  await button("保存团队").click();
+  assert.equal(await cards.count(),5);
+  assert.deepEqual(await p.evaluate(()=> window.writes.filter(v=>/^\/(automation|lingxing|settings)/.test(v))),[]);
+  await cards.first().getByText("查看工作").click();
+  await button("暂停计划").click();
+  await p.locator("dialog[open]").getByText("暂停计划",{exact:true}).last().click();
+  await button("启用计划").waitFor();
+  await p.locator(".em-head a").click();
+  await p.evaluate(() => { window.order.status="pending_verification"; });
+  await button("刷新团队").click();
+  await p.getByText("查看待核验工单").click();
+  await link("核对回执").waitFor();
+  await p.evaluate(()=>{window.order.status="executed";});
+  await button("刷新团队").click();
+  await p.getByText("该事项已不在待办中").waitFor();
+  await p.evaluate(()=>{window.failTickets=true;});
+  await button("刷新团队").click();
+  await p.getByText(/广告工单暂不可用/).waitFor();
+  await p.getByText("待办列表不完整，请刷新后核对").waitFor();
+  assert.equal(await p.getByText("该事项已不在待办中").count(),0);
+  await p.evaluate(()=>{window.failTickets="missing";});
+  await button("刷新团队").click();
+  await p.getByText(/工单列表不完整/).waitFor();
+  await p.evaluate(()=>{window.failTickets=false;window.order.status="awaiting_human";});
+  await button("刷新团队").click();
+  await link("进入审批").waitFor();
+  for (const width of [1180,980,720,480,390]) {
+    await p.setViewportSize({width,height:930});
+    for (const [name, sel] of [["我的团队",".em-member"],["虚拟办公室",".em-floor"],["待我决策",".em-choice"]]) {
+      await tab(name); await fit(sel); await fit(".em-page");
+    }
+  }
+  for (const role of ["workspace","user"]) {
+    await p.goto(ORIGIN + "/?r=/employees&member=lx_advisory&as=" + role);
+    await p.waitForFunction(()=>location.pathname!=="/employees" && location.pathname!=="/");
+    assert.equal(await p.locator(".em-page").count(),0);
+    assert.equal(await p.locator('a[href="/employees"]').count(),0);
+    assert.deepEqual(await p.evaluate(()=>window.calls.filter(x=>/^\/(automation|lingxing)(\/|$)/.test(x))),[]);
+  }
+  assert.deepEqual(errors,[]);
+  console.log("Employee center checks passed");
+} catch (e) {
+  if (p) console.log(await p.evaluate(()=> [location.href,document.body.innerText.slice(-630)]));
+  throw e;
+} finally {
+  await browser?.close();service.kill();
+}

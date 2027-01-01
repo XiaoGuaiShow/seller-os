@@ -121,6 +121,18 @@ def _save(t: dict, expected: Optional[str] = "reviewing", *, claim: bool = False
     try:
         with conn:
             if expected is None:
+                intent = t["intent"]
+                if intent.get("specialist"):
+                    conn.execute("BEGIN IMMEDIATE")
+                    for tid, raw in conn.execute(
+                        "SELECT id,intent_json FROM lingxing_op_ticket "
+                        "WHERE source=? OR status IN ('reviewing','awaiting_human','pending_verification','executing')",
+                        (t["source"],),
+                    ):
+                        other = _record(raw)
+                        if (other and str(other.get("sid")) == str(intent["sid"])
+                                and _object_key(other) == _object_key(intent)):
+                            raise _gw.LingXingError(f"该建议已建单或有同对象工单待处理，请核对工单 {tid}")
                 conn.execute(f"INSERT INTO lingxing_op_ticket (id,{','.join(cols)}) "
                              f"VALUES (?,{','.join('?' for _ in cols)})", (t["id"], *values))
                 return
@@ -189,12 +201,12 @@ def _j(v: Any) -> str:
 
 
 def list_tickets(limit: int = 50) -> List[Dict[str, Any]]:
-    """最近的 limit 张加上所有未核验请求，避免旧工单锁住对象后无处处理。"""
+    """最近的 limit 张加上所有待确认和未核验请求，避免旧工单锁住对象后无处处理。"""
     conn = _gw.connect()
     try:
         cur = conn.execute(
             "SELECT id,created_at,updated_at,source,status,intent_json,guardrail_json,reviews_json,decided_by,error "
-            "FROM lingxing_op_ticket WHERE status IN ('pending_verification','executing') "
+            "FROM lingxing_op_ticket WHERE status IN ('pending_verification','executing','awaiting_human') "
             "OR id IN (SELECT id FROM lingxing_op_ticket ORDER BY created_at DESC LIMIT ?) "
             "ORDER BY created_at DESC", (int(limit),))
         cols = [c[0] for c in cur.description]
@@ -374,6 +386,23 @@ def check_guardrails(intent: Dict[str, Any], *, rollback: bool = False) -> Dict[
     # cooldown — don't re-touch the same entity within N days (anti-thrash)
     cool_days = _cool_days()
     tkey = str(intent.get("target_id") or intent.get("keyword_text") or "")
+    if intent.get("specialist") and not rollback:
+        from app.services import lingxing_advice as advice
+        basis = intent["specialist"]
+        try:
+            ratio, source = advice.target_for(cfg, int(intent["sid"]), basis["family"]["parent"])
+            same = (ratio is not None and ratio == basis["target_acos"]
+                    and source == basis.get("target_source", "通用")
+                    and advice.wait_days(cfg) == basis["lag"]
+                    and ("days" not in basis or cfg.get("lingxing_auto_report_days") == basis["days"])
+                    and cfg.get("lingxing_profit_floor", 0) == basis.get("profit_floor", 0))
+        except (KeyError, ValueError, TypeError):
+            same = False
+        add("policy", same, "目标和等待期一致" if same else "目标或等待期已变化，请重新分析并核对毛利率下限和天数")
+        add("trial", cfg.get("lingxing_profit_trial") is not True, "仅试用时禁止建单或执行专员工单")
+        add("variants", bool(basis.get("variants")), "旧建议缺少投放变体依据，请重新分析")
+        add("human", cfg.get("lingxing_operate_require_human") is True,
+            "专员工单只允许在逐项确认档执行")
     if tkey and not rollback:
         hit = _recently_touched_sync(intent.get("sid"), cool_days).get(_object_key(intent))
         add("cooldown", hit is None,
@@ -468,6 +497,8 @@ def fast_lane_decision(intent: Dict[str, Any]) -> Dict[str, Any]:
         checks.append({"name": name, "ok": bool(ok), "detail": detail})
         return bool(ok)
 
+    if intent.get("specialist"):
+        return {"eligible": False, "reason": "专员建议必须完整复核并由本人确认", "checks": []}
     cfg = _hs.load()
     ok = add("switch", bool(cfg.get("lingxing_fast_lane_enabled")),
              "快车道已开启" if cfg.get("lingxing_fast_lane_enabled") else "快车道未开启（默认关）")
@@ -557,7 +588,7 @@ def _text_key(text: str) -> str:
     return text.strip().casefold()
 
 
-async def _current_value(intent: Dict[str, Any]) -> Dict[str, Any]:
+async def _current_value(intent: Dict[str, Any], *, rollback: bool = False) -> Dict[str, Any]:
     """只接受完整新批次。找不到对象或不能唯一确认归属时不得使用建单旧值。"""
     sid = int(_id(intent["sid"]))
     stores, _ = await _data.campaign_stores([sid], caller="ticket", force=True)
@@ -591,6 +622,11 @@ async def _current_value(intent: Dict[str, Any]) -> Dict[str, Any]:
         _amount(value)
         live.update(target_id=tid, state=row["state"])
         live[nf] = value
+        if intent.get("specialist"):
+            from app.services import lingxing_profit
+            await lingxing_profit.verify_products(store, intent)
+            if not rollback:
+                lingxing_profit.check_family(store, intent["specialist"])
         return live
 
     cid = _id(intent["campaign_id"])
@@ -701,6 +737,11 @@ async def create_ticket(intent: Dict[str, Any], source: str = "manual") -> Dict[
     Returns immediately with status ``reviewing``; guardrails + triple review
     update it to awaiting_human / guardrail_blocked / review_rejected. Nothing
     executes here."""
+    if intent.get("specialist"):
+        # 配置未齐时保留原建议。建单后的复核和发送前检查仍独立执行。
+        failed = [c["detail"] for c in check_guardrails(intent)["checks"] if not c["ok"]]
+        if failed:
+            raise _gw.LingXingError("尚未建单，请先核对目标与审批设置。" + "，".join(failed))
     t: Dict[str, Any] = {
         "id": uuid.uuid4().hex[:12], "created_at": _now(), "source": source,
         "status": "reviewing", "intent": intent, "reviews": None, "guardrail": None,
@@ -720,6 +761,8 @@ async def create_tickets_from_run(run_id: str) -> Dict[str, Any]:
     run = _auto.get_run(run_id)
     if not run:
         raise _gw.LingXingError("未找到该分析运行")
+    if (run.get("scope") or {}).get("specialist"):
+        raise _gw.LingXingError("请在商品盈利管理专员的报告中逐条选择建议并建单复核")
     max_ops = int(_hs.get("lingxing_max_ops_per_run") or 10)
     created = []
     for p in (run.get("proposals") or [])[:max_ops]:
@@ -980,8 +1023,21 @@ def _receipt(intent: dict, response: Any, archive_id: str = "") -> tuple:
     return "executed", ""
 
 
+def _require_specialist_approver(t: dict, who: str) -> None:
+    if not t["intent"].get("specialist"):
+        return
+    from app.core.security import current_user
+    user = current_user.get() or {}
+    if (who != "human" or user.get("role") != "admin"
+            or not user.get("host_actor") or _hs.get("lingxing_operate_require_human") is not True):
+        raise _gw.LingXingError("专员工单必须由已登录的主机管理员在逐项确认档审批")
+
+
 async def _submit(t: dict, who: str, route: str, body: dict, live: dict, *, rollback: bool = False) -> dict:
     previous = "executed" if rollback else "awaiting_human"
+    if not rollback and t["intent"].get("specialist") and _hs.get("lingxing_profit_trial") is True:
+        raise _gw.LingXingError("仅试用时禁止执行专员工单")
+    _require_specialist_approver(t, who)
     _gate(who)
     actor = _actor(who)
     result = {"action": "rollback" if rollback else "execute", "route": route, "body": body,
@@ -1033,20 +1089,24 @@ async def confirm_ticket(tid: str, decided_by: str = "human", dry_run: bool = Fa
         t = get_ticket(tid)
         if not t or t["status"] != "awaiting_human":
             raise _gw.LingXingError("工单不存在或已处理，请刷新查看原结果")
+        _require_specialist_approver(t, decided_by)
         if dry_run and decided_by in ("human", "human-batch"):
             _actor(decided_by)
         else:
             _gate(decided_by)
         intent = t["intent"] or {}
+        if not dry_run and intent.get("specialist") and _hs.get("lingxing_profit_trial") is True:
+            raise _gw.LingXingError("仅试用时禁止执行专员工单")
         try:
             if intent.get("op_type") not in OP_TYPES or not intent.get("sid"):
                 raise _gw.LingXingError("原单缺少操作类型或店铺，请重新建单复核")
             live = await _current_value(intent)
             _check_approval(t, live)
             guard = check_guardrails(intent)
-            if not guard["ok"]:
-                raise _gw.LingXingError("执行前复检未通过：" + "，".join(
-                    c["detail"] for c in guard["checks"] if not c["ok"]))
+            failed = [c["detail"] for c in guard["checks"]
+                      if not c["ok"] and not (dry_run and c["name"] == "trial")]
+            if failed:
+                raise _gw.LingXingError("执行前复检未通过：" + "，".join(failed))
         except _gw.LingXingError as exc:
             if not dry_run:
                 t.update(status="guardrail_blocked", error=str(exc), decided_by=_actor(decided_by))
@@ -1100,10 +1160,11 @@ async def rollback_ticket(tid: str, decided_by: str = "human") -> dict:
         t = get_ticket(tid)
         if not t or not t.get("can_rollback"):
             raise _gw.LingXingError("当前工单不支持回滚或缺少可靠执行依据")
+        _require_specialist_approver(t, decided_by)
         _gate(decided_by)
         intent = t["intent"]
         op = OP_TYPES[intent["op_type"]]
-        live = await _current_value(intent)
+        live = await _current_value(intent, rollback=True)
         snap = t["snapshot"]
         if op["category"] == "add":
             created = t["result"].get("created_id")

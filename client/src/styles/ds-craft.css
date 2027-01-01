@@ -2458,6 +2458,67 @@ body:has(.fab-acc-host.is-default.below) .mlx .mlx-actions { width: calc(100% - 
 .rp-notes { margin: 0; padding: 0 0 0 16px; font-size: var(--type-caption); line-height: 1.7; color: var(--x-ink-3); }
 .rp-foot { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* 主机广告审批与报告。按可用面板宽度切换，横向滚动只留给明细表。 */
+.auto { container: automation / inline-size; }
+.auto-detail { min-width: 0; }
+.ad-policy { overflow-wrap: anywhere; }
+.ad-parent-targets { display: grid; gap: 6px; font-weight: 550; }
+.ad-parent-targets textarea { width: 100%; min-width: 0; resize: vertical; padding: 8px;
+  background: var(--x-card); border: 1px solid var(--x-line-2); border-radius: 6px; color: var(--x-ink); font: inherit; }
+.ad-policy p, .ad-scope { margin: 0; font-size: var(--type-label); color: var(--x-ink-2); line-height: 1.6; }
+.ad-window { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.ad-policy fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ad-policy legend { font-weight: 600; padding: 0 0 8px; }
+.ad-shops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 226px), 1fr)); gap: 8px 14px; max-height: 224px; overflow: auto; }
+.ad-shops label { display: flex; align-items: center; gap: 8px; font-size: var(--type-label); cursor: pointer; }
+.ad-shops input { accent-color: var(--x-brand); flex-shrink: 0; }
+.ad-advisor .rp-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 128px; }
+.ad-advisor .rp-table th, .ad-advisor .rp-table td { padding-block: 10px; }
+.ad-advisor .rp-tw:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
+.ad-advisor .rp-item-hd b, .ad-approval .lxt-detail { overflow-wrap: anywhere; }
+.ad-approval { container: approval / inline-size; }
+.ad-approval .lxt-switch { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; }
+.ad-approval .lxt-gates { display: none; }
+.ad-approval .lxt-split { grid-template-columns: minmax(208px, 30%) minmax(0, 1fr); gap: 12px; }
+.ad-approval .lxt-split > * { min-width: 0; }
+.ad-approval .lxt-list-main { padding-inline: 14px; }
+.ad-approval .lxt-reviews { grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); }
+.ad-approval .lxt-review { min-width: 0; }
+.ad-approval .lxt-pre { overflow-wrap: anywhere; }
+@container automation (max-width: 760px) {
+  .auto-split { grid-template-columns: minmax(0, 1fr); }
+  .host-auto:not(.has-pick) .auto-detail, .host-auto.has-pick .auto-list, .auto:not(.host-auto) .auto-list { display: none; }
+  .auto-list { max-height: none; position: static; }
+  .auto-back { display: inline-flex; }
+  .auto-pane-hd, .auto-set-row { flex-wrap: wrap; }
+  .auto-pane-t { flex-basis: 140px; }
+  .ad-advisor .rp-stats { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); gap: 10px; }
+  :is(.ad-advisor, .ad-approval) .dsx-btn { max-width: 100%; height: auto; white-space: normal; padding-block: 5px; }
+}
+@container approval (max-width: 690px) {
+  .ad-approval .lxt-split { grid-template-columns: minmax(0, 1fr); }
+  .ad-approval .lxt-list { max-height: 170px; }
+  .ad-approval .lxt-d-body, .ad-approval .lxt-d-hd, .ad-approval .lxt-d-foot { padding-inline: 12px; }
+}
+@container approval (max-width: 450px) {
+  .ad-approval .lxt-switch { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ad-approval .lxt-switch-ic { display: none; }
+  .ad-approval .lxt-switch-act { justify-content: flex-start; }
+  .ad-approval .lxt-change { padding: 10px; }
+  .ad-approval .lxt-change-row { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
+  .ad-approval :is(.lxt-checks li, .lxt-block-hd, .lxt-review-meta, .lxt-review-hd) { flex-wrap: wrap; }
+}
+@container approval (max-width: 210px) {
+  .ad-approval :is(.dsx-picker, .dsx-pop-wrap) { min-width: 0; max-width: 100%; white-space: normal; height: auto; }
+  .ad-approval .lxt-change-row { grid-template-columns: minmax(0, 1fr); }
+  .ad-approval :is(.rp-facts > div, .lxt-list-top) { flex-direction: column; align-items: flex-start; }
+  .ad-approval .rp-facts dt { white-space: normal; }
+  .ad-approval .lxt-list-name { max-width: 100%; }
+  .ad-approval .lxt-review { padding: 6px; }
+  .ad-approval .lxt-d-foot > div { width: 100%; }
+  .ad-approval .lxt-d-foot .dsx-btn { padding-inline: 4px; }
+}
+
 @media (prefers-reduced-motion: reduce) { .auto-dot.is-run, .auto-running i { animation: none; } }
 
 /* ── 46. 市场看板：异动压成一行 + 竞品 / 自有 ASIN 表格（amx-*） ─────────────────

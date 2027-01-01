@@ -13,8 +13,10 @@ import Icon from "../../components/Icon";
 import { ToastProvider } from "../../components/toast";
 import { errText } from "../../lib/errText";
 import { useAuth } from "../../App";
+import { LingXingProvider } from "./home/lingxingContext";
 import StepPane, { ago } from "./automation/StepPane";
 
+const Orders = lazyRetry(() => import("./LingXingOperate"));
 const Schedules = lazyRetry(() => import("./Schedules"));
 
 const ON = (s: AutoStep) => s.state !== "off" && s.state !== "stopped";
@@ -59,7 +61,9 @@ function AutomationInner() {
   const [err, setErr] = useState("");
   const [params, setParams] = useSearchParams();
   const want = params.get("step") || "";
-  const writing = isAdmin && params.get("new") === "1";
+  const tickets = isAdmin && want === "ad_tickets";
+  const focus = params.get("focus") || "";
+  const writing = !tickets && isAdmin && params.get("new") === "1";
   const taskId = want.startsWith("task:") ? want.slice(5) : "";
   const account = personalSchedules && (!isAdmin || (!writing && (want === "account" || /^(text|biz)-/.test(taskId))));
   const [auto, setAuto] = useState("");
@@ -96,10 +100,10 @@ function AutomationInner() {
   const h = data?.header;
   const cur = account ? undefined : data?.steps.find((s) => s.id === (want || auto));
   const templateNames = data?.steps.filter((s) => s.kind === "schedule").map((s) => s.name);
-  const waiting = h?.pending_by?.mail && !h?.pending_by?.approvals && !h?.pending_by?.tickets ? "/inbox" : h?.pending_by?.tickets && !h?.pending_by?.approvals ? "/store?tab=tickets" : "/approvals";
+  const waiting = h?.pending_by?.mail && !h?.pending_by?.approvals && !h?.pending_by?.tickets ? "/inbox" : h?.pending_by?.tickets && !h?.pending_by?.approvals ? "/automation?step=ad_tickets" : "/approvals";
 
   return (
-    <div className={"auto dsx-enter" + (want || writing ? " has-pick" : "")}>
+    <div className={"auto dsx-enter" + (want || writing ? " has-pick" : "") + (isAdmin ? " host-auto" : "")}>
       <PageHeader title="自动化"
         meta={h && <>
           <MetaItem>启用 {h.enabled} 项</MetaItem>
@@ -119,6 +123,16 @@ function AutomationInner() {
               <span className="auto-row-main"><span className="auto-row-hd"><b>个人计划</b></span></span>
             </button>
           </section>}
+          {isAdmin && (
+            <section>
+              <button type="button" className={"auto-row" + (tickets ? " on" : "")} aria-current={tickets}
+                onClick={() => set({ step: "ad_tickets" })}>
+                <Icon name="todo" size={16} />
+                <span className="auto-row-main"><span className="auto-row-hd"><b>主机广告审批</b></span></span>
+                {!!h?.pending_by?.tickets && <span className="auto-n">{h.pending_by.tickets}</span>}
+              </button>
+            </section>
+          )}
           {isAdmin && !data && !err && <Card><Skeleton rows={4} /></Card>}
           {data?.lanes.map((l) => {
             const rows = lanes[l.id] || [];
@@ -132,8 +146,23 @@ function AutomationInner() {
           })}
         </nav>
         <div className="auto-detail">
-          {account ? (
+          {tickets ? (
+            <div className="auto-pane ad-approval">
+              <header className="auto-pane-hd">
+                <button type="button" className="auto-back" onClick={() => set({})} aria-label="返回清单"><Icon name="chev-down" size={16} /></button>
+                <div className="auto-pane-t"><h2>主机广告审批</h2><p>查看复核依据，逐项确认或驳回，执行后核对领星回执。</p></div>
+                <Button size="sm" onClick={() => set({ step: "lx_advisory" })}>回到专员报告</Button>
+              </header>
+              <Suspense fallback={<Skeleton rows={4} />}>
+                <LingXingProvider needsSellers>
+                  <Orders approvalOnly onSelect={id => set({ step: "ad_tickets", focus: id })}
+                          focusTicket={/^[A-Za-z0-9_-]{1,64}$/.test(focus) ? focus : undefined} />
+                </LingXingProvider>
+              </Suspense>
+            </div>
+          ) : account ? (
             <div className="auto-pane">
+              {isAdmin && <button type="button" className="auto-back" onClick={() => set({})} aria-label="返回清单"><Icon name="chev-down" size={16} /></button>}
               <Suspense fallback={<Skeleton rows={4} />}>
                 <Schedules key={"personal:" + taskId} scope="personal" taskId={taskId} />
               </Suspense>

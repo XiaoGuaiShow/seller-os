@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from typing import Any, Optional
 
@@ -30,6 +31,33 @@ def targets(cfg: dict) -> dict:
         result.update(margin=margin, breakeven_acos=margin, target_acos=estimate,
                       note=f"手动毛利率 {margin:.2%} × {factor:g}，估算目标 ACOS {estimate:.2%}")
     return result
+
+
+def parent_targets(text: str) -> dict[tuple[int, str], float]:
+    """只接受显式的 SID + 父 ASIN + 百分数。格式有误时整组拒绝，避免误用默认目标。"""
+    if not isinstance(text, str) or len(text) > 32000:
+        raise ValueError("父体目标需为不超过 32000 字的文本")
+    out = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"([1-9][0-9]{0,14})\s+([A-Z0-9]{10})\s+([0-9]{1,3}(?:\.[0-9]{1,4})?)", line.strip())
+        if not match:
+            raise ValueError(f"父体目标第 {n} 行需填写店铺 SID、父 ASIN、目标百分数")
+        key = int(match[1]), match[2]
+        value = Decimal(match[3]) / 100
+        if key in out or value <= 0:
+            raise ValueError(f"父体目标第 {n} 行重复或百分数无效")
+        out[key] = float(value)
+    return out
+
+
+def target_for(cfg: dict, sid: int, parent: str) -> tuple[Optional[float], str]:
+    specific = parent_targets(cfg.get("lingxing_parent_acos", "")).get((sid, parent))
+    if specific is not None:
+        return specific, "父体"
+    default = targets(cfg)["target_acos"]
+    return default, ("通用" if default else "待设置")
 
 
 def wait_days(cfg: dict) -> int:

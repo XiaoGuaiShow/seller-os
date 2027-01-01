@@ -112,7 +112,8 @@ export async function startOptimizerRun(sid: string | number, days: number): Pro
 
 export async function listTickets<T = any>(): Promise<T[]> {
   const { data } = await api.get("/lingxing/operate/tickets");
-  return data.tickets || [];
+  if (!Array.isArray(data?.tickets)) throw new Error("工单列表不完整，请刷新后核对。");
+  return data.tickets;
 }
 
 export async function getTicket(id: string): Promise<Json> {

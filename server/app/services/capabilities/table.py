@@ -345,6 +345,8 @@ POST /api/automation/steps/{step_id}/config | automation.config | R2 | 调整环
 POST /api/automation/steps/{step_id}/mute | automation.mute | R2 | 不再提醒 | 让环节的某一条结论以后不再出现
 GET /api/automation/steps/{step_id}/live | automation.live | R0 | 环节现状 | 常驻监控、同步类环节现在的状态
 GET /api/automation/runs/{run_id} | automation.run_detail | R0 | 环节结论 | 看一次运行的完整结论：要处理的条目、依据、数字
+GET /api/automation/runs/{run_id}/profit-review | automation.profit_review | X | 商品盈利试用反馈 | 主机管理员在原报告里查看人工核验记录
+POST /api/automation/runs/{run_id}/profit-review | automation.save_profit_review | X | 登记试用反馈 | 由主机管理员核验原始凭证后登记，不能代填
 POST /api/automation/runs/{run_id}/act | automation.act | X | 执行结论里的动作 | 报告里的按钮由人点；对话里直接调对应的板块能力
 GET /api/bi/store/inventory | bi.store_inventory | X | 个人库存 | 个人店铺页面按已核验范围展示库存
 GET /api/bi/store/inventory/supply | bi.store_supply | X | 个人分仓与采购 | 仅个人页面核对全部已授权店铺的库存依据

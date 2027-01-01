@@ -7,12 +7,14 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { actOnRun, muteItem, type Report, type ReportAction, type ReportItem, type Verdict } from "../../../api/automation";
+import { getSettings } from "../../../api/settings";
 import { Button } from "../../../components/ds";
 import Icon from "../../../components/Icon";
 import { openSettings } from "../../../lib/settingsNav";
 import { useToast } from "../../../components/toast";
 import { errText } from "../../../lib/errText";
 import { MarkdownReport } from "../../../lib/reportFormat";
+import ProfitReview from "./ProfitReview";
 
 export const VERDICT: Record<Verdict, { word: string; icon: string }> = {
   act: { word: "要处理", icon: "flag" },
@@ -49,12 +51,20 @@ function Row({ it, runId, stepId, isAdmin, onChanged }: {
   it: ReportItem; runId: string; stepId: string; isAdmin: boolean; onChanged: (patch: (r: Report) => Report) => void;
 }) {
   const notify = useToast();
+  const navigate = useNavigate();
   const run = async (n: number) => {
     try {
+      if (stepId === "lx_advisory" && it.actions[n]?.type === "ticket"
+          && (await getSettings()).settings.lingxing_profit_trial) {
+        notify("warn", "商品盈利管理专员仅试用，不能从历史报告建单。");
+        return;
+      }
       const r = await actOnRun(runId, it.id, n);
       onChanged((rep) => ({ ...rep, items: rep.items.map((x) => x.id !== it.id ? x
         : { ...x, actions: x.actions.map((a, k) => (k === n ? { ...a, done_at: r.done_at } : a)) }) }));
       notify("success", r.message || "做好了");
+      if (isAdmin && it.actions[n]?.type === "ticket" && r.ok && r.link &&
+          /^\/automation\?step=ad_tickets&focus=[A-Za-z0-9_-]+$/.test(r.link)) navigate(r.link);
     } catch (e) { notify("error", errText(e, "没有成功")); }
   };
   const mute = async () => {
@@ -96,19 +106,36 @@ function Row({ it, runId, stepId, isAdmin, onChanged }: {
 
 function DataTable({ t }: { t: Report["tables"][number] }) {
   const [all, setAll] = useState(false);
-  const rows = all ? t.rows : t.rows.slice(0, 8);
-  const numeric = (i: number) => t.rows.every((r) => /^[-+$—\d]/.test(r[i] ?? "") || !r[i]);
+  const [query, setQuery] = useState("");
+  const numeric = useMemo(() => t.columns.map((_, i) =>
+    t.rows.every(r => /^[-+$—\d]/.test(r[i] ?? "") || !r[i])), [t]);
+  const sid = t.columns.indexOf("SID");
+  const asins = t.columns.flatMap((c, i) => c.endsWith("ASIN") ? [i] : []);
+  const searchable = t.rows.length > 30 && (sid >= 0 || asins.length > 0);
+  const terms = query.trim().toUpperCase().split(/\s+/);
+  const matches = searchable && query.trim() ? t.rows.filter(row => terms.every(term =>
+    (sid >= 0 && row[sid] === term) || asins.some(i => {
+      const asin = (row[i] || "").toUpperCase();
+      return sid >= 0 && /^\d+$/.test(term) ? asin === term : asin.includes(term);
+    }))) : t.rows;
+  const rows = all ? matches : matches.slice(0, 8);
   if (!t.rows.length) return null;
   return (
     <div className="rp-table">
       <div className="rp-sub">{t.title}</div>
-      <div className="rp-tw">
+      {searchable && <div className="rp-search">
+        <input type="search" aria-label={t.title + "筛选"} value={query}
+          placeholder={sid < 0 ? "输入 ASIN" : !asins.length ? "输入店铺 SID" : "SID 或 ASIN，可用空格组合"}
+          onChange={e => { setQuery(e.target.value); setAll(false); }} />
+        <span role="status">{matches.length} / {t.rows.length} 行</span>
+      </div>}
+      <div className="rp-tw" role="region" aria-label={t.title} tabIndex={0}>
         <table>
-          <thead><tr>{t.columns.map((c, i) => <th key={c} className={numeric(i) ? "num" : ""}>{c}</th>)}</tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k} className={numeric(k) ? "num" : ""}>{c || "—"}</td>)}</tr>)}</tbody>
+          <thead><tr>{t.columns.map((c, i) => <th key={c} className={numeric[i] ? "num" : ""}>{c}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k} title={c} className={numeric[k] ? "num" : ""}>{c ?? "—"}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      {t.rows.length > 8 && <button type="button" className="rp-more" onClick={() => setAll(!all)}>{all ? "收起" : `展开全部 ${t.rows.length} 行`}</button>}
+      {matches.length > 8 && <button type="button" className="rp-more" onClick={() => setAll(!all)}>{all ? "收起" : `展开全部 ${matches.length} 行`}</button>}
     </div>
   );
 }
@@ -148,6 +175,10 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
           {rep.stats.map((s) => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd>{s.sub && <small>{s.sub}</small>}</div>)}
         </dl>
       )}
+
+      {isAdmin && stepId === "lx_advisory" && runId.startsWith("lx:") &&
+        rep.profit_review &&
+        <ProfitReview key={runId} runId={runId} visibleItems={rep.items} />}
 
       {groups.map(([g, items]) => (
         <section key={g} className="rp-group">

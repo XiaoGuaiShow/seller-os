@@ -16,7 +16,7 @@ export type ReportItem = {
 export type Report = {
   verdict: Verdict; headline: string; stats: { label: string; value: string; sub: string }[]; items: ReportItem[];
   gone: string[]; notes: string[]; tables: { title: string; columns: string[]; rows: string[][] }[];
-  body: string; fix: string; fix_link: string; at: number; muted?: number; new_count?: number;
+  body: string; fix: string; fix_link: string; at: number; muted?: number; new_count?: number; profit_review?: boolean;
 };
 
 /** 一次运行的摘要；报告正文点开才取。 */
@@ -87,6 +87,36 @@ export async function getLiveReport(id: string) {
 export async function getRun(id: string) {
   return (await api.get<AutoRunDetail>(`/automation/runs/${encodeURIComponent(id)}`)).data;
 }
+
+export type ProfitFeedback = {
+  item_id: string; revision: number; verdict: "correct" | "wrong" | "pending";
+  net_minutes: number | null; note: string;
+  benefit: { kind: "profit" | "avoided_loss"; amount: string; evidence: string; verified: boolean } | null;
+};
+export type ProfitReviewData = {
+  start: string; end: string; day: string; correct: number; wrong: number; pending: number;
+  net_minutes: number; minutes_count: number;
+  benefits: { sid: string; currency: string; kind: "profit" | "avoided_loss"; amount: string }[];
+  lessons: { day: string; title: string; verdict: ProfitFeedback["verdict"]; note: string; sid: string }[];
+  items: { item_id: string; currency: string; sid: string; title: string; period: string | null }[];
+  reviews: (ProfitFeedback & { updated_at: string })[];
+  history_count: number;
+};
+export type ProfitHistory = {
+  page: number; has_more: boolean;
+  history: (ProfitReviewData["reviews"][number] & ProfitReviewData["items"][number] & { day: string; run_id: string })[];
+};
+const reviewPath = (id: string) => `/automation/runs/${encodeURIComponent(id)}/profit-review`;
+export async function getProfitReview(id: string) {
+  return (await api.get<ProfitReviewData>(reviewPath(id))).data;
+}
+export async function getProfitHistory(id: string, page: number) {
+  return (await api.get<ProfitHistory>(reviewPath(id), { params: { history_page: page } })).data;
+}
+export async function saveProfitReview(id: string, body: ProfitFeedback) {
+  return (await api.post<ProfitReviewData>(reviewPath(id), body)).data;
+}
+
 export async function enableStep(id: string, enabled: boolean) {
   return (await api.post<AutoStep>(`${step(id)}/enable`, { enabled })).data;
 }

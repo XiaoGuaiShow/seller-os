@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.core.security import require_admin, require_user_info
 from app.services import automation as auto
+from app.services import profit_review
 
 router = APIRouter()
 
@@ -103,6 +104,19 @@ async def live(step_id: str, info: Dict[str, Any] = Depends(require_user_info)) 
 def run_detail(run_id: str, info: Dict[str, Any] = Depends(require_user_info)) -> Dict[str, Any]:
     who, admin = _who(info)
     return _guard(lambda: auto.run_detail(run_id, principal=who, is_admin=admin))
+
+
+@router.get("/runs/{run_id}/profit-review")
+def read_profit_review(run_id: str, history_page: int = Query(0, ge=0),
+                       _a: str = Depends(require_admin)) -> Dict[str, Any]:
+    return _guard(lambda: profit_review.review(run_id, history_page=history_page))
+
+
+@router.post("/runs/{run_id}/profit-review")
+def save_profit_review(run_id: str, body: profit_review.Feedback, _a: str = Depends(require_admin),
+                       info: Dict[str, Any] = Depends(require_user_info)) -> Dict[str, Any]:
+    actor = str(info.get("host_actor") or info.get("email") or "")
+    return _guard(lambda: profit_review.review(run_id, body, actor=actor))
 
 
 @router.post("/runs/{run_id}/act")

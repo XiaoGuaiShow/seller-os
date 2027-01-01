@@ -1,0 +1,25 @@
+.profit-review, .profit-review form, .profit-review fieldset, .profit-review label {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0;
+}
+.profit-review {
+  border: 1px solid var(--x-line); border-radius: 12px; padding: 14px;
+  font-size: var(--type-label); color: var(--x-ink); overflow-wrap: anywhere;
+}
+.profit-review fieldset { border: 0; padding: 0; margin: 0; }
+.profit-review label { gap: 5px; }
+.profit-review .pr-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; }
+.profit-review .pr-line, .profit-review .pr-check { display: flex; gap: 8px; align-items: center; }
+.profit-review .pr-line { flex-wrap: wrap; justify-content: space-between; }
+.rp-search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; color: var(--x-ink-2); font-size: var(--type-caption); }
+.profit-review :is(input:not([type=checkbox]), select, textarea), .rp-search input {
+  border: 1px solid var(--x-line); border-radius: 7px; background: var(--x-card);
+  font: inherit; padding: 7px 9px; min-width: 0; width: 100%; color: var(--x-ink); box-sizing: border-box;
+}
+.rp-search input { max-width: 250px; font-size: var(--type-label); }
+.profit-review textarea { resize: vertical; }
+.profit-review :is(input, select, textarea, summary):focus-visible, .rp-search input:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
+.profit-review p { color: var(--x-ink-2); margin: 0; }
+.profit-review summary { color: var(--x-brand); cursor: pointer; }
+.profit-review details p { margin-top: 8px; }
+.profit-review [role=alert] { color: var(--x-warn); }
+.profit-review small { color: var(--x-ink-3); font-size: var(--type-caption); }

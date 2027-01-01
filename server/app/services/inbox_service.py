@@ -117,7 +117,7 @@ def _tickets() -> List[Dict[str, Any]]:
             "title": f"工单等你确认：{what}" + (f" · {target}" if target else ""),
             "body": str(intent.get("rationale") or intent.get("reason") or "")[:140],
             "ts": _ms(t.get("created_at")) or int(time.time() * 1000),
-            "link": f"/store?tab=tickets&focus={t.get('id')}",
+            "link": f"/automation?step=ad_tickets&focus={t.get('id')}",
             "sticky": True,
             # 哪个自动化环节产生的（auto:neg_cleanup / run:<id> / manual）——自动化页按它数「待人工」
             "source": str(t.get("source") or ""),

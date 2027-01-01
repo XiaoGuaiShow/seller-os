@@ -140,6 +140,14 @@ def _lx_report(run: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return m.finish(m.report("error", str(run.get("error") or "跑失败了"), fix="到系统配置检查领星", fix_link="settings:conn:lingxing"), None, {})
     if run.get("status") != "done":
         return None
+    if (run.get("scope") or {}).get("specialist"):
+        from app.services import lingxing_profit
+        rep = lingxing_profit.report(run, muted_of("lx_advisory"))
+        rep["profit_review"] = bool(run["scope"].get("trial") or any(
+            card.get("portfolio") for card in run["scope"].get("stores", [])
+        ))
+        rep["at"] = _ts(run.get("finished_at") or run.get("started_at"))
+        return rep
     items = []
     word = {"decrease_budget": "降预算", "increase_budget": "加预算", "pause": "暂停", "enable": "启用"}
     for n, p in enumerate(run.get("proposals") or []):
@@ -282,7 +290,7 @@ def _step_view(step: Dict[str, Any], ctx: Dict[str, Any], detail: bool = False) 
         "done": None, "pending": 0, "last_at": 0.0, "note": "", "blocked": "", "toggle": k in ("schedule", "flag", "neg"),
         "mode": None, "runs": [], "last": None, "running": False, "progress": "", "runnable": False, "task_id": "",
     }
-    missing = [c for c in step.get("requires", []) if conns.get(c) == "off"]
+    missing = _missing_connections(step, conns, cfg)
     if missing:
         from app.services.connections import NAMES
         v["blocked"] = "先连" + "、".join(NAMES.get(c, c) for c in missing)
@@ -310,9 +318,17 @@ def _step_view(step: Dict[str, Any], ctx: Dict[str, Any], detail: bool = False) 
             pass
         elif sid == "lx_advisory":
             runs = _lx_runs(20 if detail else 3)
-            from app.services.lingxing_automation import advisory_time
+            from datetime import datetime
+            from app.services.lingxing_automation import advisory_time, schedule_open
             wd, hh, mm = advisory_time()
             v["when"] = f"每周{'一二三四五六日'[wd]} {hh:02d}:{mm:02d}"
+            end = cfg.get("lingxing_profit_trial_until")
+            if end:
+                if not schedule_open(cfg, datetime.now()):
+                    enabled = False
+                    v.update(state="stopped", when="试用排程已停止", toggle=False)
+                else:
+                    v["when"] += " · 只读至 " + datetime.fromtimestamp(end).strftime("%Y-%m-%d %H:%M")
             v["pending"] = sum(1 for t in ctx["tickets"] if t.get("status") == "awaiting_human" and str(t.get("source") or "").startswith("run:"))
         else:
             rep = _safe(lambda: _facts_report(sid, cfg), None)
@@ -480,7 +496,7 @@ def step_detail(step_id: str, principal: str = "", is_admin: bool = True) -> Dic
         v["pending_items"] = [
             {"title": f"{(t.get('intent') or {}).get('op_label') or '工单'} · "
                       f"{(t.get('intent') or {}).get('target_name') or (t.get('intent') or {}).get('keyword_text') or ''}",
-             "link": f"/store?tab=tickets&focus={t.get('id')}", "at": _ts(t.get("created_at"))}
+             "link": f"/automation?step=ad_tickets&focus={t.get('id')}", "at": _ts(t.get("created_at"))}
             for t in ctx["tickets"]
             if t.get("status") == "awaiting_human" and str(t.get("source") or "").startswith(prefix)][:20]
     return v
@@ -582,9 +598,20 @@ def set_enabled(step_id: str, enabled: bool, principal: str, role: str = "admin"
     return step_detail(step_id)
 
 
+def _missing_connections(step: dict, conns: dict, cfg: dict) -> list:
+    missing = [c for c in step.get("requires", []) if conns.get(c) == "off"]
+    if step["id"] == "lx_advisory" and "ai" in missing:
+        from app.services import lingxing_advice as advice
+        if cfg.get("lingxing_profit_trial") is True or (
+            not cfg.get("lingxing_parent_acos") and not advice.targets(cfg)["target_acos"]
+        ):
+            missing.remove("ai")
+    return missing
+
+
 def _check_ready(step: Dict[str, Any]) -> None:
     conns = _safe(_conn_states, {})
-    missing = [c for c in step.get("requires", []) if conns.get(c) == "off"]
+    missing = _missing_connections(step, conns, _hs.load() if step["id"] == "lx_advisory" else {})
     if missing:
         from app.services.connections import NAMES
         raise StepError("先在系统配置里连上：" + "、".join(NAMES.get(c, c) for c in missing))
@@ -698,10 +725,14 @@ async def do_action(run_id: str, item_id: str, index: int, principal: Dict[str, 
         if not admin:
             raise StepError("建广告工单只有管理员能做")
         try:
-            t = await op.create_manual_ticket(dict(a["intent"]), source="auto:report")
+            intent = a["intent"]
+            if run_id.startswith("lx:") and intent.get("specialist"):
+                t = await op.create_ticket(intent, source=f"run:{run_id[3:]}")
+            else:
+                t = await op.create_manual_ticket(dict(intent), source="auto:report")
         except gw.LingXingError as exc:
             raise StepError(str(exc)) from exc
-        done = {"ok": True, "message": "工单已建，过完复核会停在「等你确认」", "link": f"/store?tab=tickets&focus={t['id']}"}
+        done = {"ok": True, "message": "工单已建，过完复核会停在「等你确认」", "link": f"/automation?step=ad_tickets&focus={t['id']}"}
     elif a["type"] == "call":
         res = await tools.call_tool(a["name"], dict(a["args"]), principal)
         if not res.get("ok"):
