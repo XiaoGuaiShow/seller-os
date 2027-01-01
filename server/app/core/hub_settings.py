@@ -212,6 +212,10 @@ _DEFAULTS: Dict[str, Any] = {
     # --- 广告优化规则引擎 (deterministic optimizer) ------------------------
     # Target ACOS is derived from product margin (break-even ACOS = margin):
     #   target_acos = target_acos_factor * margin. Manual overrides win if set.
+    "lingxing_profit_trial_until": 0,  # 限期试用的排程截止时间戳，到期仍保留只读
+    "lingxing_profit_trial": False,  # 仅观察，保留已配置的目标供对照
+    "lingxing_profit_floor": 0.0,  # 父体预估毛利率下限，0 表示不指定
+    "lingxing_parent_acos": "",  # 主机专员的店铺 SID、父 ASIN、目标百分数，每行一组
     "lingxing_target_acos_factor": 0.7,
     "lingxing_margin_override": 0,        # >0 = use this margin (fraction, e.g. 0.35) instead of profit data
     "lingxing_target_acos_override": 0,   # >0 = use this target ACOS directly

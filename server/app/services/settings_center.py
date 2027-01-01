@@ -174,6 +174,33 @@ def _check_model_updates(updates: dict) -> dict:
 
 
 async def patch_settings(body: SettingsPatch):
+    if "lingxing_profit_trial_until" in body.settings:
+        from app.core.errors import ServiceError
+        raise ServiceError(400, "限期试用由主机部署设置")
+    if {"lingxing_parent_acos", "lingxing_profit_trial", "lingxing_profit_floor"} & body.settings.keys():
+        from app.core.errors import ServiceError
+        from app.core.security import current_user
+        from app.services.lingxing_advice import parent_targets
+        if (current_user.get() or {}).get("role") != "admin":
+            raise ServiceError(403, "仅主机管理员可修改商品盈利设置")
+        try:
+            if "lingxing_parent_acos" in body.settings:
+                parent_targets(body.settings["lingxing_parent_acos"])
+            if type(body.settings.get("lingxing_profit_trial", False)) is not bool:
+                raise ValueError("仅试用开关必须为布尔值")
+            if body.settings.get("lingxing_profit_trial") is False:
+                import time
+                end = _hs.get("lingxing_profit_trial_until")
+                if end:
+                    if type(end) is not int or time.time() < end:
+                        raise ValueError("限期试用中，不能关闭只读保护")
+                    # 结束试用需显式操作，不能把原试用排程直接切换为正式任务。
+                    body.settings.update(lingxing_profit_trial_until=0, lingxing_auto_enabled=False)
+            floor = body.settings.get("lingxing_profit_floor", 0)
+            if type(floor) not in (float, int) or not 0 <= floor <= 1:
+                raise ValueError("父体毛利率下限须在 0 至 100% 之间")
+        except ValueError as exc:
+            raise ServiceError(400, str(exc)) from exc
     if "image_source" in body.settings:
         from app.core.errors import ServiceError
         from app.core.security import current_user

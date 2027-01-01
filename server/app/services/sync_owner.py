@@ -146,6 +146,44 @@ async def owner(flag: str):
     if value is None:
         yield None
         return
+    async with _assigned(value, flag) as job:
+        yield job
+
+
+@asynccontextmanager
+async def trial_warehouse(stores: dict):
+    """仅限同一主机管理员、同一主连接与已核验的店铺，仅读取经营分析窗口。"""
+    from app.core import host_access
+
+    value = os.environ.get(OWNER_ENV)
+    if value is None:
+        yield None
+        return
+    actor = security.current_user.get()
+    accounts = store_accounts.active()
+    if (security.workspace_id() is not None or hub_settings.get("lingxing_profit_trial") is not True
+            or len(accounts) != 1 or not accounts[0].primary or not accounts[0].configured):
+        raise Stopped
+    original = (accounts[0].host, accounts[0].appid, hub_settings.get("bi_currency"))
+    async with _assigned(value, "bi_sync_enabled", for_trial=True) as job:
+        if not host_access.authorized(job.uid, settings.tradeos_issuer, job.subject):
+            raise Stopped
+        if actor is not None and (actor.get("role") != "admin" or actor.get("host_actor") != f"tradeos:{job.uid}"):
+            raise Stopped
+        personal = store_accounts.active()
+        if len(personal) != 1 or original != (personal[0].host, personal[0].appid, hub_settings.get("bi_currency")):
+            raise Stopped
+        await job.prepare()
+        if not stores or not set(stores).issubset(job.stores):
+            raise Stopped
+        if _directory(stores) != _directory({sid: job.stores[sid] for sid in stores}):
+            raise Stopped
+        yield job
+        await job.verify()
+
+
+@asynccontextmanager
+async def _assigned(value: str, flag: str, *, for_trial: bool = False):
     match = re.fullmatch(r"tradeos:([1-9][0-9]{0,17}):([0-9a-f]{64}):([0-9a-f]{64})", value)
     if not match:
         raise Stopped
@@ -156,7 +194,8 @@ async def owner(flag: str):
         job = Owner(uid, match[2], match[3], flag)
         guard = gateway.scheduled_read_check.set(job.verify)
         try:
-            await job.prepare()
+            if not for_trial:
+                await job.prepare()
             yield job
         finally:
             job.active = False

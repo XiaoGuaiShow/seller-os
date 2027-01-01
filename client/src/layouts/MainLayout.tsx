@@ -130,9 +130,22 @@ export default function MainLayout() {
     return () => { alive = false; window.removeEventListener("seller-os:pinned-changed", onChange); };
   }, [isAdmin]);
 
-  const [collapsed, setCollapsed] = useState(
+  const [savedCollapse, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1",
   );
+
+  // 小屏员工中心独立收起导航，不覆盖用户在其他页面的布局偏好。
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 720px)").matches);
+  const [railOpen, setRailOpen] = useState(false);
+  const compactTeam = location.pathname === "/employees" && narrow;
+  const collapsed = compactTeam ? !railOpen : savedCollapse;
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useEffect(() => { setRailOpen(false); }, [compactTeam, location.search]);
 
   // ── 侧栏拖宽 ──────────────────────────────────────────────────────────
   const SB_MIN = 200;
@@ -265,6 +278,7 @@ export default function MainLayout() {
   }, [location.pathname, canOpenConsole, tourSteps]);
 
   const toggleSidebar = () => {
+    if (compactTeam) { setRailOpen(open => !open); return; }
     const next = !collapsed;
     setCollapsed(next);
     localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
@@ -380,7 +394,9 @@ export default function MainLayout() {
         id="workbench-sidebar"
         aria-label="侧边栏"
         className={"sb" + (collapsed ? " collapsed" : "") + (dragging ? " sb-dragging" : "")}
-        style={collapsed ? undefined : { width: sbWidth, minWidth: sbWidth }}
+        style={collapsed ? undefined : compactTeam ?
+          { width: "min(276px, 85vw)", position: "fixed", inset: "0 auto 0 0", zIndex: 50, boxShadow: "var(--x-shadow-pop)" }
+          : { width: sbWidth, minWidth: sbWidth }}
       >
         <div className="sb-logo">
           <div className="sb-logo-name" title={BRAND.name}>
@@ -483,7 +499,7 @@ export default function MainLayout() {
         />
         {/* 拖宽把手。只在展开态出现 —— 收起态是固定的图标条，拖它没有意义。
             双击回默认宽度：拖歪了不用一点点试回去。 */}
-        {!collapsed && (
+        {!collapsed && !compactTeam && (
           <div
             className="sb-resizer"
             onMouseDown={(e) => { e.preventDefault(); setDragging(true); }}

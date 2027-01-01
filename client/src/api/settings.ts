@@ -103,6 +103,10 @@ export interface HubSettings {
   lingxing_target_acos_factor?: number;
   lingxing_margin_override?: number;
   lingxing_target_acos_override?: number;
+  lingxing_parent_acos?: string;
+  lingxing_profit_trial?: boolean;
+  lingxing_profit_trial_until?: number;
+  lingxing_profit_floor?: number;
   lingxing_opt_window_days?: number;
   lingxing_opt_exclude_recent_days?: number;
   lingxing_neg_min_clicks?: number;

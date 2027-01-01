@@ -29,6 +29,7 @@ const LingXingRedirect = lazyRetry(() => import("./pages/workbench/LingXingRedir
 const Console = lazyRetry(() => import("./pages/workbench/Console"));
 const Capabilities = lazyRetry(() => import("./pages/workbench/Capabilities"));
 const Approvals = lazyRetry(() => import("./pages/workbench/Approvals"));
+const Employees = lazyRetry(() => import("./pages/workbench/employees/Employees"));
 const Automation = lazyRetry(() => import("./pages/workbench/Automation"));
 const AsinDetail = lazyRetry(() => import("./pages/workbench/AsinDetail"));
 const Inbox = lazyRetry(() => import("./pages/workbench/Inbox"));
@@ -307,6 +308,7 @@ export default function App() {
                 指过去即可 —— 已经发出去的链接不该 404。 */}
             <Route path="community-market"
                    element={<Navigate to="/capabilities?tab=community" replace />} />
+            <Route path="employees" element={<Employees />} />
             <Route path="automation" element={<Automation />} />
             {/* 「定时任务」升级成了「自动化」。老链接（收件箱里的、书签里的）带着 ?task= 过来，
                 落到对应的环节上。 */}

@@ -2494,7 +2494,7 @@ function AUTO() {
       st("ad_patrol", "ads", "schedule", "每日广告巡检", "找出昨天花费高、没出单、超预算的活动和词。", "normal", { when: "每天 09:00", last: patrol, runs: [patrol] }),
       st("neg_cleanup", "ads", "neg", "否词周清理", "规则引擎找出点击够多却 0 单的词，建否词工单。", "trial", { writes: true, mode: "trial", when: "每周一 10:00", pending: 3,
         pending_items: [{ title: "否词 · cheap folding stool", link: "/store?tab=tickets", at: t - 3600 }] }),
-      st("lx_advisory", "ads", "flag", "领星自动建议", "每周按广告数据出调预算 / 暂停建议。", "stopped", { when: "每周一 09:00" }),
+      st("lx_advisory", "ads", "flag", "商品盈利管理专员", "按商品复核盈利、库存、增长和售后。广告调整需逐项确认。", "stopped", { when: "每周一 09:00" }),
       st("stock_alert", "inventory", "schedule", "每日库存预警", "快断货、该补货、压库龄的 SKU。", "error", { when: "每天 08:30", last: bad, runs: [bad], error: "领星凭证错误" }),
       st("mail_sync", "service", "flag", "买家来信分类", "收亚马逊买家消息并分类。", "normal", { when: "每 5 分钟", pending: 2, last_at: t - 120 }),
       st("bi_sync", "sync", "flag", "经营分析同步", "每天把领星的销售、广告、利润存到本机。", "off", { blocked: "先连领星", toggle: false, runnable: false }),

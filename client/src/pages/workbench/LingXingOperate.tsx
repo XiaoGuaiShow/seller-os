@@ -1,6 +1,7 @@
 import { groupedStoreOptions } from "../../lib/storeGroups";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as lx from "../../api/lingxing";
+import { getSettings } from "../../api/settings";
 import { sidCurrencyMap, fmtBudget, symbolOf, type Cur } from "./lingxingCurrency";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useLingXing } from "./home/lingxingContext";
@@ -15,7 +16,7 @@ const STATUS_FILTERS: [string, string][] = [
   ["awaiting_human", "待确认"], ["reviewing", "复核中"], ["executed", "已执行"],
   ["pending_verification", "待核验"], ["rollback_failed", "回滚失败"],
   ["verified_applied", "人工核验已生效"], ["verified_not_applied", "人工核验未生效"],
-  ["review_rejected", "复核否决"], ["guardrail_blocked", "护栏拦截"], ["failed", "失败"],
+  ["rejected", "已驳回"], ["rolled_back", "已回滚"], ["review_rejected", "复核否决"], ["guardrail_blocked", "护栏拦截"], ["failed", "失败"],
 ];
 
 /** 写开关开多久：2 小时 / 今天内 / 一直开着（0 = 不自动关）。 */
@@ -67,15 +68,43 @@ function VerifyPending({ ticket, summary, busy, submit }: {
   </div>;
 }
 
-export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
+type ProfitEvidence = {
+  owner: { currency: string };
+  family: { parent: string; currency: string; profit: number; units: number; amount: number };
+  metric: { spend: number; sales: number; orders: number; clicks: number };
+  start: string; end: string; target_acos: number; lag: number;
+};
+
+function ProfitFacts({ basis }: { basis: ProfitEvidence }) {
+  const { owner, family, metric } = basis;
+  if (!owner?.currency || !family?.currency || !metric) return <Notice tone="warn">盈利分析依据不完整，请核对原报告。</Notice>;
+  return <div className="lxt-block">
+    <div className="lxt-block-hd">建单依据</div>
+    <div className="ad-scope">{basis.start} 至 {basis.end} · 剔除最近 {basis.lag} 天 · 父体 {family.parent}</div>
+    <dl className="rp-facts">
+      {[
+        ["父体订单预估毛利", family.profit + " " + family.currency], ["父体销量", family.units], ["父体销售额", family.amount + " " + family.currency],
+        ["广告花费", metric.spend + " " + owner.currency], ["归因销售", metric.sales + " " + owner.currency], ["点击", metric.clicks], ["归因订单", metric.orders],
+        ["目标 ACOS", Number.isFinite(basis.target_acos) ? (basis.target_acos * 100).toFixed(2) + "%" : "—"],
+      ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}
+    </dl>
+  </div>;
+}
+
+export default function LingXingOperate({ focusTicket, onFocusConsumed, approvalOnly = false, onSelect }: {
+  approvalOnly?: boolean;
+  onSelect?: (id: string) => void;
   focusTicket?: string; onFocusConsumed?: () => void;
 }) {
   // status / sellers 走板块级 provider —— 这个组件以前自己每 5 秒轮一次
   // /lingxing/status，而外面的 tab 徽标也在轮同一条。合并后两份会叠在一起打
   // 领星的限流接口（约 340ms/次），挤掉真正要用配额的读操作。
-  const { status, sellers, reload: reloadLx } = useLingXing();
+  const { status, sellers, error, loading, reload: reloadLx } = useLingXing();
   const [tickets, setTickets] = useState<any[]>([]);
   const [sel, setSel] = useState<any | null>(null);
+  const detailRequest = useRef(0);
+  const listRequest = useRef(0);
+  const [readError, setReadError] = useState("");
   const [filter, setFilter] = useState<string>("");
   const [outcomes, setOutcomes] = useState<any[]>([]);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
@@ -94,7 +123,8 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   const confirm = useConfirm();
 
   useEffect(() => {
-    void load();
+    if (approvalOnly) void refreshTickets();
+    else void load();
     // 只轮工单：status 由 provider 统一刷新。
     const t = setInterval(() => { void refreshTickets(); }, 5000);
     return () => clearInterval(t);
@@ -112,36 +142,53 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
   }
   // 手工建单的默认店铺跟着 provider 的店铺列表走（它可能比本组件先到）。
   useEffect(() => {
-    if (!mForm.sid && sellers[0]) setMForm((f: any) => ({ ...f, sid: sellers[0].sid }));
+    if (!approvalOnly && !mForm.sid && sellers[0]) setMForm((f: any) => ({ ...f, sid: sellers[0].sid }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sellers]);
   async function refreshTickets() {
+    const request = ++listRequest.current;
     try {
       const t = await lx.listTickets();
+      if (request !== listRequest.current) return;
       setTickets(t);
-    } catch { /* */ }
+      setReadError("");
+    } catch (e) { if (request === listRequest.current) setReadError(humanErr(e)); }
   }
 
   useEffect(() => {
-    if (!sel || !["reviewing", "executing", "pending_verification", "awaiting_human"].includes(sel.status)) return;
+    if (busy || !sel || !["reviewing", "executing", "pending_verification", "awaiting_human"].includes(sel.status)) return;
     const fresh = tickets.find(t => t.id === sel.id);
-    if (fresh && (fresh.status !== sel.status ||
-        (sel.status === "pending_verification" && fresh.updated_at !== sel.updated_at))) void openTicket(sel.id, true);
+    if ((!fresh && approvalOnly) || (fresh && (fresh.status !== sel.status ||
+        (sel.status === "pending_verification" && fresh.updated_at !== sel.updated_at)))) void openTicket(sel.id, true);
   }, [tickets]);
 
   /* 从「优化建议」跳转过来时，自动打开刚生成的工单 */
   useEffect(() => {
     if (focusTicket) { void openTicket(focusTicket); onFocusConsumed?.(); }
+    else if (approvalOnly) { ++detailRequest.current; setSel(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTicket]);
 
   async function toggleOperate(on: boolean, ttlMinutes?: number) {
     setBusy(true);
     try {
+      if (on && approvalOnly) {
+        const [latest, { settings }] = await Promise.all([lx.getStatus(), getSettings()]);
+        if (settings.lingxing_fast_lane_enabled !== false) {
+          throw new Error("请先到专员的目标与审批设置关闭免复核，再开启主机写操作");
+        }
+        if (latest.operate_active || !latest.require_human || !latest.master_enabled ||
+            latest.scope_stores !== status?.scope_stores || latest.circuit_reason !== status?.circuit_reason) {
+          throw new Error("写操作设置已变化，请重新核对后开启");
+        }
+      }
       await lx.setOperateSwitch(on, ttlMinutes);
       await reloadLx();   // 写开关变了，顶栏那三个芯片也得跟着变
       toast(on ? "warn" : "success", on ? "操作开关已开启（可写态）" : "操作开关已关闭（恢复只读）");
-    } catch (e: any) { toast("error", humanErr(e)); } finally { setBusy(false); }
+    } catch (e) {
+      toast("error", humanErr(e));
+      await reloadLx();
+    } finally { setBusy(false); }
   }
   async function genFromRun() {
     if (!runId) return;
@@ -168,23 +215,48 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
     } catch (e: any) { toast("error", humanErr(e)); }
   }
   async function openTicket(id: string, silent = false) {
-    try { setSel(await lx.getTicket(id)); }
-    catch (e: any) { if (!silent) toast("error", humanErr(e)); }
+    const request = ++detailRequest.current;
+    if (!silent) setSel(null);
+    try {
+      const ticket = await lx.getTicket(id);
+      if (request !== detailRequest.current) return;
+      if (ticket.id !== id) throw new Error("返回的工单编号不符，请刷新核对");
+      setSel(ticket);
+    } catch (e) {
+      if (request !== detailRequest.current) return;
+      setSel(null);
+      toast("error", humanErr(e));
+    }
   }
   async function act(id: string, action: string, body: any = {}, okMsg?: string) {
+    if (busy) return;
+    const request = ++detailRequest.current;
     setBusy(true);
     try {
-      setSel(await lx.ticketAction(id, action, body)); await refreshTickets(); await reloadLx();
-      if (okMsg) toast("success", okMsg);
-    } catch (e: any) {
-      toast("error", humanErr(e));
-      await openTicket(id, true);
+      const result = await lx.ticketAction(id, action, body);
+      if (result.id !== id) throw new Error("返回的工单编号不符，请刷新核对");
+      if (request === detailRequest.current) setSel(result);
+      const expected: Record<string, string> = { confirm: "executed", reject: "rejected", rollback: "rolled_back" };
+      if (okMsg && expected[action] && result.status !== expected[action]) {
+        toast("warn", result.error || result.status_label || "操作结果尚未核实，请查看工单");
+      } else if (okMsg) toast("success", okMsg);
+      await refreshTickets(); await reloadLx();
+    } catch (e) {
+      toast("error", humanErr(e) + (action === "confirm" && !body.dry_run ? "。请核对原单，勿重复提交。" : ""));
+      if (request === detailRequest.current) await openTicket(id, true);
       await refreshTickets();
       await reloadLx();
     } finally { setBusy(false); }
   }
 
   const active = !!status?.operate_active;
+  const allowed = (status?.scope_stores || "").split(/[,，]/).map(s => s.trim()).filter(Boolean);
+  const blocked = !status?.master_enabled ? "请先核对主机领星数据开关" : !status.require_human
+    ? "请先在专员设置中启用逐项人工确认" : !allowed.length ? "请先在专员设置中选择可写店铺" : "";
+  const needsReview = sel?.status === "awaiting_human" && sel.intent?.specialist &&
+    (sel.guardrail?.ok !== true || sel.reviews?.approved !== true || sel.reviews?.reviews?.length !== 3);
+  const canSend = active && (!approvalOnly || (!blocked && !readError && !error && !needsReview &&
+    allowed.includes(String(sel?.intent?.sid))));
   const remain = status?.operate_remaining_seconds || 0;
   const noExpiry = !!status?.operate_no_expiry;
   const [ttlPick, setTtlPick] = useState<OpTtl>("2h");
@@ -195,20 +267,40 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
     return c;
   }, [tickets]);
 
-  /* 批量确认/驳回：只对 awaiting_human 的选中项 */
-  const selectable = shown.filter((t) => t.status === "awaiting_human");
+  // 专员工单从任一入口都只逐项审批，避免与手工工单一起批量执行。
+  const batchable = (t: { status: string; intent?: { specialist?: unknown } }) =>
+    !approvalOnly && t.status === "awaiting_human" && !t.intent?.specialist;
+  const selectable = shown.filter(batchable);
   const chosenIds = selectable.filter((t) => checked[t.id]).map((t) => t.id);
   function decisionLine(t: any) {
     const i = t.intent;
     if (!i) return "#" + t.id + " · 工单依据缺失，请重新建单";
     const campaign = i.before?.campaign_id || i.campaign_id;
     const group = i.before?.ad_group_id || i.ad_group_id;
-    const scope = ["店铺 " + i.sid, campaign && "活动 " + campaign,
+    const scope = ["店铺 " + storeName(i.sid) + " · SID " + i.sid, i.before?.profile_id && "广告账户 " + i.before.profile_id, i.before?.currency, campaign && "活动 " + campaign,
       group ? "广告组 " + group : i.campaign_level && "整个活动",
       i.target_id && i.target_id !== campaign && i.target_id !== group && "对象 " + i.target_id].filter(Boolean).join(" / ");
     const change = i.keyword_text ? changeOf(t) + (i.bid != null ? " · " + fmtBudget(i.bid, currency(i)) : "")
       : changeRows(i.before, i.change, currency(i)).map(x => x.label + " " + x.from + " → " + x.to).join("，");
+    if (approvalOnly) return ["#" + t.id + " · " + (t.review_label || "复核记录不足"), scope, i.op_label + " · " + change].join("\n");
     return ["#" + t.id, scope, i.op_label, change, t.review_label || "复核记录不足"].join(" · ");
+  }
+  async function confirmTicket() {
+    if (!sel || busy || !canSend) return;
+    setBusy(true);
+    try {
+      if (sel.intent?.specialist && (await getSettings()).settings.lingxing_profit_trial) {
+        toast("warn", "商品盈利管理专员仅试用，旧专员工单暂停执行。");
+        return;
+      }
+      if (!await confirm({ title: "确认执行写操作",
+        message: "将真实写入领星。\n" + decisionLine(sel) + "\n确定执行？",
+        confirmText: "确认执行", danger: true, icon: "⚠" })) return;
+    } catch (e) {
+      toast("error", "未能核实执行条件，本次未提交。" + humanErr(e));
+      return;
+    } finally { setBusy(false); }
+    await act(sel.id, "confirm", { dry_run: false }, "已执行");
   }
   async function batch(action: "confirm" | "reject") {
     if (!chosenIds.length) return;
@@ -253,6 +345,9 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
 
   return (
     <div className="dsx-stack lxt">
+      {(readError || error) && <Notice tone="bad" action={<Button size="sm" onClick={() => { void reloadLx(); void refreshTickets(); }}>重试</Button>}>
+        {readError || error}
+      </Notice>}
       {status?.circuit_reason && (
         <Notice tone="bad"><b>熔断已触发：</b>{status.circuit_reason}　重新开启操作开关即确认并清除。</Notice>
       )}
@@ -266,8 +361,8 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
             <div className="lxt-switch-desc">
               {active
                 ? (noExpiry ? "一直开着，直到你手动关闭。" : <>剩余 <b className="dsx-num">{fmtDur(remain)}</b> 后自动关闭。</>)
-                : "要执行工单时再打开，可以选开多久。"}
-              {!status?.master_enabled && " 注意：数据总开关没开，写操作仍会被拦截。"}
+                : approvalOnly ? loading ? "核对主机状态…" : blocked || "逐项人工确认，开启后 30 分钟自动关闭。" : "要执行工单时再打开，可以选开多久。"}
+              {!approvalOnly && !status?.master_enabled && " 注意：数据总开关没开，写操作仍会被拦截。"}
             </div>
           </div>
         </div>
@@ -280,6 +375,13 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
         <div className="lxt-switch-act">
           {active
             ? <Button onClick={() => toggleOperate(false)} disabled={busy}>关闭</Button>
+            : approvalOnly ? <Button kind="danger" disabled={busy || !!blocked || !!readError || !!error} onClick={async () => {
+                if (await confirm({ title: "临时开启主机广告写操作", danger: true, confirmText: "开启 30 分钟",
+                  message: "这会开启整个主机的领星广告写操作。白名单内店铺仍需人工确认，30 分钟后自动关闭。\n"
+                    + "可写店铺 SID " + allowed.join("、") + (status?.circuit_reason ? "\n开启后将清除上次熔断，请确认已核实原因。" : "") })) {
+                  await toggleOperate(true, 30);
+                }
+              }}>开启写操作</Button>
             : <>
                 <Select<OpTtl> value={ttlPick} onChange={setTtlPick} options={TTL_OPTIONS} />
                 <Button kind="danger" disabled={busy} onClick={async () => {
@@ -293,7 +395,15 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
         </div>
       </section>
 
-      <div className="ads-toolbar">
+      {approvalOnly ? (
+        <div className="auto-bar">
+          <Select<string> value={filter} onChange={v => { setFilter(v); if (v && sel?.status !== v) onSelect?.(""); }} options={[
+            { value: "", label: "全部工单 · " + tickets.length },
+            ...STATUS_FILTERS.map(([k, label]) => ({ value: k, label: label + " · " + (counts[k] || 0) })),
+          ]} />
+          <Button size="sm" disabled={busy} onClick={() => { void refreshTickets(); void reloadLx(); if (sel) void openTicket(sel.id); }}>刷新</Button>
+        </div>
+      ) : <div className="ads-toolbar">
         <div className="dsx-toolbar-start">
           <Segmented<string> value={filter} onChange={(v) => setFilter(v)} options={[
             { value: "", label: "全部", count: tickets.length },
@@ -311,9 +421,9 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
           )}
           <Button kind={showManual ? "secondary" : "primary"} icon={showManual ? "close" : "plus"} onClick={() => setShowManual((v) => !v)}>{showManual ? "收起" : "新建工单"}</Button>
         </div>
-      </div>
+      </div>}
 
-      {showManual && (() => {
+      {!approvalOnly && showManual && (() => {
         const op = opTypes.find((o) => o.key === mForm.op_type);
         return (
           <Card title="新建写操作工单" desc="提交后先检查操作范围和幅度，再按当前规则复核"
@@ -364,22 +474,22 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
               <Button size="sm" onClick={() => batch("reject")} disabled={busy}>驳回</Button>
             </div>
           )}
-          {shown.length === 0 ? <EmptyState compact icon="todo" title={filter ? "这个状态下没有工单" : "还没有工单"} desc={filter ? undefined : "在「广告 → 优化建议」里勾选建议生成，或者点右上角新建。"} /> : (
+          {shown.length === 0 ? <EmptyState compact icon="todo" title={filter ? "这个状态下没有工单" : "还没有工单"} desc={filter ? undefined : approvalOnly ? "从商品盈利管理专员的建议中选择要复核的调整。" : "在「广告 → 优化建议」里勾选建议生成，或者点右上角新建。"} /> : (
             <ul className="lxt-list">
               {shown.map((t) => (
                 <li key={t.id} className={sel?.id === t.id ? "on" : ""}>
-                  <span className="lxt-list-check">
-                    {t.status === "awaiting_human" && (
+                  {!approvalOnly && <span className="lxt-list-check">
+                    {batchable(t) && (
                       <input type="checkbox" checked={!!checked[t.id]} onClick={(e) => e.stopPropagation()}
                         onChange={(e) => setChecked((c) => ({ ...c, [t.id]: e.target.checked }))} />
                     )}
-                  </span>
-                  <button className="lxt-list-main" onClick={() => openTicket(t.id)}>
+                  </span>}
+                  <button disabled={busy} className="lxt-list-main" onClick={() => onSelect && t.id !== focusTicket ? onSelect(t.id) : void openTicket(t.id)}>
                     <span className="lxt-list-top">
                       <span className="lxt-list-name">{nameOf(t)}</span>
                       <TicketStatus s={t.status} />
                     </span>
-                    <span className="lxt-list-sub">{t.intent?.op_label ? `${t.intent.op_label} · ` : ""}{changeOf(t)}</span>
+                    <span className="lxt-list-sub">{approvalOnly && t.intent?.sid && storeName(t.intent.sid) + " · "}{t.intent?.op_label ? `${t.intent.op_label} · ` : ""}{changeOf(t)}</span>
                   </button>
                 </li>
               ))}
@@ -412,6 +522,11 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                 {sel.status !== "reviewing" && (
                   <div className="lxt-block">
                     <div className="lxt-block-hd">{sel.review_label || "复核记录不足"}</div>
+                    {approvalOnly && <div className="ad-scope">
+                      SID {sel.intent?.sid} · {sel.intent?.before?.currency}
+                      {sel.intent?.before?.profile_id && " · 广告账户 " + sel.intent.before.profile_id}
+                      {sel.intent?.target_id && " · 对象 " + sel.intent.target_id}
+                    </div>}
                     {sel.decided_by && <div>处理人 {actorLabel(sel.decided_by)}</div>}
                     {sel.result?.previous_actor && <div>原执行人 {actorLabel(sel.result.previous_actor)}</div>}
                     {sel.result?.prev?.response?.request_id && <div>原执行回执编号 {sel.result.prev.response.request_id}</div>}
@@ -458,6 +573,7 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                   </div>
                 )}
 
+                {sel.intent?.specialist && <ProfitFacts basis={sel.intent.specialist} />}
                 {sel.guardrail && (
                   <div className="lxt-block">
                     {(() => {
@@ -526,12 +642,13 @@ export default function LingXingOperate({ focusTicket, onFocusConsumed }: {
                 </div>
                 <div className="lxt-d-foot-end">
                   {sel.status === "awaiting_human" && <>
+                    {approvalOnly && active && !canSend && <span className="lxt-need">{needsReview ? "未能核实完整复核结果，请刷新工单" : blocked || "请核对店铺白名单与工单状态"}</span>}
                     {!active && <span className="lxt-need">可只读预览，执行需开启写操作</span>}
                     <Button onClick={() => act(sel.id, "reject", {}, "已驳回")} disabled={busy}>驳回</Button>
                     <Button onClick={() => act(sel.id, "confirm", { dry_run: true })} disabled={busy}>预览请求</Button>
-                    <Button kind="primary" onClick={async () => { if (await confirm({ title: "确认执行写操作", message: `将真实写入领星。\n${decisionLine(sel)}\n确定执行？`, confirmText: "确认执行", danger: true, icon: "⚠" })) act(sel.id, "confirm", { dry_run: false }, "已执行"); }} disabled={busy || !active}>确认执行</Button>
+                    <Button kind="primary" onClick={confirmTicket} disabled={busy || !canSend}>确认执行</Button>
                   </>}
-                  {sel.can_rollback && <Button kind="danger" onClick={async () => { if (await confirm({ title: "回滚操作", message: "仅恢复本单修改的字段。若当前值已变化，系统会停止回滚。", confirmText: "回滚", danger: true, icon: "⚠" })) act(sel.id, "rollback", {}, "已回滚"); }} disabled={busy || !active}>回滚</Button>}
+                  {sel.can_rollback && <Button kind="danger" onClick={async () => { if (await confirm({ title: "回滚操作", message: "仅恢复本单修改的字段。若当前值已变化，系统会停止回滚。", confirmText: "回滚", danger: true, icon: "⚠" })) act(sel.id, "rollback", {}, "已回滚"); }} disabled={busy || !canSend}>回滚</Button>}
                 </div>
               </div>
             </div>

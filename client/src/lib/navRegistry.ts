@@ -57,6 +57,9 @@ export const BOARDS: BoardEntry[] = [
     fullPage: true, ready: true,
   },
   {
+    to: "/employees", icon: "users", label: "AI 员工", group: "automation", admin: true, ready: true,
+  },
+  {
     to: "/capabilities", icon: "capability", label: "能力市场", group: "capability", admin: true,
     ready: true,
   },

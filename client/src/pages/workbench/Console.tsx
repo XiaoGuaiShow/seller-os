@@ -64,6 +64,8 @@ import { ConsoleSurface, type ThreadActions } from "./console/ConsoleViews";
  */
 export type ConsoleEmbedProps = {
   embedded?: boolean;
+  /** 员工页专用。首次进入仅填入可编辑的任务草稿，沟通使用只读档。 */
+  employeeBrief?: { role: string; draft: string };
   /** 嵌入模式下要打开的历史会话（外壳的历史列表选中的那条）。 */
   sessionId?: string;
   /** 会话 id 变化时回传给外壳（它要拿来高亮历史列表）。 */
@@ -72,16 +74,17 @@ export type ConsoleEmbedProps = {
   resetSignal?: number;
 };
 
-function ConsoleHost({ embedded = false, sessionId: embedSession = "", onSessionChange, resetSignal = 0 }: ConsoleEmbedProps) {
+function ConsoleHost({ embedded = false, employeeBrief, sessionId: embedSession = "", onSessionChange, resetSignal = 0 }: ConsoleEmbedProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const notify = useToast();
   const catalog = useConsoleCatalog(notify);
   const entry = useConsoleEntry({ embedded, embedSession, resetSignal, onSessionChange, location, navigate });
-  return <ConsoleInner key={entry.key} embedded={embedded} entry={entry} catalog={catalog} />;
+  return <ConsoleInner key={entry.key} embedded={embedded} brief={embedded ? employeeBrief : undefined} entry={entry} catalog={catalog} />;
 }
 
-function ConsoleInner({ embedded, entry, catalog }: {
+function ConsoleInner({ embedded, entry, catalog, brief }: {
+  brief?: ConsoleEmbedProps["employeeBrief"];
   embedded: boolean;
   entry: ReturnType<typeof useConsoleEntry>;
   catalog: ReturnType<typeof useConsoleCatalog>;
@@ -102,7 +105,7 @@ function ConsoleInner({ embedded, entry, catalog }: {
   const { workspaces } = catalog;
   const agentModel = useConsoleModel(sessionId);
   const { model, setModel, modelSwitchable, agentTakesAttachments } = agentModel;
-  const input = useComposerState(notify, setModel, entry.initialModel);
+  const input = useComposerState(notify, setModel, entry.initialModel, brief && { role: brief.role, draft: entry.urlSession ? "" : brief.draft });
   const { composer, setComposer, patch } = input;
   // 文本来源只跟当前会话走。新会话拿到 id 后接续本次选择，历史会话读服务端留存的型号。
   const [override, setOverride] = useState<{ sid: string; value: string } | undefined>(() =>
@@ -113,7 +116,7 @@ function ConsoleInner({ embedded, entry, catalog }: {
   const textOnly = modelPick.startsWith("text/") || (!!textAgent && !modelPick);
   // 跟进建议（见 console/useFollowUps）
   const follow = useFollowUps(input.prefs.current.followUps !== false);
-  usePersistPrefs(input.prefs, composer, input.modelPick, follow.enabled);
+  usePersistPrefs(input.prefs, composer, input.modelPick, follow.enabled, !!brief);
   // 会话附件；报告页「在任务台追问」带着 ?insight= 进来时那份报告也走这里。
   // 地址栏参数在入口那个预填 effect 里会被抹掉，所以首个渲染时就先记下来。
   const [insightToAttach] = useState(() => (embedded ? "" : new URLSearchParams(location.search).get("insight") || ""));
@@ -172,7 +175,13 @@ function ConsoleInner({ embedded, entry, catalog }: {
   const composerNode = (compact: boolean) => (
     <Composer
       value={composer}
-      onChange={patch}
+      onChange={change => {
+        if (brief && (change.goal || (change.approval && change.approval !== "readonly"))) {
+          notify("warn", "岗位会话只做分析。广告调整请从原工单审批。");
+          return;
+        }
+        patch(change);
+      }}
       onSubmit={() => void send()}
       onFollowUp={(text) => void followQueue.followUp(text)}
       stopping={stopping}
@@ -190,7 +199,7 @@ function ConsoleInner({ embedded, entry, catalog }: {
       picked={input.picked}
       onPickedChange={input.setPicked}
       scenes={scenes}
-      presets={catalog.presets}
+      presets={brief ? [] : catalog.presets}
       onNewTask={entry.newTask}
       images={input.images}
       docs={attachments.docs}
@@ -224,7 +233,7 @@ function ConsoleInner({ embedded, entry, catalog }: {
   };
 
   return (
-    <ConsoleSurface embedded={embedded} loading={loader.loadingSession} scenes={scenes}
+    <ConsoleSurface embedded={embedded} loading={loader.loadingSession} scenes={brief ? [] : scenes}
         onScene={(text) => patch({ text })} turns={turns} earlier={session.earlier}
         sessionId={sessionId} busy={busy} filesByTurn={session.filesByTurn} follow={follow}
         atBottom={atBottom} bodyRef={bodyRef} liveTurn={session.liveTurn} todos={session.todos}

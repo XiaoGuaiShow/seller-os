@@ -600,6 +600,12 @@ def _check_sp_rows(rows: Any, scope: dict, seen: set, profile: Optional[str], da
                 if not isinstance(query, str) or not query.strip():
                     raise ValueError("搜索词缺失")
                 identity += (query.strip(),)
+        if dataset in ("sp_product_ads", "sp_target_report"):
+            field = "ad_id" if dataset == "sp_product_ads" else "target_id"
+            group, obj = str(row.get("ad_group_id")), str(row.get(field))
+            if not all(v.isascii() and v.isdecimal() and not v.startswith("0") for v in (group, obj)):
+                raise ValueError("投放商品或定向编号缺失")
+            identity = (pid, obj)
         if dataset in ("sp_adgroups", "sp_targets", "sp_negative_keywords"):
             group = str(row.get("ad_group_id") or "")
             if dataset == "sp_negative_keywords" and group in ("", "0"):
@@ -645,11 +651,11 @@ async def sp_batch(store: dict, dataset: str, day: Optional[str], *, ttl: int,
                    force: bool, caller: str, cache_only: bool = False, since: Optional[datetime] = None,
                    reader: Optional[sqlite3.Connection] = None) -> dict:
     """整批核对广告数据。各报表、配置与单页浏览缓存分开，缺页不返回部分结果。"""
-    if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords",
+    if dataset in ("sp_keywords", "sp_campaigns", "sp_adgroups", "sp_targets", "sp_negative_keywords", "sp_product_ads",
                    "sb_campaigns", "sd_campaigns"):
         if day is not None:
             raise ValueError("广告配置不按日报读取")
-    elif dataset not in ("sp_campaign_report", "sp_search_term_report", "sp_keyword_report",
+    elif dataset not in ("sp_campaign_report", "sp_search_term_report", "sp_keyword_report", "sp_target_report",
                          "sb_campaign_report", "sd_campaign_report") or not day:
         raise ValueError("请指定有效的广告日报和日期")
     cache_key, failure_key = dataset + ".complete", dataset + ".failed"
@@ -785,7 +791,7 @@ async def ad_config(store: dict, dataset: str, caller: str, *, force: bool = Tru
                            cache_only=cache_only, since=since)
     if not batch["complete"]:
         raise _gw.LingXingError(batch["reason"])
-    field = {"sp_keywords": "keyword_id", "sp_campaigns": "campaign_id",
+    field = {"sp_keywords": "keyword_id", "sp_campaigns": "campaign_id", "sp_product_ads": "ad_id",
              "sb_campaigns": "campaign_id", "sd_campaigns": "campaign_id",
              "sp_adgroups": "ad_group_id", "sp_targets": "target_id",
              "sp_negative_keywords": "target_id"}[dataset]

@@ -11,9 +11,12 @@ import { errText } from "../../../lib/errText";
 import { PREFS_KEY, loadPrefs, type Prefs } from "../consoleModel";
 import type { Notify } from "./useConsoleCatalog";
 
-export function useComposerState(notify: Notify, setModel: (m: string) => void, initialModel?: string) {
+export function useComposerState(notify: Notify, setModel: (m: string) => void, initialModel?: string, employee?: { role: string; draft: string }) {
   const prefs = useRef<Prefs>(loadPrefs());
-  const [composer, setComposer] = useState<ComposerValue>({ text: "", ...prefs.current });
+  const [draft, setComposer] = useState<ComposerValue>(() => !employee
+    ? { text: "", ...prefs.current }
+    : { ...prefs.current, text: employee.draft, skill: "", preset: "", system: employee.role, approval: "readonly" });
+  const composer: ComposerValue = !employee ? draft : { ...draft, system: employee.role, approval: "readonly", goal: false };
   /**
    * 本会话选中的主脑（`provider:model`），逐轮下发。"" = 跟随 agent 的全局主脑。
    *
@@ -83,8 +86,9 @@ export function useComposerState(notify: Notify, setModel: (m: string) => void, 
 /** 偏好落盘。followUps 必须带上：这是**整体覆盖**写回，漏一个字段就等于每次改工作区/档位
  *  都顺手把那个开关重置回默认。 */
 export function usePersistPrefs(prefs: React.MutableRefObject<Prefs>, composer: ComposerValue,
-                                modelPick: string, followUps: boolean) {
+                                modelPick: string, followUps: boolean, isolated = false) {
   useEffect(() => {
+    if (isolated) return;
     const next: Prefs = {
       workspace: composer.workspace,
       approval: composer.approval,
@@ -96,6 +100,6 @@ export function usePersistPrefs(prefs: React.MutableRefObject<Prefs>, composer: 
     };
     prefs.current = next;
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-  }, [prefs, composer.workspace, composer.approval, composer.skill, composer.preset, composer.system,
+  }, [prefs, isolated, composer.workspace, composer.approval, composer.skill, composer.preset, composer.system,
       modelPick, followUps]);
 }

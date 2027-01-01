@@ -11,6 +11,7 @@ import { openSettings } from "../../../lib/settingsNav";
 import { useToast } from "../../../components/toast";
 import { errText } from "../../../lib/errText";
 import { MarkdownReport } from "../../../lib/reportFormat";
+import AdPolicy from "./AdPolicy";
 import ReportView, { VerdictMark } from "./ReportView";
 
 export function ago(ts: number): string {
@@ -29,7 +30,7 @@ export function ago(ts: number): string {
 
 const WEEK = [{ value: -1, label: "每天" }, ...["一", "二", "三", "四", "五", "六"].map((d, i) => ({ value: i + 1, label: `每周${d}` })), { value: 0, label: "每周日" }];
 
-function Settings({ s, onSaved, onClose }: { s: AutoStep; onSaved: (s: AutoStep) => void; onClose: () => void }) {
+export function Settings({ s, onSaved, onClose }: { s: AutoStep; onSaved: (s: AutoStep) => void; onClose: () => void }) {
   const notify = useToast();
   const m = /^(\d+) (\d+) \* \* (\*|[0-6])$/.exec(s.cron || "");
   const lx = /每周(.)\s*(\d\d:\d\d)/.exec(s.when);
@@ -94,10 +95,13 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
   const [busy, setBusy] = useState("");
   const [setting, setSetting] = useState(false);
   const [history, setHistory] = useState(false);
+  const [policy, setPolicy] = useState(false);
   const [runId, setRunId] = useState("");
   const [run, setRun] = useState<AutoRunDetail | null>(null);
   const [live, setLive] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
+  const requested = useRef(0);
+  const specialist = isAdmin && s.id === "lx_advisory";
   const wasRunning = useRef(base.running);
   const liveKind = s.kind === "watch" || (s.kind === "flag" && s.id !== "lx_advisory");
 
@@ -109,9 +113,16 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
 
   /** 打开哪一次：没指定就最近一次**跑完的**。 */
   const show = useCallback(async (id: string) => {
-    if (!id) { setRun(null); return; }
+    const request = ++requested.current;
+    setRun(null);
     setRunId(id);
-    try { setRun(await getRun(id)); } catch (e) { setRun(null); notify("error", errText(e, "读不到这次的结论")); }
+    if (!id) return;
+    try {
+      const detail = await getRun(id);
+      if (request === requested.current) setRun(detail);
+    } catch (e) {
+      if (request === requested.current) notify("error", errText(e, "读不到这次的结论"));
+    }
   }, [notify]);
 
   useEffect(() => {
@@ -156,6 +167,7 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
       await fn();
       const d = await refresh();
       if (d.running) wasRunning.current = true;
+      else if (name === "run" && !liveKind && d.runs[0]) await show(d.runs[0].id);
       if (ok) notify("success", ok);
       await reload();
     } catch (e) { notify("error", errText(e, "操作失败")); } finally { setBusy(""); }
@@ -165,18 +177,18 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
   const rep = liveKind ? live : run?.report ?? null;
   const patch = (fn: (r: Report) => Report) => {
     if (liveKind) setLive((r) => (r ? fn(r) : r));
-    else setRun((r) => (r && r.report ? { ...r, report: fn(r.report) } : r));
+    else setRun((r) => (r && r.id === runId && r.report ? { ...r, report: fn(r.report) } : r));
   };
   const cur: AutoRun | undefined = s.runs.find((r) => r.id === runId);
   const canSet = isAdmin && (s.kind === "schedule" || s.id === "lx_advisory" || s.kind === "custom" || !!s.muted?.length);
 
   return (
-    <div className="auto-pane">
+    <div className={specialist ? "auto-pane ad-advisor" : "auto-pane"}>
       <header className="auto-pane-hd">
         <button type="button" className="auto-back" onClick={onBack} aria-label="返回清单"><Icon name="chev-down" size={16} /></button>
         <div className="auto-pane-t">
           <h2>{s.name}</h2>
-          <p>{s.desc}</p>
+          <p>{specialist ? "主机领星 · 核对商品盈利与经营风险。广告预算、启停和独立定向降价均需逐项确认。" : s.desc}</p>
         </div>
         {s.toggle && isAdmin && (
           <label className="auto-toggle">
@@ -194,7 +206,11 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
               {s.running ? "正在跑…" : busy === "run" ? "启动中…" : enabled ? "立即跑一次" : "先试跑一次"}</Button>)}
         {canSet && <Button icon="settings" onClick={() => setSetting((v) => !v)}>时间和参数</Button>}
         {s.kind === "custom" && <Button kind="ghost" onClick={() => navigate("/automation?new=1")}>编辑 / 删除</Button>}
-        {s.link && <Button kind="ghost" onClick={() => navigate(s.link)}>去看<Icon name="arrow-right" size={14} /></Button>}
+        {specialist && <>
+          <Button onClick={() => setPolicy(v => !v)}>{policy ? "收起投放设置" : "目标与审批设置"}</Button>
+          <Button icon="todo" onClick={() => navigate("/automation?step=ad_tickets")}>广告审批</Button>
+        </>}
+        {!specialist && s.link && <Button kind="ghost" onClick={() => navigate(s.link)}>去看<Icon name="arrow-right" size={14} /></Button>}
         <span className="auto-bar-sp" />
         {s.runs.length > 1 && (
           <button type="button" className="auto-hist-btn" aria-expanded={history} onClick={() => setHistory((v) => !v)}>
@@ -218,12 +234,13 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
         </ul>
       )}
 
+      {specialist && policy && <AdPolicy onSaved={() => { setPolicy(false); void reload(); }} />}
       {setting && <Settings s={s} onSaved={(d) => { setS(d); void reload(); }} onClose={() => setSetting(false)} />}
 
       {s.blocked && <Notice tone="warn" action={<Button size="sm" onClick={() => openSettings()}>去连接</Button>}>{s.blocked}，这一项才能用。</Notice>}
       {s.note && <Notice>{s.note}</Notice>}
 
-      {s.writes && enabled && isAdmin && (
+      {s.writes && !specialist && enabled && isAdmin && (
         <div className="auto-mode">
           <Segmented<"trial" | "normal"> value={s.mode || "trial"} size="sm"
             onChange={(m) => void act("mode", () => setStepMode(s.id, m), m === "normal" ? "已升到正常" : "已回到试运行")}
@@ -244,7 +261,7 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
       )}
 
       {loading ? <Skeleton rows={5} height={20} /> : rep ? (
-        <ReportView rep={rep} text={run?.text} runId={liveKind ? "" : runId} stepId={s.id} stepName={s.name} sessionId={run?.session_id}
+        <ReportView key={runId} rep={rep} text={run?.text} runId={liveKind ? "" : runId} stepId={s.id} stepName={s.name} sessionId={run?.session_id}
                     live={liveKind} isAdmin={isAdmin} onChanged={patch} />
       ) : run ? (
         <div className="rp">
@@ -257,7 +274,7 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
       ) : !s.running && !s.blocked && (
         <div className="auto-none">
           <b>{liveKind ? "启用后这里会显示它的状态" : "还没跑过"}</b>
-          {!liveKind && s.runnable && <span>先试跑一次看看有没有用，再决定要不要每天跑。试跑不会启用它。</span>}
+          {!liveKind && s.runnable && <span>{specialist ? "试跑只生成报告，不会启用定时任务或修改广告。" : "可以先试跑一次。试跑不会启用定时任务。"}</span>}
         </div>
       )}
       {s.kind === "custom" && s.prompt && <details className="rp-body"><summary>让 Agent 做什么</summary><div className="auto-prompt">{s.prompt}</div></details>}

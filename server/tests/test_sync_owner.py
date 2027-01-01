@@ -350,3 +350,42 @@ def test_failed_refetch_keeps_closed_day_and_open_day_outside_batch(assigned, mo
                 "SELECT day, amount FROM bi_asin_daily WHERE sid=3 ORDER BY day"
             )] == [(closed, 23), (local.isoformat(), 23)]
         assert (3, closed) in sync.completed_plan(stores, "USD", 90)
+
+
+@pytest.mark.parametrize("event", ["ok", "manual", "different_admin", "wrong_actor", "personal",
+                                    "other_app", "wrong_site", "unbound", "off", "changed"])
+def test_trial_uses_only_same_administrator_and_same_connection(assigned, monkeypatch, event):
+    from app.core import host_access, marketplaces
+    from app.core.config import settings
+    monkeypatch.setattr(host_access, "settings", settings)
+    monkeypatch.setattr(settings, "host_admin", host_access.binding(1, ISSUER, "other" if event == "different_admin" else "first"))
+    hub_settings.save({"lingxing_enabled": True, "lingxing_profit_trial": event != "off",
+                       "lingxing_openapi_appid": "own" if event != "other_app" else "other",
+                       "lingxing_openapi_secret": "test"})
+    stores = {row["sid"]: marketplaces.store_meta(row) for row in STORES}
+    if event == "wrong_site":
+        stores[3]["marketplace_id"] = "changed"
+    if event == "unbound":
+        monkeypatch.setenv(sync_owner.OWNER_ENV, "")
+    caller = None
+    if event in ("manual", "wrong_actor"):
+        caller = {"role": "admin", "host_actor": "tradeos:1" if event == "manual" else "tradeos:2"}
+    if event == "personal":
+        caller = {"role": "user", "personal_workspace": True, "id": 1}
+    async def check():
+        async with sync_owner.trial_warehouse(stores) as job:
+            assert event in ("ok", "manual", "changed")
+            assert security.workspace_id() == 1 and job.uid == 1
+            assert set(warehouse.stores()) == set(stores)
+            if event == "changed":
+                hub_settings.save({"bi_sync_enabled": False})
+    token = security.current_user.set(caller)
+    try:
+        if event in ("ok", "manual"):
+            asyncio.run(check())
+        else:
+            with pytest.raises(sync_owner.Stopped):
+                asyncio.run(check())
+        assert security.current_user.get() == caller
+    finally:
+        security.current_user.reset(token)
