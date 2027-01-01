@@ -113,7 +113,7 @@ export default function AdPolicy({ onSaved }: { onSaved: () => void }) {
     try {
       if (!await confirm({ title: "确认主机广告设置", confirmText: "确认保存", danger: true,
         message: "这些设置对主机领星广告任务生效，保存不会打开写操作。\n"
-          + (trial ? "仅试用，不生成广告工单，不调用分析模型。\n" : "按原流程生成候选工单。\n")
+          + (trial ? "只读试用，不生成广告工单。主机已启用研判时，可能消耗模型额度。\n" : "按原流程生成候选工单。\n")
           + (minMargin ? "父体毛利率下限 " + floor + "%\n" : "未设父体毛利率下限。\n")
           + "分析 " + days + " 天，剔除最近 " + wait + " 个已结束日。\n"
           + (ratio ? "目标 ACOS " + target + "%\n" : "清除手动目标，按已有毛利率设置判断。\n")
@@ -143,7 +143,7 @@ export default function AdPolicy({ onSaved }: { onSaved: () => void }) {
         <span>仅试用，不生成广告工单</span>
       </label>
       {before.trialUntil > 0 && <p>试用排程截止到 {new Date(before.trialUntil * 1000).toLocaleString("zh-CN")}，届时停止自动运行，保留只读保护。结束试用后需另行启用排程。</p>}
-      <p>试用时只读经营数据。已有广告目标时可对照商品推广报表，不调用分析模型。旧专员工单暂停执行，仍可回滚。</p>
+      <p>试用时只读经营数据，已有广告目标时可对照商品推广报表。大模型研判由主机单独启用，实际调用见当期简报。旧专员工单暂停执行，仍可回滚。</p>
       <label className="auto-set-row"><span>父体毛利率下限</span>
         <input className="auto-num-input" type="number" value={floor} placeholder="未设" min="0" max="100" step="any"
                disabled={busy} onChange={e => setFloor(e.target.value)} />%

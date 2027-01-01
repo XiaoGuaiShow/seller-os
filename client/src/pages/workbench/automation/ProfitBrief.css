@@ -11,12 +11,17 @@
 .profit-brief > .pb-case { padding: 14px 16px; background: var(--x-wash); border: 1px solid var(--x-line); border-radius: 10px; }
 .pb-case > header { display: grid; gap: 3px; }
 .pb-case > header > strong { color: var(--x-ink); font-size: 16px; font-weight: 620; }
-.pb-case > :is(p,dl,ul), .pb-case > dl dd { margin: 0; }
-.pb-case > p { color: var(--x-ink-2); }
-.pb-case > dl > div { display: grid; grid-template-columns: 5.7em minmax(0, 1fr); }
-.pb-case > dl dt { font-size: inherit; color: var(--x-ink-2); }
+:is(.pb-case,.pb-basis) > :is(p,dl,ul), :is(.pb-case,.pb-basis) > dl dd { margin: 0; }
+:is(.pb-case,.pb-basis) > p { color: var(--x-ink-2); }
+:is(.pb-case,.pb-basis) > dl > div { display: grid; grid-template-columns: 5.7em minmax(0, 1fr); }
+:is(.pb-case,.pb-basis) > dl dt { font-size: inherit; color: var(--x-ink-2); }
 .pb-case > dl > div:first-child :is(dt,dd) { color: var(--x-brand); font-weight: 560; }
-.pb-case > ul { padding-left: 1.2em; list-style: disc; }
+:is(.pb-case,.pb-basis) > ul { padding-left: 1.2em; list-style: disc; }
+.profit-brief .pb-analysis, .profit-brief .pb-basis { font-size: var(--type-label); color: var(--x-ink-2); }
+.profit-brief .pb-analysis[open] > summary { margin-bottom: 4px; }
+.pb-basis > summary { color: var(--x-brand); }
+.pb-basis > strong { display: block; margin-block: 8px 2px; color: var(--x-ink); }
+.pb-list .pb-preview { display: block; margin-top: 4px; font-weight: 400; }
 .profit-brief summary { cursor: pointer; }
 .profit-brief summary:focus-visible, .profit-brief input:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }
 .pb-list { border-top: 1px solid var(--x-line); }
@@ -33,6 +38,6 @@
 }
 
 @container profit-brief (max-width: 330px) {
-  .pb-case > dl > div { grid-template-columns: minmax(0,1fr); margin-block: 6px; }
-  .pb-case > dl dt { font-size: var(--type-caption); }
+  :is(.pb-case,.pb-basis) > dl > div { grid-template-columns: minmax(0,1fr); margin-block: 6px; }
+  :is(.pb-case,.pb-basis) > dl dt { font-size: var(--type-caption); }
 }

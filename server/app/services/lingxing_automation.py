@@ -30,6 +30,7 @@ from app.services import lingxing_advice as advice
 from app.services import lingxing_profit as profit
 from app.services import lingxing_products as goods
 from app.services import lingxing_brief as brief
+from app.services import lingxing_research
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.lingxing_automation")
@@ -399,6 +400,7 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
             run["scope"].update(diagnostic_only=watch_only, parent_count=len(custom), trial=trial,
                                 trial_until=cfg.get("lingxing_profit_trial_until", 0),
                                 trial_sp=trial and bool(target or custom))
+            connection = lingxing_research.connection_key() if trial else None
             raw_rows = await _collect(sids, days, max_c, lag=lag, scope=run["scope"], cfg=cfg)
             if not trial and _hs.get("lingxing_profit_trial") is True:
                 trial = watch_only = True
@@ -432,6 +434,8 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
                         datetime.now(timezone.utc), advisory_time(), run["scope"]["trial_until"],
                         bool(cfg.get("lingxing_auto_enabled")))
                     rep = profit.report(run, {}, freeze=True)
+                    await lingxing_research.assess(run, rep["brief"], connection)
+                    run["finished_at"] = datetime.now(timezone.utc).isoformat()
                     run["summary"] = rep["headline"]
                 _save_run(run)
                 if not trial:

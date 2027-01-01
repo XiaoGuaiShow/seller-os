@@ -14,10 +14,15 @@ export type ReportItem = {
 };
 
 export type ProfitCase = {
+  judgment?: { finding: string; advice: string; risk: string; review: string; sources: string[] };
   key: string; shop: string; sid: number; parent: string; asin: string; title: string; summary: string;
   evidence: string[]; next: string; risk: string; review: string; item_ids: string[]; repeat: boolean;
 };
 export type ProfitBriefData = {
+  analysis?: {
+    status: "complete" | "partial" | "unavailable" | "skipped";
+    model: string; calls: number; limit: number; reads: number; message: string; at: string;
+  };
   decisions: ProfitCase[]; tracking: ProfitCase[]; archived: ProfitCase[]; gaps: string[];
   total: number; checked: number; until: number; next_check: string;
 };

@@ -93,6 +93,15 @@ class TextRequest:
     #: 检索注入会让模型在正文后面缀 [K1] 一类引用，一条 14 字的标题能被顶掉三分之一。
     retrieval: bool = True
     timeout: float = 300.0
+    # 仅用于明确支持隔离文本处理的后端。禁止工具、历史记忆和自动检索。
+    isolated: bool = False
+
+
+@runtime_checkable
+class IsolatedText(Protocol):
+    def isolated_model(self) -> str:
+        """仅探测当前可用模型，不接管旧配置，不启动服务。"""
+        ...
 
 
 @dataclass

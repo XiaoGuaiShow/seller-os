@@ -156,11 +156,33 @@ try {
   assert.equal(await p.locator(".pb-case:visible").count(),1);
   assert.equal(await p.locator(".pb-list[open]").count(),0);
   assert.ok((await briefing.innerText()).includes("周一 09:00"));
+  await briefing.getByText(/未附大模型研判记录/).waitFor();
+  await p.evaluate(() => {
+    const b = window.result.brief;
+    b.analysis = {status:"complete",model:"demo-reasoner",calls:2,limit:2,reads:1,message:"",at:"2026-11-30T17:20:00Z"};
+    b.decisions[0].judgment = {
+      finding:"折扣结束后仍亏损，需核查退货。",advice:"核对退款明细。",risk:"归因尚未完整。",review:"下次查看退款批次。",
+      sources:["已查退款明细 · 一条记录","经营日报 <b>观察期</b>"],
+    };
+  });
+  await button("刷新团队").click();
+  await briefing.getByText("大模型研判完成").click();
+  await briefing.getByText(/demo-reasoner · 模型调用 2\/2 次 · 只读查证 1 次.*01:20/).waitFor();
+  const modelCard = briefing.locator(".pb-case").first();
+  for (const text of ["折扣结束后仍亏损","核对退款明细","归因尚未完整","下次查看退款批次"]) {
+    assert.ok((await modelCard.innerText()).includes(text),text);
+  }
+  assert.ok(!(await modelCard.innerText()).includes("需核实折扣"));
+  await modelCard.getByText("查看引用依据与规则判断").click();
+  for (const text of ["已查退款明细","经营日报 <b>观察期</b>","需核实折扣","先维持投放","上期毛利"]) {
+    assert.ok((await modelCard.innerText()).includes(text),text);
+  }
+  assert.equal(await modelCard.locator(".pb-basis b").count(),0);
   await preview("G-经营简报");
   for (const width of [1480,900,390]) {
     await p.setViewportSize({width,height:920});
     if (width < 720) await p.locator(".sb.collapsed").waitFor();
-    for (const css of [".em-page",".em-desk",".profit-brief",".pb-case",".profit-review"]) await fit(css);
+    for (const css of [".em-page",".em-desk",".profit-brief",".pb-case",".pb-analysis",".pb-basis",".profit-review"]) await fit(css);
   }
   await preview("H-经营简报窄屏");
   await briefing.getByText("查看关联诊断与只读调查").click();
@@ -176,11 +198,24 @@ try {
   await p.setViewportSize({width:1480,height:920});
   await p.locator(".pb-source").getByRole("button",{name:"只读调查"}).click();
   const followup = await p.locator(".em-chat textarea").first().inputValue();
+  assert.ok(followup.includes("已查退款明细") && followup.includes("折扣结束后仍亏损"));
   assert.ok(followup.includes("上期毛利 8.50 USD") && followup.includes("复查归因销售") && !followup.includes("Demo-UK"));
   assert.equal(await p.evaluate(()=>!!window.__lastChatBody),false);
   await p.locator(".em-head a").click();
+  // 同一父 ASIN 的跨店事项不能继承模型结论，即使其 ID 出现在摘录中。
+  for (const [shop, shared] of [["Demo-UK",false],["Demo-US",true]]) {
+    await p.getByText(/查看原始诊断与只读调查/).click();
+    await p.getByLabel("搜索经营事项").fill(shop);
+    await p.locator(".em-raw").getByRole("button",{name:"只读调查"}).first().click();
+    const raw = await p.locator(".em-chat textarea").first().inputValue();
+    assert.ok(raw.includes(shop));
+    assert.equal(raw.includes("已查退款明细"), shared);
+    assert.equal(await p.evaluate(()=>!!window.__lastChatBody),false);
+    await p.locator(".em-head a").click();
+  }
   await link("报告与试跑").click();
-  await p.locator(".rp .profit-brief").waitFor();
+  await p.locator(".rp .profit-brief").getByText("大模型研判完成").waitFor();
+  await p.locator(".rp .profit-brief").getByText(/折扣结束后仍亏损/).waitFor();
   assert.equal(await p.locator(".rp-item:visible").count(),0);
   await p.locator(".rp-body summary").filter({hasText:"原始诊断"}).click();
   await p.locator(".rp-item").first().waitFor();
@@ -188,13 +223,43 @@ try {
   await briefing.waitFor();
   await p.evaluate(() => {
     Object.assign(window.tasks.lx_advisory.last,{decision_count:0,verdict:"ok",headline:"仅跟进"});
-    Object.assign(window.result.brief,{decisions:[],until:Date.now()/1000-3600});
+    const b = window.result.brief;
+    Object.assign(b.analysis, {status:"partial",message:"在途明细缺失，按已有证据研判。"});
+    b.tracking[7].judgment = {...b.decisions[0].judgment,finding:"仍在运输中，等待签收。",sources:["只读货件记录"]};
+    Object.assign(b,{decisions:[],until:Date.now()/1000-3600});
     window.result.verdict="ok";
   });
   await button("刷新团队").click();
   await briefing.getByText("已核实的事项暂时无需你操作").waitFor();
   await briefing.getByText(/试用排程已到期/).waitFor();
   assert.ok(!(await briefing.innerText()).includes("周一 09:00"));
+  await briefing.getByText(/大模型研判部分完成.*在途明细缺失/).waitFor();
+  const tracked = briefing.getByText(/Demo-UK.*B000000008.*仍在运输中/);
+  await tracked.waitFor();
+  assert.equal(await briefing.locator(".pb-case:visible").count(),0);
+  await p.setViewportSize({width:390,height:920});
+  await p.locator(".sb.collapsed").waitFor();
+  await fit(".pb-preview");
+  await tracked.click();
+  await p.getByLabel("搜索正在跟进").fill("只读货件记录");
+  await briefing.getByText("货件入仓进度 7").waitFor();
+  assert.equal(await briefing.locator(".pb-case:visible").count(),1);
+  await p.setViewportSize({width:1480,height:920});
+  await p.evaluate(() => {
+    const b = window.result.brief;
+    delete b.tracking[7].judgment;
+    Object.assign(b.analysis, {status:"unavailable",calls:1,reads:0,message:"模型超时"});
+    b.gaps=[];
+  });
+  await button("刷新团队").click();
+  await briefing.getByText(/大模型研判不可用.*模型超时/).waitFor();
+  await briefing.getByText("本期无需你操作").waitFor();
+  await briefing.getByText(/正在跟进 · 8 项/).click();
+  await briefing.getByText(/规则判断 · 持续跟进/).first().waitFor();
+  assert.ok(!(await briefing.innerText()).includes("大模型判断"));
+  await p.evaluate(() => Object.assign(window.result.brief.analysis,{status:"skipped",calls:0,message:"试用已到期"}));
+  await button("刷新团队").click();
+  await briefing.getByText(/本期未调用大模型.*试用已到期/).waitFor();
   await p.evaluate(() => {
     window.tasks.lx_advisory.last=window.original.run;
     window.result=window.original.result;

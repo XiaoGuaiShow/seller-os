@@ -234,9 +234,9 @@ class IvyeaBackend:
 
     # ── 公共 ───────────────────────────────────────────────────────────────
     @staticmethod
-    async def _ready() -> tuple[str, dict]:
+    async def _ready(*, isolated: bool = False) -> tuple[str, dict]:
         from app.services import ivyea_agent_service as svc
-        check = svc.availability if security.workspace_id() is not None else svc.ensure_available
+        check = svc.availability if isolated or security.workspace_id() is not None else svc.ensure_available
         status = await asyncio.to_thread(check)
         if not status.get("available"):
             raise AgentError("ivyea", f"SellerAgent 服务没连上：{status.get('error') or '未知原因'}",
@@ -248,8 +248,18 @@ class IvyeaBackend:
         return f"{svc.base_url()}/v1/chat/stream", headers
 
     # ── 四种活 ─────────────────────────────────────────────────────────────
+    @staticmethod
+    def isolated_model() -> str:
+        from app.services import ivyea_agent_service as svc
+
+        status = svc.availability()
+        model = (status.get("health") or {}).get("model") or {}
+        if not status.get("available") or str(model.get("key_status", "")).startswith("missing"):
+            return ""
+        return str(model.get("model") or "")
+
     async def generate(self, req: TextRequest) -> AsyncIterator[str]:
-        url, headers = await self._ready()
+        url, headers = await self._ready(isolated=True) if req.isolated else await self._ready()
         payload = {
             "message": req.prompt, "max_steps": 3, "use_tools": False, "plan_mode": True,
             # 内部文本引擎，不是用户会话：落盘会污染任务台和悬浮球共读的会话历史
@@ -260,6 +270,8 @@ class IvyeaBackend:
             "defer_citation_text": True,
             "system": req.system or _TEXT_SYSTEM,
         }
+        if req.isolated:
+            payload.update(no_memory=True, inject_retrieval=False, max_steps=1)
         if self.requested:
             await asyncio.to_thread(self._validate_model)
             payload["model"] = self.requested
