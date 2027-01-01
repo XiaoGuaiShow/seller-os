@@ -112,6 +112,11 @@ try {
       if (path.startsWith("/automation/steps/")) return response(enrich((await orig(config)).data));
       if (path === "/automation/runs/lx:a1") return response({...tasks.lx_advisory.last,
         id:window.responseId || "lx:a1",report:window.result,text:"广告分析汇报"});
+      if (path === "/automation/runs/lx:a1/profit-review") return response({
+        start:"2026-11-01",end:"2026-11-30",day:"2026-11-30",correct:1,wrong:0,pending:0,net_minutes:12,minutes_count:1,
+        benefits:[{kind:"avoided_loss",currency:"USD",amount:"40.00",sid:"101"}],lessons:[],history_count:0,reviews:[],
+        items:[{item_id:"a",title:first.title,currency:"USD",sid:"101",period:"最近 7 天"}],
+      });
       if (path === "/lingxing/operate/tickets") {
         if (window.failTickets === "missing") return response({});
         if (window.failTickets) throw new Error("读取工单失败");
@@ -126,6 +131,75 @@ try {
   });
   await link("AI 员工").click();
   const findings = p.locator(".em-finding");
+  await findings.first().waitFor();
+  await p.evaluate(() => {
+    const run = window.tasks.lx_advisory.last;
+    window.original = structuredClone({run,result:window.result});
+    Object.assign(run,{count:131, new:131, decision_count:1, headline:"有 1 项需要决定"});
+    const item = window.result.items[0];
+    const entry = {key:"101/a",shop:"Demo-US",sid:101,parent:"B000000008",asin:"B000000006",title:"是否维持当前投放",
+      summary:"本期毛利出现变化，需核实折扣。",evidence:["同组广告费 24.80 USD","上期毛利 8.50 USD"],
+      next:"先维持投放，核对活动日期。",risk:"停投可能影响变体转化。",review:"复查归因销售",item_ids:["a","b"],repeat:false};
+    const tracking = Array.from({length:8},(_,i)=>({...entry,key:"102/"+i,repeat:true,item_ids:["b"],
+      title:"货件入仓进度 "+i,shop:"Demo-UK",sid:102,summary:"已发出，等待签收。",next:"跟踪签收。",risk:"",evidence:[]}));
+    window.result = {...window.result,headline:run.headline,profit_review:true,stats:[],body:"",tables:[],notes:[],gone:[],
+      items:[item,window.result.items[1],...Array.from({length:129},(_,i)=>({...item,id:"i"+i}))],
+      brief:{checked:10,total:131,decisions:[entry],tracking,archived:[{...entry,key:"101/c",title:"已核对归属"}],
+        gaps:["有一家店铺的父体发生变化","广告花费未分摊"],next_check:"周一 09:00（北京时间）",until:Date.now()/1000+15*86400}};
+  });
+  await button("刷新团队").click();
+  const briefing = p.getByRole("region",{name:"经营简报"});
+  await briefing.getByText("本期有 1 件事需要你决定").waitFor();
+  await briefing.getByText(/有一家店铺的父体发生变化/).first().waitFor();
+  await p.getByText(/人工核验避免损失 40.00 USD/).waitFor();
+  assert.equal(await p.locator(".em-finding:visible").count(),0);
+  assert.equal(await p.locator(".pb-case:visible").count(),1);
+  assert.equal(await p.locator(".pb-list[open]").count(),0);
+  assert.ok((await briefing.innerText()).includes("周一 09:00"));
+  await preview("G-经营简报");
+  for (const width of [1480,900,390]) {
+    await p.setViewportSize({width,height:920});
+    if (width < 720) await p.locator(".sb.collapsed").waitFor();
+    for (const css of [".em-page",".em-desk",".profit-brief",".pb-case",".profit-review"]) await fit(css);
+  }
+  await preview("H-经营简报窄屏");
+  await briefing.getByText("查看关联诊断与只读调查").click();
+  assert.equal(await p.locator(".pb-source .em-finding:visible").count(),1);
+  assert.ok(!(await briefing.innerText()).includes("Demo-UK"));
+  await briefing.getByText(/正在跟进 · 8 项/).click();
+  await p.getByLabel("搜索正在跟进").fill("货件入仓进度 7");
+  await briefing.getByText("货件入仓进度 7").waitFor();
+  await fit(".pb-list");
+  await p.getByText(/查看原始诊断与只读调查/).click();
+  await p.getByLabel("搜索经营事项").fill("102");
+  await p.locator(".em-raw").getByText(/Demo-UK/).waitFor();
+  await p.setViewportSize({width:1480,height:920});
+  await p.locator(".pb-source").getByRole("button",{name:"只读调查"}).click();
+  const followup = await p.locator(".em-chat textarea").first().inputValue();
+  assert.ok(followup.includes("上期毛利 8.50 USD") && followup.includes("复查归因销售") && !followup.includes("Demo-UK"));
+  assert.equal(await p.evaluate(()=>!!window.__lastChatBody),false);
+  await p.locator(".em-head a").click();
+  await link("报告与试跑").click();
+  await p.locator(".rp .profit-brief").waitFor();
+  assert.equal(await p.locator(".rp-item:visible").count(),0);
+  await p.locator(".rp-body summary").filter({hasText:"原始诊断"}).click();
+  await p.locator(".rp-item").first().waitFor();
+  await p.locator(".em-head a").click();
+  await briefing.waitFor();
+  await p.evaluate(() => {
+    Object.assign(window.tasks.lx_advisory.last,{decision_count:0,verdict:"ok",headline:"仅跟进"});
+    Object.assign(window.result.brief,{decisions:[],until:Date.now()/1000-3600});
+    window.result.verdict="ok";
+  });
+  await button("刷新团队").click();
+  await briefing.getByText("已核实的事项暂时无需你操作").waitFor();
+  await briefing.getByText(/试用排程已到期/).waitFor();
+  assert.ok(!(await briefing.innerText()).includes("周一 09:00"));
+  await p.evaluate(() => {
+    window.tasks.lx_advisory.last=window.original.run;
+    window.result=window.original.result;
+  });
+  await button("刷新团队").click();
   await findings.nth(4).waitFor();
   assert.equal(await findings.count(),5);
   assert.equal(await p.locator(".em-desk .em-summary").count(),1);

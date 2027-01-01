@@ -31,6 +31,7 @@ function line(s: AutoStep): string {
 
 function Row({ s, on, onClick }: { s: AutoStep; on: boolean; onClick: () => void }) {
   const v = s.last?.verdict;
+  const count = s.last?.decision_count ?? (s.last?.new || s.last?.count);
   const mark = s.running ? "run" : v || (ON(s) ? "idle" : "off");
   const said = !s.running && !!s.last?.headline;
   return (
@@ -43,7 +44,7 @@ function Row({ s, on, onClick }: { s: AutoStep; on: boolean; onClick: () => void
         </span>
         <span className={"auto-row-line" + (said ? " said" : "") + (v === "error" && !s.running ? " bad" : "")}>{line(s)}</span>
       </span>
-      {v === "act" && !s.running && !!s.last?.count && <span className="auto-n">{s.last.new || s.last.count}</span>}
+      {v === "act" && !s.running && !!count && <span className="auto-n">{count}</span>}
     </button>
   );
 }

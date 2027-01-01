@@ -13,7 +13,17 @@ export type ReportItem = {
   facts: { label: string; value: string }[]; actions: ReportAction[]; streak?: number; is_new?: boolean;
 };
 
+export type ProfitCase = {
+  key: string; shop: string; sid: number; parent: string; asin: string; title: string; summary: string;
+  evidence: string[]; next: string; risk: string; review: string; item_ids: string[]; repeat: boolean;
+};
+export type ProfitBriefData = {
+  decisions: ProfitCase[]; tracking: ProfitCase[]; archived: ProfitCase[]; gaps: string[];
+  total: number; checked: number; until: number; next_check: string;
+};
+
 export type Report = {
+  brief?: ProfitBriefData;
   verdict: Verdict; headline: string; stats: { label: string; value: string; sub: string }[]; items: ReportItem[];
   gone: string[]; notes: string[]; tables: { title: string; columns: string[]; rows: string[][] }[];
   body: string; fix: string; fix_link: string; at: number; muted?: number; new_count?: number; profit_review?: boolean;
@@ -22,7 +32,7 @@ export type Report = {
 /** 一次运行的摘要；报告正文点开才取。 */
 export type AutoRun = {
   id: string; at: number; status: "done" | "error" | "running" | "skipped" | "stopped"; trigger?: string; seconds?: number;
-  headline: string; verdict: Verdict; count: number; new: number; session_id?: string; live?: boolean; report?: Report | null;
+  headline: string; verdict: Verdict; count: number; decision_count?: number; new: number; session_id?: string; live?: boolean; report?: Report | null;
 };
 export type AutoRunDetail = AutoRun & { report: Report | null; text: string; error: string };
 

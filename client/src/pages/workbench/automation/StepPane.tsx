@@ -226,7 +226,7 @@ export default function StepPane({ base, isAdmin, reload, onBack }: {
             <li key={r.id}>
               <button type="button" className={r.id === runId ? "on" : ""} onClick={() => { void show(r.id); setHistory(false); }}>
                 <span className="auto-hist-t">{ago(r.at)}</span>
-                <VerdictMark v={r.status === "stopped" || r.status === "skipped" ? "nodata" : r.verdict} />
+                <VerdictMark brief={r.decision_count != null} v={r.status === "stopped" || r.status === "skipped" ? "nodata" : r.verdict} />
                 <span className="auto-hist-h">{r.headline || "（老记录，点开看全文）"}</span>
               </button>
             </li>

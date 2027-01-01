@@ -52,7 +52,7 @@ export const statusOf = (m: Member, orders: Order[]) => {
   if (s.running) return ["工作中", "good"];
   if (s.state === "error" || s.blocked) return [s.blocked ? "待配置" : "需处理", "bad"];
   if (!enabled(s)) return [s.state === "off" ? "未启用" : "已暂停", "idle"];
-  if (s.last?.verdict === "act") return ["需关注", "warn"];
+  if (s.last?.verdict === "act" && s.last.decision_count !== 0) return ["需关注", "warn"];
   if (s.last?.verdict === "nodata") return ["数据不足", "warn"];
   return [s.state_word || "在岗", "good"];
 };
@@ -100,13 +100,14 @@ export function queue(team: Member[], orders: Order[], header: AutoOverview["hea
   rows.sort((a, b) => Number(b.status === "待核验") - Number(a.status === "待核验"));
   for (const m of team) {
     const s = m.step;
-    if (s.running || (s.last?.verdict !== "act" && !s.blocked && s.state !== "error")) continue;
+    const decision = s.last?.verdict === "act" && s.last.decision_count !== 0;
+    if (s.running || (!decision && !s.blocked && s.state !== "error")) continue;
     // 仅合并同一次运行的单项报告。旧工单或多项报告都不能遮住新的建议。
     const last = s.last;
-    if (m.id === AD && !s.blocked && s.state !== "error" && last?.count === 1 && last.id.startsWith("lx:") &&
+    if (m.id === AD && !s.blocked && s.state !== "error" && last?.count === 1 && last.decision_count == null && last.id.startsWith("lx:") &&
       rows.some(r => r.member === ad && r.order?.source === "run:" + last.id.slice(3))) continue;
     rows.push({ id: m.id, title: s.name, member: m, by: m.title, status: s.blocked || s.state === "error" ? "需处理" : "待查看",
-      text: summary(m), to: profile(m, "runs") });
+      text: summary(m), to: m.id === AD && last?.decision_count && !s.blocked && s.state !== "error" ? tab("desk") : profile(m, "runs") });
   }
   if (header.pending_by?.approvals) rows.push({ id: "approvals", title: "任务台操作请求", by: "待审批", status: "待处理",
     text: header.pending_by.approvals + " 项会话操作请求等待你确认。", to: "/approvals" });
