@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -82,8 +83,13 @@ def _returns(card: dict, rows: list, wanted: set) -> dict:
     seen, ambiguous = set(), set()
     symbols = defaultdict(set)
     for order in rows:
-        if not isinstance(order["item_list"], list) or not order["item_list"]:
-            raise ValueError("缺少售后明细")
+        if not isinstance(order.get("item_list"), list) or not order["item_list"]:
+            # 领星可能返回无明细的订单头。只用头部 ASIN 标记缺口，不用头部金额拼单。
+            sku = order.get("asin")
+            if not isinstance(sku, str) or not re.fullmatch(r"[A-Z0-9]{10}", sku):
+                raise ValueError("缺少可定位的售后明细")
+            ambiguous.add(sku)
+            continue
         for item in order["item_list"]:
             asin, kind = item["asin"], item["after_type"]
             if asin not in wanted or kind == "换货":
@@ -170,7 +176,10 @@ async def investigate(card: dict, prior: tuple | None, stop: int) -> None:
     probe = card["inquiry"] = {"gaps": [], "after": {}, "stock": {}, "prior": {}}
     if prior:
         rid, old = prior
-        if old.get("owner") == card["owner"] and old["end"] <= card["end"]:
+        if old.get("owner") == card["owner"] and (old["start"], old["end"]) == (card["start"], card["end"]):
+            # 同期刷新补齐证据，不算下一个周期，也不能把尚待决策的事项误作重复。
+            probe["prior"] = dict(old.get("inquiry", {}).get("prior", {}))
+        elif old.get("owner") == card["owner"] and old["end"] < card["start"]:
             for parent, memo in old.get("inquiry", {}).get("watch", {}).items():
                 probe["prior"][parent] = {**memo, "end": old["end"], "run": rid}
     after, stock = set(), set()
