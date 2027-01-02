@@ -1,4 +1,4 @@
-"""领星 weekly advisory automation (P2) — analyse ad/product performance and
+"""领星 advisory automation (P2) — analyse ad/product performance and
 produce **structured recommendations only**. It never writes to LingXing.
 
 Split by design:
@@ -31,7 +31,7 @@ from app.services import lingxing_advice as advice
 from app.services import lingxing_profit as profit
 from app.services import lingxing_products as goods
 from app.services import lingxing_brief as brief
-from app.services import lingxing_research, lingxing_restock
+from app.services import lingxing_research, lingxing_restock, lingxing_trial
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.lingxing_automation")
@@ -173,7 +173,7 @@ async def _collect(sids: List[int], days: int, max_campaigns: int,
                     if len(matches) == 1 and not matches[0]["has_ads"]:
                         stores[s["sid"]] = matches[0]
                 scope["skipped"] = [s for s in skipped if s["sid"] not in stores]
-        earlier = profit.previous_portfolios(stores) if scope is not None else {}
+        earlier = profit.previous_portfolios(stores, skip_daily=scope.get("cadence") == "weekly") if scope is not None else {}
         prepared = {}
         if scope and scope.get("trial") and stores:
             from app.services import sync_owner
@@ -371,11 +371,20 @@ async def _resolve_sids() -> List[int]:
     return [int(s["sid"]) for s in rows]
 
 
-async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> Dict[str, Any]:
+async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None,
+                   trial_deadline: Optional[int] = None) -> Dict[str, Any]:
     """Execute one advisory run. Serialised; returns the persisted run dict."""
     async with _run_lock:
-        if trigger == "scheduled" and not schedule_open(_hs.load(strict=True), datetime.now(timezone.utc)):
-            return {"status": "skipped", "summary": "限期试用已停止排程"}
+        scheduled_cfg = _hs.load(strict=True) if trigger == "scheduled" else None
+        if scheduled_cfg is not None:
+            if not schedule_open(scheduled_cfg, datetime.now(timezone.utc)):
+                return {"status": "skipped", "summary": "限期试用已停止排程"}
+            if trial_deadline is not None and (
+                not daily_trial(scheduled_cfg) or scheduled_cfg["lingxing_profit_trial_until"] != trial_deadline
+                or not scheduled_cfg.get("lingxing_auto_enabled") or not _gw.is_master_enabled()
+                or not due(datetime.now(), None, daily=True)
+            ):
+                return {"status": "skipped", "summary": "试用排程或权限已变化"}
         run: Dict[str, Any] = {
             "id": run_id or uuid.uuid4().hex[:12],
             "started_at": datetime.now(timezone.utc).isoformat(),
@@ -393,7 +402,7 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
                 raise _gw.LingXingError("领星集成未启用（总开关关闭）")
             days = int(_hs.get("lingxing_auto_report_days") or 7)
             max_c = int(_hs.get("lingxing_auto_max_campaigns") or 40)
-            cfg = _hs.load()
+            cfg = scheduled_cfg if scheduled_cfg is not None else _hs.load()
             max_pct, lag = advice.change_limit(cfg), advice.wait_days(cfg)
             target = advice.targets(cfg)["target_acos"]
             if not (1 <= days <= 30 and 0 <= lag <= 30 and max_c > 0):
@@ -407,6 +416,9 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
             run["scope"].update(diagnostic_only=watch_only, parent_count=len(custom), trial=trial,
                                 trial_until=cfg.get("lingxing_profit_trial_until", 0),
                                 trial_sp=trial and bool(target or custom))
+            if daily_trial(cfg) and schedule_open(cfg, datetime.now(timezone.utc)):
+                weekly = datetime.fromisoformat(run["started_at"]).astimezone().weekday() == advisory_time()[0]
+                run["scope"]["cadence"] = ("weekly" if weekly else "daily") if scheduled_cfg is not None else "manual"
             connection = lingxing_research.connection_key() if trial else None
             if connection and cfg.get("lingxing_operate_enabled") is False:
                 run["scope"]["restock_enabled"] = True
@@ -442,11 +454,18 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
                     run["scope"]["next_check"] = brief.next_check(
                         datetime.now(timezone.utc), advisory_time(), run["scope"]["trial_until"],
                         bool(cfg.get("lingxing_auto_enabled")))
+                    scope = run["scope"]
+                    if scope.get("cadence"):
+                        scope["next_daily"] = brief.next_check(
+                            datetime.now(timezone.utc), advisory_time(), scope["trial_until"],
+                            bool(cfg.get("lingxing_auto_enabled")), daily=True)
+                        lingxing_trial.prepare(scope)
                     rep = profit.report(run, {}, freeze=True)
-                    if run["scope"].get("restock_enabled"):
+                    if scope.get("restock_enabled") and scope.get("cadence") != "daily":
                         await lingxing_research.collect_supply(run["scope"], rep["brief"], connection)
                         rep = profit.report(run, {}, freeze=True)
-                    await lingxing_research.assess(run, rep["brief"], connection)
+                    if scope.get("cadence") != "daily" or rep["brief"].get("alerts"):
+                        await lingxing_research.assess(run, rep["brief"], connection)
                     run["finished_at"] = datetime.now(timezone.utc).isoformat()
                     run["summary"] = rep["headline"]
                 _save_run(run)
@@ -534,23 +553,31 @@ def schedule_open(cfg: dict, now: datetime) -> bool:
             and now.timestamp() < stop)
 
 
-def due(now: datetime, last_fired_date: Optional[str]) -> bool:
+def daily_trial(cfg: dict) -> bool:
+    """日巡严格限于有截止时间、关闭写入的只读试用。"""
+    end = cfg.get("lingxing_profit_trial_until")
+    return (type(end) is int and end > 0 and cfg.get("lingxing_profit_trial") is True
+            and cfg.get("lingxing_operate_enabled") is False)
+
+
+def due(now: datetime, last_fired_date: Optional[str], *, daily: bool = False) -> bool:
     """到了设定那天的设定时刻、这一小时内、今天还没跑过。每分钟醒一次检查，分钟才不会被错过。"""
     wd, hr, mn = advisory_time()
-    return now.weekday() == wd and now.hour == hr and now.minute >= mn and last_fired_date != now.strftime("%Y-%m-%d")
+    return (daily or now.weekday() == wd) and now.hour == hr and now.minute >= mn and last_fired_date != now.strftime("%Y-%m-%d")
 
 
 async def scheduler_loop() -> None:
-    """Weekly trigger: wakes every minute, fires once on the configured
-    weekday+hour:minute. Best-effort; gated by ``lingxing_auto_enabled``."""
+    """同一个定时入口。限期只读日巡与周检合并，以本地日去重。"""
     last_fired_date: Optional[str] = None
     while True:
         try:
             if _hs.get("lingxing_auto_enabled") and _gw.is_master_enabled():
                 now = datetime.now()
                 today = now.strftime("%Y-%m-%d")
-                if due(now, last_fired_date) and schedule_open(_hs.load(strict=True), now):
-                    await run_once(trigger="scheduled")
+                cfg = _hs.load(strict=True)
+                daily = daily_trial(cfg)
+                if due(now, last_fired_date, daily=daily) and schedule_open(cfg, now):
+                    await run_once(trigger="scheduled", trial_deadline=cfg["lingxing_profit_trial_until"] if daily else None)
                     last_fired_date = today
         except Exception as e:  # noqa: BLE001
             logger.warning("lingxing auto scheduler error: %s", e)

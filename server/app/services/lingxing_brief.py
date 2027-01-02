@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from app.services import lingxing_products as goods, lingxing_restock, lingxing_lines
+from app.services import lingxing_products as goods, lingxing_restock, lingxing_lines, lingxing_trial
 from app.services import lingxing_service as gateway
 from app.services.auto_reports import model
 
@@ -18,15 +18,16 @@ _PAGE = 200
 _MAX_PAGES = 20
 
 
-def next_check(now: datetime, timing: tuple[int, int, int], stop: int, enabled: bool) -> str:
+def next_check(now: datetime, timing: tuple[int, int, int], stop: int, enabled: bool, *, daily=False) -> str:
     if not enabled:
         return ""
     weekday, hour, minute = timing
     local = now.astimezone()
     nxt = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    nxt += timedelta(days=(weekday - local.weekday()) % 7)
+    if not daily:
+        nxt += timedelta(days=(weekday - local.weekday()) % 7)
     if nxt <= local:
-        nxt += timedelta(days=7)
+        nxt += timedelta(days=1 if daily else 7)
     if stop and nxt.timestamp() >= stop:
         return "试用期内无后续排程"
     nxt = nxt.astimezone(_BJ)
@@ -362,6 +363,12 @@ def _case(card, parent, signals):
             title = "退货中有无法配送记录"
         risk = "退款与退货不能相加，单次售后不足以认定产品质量问题。"
         review = "下次核对新增售后、原因及原期间毛利回填"
+    elif "库存与资金" in groups and any(
+        a in children and children[a]["stock"] == 0 for i, a in signals if i["group"] == "库存与资金"
+    ):
+        title, summary = "复核库存变化", "上次仍有库存，本期末可售降至零。"
+        action, risk = "核对库存流水、在途和近期成交。", "期末库存无法证明全天缺货。"
+        review = "下次核对库存和实际动销。"
     elif "库存与资金" in groups:
         title, summary = "核对未动销库存", "观察期末连续 30 天可售且零销量。"
         action, risk = "先核对库存归属、上架状态和库龄。", "缺少仓储费和库存成本，暂不推算损失。"
@@ -534,7 +541,10 @@ def build(scope: dict, items: list, *, freeze=False, muted=None) -> dict:
         if rank < 0 and case.get("restock") and cards[sid].get("restock_ranking") == 2:
             priority = tuple(-n for n in goods.restock_priority(cards[sid], case["asin"]))
         ranked.append((rank, priority, sid, parent, state, case, signals))
-    for _, _, sid, parent, state, case, signals in sorted(ranked):
+    ordered = sorted(ranked)
+    if scope.get("cadence"):
+        ordered = lingxing_trial.rank(ordered, cards)
+    for _, _, sid, parent, state, case, signals in ordered:
         if state == "decisions" and len(brief["decisions"]) >= 3:
             state = "tracking"
             case["summary"] += " 留待后续复核，不自动执行。"
@@ -567,4 +577,6 @@ def build(scope: dict, items: list, *, freeze=False, muted=None) -> dict:
             brief[state].append(case)
             if freeze and state == "tracking":
                 probe.setdefault("watch", {})[parent] = memo
+    if scope.get("cadence"):
+        lingxing_trial.present(scope, brief, cards, freeze, muted or {})
     return brief

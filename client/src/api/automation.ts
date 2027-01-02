@@ -22,6 +22,7 @@ export type ProductLine = {
 };
 
 export type ProfitCase = {
+  impact?: string; change?: string;
   line_context?: string;
   judgment?: { finding: string; advice: string; risk: string; review: string; sources: string[] };
   restock?: {
@@ -31,7 +32,13 @@ export type ProfitCase = {
   key: string; shop: string; sid: number; parent: string; asin: string; title: string; summary: string;
   evidence: string[]; next: string; risk: string; review: string; item_ids: string[]; repeat: boolean;
 };
+export type ProfitOutcome = {
+  shop: string; parent: string; asin: string; advice: string; review: string;
+  before: string; after: string; status: string; feedback: string; run_id: string;
+};
 export type ProfitBriefData = {
+  cadence?: "daily" | "weekly" | "manual"; next_daily?: string; monitor?: string;
+  highlights?: ProfitCase[]; coverage?: string[]; outcomes?: ProfitOutcome[];
   product_lines?: ProductLine[]; line_gaps?: string[];
   analysis?: {
     status: "complete" | "partial" | "unavailable" | "skipped";

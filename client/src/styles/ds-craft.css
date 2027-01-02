@@ -2472,6 +2472,9 @@ body:has(.fab-acc-host.is-default.below) .mlx .mlx-actions { width: calc(100% - 
 .ad-shops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 226px), 1fr)); gap: 8px 14px; max-height: 224px; overflow: auto; }
 .ad-shops label { display: flex; align-items: center; gap: 8px; font-size: var(--type-label); cursor: pointer; }
 .ad-shops input { accent-color: var(--x-brand); flex-shrink: 0; }
+.ad-advisor .auto-pane-hd { flex-wrap: wrap; }
+.ad-advisor .auto-pane-t { flex-basis: min(20em, 100%); }
+.ad-advisor .auto-toggle { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ad-advisor .rp-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 128px; }
 .ad-advisor .rp-table th, .ad-advisor .rp-table td { padding-block: 10px; }
 .ad-advisor .rp-tw:focus-visible { outline: 2px solid var(--x-brand); outline-offset: 2px; }

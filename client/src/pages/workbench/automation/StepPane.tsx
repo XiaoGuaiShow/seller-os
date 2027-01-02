@@ -34,6 +34,7 @@ export function Settings({ s, onSaved, onClose }: { s: AutoStep; onSaved: (s: Au
   const notify = useToast();
   const m = /^(\d+) (\d+) \* \* (\*|[0-6])$/.exec(s.cron || "");
   const lx = /每周(.)\s*(\d\d:\d\d)/.exec(s.when);
+  const dual = s.id === "lx_advisory" && !!lx && s.when.includes("每日");
   const timed = s.kind === "schedule" || s.id === "lx_advisory" || (s.kind === "custom" && !!m);
   const [at, setAt] = useState(m ? `${m[2].padStart(2, "0")}:${m[1].padStart(2, "0")}` : lx?.[2] || /(\d\d:\d\d)/.exec(s.when)?.[1] || "08:00");
   const [wd, setWd] = useState<number>(m ? (m[3] === "*" ? -1 : Number(m[3])) : lx ? "日一二三四五六".indexOf(lx[1]) : -1);
@@ -55,11 +56,12 @@ export function Settings({ s, onSaved, onClose }: { s: AutoStep; onSaved: (s: Au
   return (
     <div className="auto-set">
       {timed && (custom ? <p className="auto-set-hint">时间是你自己写的 cron（<code>{s.cron}</code>），在「自己写的」里改。</p> : (
-        <label className="auto-set-row"><span>什么时候跑</span>
+        <label className="auto-set-row"><span>{dual ? "周复盘日与运行时间" : "什么时候跑"}</span>
           <Select value={wd} onChange={setWd} options={s.id === "lx_advisory" ? WEEK.slice(1) : WEEK} />
           <input type="time" className="auto-time" value={at} onChange={(e) => setAt(e.target.value)} />
         </label>
       ))}
+      {dual && <p className="auto-set-hint">每天按这个时间巡检。周复盘当天合并为一次深度分析。</p>}
       {(s.params || []).map((p) => (
         <label key={p.key} className="auto-set-row"><span>{p.label}</span>
           <input type="number" className="auto-num-input" min={p.min} max={p.max} value={vals[p.key]}

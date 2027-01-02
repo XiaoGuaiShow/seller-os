@@ -43,6 +43,7 @@ function investigation(item: ReportItem, runId: string, at: number, related?: Pr
     JSON.stringify({ 运行: runId, 报告时间: stamp(at), 事项: item.id, 类型: item.group, 标题: item.title,
       依据: item.why, 数据: item.facts.map(f => [f.label, f.value]),
       同父体简报: entry && { 代表商品: entry.asin, 规则判断: entry.summary, 已查依据: entry.evidence,
+        经营影响: entry.impact, 异常变化: entry.change,
         产品线策略: entry.line_context, 规则建议: entry.next, 风险: entry.risk, 待核: entry.review,
         补货研判: restock && { 商品: restock.product, 来源: restock.source === "model" ? "大模型" : "规则",
           结论: restock.verdict, 理由: restock.rationale, 证据: restock.evidence, 待核实: restock.gaps,
@@ -159,7 +160,8 @@ function Latest({ step, generatedAt, investigate }: { step: AutoStep; generatedA
   });
   const at = report.at;
   const brief = report.brief;
-  const judged = brief ? [...brief.decisions, ...brief.tracking, ...brief.archived].filter(e => e.judgment || e.restock || e.line_context) : [];
+  const judged = brief ? [...brief.decisions, ...brief.tracking, ...brief.archived]
+    .filter(e => e.judgment || e.restock || e.line_context || e.impact || e.change) : [];
   const original = items.length ? <Findings {...{ items, runId: id, at, investigate, judged }} /> : null;
   const current = at > 0 && generatedAt >= at && new Date(at * 1000).toDateString() === new Date(generatedAt * 1000).toDateString();
   return <>
@@ -178,7 +180,7 @@ function Latest({ step, generatedAt, investigate }: { step: AutoStep; generatedA
       <summary>查看原始诊断与只读调查 · {items.length} 条</summary>
       <div>{original}</div>
     </details> : original)}
-    {brief && report.profit_review && <ProfitReview runId={id} visibleItems={items} />}
+    {brief && report.profit_review && <ProfitReview runId={id} visibleItems={items} brief={brief} />}
   </>;
 }
 

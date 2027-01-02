@@ -30,8 +30,13 @@ def owner(store: dict) -> dict:
     }
 
 
-def family_window(store: dict, start: date, end: date) -> tuple[dict, dict]:
-    """按 SID、店铺分组、国家和业务日取完整区间。空值、跨币种和父体冲突不作判断。"""
+def _limited_trial(cfg: dict) -> bool:
+    stop = cfg.get("lingxing_profit_trial_until")
+    return cfg.get("lingxing_profit_trial") is True and type(stop) is int and stop > 0
+
+
+def family_window(store: dict, start: date, end: date, *, coverage: list[str] | None = None) -> tuple[dict, dict]:
+    """默认拒绝换父。限期只读复核可显式接收缺口，移除受影响的完整父体及其所有子体。"""
     if not store.get("seller_id") or not store.get("marketplace_id") or not store.get("currency"):
         raise ValueError("缺少卖家、站点或币种")
     if not warehouse.db_path().is_file():
@@ -54,6 +59,7 @@ def family_window(store: dict, start: date, end: date) -> tuple[dict, dict]:
                 raise ValueError(f"{day} 的经营数据未齐或币种不匹配")
         remaining = {key: r["rows"] for key, r in calendar.items()}
         families, mapping = {}, {}
+        conflicted, moved = set(), set()
         for row in conn.execute(
             "SELECT day,asin,parent_asin,currency,predict_gross_profit,spend,volume,amount "
             "FROM bi_asin_daily WHERE sid=? AND day BETWEEN ? AND ?",
@@ -65,8 +71,12 @@ def family_window(store: dict, start: date, end: date) -> tuple[dict, dict]:
             asin, parent = row["asin"], row["parent_asin"]
             if not all(re.fullmatch(r"[A-Z0-9]{10}", v or "") for v in (asin, parent)):
                 raise ValueError("商品缺少明确父体")
-            if mapping.setdefault(asin, parent) != parent:
-                raise ValueError("同一商品在观察期内更换了父体")
+            original = mapping.setdefault(asin, parent)
+            if original != parent:
+                if coverage is None:
+                    raise ValueError("同一商品在观察期内更换了父体")
+                conflicted.update((original, parent))
+                moved.add(asin)
             f = families.setdefault(
                 parent, {"parent": parent, "currency": currency, "profit": 0, "units": 0, "ads": 0, "amount": 0}
             )
@@ -85,6 +95,18 @@ def family_window(store: dict, start: date, end: date) -> tuple[dict, dict]:
                 f[field] += val
         if any(remaining.values()):
             raise ValueError("经营明细与日同步行数不符")
+    # 所有原始行（含隔离行）都必须先通过日历、行数、币种和金额校验。
+    if conflicted:
+        excluded = {a for a, p in mapping.items() if p in conflicted}
+        for parent in conflicted:
+            del families[parent]
+        for asin in excluded:
+            del mapping[asin]
+        sample = "、".join(sorted(moved)[:3])
+        note = (f"{start} 至 {end} 有 {len(moved)} 个子体换父（如 {sample}），"
+                f"已排除关联的 {len(conflicted)} 个父体及 {len(excluded)} 个子体，未分摊。")
+        if note not in coverage:
+            coverage.append(note)
     members = defaultdict(list)
     for asin, parent in mapping.items():
         members[parent].append(asin)
@@ -232,7 +254,7 @@ def trend_for(family: dict, periods: dict, weeks: list) -> dict:
             "weekly_downside": downside}
 
 
-def trend_windows(store: dict, start: date, end: date, families: dict) -> tuple[dict, list]:
+def trend_windows(store: dict, start: date, end: date, families: dict, *, window=None) -> tuple[dict, list]:
     """和主窗口共用同一读事务。缺少历史窗口时仅说明现有证据。"""
     cache = {(start, end): families}
     gaps = []
@@ -242,7 +264,7 @@ def trend_windows(store: dict, start: date, end: date, families: dict) -> tuple[
         first = last - timedelta(days=days - 1)
         if (first, last) not in cache:
             try:
-                cache[first, last] = family_window(store, first, last)[0]
+                cache[first, last] = (window or family_window)(store, first, last)[0]
             except (ValueError, sqlite3.Error) as e:
                 gaps.append(f"{first} 至 {last} " + (str(e) if isinstance(e, ValueError) else "历史数据不可读"))
                 cache[first, last] = {}
@@ -280,14 +302,16 @@ def context_window(store: dict, end: date) -> dict:
         } for r in records}
 
 
-def previous_portfolios(stores: dict) -> dict:
+def previous_portfolios(stores: dict, *, skip_daily=False) -> dict:
     """仅取每店最近一次同归属的完整经营快照，跳过旧版和无数据报告。"""
     pending = {sid: owner(s) for sid, s in stores.items() if s.get("seller_id")}
     found = {}
     if pending:
         with closing(gw.connect()) as conn:
             for run_id, raw in conn.execute(
-                "SELECT id,scope_json FROM lingxing_auto_runs WHERE status='done' ORDER BY started_at DESC LIMIT 12"
+                "SELECT id,scope_json FROM lingxing_auto_runs WHERE status='done' "
+                "AND (?=0 OR json_extract(scope_json,'$.cadence') IS NOT 'daily') ORDER BY started_at DESC LIMIT 12",
+                (int(skip_daily),),
             ):
                 for card in (json.loads(raw) or {}).get("stores", []):
                     if not isinstance(card, dict):
@@ -305,19 +329,31 @@ def business_scan(store: dict, start: date, end: date, cfg: dict, card: dict, pr
     """父体风险与 SP 候选分开。没有配置目标时也能只读复盘。"""
     if not warehouse.db_path().is_file():
         raise ValueError("经营分析未同步")
+    notes = card.setdefault("coverage_notes", []) if _limited_trial(cfg) else None
+
+    def window(shop, first, last):
+        if notes is None:
+            return family_window(shop, first, last)
+        return family_window(shop, first, last, coverage=notes)
+
     with warehouse.snapshot():
-        families, parents = family_window(store, start, end)
-        profiles, gaps = trend_windows(store, start, end, families)
+        families, parents = window(store, start, end)
+        if notes:
+            card["partial_portfolio"] = True
+            if not families:
+                raise ValueError("换父涉及本期全部父体，无可归属的商品经营明细")
+            card["gap"] = "本期仅分析归属稳定的父体"
+        profiles, gaps = trend_windows(store, start, end, families, window=window)
         factors = context_window(store, end)
         card["owner"] = owner(store)
         card["group_key"] = hashlib.sha256(store["group"].encode()).hexdigest()
         with warehouse.connect() as conn:
-            port = card["portfolio"] = goods.build(conn, store, start, end, families, cfg, family_window, profiles)
+            port = card["portfolio"] = goods.build(conn, store, start, end, families, cfg, window, profiles)
         if prior:
             rid, old = prior
             first, last = date.fromisoformat(old["start"]), date.fromisoformat(old["end"])
             try:
-                reread = families if (first, last) == (start, end) else family_window(store, first, last)[0]
+                reread = families if (first, last) == (start, end) else window(store, first, last)[0]
                 port["changes"] = goods.changes(old["portfolio"]["parents"], reread, rid, old["start"], old["end"])
                 for parent, rev in port["changes"].items():
                     if parent in port["parents"] and (rev["before"] < 0) != (rev["after"] < 0):
@@ -404,27 +440,45 @@ async def inspect_store(store: dict, rows: list, days: int, now: datetime, lag: 
     for r in rows:
         r["currency"] = store["currency"]
         r["store_name"] = store["name"]
-    if not snapshot or not card["active"]:
+    if not card["active"]:
+        return card
+    limited = _limited_trial(cfg)
+    if not snapshot:
+        if limited:
+            card.setdefault("coverage_notes", []).append(f"经营明细未核齐，{card['active']} 个有花费 SP 活动未归属。")
         return card
     families, parents, profiles = snapshot
     try:
         ads = product_sets(await data.ad_config(store, "sp_product_ads", "lingxing_automation"))
     except gw.LingXingError:
-        card["gap"] = "投放商品清单未核齐"
+        card["gap"] = "，".join(filter(None, (card.get("gap"), "投放商品清单未核齐")))
+        if limited:
+            card.setdefault("coverage_notes", []).append(f"投放商品清单未核齐，{card['active']} 个有花费 SP 活动未归属。")
         return card
     negative = {}
+    unmatched = defaultdict(list)
     for m in rows:
+        if m["spend"] <= 0:
+            continue
         cid = m["campaign_id"]
         products = ads.get((m["profile_id"], cid), [])
         groups = sorted({group for group, _, _, _, state in products if state == "enabled"})
         matches = {parents.get(asin) for _, _, asin, _, _ in products}
-        if (
-            m["spend"] <= 0
-            or not groups
-            or len(matches) != 1
-            or None in matches
-            or any(state not in ("enabled", "paused") for *_, state in products)
-        ):
+        # 每个有花费活动只记首个阻断原因，不能把跨父体或缺商品的花费分给其余商品。
+        reason = ""
+        if not products:
+            reason = "未匹配到未归档的投放商品"
+        elif any(state not in ("enabled", "paused") for *_, state in products):
+            reason = "投放商品状态待核"
+        elif not groups:
+            reason = "无启用的投放商品"
+        elif None in matches:
+            reason = "投放商品缺少本期可核实的父体"
+        elif len(matches) != 1:
+            reason = "同一活动跨多个父体"
+        if reason:
+            if limited:
+                unmatched[reason].append(str(cid))
             continue
         f = families[matches.pop()]
         m["family"] = f
@@ -439,6 +493,11 @@ async def inspect_store(store: dict, rows: list, days: int, now: datetime, lag: 
         if f["profit"] < 0 and advice.enabled(m):
             negative[cid] = m
     if cfg.get("lingxing_profit_trial"):
+        for reason, ids in sorted(unmatched.items()):
+            sample = "、".join(sorted(ids)[:3])
+            card.setdefault("coverage_notes", []).append(
+                f"{len(ids)} 个有花费 SP 活动未归属，{reason}（活动 ID 示例 {sample}）。"
+            )
         return card
     try:
         card["keywords"] = await manual_keywords(store, negative, start, end, cfg, lag)
@@ -927,6 +986,9 @@ def report(run: dict, muted: dict, *, freeze=False) -> dict:
         rep["verdict"] = "act" if n else "ok" if available else "nodata"
         head = f"{n} 项待决策" if n else "已核实事项无需操作" if available else "经营数据待核"
         rep["headline"] = f'{head}，跟进 {len(brief["tracking"])} 项，已排查 {len(brief["archived"])} 项'
+        if brief.get("cadence"):
+            label = {"daily": "每日巡检", "weekly": "每周复盘", "manual": "手动复核"}[brief["cadence"]]
+            rep["headline"] = f'{label} · {n} 项待决策，{len(brief["highlights"])} 项优先跟进' if available else f"{label} · 经营数据待核"
         if brief["gaps"]:
             rep["headline"] += "，部分数据待核实"
     return rep

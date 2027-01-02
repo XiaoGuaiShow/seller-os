@@ -167,10 +167,10 @@ export default function LingXingAutomation({ onGoTickets }: { onGoTickets?: (fir
       </Card>
 
       <aside className="lxa-side">
-        <Card title="定时分析" desc="只分析和给建议，不写入领星"
+        <Card title="定时分析" desc="只分析和给建议，不写入领星。限期试用的每日巡检与周复盘共用运行时间。"
           actions={<Switch label="定时分析" checked={!!cfg.lingxing_auto_enabled} onChange={(v) => setCfg((c) => ({ ...c, lingxing_auto_enabled: v }))} />}>
           <div className="lxa-form">
-            <label>每周<Select<string> value={String(cfg.lingxing_auto_weekday ?? 0)} onChange={(v) => setCfg((c) => ({ ...c, lingxing_auto_weekday: Number(v) }))}
+            <label>周复盘日<Select<string> value={String(cfg.lingxing_auto_weekday ?? 0)} onChange={(v) => setCfg((c) => ({ ...c, lingxing_auto_weekday: Number(v) }))}
               options={WEEKDAYS.map((w, i) => ({ value: String(i), label: w }))} /></label>
             <label>几点<input className="dsx-input" inputMode="numeric" value={cfg.lingxing_auto_hour ?? 9} onChange={(e) => setCfg((c) => ({ ...c, lingxing_auto_hour: Number(e.target.value) }))} /></label>
             <label>看最近几天<input className="dsx-input" inputMode="numeric" value={cfg.lingxing_auto_report_days ?? 7} onChange={(e) => setCfg((c) => ({ ...c, lingxing_auto_report_days: Number(e.target.value) }))} /></label>
