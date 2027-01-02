@@ -39,6 +39,31 @@
   border: 1px solid var(--x-line-2); border-radius: 7px; padding: 7px 10px; font-size: var(--type-label);
 }
 
+.pb-lines { border-top: 1px solid var(--x-line); padding-top: 10px; }
+.pb-lines > header, .pb-line-title, .pb-line-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.pb-lines > header > small, .pb-line-title small { margin-left: auto; }
+.pb-line { padding-block: 8px; }
+.pb-line + .pb-line { border-top: 1px solid var(--x-line); }
+.pb-line > summary { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; list-style: none; }
+.pb-line > summary::-webkit-details-marker { display: none; }
+.pb-line > summary svg { margin-top: 4px; }
+.pb-line[open] > summary svg { transform: rotate(90deg); }
+.pb-line-title strong, .pb-line > summary:hover svg { color: var(--x-brand); }
+.pb-line[data-strategy="逐步退出"] .pb-line-title strong { color: var(--x-bad); }
+.pb-line[data-strategy="盈利修复"] .pb-line-title strong { color: var(--x-warn); }
+.pb-line-title b { font-weight: 560; }
+.pb-line-stats { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.pb-line > .pb-basis { padding: 8px 0 0 22px; }
+.pb-line > .pb-basis > dl { margin-block: 6px; color: var(--x-ink); }
+.pb-line dt { color: var(--x-ink-2); }
+.pb-lines > .pb-list { border: none; font-size: var(--type-label); }
+.pb-lines > .pb-list > summary { padding-top: 0; }
+.pb-lines > .pb-basis { margin-top: 4px; }
+
+@container profit-brief (max-width: 490px) {
+  .pb-lines > header > small, .pb-line-title small { width: 100%; margin-left: 0; }
+  .pb-line > .pb-basis { padding-left: 0; }
+}
 @container profit-brief (max-width: 330px) {
   :is(.pb-case,.pb-basis) > dl > div { grid-template-columns: minmax(0,1fr); margin-block: 6px; }
   :is(.pb-case,.pb-basis) > dl dt { font-size: var(--type-caption); }
