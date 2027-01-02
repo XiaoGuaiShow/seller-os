@@ -519,8 +519,12 @@ def build(scope: dict, items: list, *, freeze=False, muted=None) -> dict:
     ranked = []
     for (sid, parent), signals in groups.items():
         state, rank, case = _case(cards[sid], parent, signals)
-        ranked.append((rank, sid, parent, state, case, signals))
-    for _, sid, parent, state, case, signals in sorted(ranked):
+        # 同级缺货跟进按需求排序，避免每轮三个查证名额由店铺编号决定。
+        priority = ()
+        if rank < 0 and case.get("restock") and cards[sid].get("restock_ranking") == 2:
+            priority = tuple(-n for n in goods.restock_priority(cards[sid], case["asin"]))
+        ranked.append((rank, priority, sid, parent, state, case, signals))
+    for _, _, sid, parent, state, case, signals in sorted(ranked):
         if state == "decisions" and len(brief["decisions"]) >= 3:
             state = "tracking"
             case["summary"] += " 留待后续复核，不自动执行。"

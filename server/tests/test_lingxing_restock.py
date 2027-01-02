@@ -11,11 +11,35 @@ from app.services import lingxing_restock as rs, lingxing_brief as brief
 from app.services.bi import warehouse
 from test_ad_profit_specialist import product, analyze, store as _store
 from test_lingxing_research import enabled as _enabled
-from test_lingxing_brief import stock_line
+from test_lingxing_brief import sample, stock_line
 
 store = _store
 enabled = _enabled
 A, P = "EXAMPLE001", "EXAMPLE000"
+
+
+@pytest.mark.parametrize("recent", [0, 1])
+def test_sibling_stockout_prioritizes_demand_and_preserves_old_snapshot(recent):
+    card = sample()
+    children = card["portfolio"]["children"]
+    other = "EXAMPLE002"
+    children[A].update(units=recent, shortage=True, profit=3)
+    children[other] = dict(children[A], units=0, profit=20)
+    card["restock_history"] = {A: {"90": {"units": 92}}, other: {"90": {"units": 11}}}
+    empty = {"identity": True, "available": 0, "shipped": 0, "receiving": 0, "share": 0, "total": 0, "working": 0}
+    card["inquiry"] = {"stock": {A: dict(empty), other: dict(empty)}}
+
+    def chosen():
+        items = []
+        brief.goods._card_items(card, items, set())
+        assert len(items) == 1
+        return next(f["value"] for f in items[0]["facts"] if f["label"] == "ASIN")
+
+    assert chosen() == other
+    card["restock_ranking"] = 2
+    assert chosen() == A
+    card["inquiry"]["stock"][A]["working"] = 5
+    assert chosen() == other
 
 
 def purchase():
@@ -114,6 +138,20 @@ def scenario(store, enabled, monkeypatch):
         advice="结合下一批同站货物评估小批量补货。",
     )
     return db
+
+
+def test_priority_across_stores_uses_demand_before_sid(store, scenario):
+    run, _, _ = analyze(store)
+    card = run["scope"]["stores"][0]
+    assert card["restock_ranking"] == 2
+    lower_sid = deepcopy(card)
+    lower_sid["sid"] = 10
+    lower_sid["restock_history"][A]["90"]["units"] -= 1
+    items = []
+    for c in (lower_sid, card):
+        brief.goods._card_items(c, items, set())
+    b = brief.build({"stores": [lower_sid, card]}, items)
+    assert [c["sid"] for c in b["tracking"]] == [101, 10]
 
 
 def test_verified_supply_model_and_replay(store, scenario, enabled):

@@ -69,6 +69,8 @@ def history(card):
                 by_asin[r["asin"]].append(r)
     except sqlite3.Error:
         return
+    # 排序会改变代表子体及其跟进 ID，旧快照回放必须保留原选择。
+    card["restock_ranking"] = 2
     for asin, child in port["children"].items():
         if child["stock"] is None or not (0 <= child["stock"] < child["units"] or child["stock"] == 0):
             continue

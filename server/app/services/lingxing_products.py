@@ -192,6 +192,17 @@ def _signals(r, p, days, floor, idle=False):
                 ("期末可售", fmt(stock))], pnl - old["profit"])
 
 
+def restock_priority(card, asin):
+    """只比较查证状态和销量，不用跨店金额判断缺货优先级。"""
+    snap = card.get("inquiry", {}).get("stock", {}).get(asin, {})
+    empty = snap.get("identity") is True and all(
+        snap.get(k) == 0 for k in ("available", "total", "share", "shipped", "receiving", "working")
+    )
+    recent = card["portfolio"]["children"][asin]["units"]
+    long = card.get("restock_history", {}).get(asin, {}).get("90", {}).get("units")
+    return empty, recent, long if long is not None else -1
+
+
 def _card_items(card, items, idle):
     port = card["portfolio"]
     groups = defaultdict(list)
@@ -213,7 +224,11 @@ def _card_items(card, items, idle):
                 0, "父体汇总", "按父体预估毛利除以销售额计算。核对价格、折扣与成本，暂不扩大投放。",
                 [("毛利率", pct(p["margin"])), ("设定下限", pct(port["floor"])), ("父体毛利", fmt(p["profit"]))]))
     for (parent, group, title), entries in groups.items():
-        weight, asin, text, facts = max(entries)
+        if len(entries) > 1 and card.get("restock_ranking") == 2 and (group, title) == ("库存与资金", "核实可售库存"):
+            weight, asin, text, facts = max(entries, key=lambda e: (restock_priority(card, e[1]), e[0], e[1]))
+            text += " 优先核查已确认缺货的变体，再比较本期和近 90 天销量。"
+        else:
+            weight, asin, text, facts = max(entries)
         currency = port["parents"][parent]["currency"]
         urgent = group == "数据复核" or (parent in priority and group == "商品盈利" and title != HALO)
         if urgent and group == "商品盈利":
