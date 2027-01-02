@@ -17,7 +17,7 @@ from app.core import hub_settings, security
 from app.core.config import settings
 from app.services import budget, company_evidence, inventory_data, product_evidence
 from app.services import lingxing_service as gateway
-from app.services import lingxing_restock as restock
+from app.services import lingxing_restock as restock, lingxing_lines as lines
 from app.services.agent_backends import registry
 from app.services.agent_backends.protocol import AgentError, IsolatedText, TextRequest
 
@@ -47,6 +47,8 @@ _JUDGE = """逐案独立判断，可质疑初筛。不要改动清单。先找�
 数据已在原始证据中展示，优先用中文简述关键差异。如需数字，沿用证据的符号、数值和单位，禁止换算、日期与百分号。四个中文短句各不超过八十字。
 有补货选项的案件另加 verdict 字段，从本案补货选项中给出唯一原文结论。必须在 sources 中引用 supply 及至少一项其他经营证据。
 综合长期需求、断货、毛利、广告、供给重叠及成本独立决定补货方向。核实不到新报价时只提条件式方案，不能要求用户替你判断。不得给出采购数量或承诺日期。
+只有给出产品线选项时，另加 strategy（从选项逐字选一项）、reason（用一句中文解释产品线理由，不写数字或操作），
+sources 必须同时引用 line 与另一项经营证据。独立权衡存量款和断货款，考虑反证，分清产品线与单款。退出方向的说明仅讨论风险和复查事项，不能建议追加投入。
 没有补货选项的案件不加 verdict 字段。仅输出 {"judgments":[{"id":"C1","finding":"判断和理由","advice":"建议","risk":"边界或反证","review":"复查条件","sources":["stock","trend"]}]}。"""
 
 
@@ -380,7 +382,9 @@ def attach(scope, brief):
     for case in [*brief["decisions"], *brief["tracking"]]:
         row = saved["results"].get(_signature(case))
         if row:
-            case["judgment"] = row
+            if row.get("line") and not lines.reviewed(scope, brief, case, row["line"]):
+                continue
+            case["judgment"] = {k: v for k, v in row.items() if k != "line"}
             if "restock" in case and row.get("verdict") in restock.allowed(case["restock"]["verdict"]):
                 case["restock"].update(source="model", verdict=row["verdict"], rationale=row["finding"],
                                        next=row["advice"], review=row["review"])
@@ -408,7 +412,7 @@ async def _investigate(scope, connection, saved, brief, run):
     saved["day"] = day
     raw = await _ask(backend, info, scope, connection, _PLAN, packet)
     plan = _parse_plan(raw["plan"], choices, packet["required"])
-    dossiers, labels = {}, {}
+    dossiers, labels, line_cases = {}, {}, {}
     gaps = 0
     for code, tools in plan.items():
         card, case = choices[code]
@@ -423,6 +427,15 @@ async def _investigate(scope, connection, saved, brief, run):
             "evidence": evidence,
             "缺口": missing,
         }
+        line = lines.link(card, case)
+        if line and line["strategy"] != lines.WATCH:
+            # 同一产品线在原有研判名额内只判断一次。分类路径和商品编号不发给模型。
+            digest = lines.signature(card, line)
+            if digest not in line_cases.values():
+                line_cases[code] = digest
+                dossier["产品线选项"] = lines.options(line)
+                evidence["line"] = {"经营数据": line["evidence"][1:], "反证": line["counterpoint"], "缺口": line["gaps"]}
+                labels[code]["line"] = "本店产品线经营与库存依据"
         if "restock" in case:
             assessment = case["restock"]
             dossier["补货选项"] = restock.allowed(assessment["verdict"])
@@ -464,7 +477,25 @@ async def _investigate(scope, connection, saved, brief, run):
         try:
             fields = dict(row)
             verdict = fields.pop("verdict") if "补货选项" in dossiers[code] else None
+            card, case = choices[code]
+            line = lines.link(card, case)
+            if code in line_cases:
+                strategy = fields.pop("strategy")
+                reason = fields.pop("reason").strip()
+                if (strategy not in dossiers[code]["产品线选项"] or "line" not in fields["sources"]
+                        or not set(fields["sources"]).intersection({"stock", "trend", "ads", "after", "shipments"})
+                        or not 2 <= len(reason) <= 100 or re.search(r"[0-9]|(?:下单|采购|调价|补货|扩投|下架|执行)", reason)):
+                    raise ValueError
+                _validate({**fields, "finding": reason}, dossiers[code], labels[code])
             value = _validate(fields, dossiers[code], labels[code])
+            if line and line["strategy"] == lines.EXIT and re.search(
+                r"补货|补入|调拨|扩投|加大|加仓|提价|下单|采购|扩量|加码|备货|加急|补单|追加|提高预算",
+                re.sub(r"(?:暂停|暂缓|不再|不建议|暂不|停止)(?:新增|追加)?(?:补货|扩投|采购|调拨|备货|加急|下单)", "",
+                       "。".join(value[k] for k in ("advice", "finding", "review", "risk")))
+            ):
+                raise ValueError
+            if code in line_cases:
+                value["line"] = {"basis": line_cases[code], "strategy": strategy, "reason": reason}
             if "补货选项" in dossiers[code]:
                 if (verdict not in dossiers[code]["补货选项"] or "supply" not in fields["sources"]
                         or not set(fields["sources"]).intersection({"stock", "trend", "ads", "after", "shipments"})
@@ -478,6 +509,8 @@ async def _investigate(scope, connection, saved, brief, run):
         missing = saved["trace"][_signature(case)]["missing"]
         if missing:
             value["risk"] += " 尚未核实" + "、".join(_TOOLS[t] for t in missing) + "。"
+        if value.get("line"):
+            card["line_snapshot"][line["category_id"]]["reviewed_strategy"] = value["line"]["strategy"]
         saved["results"][_signature(case)] = value
         watch = card["inquiry"]["watch"][case["parent"]]
         watch.update(advice=value["advice"], review=value["review"])

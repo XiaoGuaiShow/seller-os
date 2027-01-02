@@ -13,7 +13,16 @@ export type ReportItem = {
   facts: { label: string; value: string }[]; actions: ReportAction[]; streak?: number; is_new?: boolean;
 };
 
+export type ProductLine = {
+  sid: number; shop: string; category: string; category_id: string; end: string; currency: string;
+  strategy: "战略增长" | "稳定盈利" | "盈利修复" | "观察验证" | "逐步退出"; source: "rules" | "model";
+  rationale: string; next: string; review: string; counterpoint: string; previous?: string;
+  evidence: string[]; gaps: string[]; members: number; parents: number;
+  units: number | null; profit: number | null; stock: number | null;
+};
+
 export type ProfitCase = {
+  line_context?: string;
   judgment?: { finding: string; advice: string; risk: string; review: string; sources: string[] };
   restock?: {
     source: "model" | "rules"; product?: string; verdict: string; rationale: string; next: string; review: string;
@@ -23,6 +32,7 @@ export type ProfitCase = {
   evidence: string[]; next: string; risk: string; review: string; item_ids: string[]; repeat: boolean;
 };
 export type ProfitBriefData = {
+  product_lines?: ProductLine[]; line_gaps?: string[];
   analysis?: {
     status: "complete" | "partial" | "unavailable" | "skipped";
     model: string; calls: number; limit: number; reads: number; message: string; at: string;

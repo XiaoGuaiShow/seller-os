@@ -10,7 +10,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from app.services import inventory_data as inv, lingxing_data, lingxing_service
+from app.services import inventory_data as inv, lingxing_data, lingxing_service, lingxing_lines
 from app.services.bi import warehouse
 
 log = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def history(card):
             counts = defaultdict(int)
             by_asin = defaultdict(list)
             for r in db.execute(
-                """SELECT day,asin,parent_asin,currency,volume,amount,predict_gross_profit,spend,
+                """SELECT day,asin,parent_asin,currency,volume,amount,predict_gross_profit,gross_profit,spend,
                     promotion_discount,promotion_amount,afn_fulfillable_quantity FROM bi_asin_daily
                     WHERE sid=? AND day BETWEEN ? AND ? ORDER BY day DESC""",
                 args,
@@ -71,6 +71,7 @@ def history(card):
         return
     # 排序会改变代表子体及其跟进 ID，旧快照回放必须保留原选择。
     card["restock_ranking"] = 2
+    card["_line_periods"] = lingxing_lines.history(card, days, counts, by_asin)
     for asin, child in port["children"].items():
         if child["stock"] is None or not (0 <= child["stock"] < child["units"] or child["stock"] == 0):
             continue

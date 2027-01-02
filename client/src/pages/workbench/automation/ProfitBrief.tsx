@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { ProfitBriefData, ProfitCase } from "../../../api/automation";
+import type { ProductLine, ProfitBriefData, ProfitCase } from "../../../api/automation";
 import { Button, Notice } from "../../../components/ds";
 import Icon from "../../../components/Icon";
 import "./ProfitBrief.css";
@@ -25,6 +25,69 @@ function Analysis({ analysis }: Pick<ProfitBriefData, "analysis">) {
     <span>{model && model + " · "}模型调用 {calls}/{limit} 次 · 只读查证 {reads} 次
       {Number.isFinite(time) && " · " + beijingTime(time) + "（北京时间）"}</span>
   </details>;
+}
+
+function Line({ line }: { line: ProductLine }) {
+  const { strategy, units, profit, stock } = line;
+  return <details className="pb-line" data-strategy={strategy}>
+    <summary>
+      <Icon name="chev-right" size={16} />
+      <span>
+        <span className="pb-line-title">
+          <strong>{strategy}</strong><b>{line.category}</b>
+          <small>{line.shop} · {line.source === "model" ? "大模型研判" : "规则判断"}</small>
+        </span>
+        <small className="pb-line-stats">
+          <span>近 90 天销量 {units == null ? "待核" : units + " 件"}</span>
+          <span>预估毛利 {profit == null ? "待核" : profit.toFixed(2) + " " + line.currency}</span>
+          <span>核查时 FBA 可售 {stock == null ? "待核" : stock + " 件"}</span>
+          {!!line.gaps.length && <span>有待核项</span>}
+        </small>
+      </span>
+    </summary>
+    <div className="pb-basis">
+      <small>经营数据截至 {line.end} · SID {line.sid} · 领星分类 {line.category_id} · {line.parents} 个父体 · {line.members} 个子体</small>
+      <dl>
+        <div><dt>判断理由</dt><dd>{line.rationale}</dd></div>
+        {line.counterpoint && <div><dt>反面证据</dt><dd>{line.counterpoint}</dd></div>}
+        {!!line.gaps.length && <div><dt>尚待核实</dt><dd>{line.gaps.join("、")}</dd></div>}
+        <div><dt>建议</dt><dd>{line.next}</dd></div>
+        <div><dt>复查条件</dt><dd>{line.review}</dd></div>
+        {line.previous && <div><dt>上期复盘</dt><dd>{line.previous}</dd></div>}
+      </dl>
+      {!!line.evidence.length && <ul>{line.evidence.map((text, i) => <li key={i}>{text}</li>)}</ul>}
+    </div>
+  </details>;
+}
+
+function ProductLines({ brief }: { brief: ProfitBriefData }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(5);
+  const [first, ...others] = brief.product_lines ?? [];
+  const gaps = brief.line_gaps ?? [];
+  if (!first && !gaps.length) return null;
+  const term = query.trim().toLowerCase();
+  const matches = term ? others.filter(l => [l.shop, l.sid, l.category, l.category_id, l.strategy, l.rationale, l.next,
+    l.review, l.counterpoint, l.previous, ...l.evidence, ...l.gaps].join(" ").toLowerCase().includes(term)) : others;
+  return <section className="pb-lines" aria-label="产品线经营策略">
+    <header>
+      <strong>产品线经营策略</strong>
+      <small>{first ? "按店铺和领星分类核对 · 只读建议" : "分类依据不足，暂不判断"}</small>
+    </header>
+    {first && <Line key={first.sid + "/" + first.category_id} line={first} />}
+    {!!others.length && <details className="pb-list">
+      <summary><Icon name="chev-right" size={16} />其他产品线 · {others.length} 条</summary>
+      <input type="search" aria-label="搜索其他产品线" placeholder="店铺、分类、策略或关键词" value={query}
+        onChange={e => { setQuery(e.target.value); setLimit(5); }} />
+      {matches.slice(0, limit).map(line => <Line key={line.sid + "/" + line.category_id} line={line} />)}
+      {!matches.length && <p>没有匹配的产品线</p>}
+      {matches.length > limit && <Button size="sm" onClick={() => setLimit(n => n + 5)}>再看 {Math.min(5, matches.length - limit)} 条</Button>}
+    </details>}
+    {!!gaps.length && <details className="pb-basis">
+      <summary>产品线数据缺口 · {gaps.length} 项</summary>
+      <ul>{gaps.map((text, i) => <li key={i}>{text}</li>)}</ul>
+    </details>}
+  </section>;
 }
 
 function Rules({ entry }: { entry: ProfitCase }) {
@@ -57,6 +120,7 @@ function Case({ entry, source, featured }: { entry: ProfitCase; source?: Source;
       <small>{origin && origin + " · "}{featured ? "补货跟进 · " : entry.repeat && "持续跟进 · "}{entry.shop} · SID {entry.sid} · 父体 {entry.parent}
         {entry.asin && entry.asin !== entry.parent && " · " + entry.asin}</small>
     </header>
+    {entry.line_context && <p>{entry.line_context}</p>}
     {restock && <>
       <dl>
         <div><dt>判断理由</dt><dd>{restock.rationale}</dd></div>
@@ -99,7 +163,7 @@ function Cases({ label, entries, source, preview }: {
   if (!entries.length) return null;
   const term = query.trim().toLowerCase();
   const first = entries[0];
-  const shown = term ? entries.filter(e => [e.title, e.shop, e.sid, e.asin, e.parent, e.summary, e.next, ...e.evidence,
+  const shown = term ? entries.filter(e => [e.title, e.shop, e.sid, e.asin, e.parent, e.summary, e.next, e.line_context, ...e.evidence,
     e.restock?.product, e.restock?.verdict, e.restock?.rationale, e.restock?.next, e.restock?.review, e.restock?.previous,
     ...(e.restock?.gaps ?? []), ...(e.restock?.evidence ?? []), ...(e.restock?.simulation ?? []),
     e.judgment?.finding, e.judgment?.advice, e.judgment?.risk, e.judgment?.review, ...(e.judgment?.sources ?? [])]
@@ -144,6 +208,7 @@ export default function ProfitBrief({ brief, source, generatedAt, scheduled }: {
         {gaps.slice(1).map((gap, i) => <p key={i}>{gap}</p>)}</details>}
     </Notice>}
     {decisions.map(entry => <Case key={entry.key} {...{ entry, source }} />)}
+    <ProductLines brief={brief} />
     {featured && <Case entry={featured} key={featured.key} source={source} featured />}
     <Cases label={featured ? "其他跟进" : "正在跟进"} entries={following} source={source} preview={!featured && decisions.length < 3} />
     <Cases label="已排查" entries={archived} source={source} />

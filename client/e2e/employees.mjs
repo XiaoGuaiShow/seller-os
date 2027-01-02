@@ -150,6 +150,7 @@ try {
   await button("刷新团队").click();
   const briefing = p.getByRole("region",{name:"经营简报"});
   await briefing.getByText("本期有 1 件事需要你决定").waitFor();
+  assert.equal(await briefing.locator(".pb-lines").count(),0);
   await briefing.getByText(/有一家店铺的父体发生变化/).first().waitFor();
   await p.getByText(/人工核验避免损失 40.00 USD/).waitFor();
   assert.equal(await p.locator(".em-finding:visible").count(),0);
@@ -266,6 +267,16 @@ try {
     const focus = b.tracking[7];
     Object.assign(b.analysis,{status:"complete",calls:2,reads:3,message:"已核查重点商品"});
     b.until=Date.now()/1000+3600;
+    const line = {sid:102,shop:"Demo-UK",category:"户外用品\\折叠椅",category_id:"17",strategy:"稳定盈利",
+      end:"2026-10-30",currency:"USD",source:"rules",rationale:"连续三段均有毛利。",counterpoint:"最近一个月需求略有回落。",
+      next:"维持当前投入。",review:"后续核查利润变化。",previous:"上次为观察验证。",members:8,parents:2,
+      evidence:["只读证据 <b>待复核</b>"],gaps:["下批报价"],units:31,profit:75.8,stock:0};
+    b.product_lines=[line,...["逐步退出","盈利修复","战略增长","观察验证","稳定盈利","观察验证"].map((strategy,i)=>({
+      ...line, strategy, sid:201+i, shop:"Demo-"+i, category:"户外用品\\户外商品 "+i, source:"model",
+      units:i,profit:i===3?null:-1.3,stock:null,previous:undefined,gaps:[],
+    }))];
+    b.line_gaps=["另有一件商品未匹配领星分类"];
+    focus.line_context="折叠椅产品线建议维持投入。";
     focus.judgment = {finding:"投放下降后仍有需求。",advice:"保留观察。",risk:"运费可能增加。",
       review:"下周核查采购。",sources:["补货查证清单"]};
     focus.restock = {source:"model",product:"TEST-UK-White",verdict:"建议小批量补货",rationale:"长期仍有需求，近期利润较薄。",
@@ -278,8 +289,35 @@ try {
   await button("刷新团队").click();
   const stock = briefing.locator(".pb-restock").first();
   await stock.getByText(/TEST-UK-White.*建议小批量补货/).waitFor();
+  await stock.getByText("折叠椅产品线建议维持投入。").waitFor();
   await briefing.getByText("本期无需你操作").waitFor();
   assert.equal(await briefing.locator(".pb-case:visible").count(),1);
+  const lines = briefing.getByRole("region",{name:"产品线经营策略"});
+  assert.equal(await lines.locator(".pb-line:visible").count(),1);
+  const mainLine = lines.locator(":scope > .pb-line");
+  for (const label of ["稳定盈利","折叠椅","规则判断","近 90 天销量 31 件","75.80 USD","核查时 FBA 可售 0 件"]) {
+    assert.ok((await mainLine.innerText()).includes(label),label);
+  }
+  await mainLine.locator("summary").click();
+  for (const label of ["2026-10-30","上次为观察验证","需求略有回落","下批报价","利润变化","<b>待复核</b>"]) {
+    assert.ok((await mainLine.innerText()).includes(label),label);
+  }
+  assert.equal(await mainLine.locator("li b").count(),0);
+  await lines.getByText(/产品线数据缺口/).click();
+  await lines.getByText(/未匹配领星分类/).waitFor();
+  await lines.getByText(/其他产品线 · 6 条/).click();
+  await lines.getByRole("button",{name:"再看 1 条"}).click();
+  assert.equal(await lines.locator(".pb-line:visible").count(),7);
+  const filter = lines.getByLabel("搜索其他产品线");
+  await filter.fill("不在报告中的分类");
+  await lines.getByText("没有匹配的产品线").waitFor();
+  await filter.fill("逐步退出");
+  const matched = lines.locator(".pb-list .pb-line");
+  assert.equal(await matched.count(),1);
+  assert.ok((await matched.innerText()).includes("大模型研判") && (await matched.innerText()).includes("-1.30 USD"));
+  await filter.fill("demo-3");
+  await matched.getByText("预估毛利 待核").waitFor();
+  await matched.getByText("核查时 FBA 可售 待核").waitFor();
   for (const text of ["大模型研判 · 补货跟进","长期仍有需求","合并发运的增量成本","报价齐备","采购单价","上期未恢复供应"]) {
     assert.ok((await stock.innerText()).includes(text),text);
   }
@@ -295,6 +333,7 @@ try {
     await p.setViewportSize({width,height:920});
     if (width < 720) await p.locator(".sb.collapsed").waitFor();
     for (const css of [".em-desk",".profit-brief",".pb-restock",".pb-simulation"]) await fit(css);
+    for (const css of [".pb-lines",".pb-line > summary",".pb-line .pb-basis",".pb-lines input",".pb-lines .pb-list .pb-line"]) await fit(css);
   }
   await briefing.getByText(/其他跟进 · 7 项/).click();
   await p.getByLabel("搜索其他跟进").fill("在途批次");
@@ -306,20 +345,24 @@ try {
   await stock.getByText("查看关联诊断与只读调查").click();
   await stock.getByRole("button",{name:"只读调查"}).click();
   const draftStock = await p.locator(".em-chat textarea").first().inputValue();
+  assert.ok(draftStock.includes("折叠椅产品线建议维持投入"));
   assert.ok(draftStock.includes("TEST-UK-White") && draftStock.includes("合并发运测算") && !draftStock.includes("Other"));
   assert.equal(await p.evaluate(()=>!!window.__lastChatBody),false);
   await p.locator(".em-head a").click();
   await link("报告与试跑").click();
   await p.locator(".rp .pb-restock").getByText(/TEST-UK-White.*建议小批量补货/).waitFor();
+  await p.locator(".rp .pb-lines").getByText(/折叠椅/).first().waitFor();
   await p.locator(".em-head a").click();
   await briefing.waitFor();
   await p.evaluate(() => {
     const b=window.result.brief;
     b.decisions=b.tracking.splice(0,3);
+    b.product_lines=[];
     window.tasks.lx_advisory.last.decision_count=3;
   });
   await button("刷新团队").click();
   await briefing.getByText("本期有 3 件事需要你决定").waitFor();
+  await briefing.getByText("分类依据不足，暂不判断").waitFor();
   assert.equal(await briefing.locator(".pb-case:visible").count(),3);
   assert.equal(await briefing.locator(".pb-restock:visible").count(),0);
   await p.evaluate(() => {

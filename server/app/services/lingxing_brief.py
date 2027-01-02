@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from app.services import lingxing_products as goods, lingxing_restock
+from app.services import lingxing_products as goods, lingxing_restock, lingxing_lines
 from app.services import lingxing_service as gateway
 from app.services.auto_reports import model
 
@@ -191,6 +191,7 @@ async def investigate(card: dict, prior: tuple | None, stop: int) -> None:
         elif old.get("owner") == card["owner"] and old["end"] < card["start"]:
             for parent, memo in old.get("inquiry", {}).get("watch", {}).items():
                 probe["prior"][parent] = {**memo, "end": old["end"], "run": rid}
+    line_periods = card.pop("_line_periods", None)
     after, stock = set(), set()
     for asin, row in port["children"].items():
         if row["refunds"] or row["returns_n"]:
@@ -209,7 +210,7 @@ async def investigate(card: dict, prior: tuple | None, stop: int) -> None:
         ("after", "售后订单", _AFTER, after, _returns),
         ("stock", "FBA 库存", _STOCK, stock, _stock),
     ):
-        if not wanted:
+        if not wanted and not (route == _STOCK and line_periods is not None):
             continue
         try:
             rows = await _read(card, route, stop)
@@ -224,10 +225,17 @@ async def investigate(card: dict, prior: tuple | None, stop: int) -> None:
             OverflowError,
         ):
             probe["gaps"].append(f"{name}未核齐")
+            if route == _STOCK and line_periods is not None:
+                card["line_gap"] = "FBA 明细不完整，无法核实产品线分类。"
         else:
             gaps = sum("gap" in r for r in probe[field].values())
             if gaps:
                 probe["gaps"].append(f"{name}有 {gaps} 个商品待核")
+            if route == _STOCK and line_periods is not None:
+                try:
+                    lingxing_lines.collect(card, rows, line_periods, datetime.now(_BJ).strftime("%Y-%m-%d %H:%M"), prior)
+                except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+                    card["line_gap"] = "分类或经营指标异常，未形成产品线结论。"
     probe["at"] = datetime.now(_BJ).strftime("%Y-%m-%d %H:%M")
 
 
@@ -433,6 +441,7 @@ def _case(card, parent, signals):
         if snap.get("identity") and not any(snap[k] for k in ("available", "total", "shipped", "receiving", "share")):
             rank = -2 if children[asin]["units"] > 0 and children[asin]["profit"] > 0 else -1
         state = "tracking"
+    lingxing_lines.constrain(card, result)
     return state, rank, result
 
 
@@ -516,6 +525,7 @@ def build(scope: dict, items: list, *, freeze=False, muted=None) -> dict:
         "until": scope.get("trial_until") or 0,
         "next_check": scope.get("next_check", ""),
     }
+    lingxing_lines.publish(cards, brief)
     ranked = []
     for (sid, parent), signals in groups.items():
         state, rank, case = _case(cards[sid], parent, signals)
