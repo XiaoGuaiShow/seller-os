@@ -15,7 +15,9 @@
 :is(.pb-case,.pb-basis) > p { color: var(--x-ink-2); }
 :is(.pb-case,.pb-basis) > dl > div { display: grid; grid-template-columns: 5.7em minmax(0, 1fr); }
 :is(.pb-case,.pb-basis) > dl dt { font-size: inherit; color: var(--x-ink-2); }
-.pb-case > dl > div:first-child :is(dt,dd) { color: var(--x-brand); font-weight: 560; }
+.pb-case:not(.pb-restock) > dl > div:first-child :is(dt,dd), .pb-restock > header > strong { color: var(--x-brand); font-weight: 560; }
+.pb-restock .pb-basis > dl { margin-top: 8px; }
+.pb-restock .pb-simulation > ul { margin-top: 4px; }
 :is(.pb-case,.pb-basis) > ul { padding-left: 1.2em; list-style: disc; }
 .profit-brief .pb-analysis, .profit-brief .pb-basis { font-size: var(--type-label); color: var(--x-ink-2); }
 .profit-brief .pb-analysis[open] > summary { margin-bottom: 4px; }

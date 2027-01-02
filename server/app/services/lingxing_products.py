@@ -164,8 +164,10 @@ def _signals(r, p, days, floor, idle=False):
         yield "商品盈利", r["kind"], guidance[r["kind"]], facts, -pnl
     if stock is not None and stock >= 0 and r["days"] == days:
         evidence = [("期末可售", fmt(stock)), ("本期销量", fmt(units)), ("子体毛利", fmt(pnl))]
-        if units > 0 and stock < units and pnl > 0:
-            yield ("库存与资金", "核实可售库存", "期末可售少于本期销量。先核对当前可售与在途，再决定补货或控量。",
+        if r.get("shortage") or units > 0 and stock < units and pnl > 0:
+            reason = ("近期存在需求，期末无可售库存。核对常态销量与现有供给。" if r.get("shortage")
+                      else "期末可售少于本期销量。先核对当前可售与在途，再决定补货或控量。")
+            yield ("库存与资金", "核实可售库存", reason,
                    evidence, pnl)
         elif idle and stock > 0:
             yield ("库存与资金", "有库存未动销", "截至期末连续 30 天每日有可售库存、销量为零。先核对库存归属、上架状态、库龄与仓储费。",

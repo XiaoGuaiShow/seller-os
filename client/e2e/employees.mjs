@@ -260,6 +260,68 @@ try {
   await p.evaluate(() => Object.assign(window.result.brief.analysis,{status:"skipped",calls:0,message:"试用已到期"}));
   await button("刷新团队").click();
   await briefing.getByText(/本期未调用大模型.*试用已到期/).waitFor();
+  // 跟进中的补货结论独立展示，不升级为待办。规则结果与模型结论、模拟和原始证据分开展示。
+  await p.evaluate(() => {
+    const b = window.result.brief;
+    const focus = b.tracking[7];
+    Object.assign(b.analysis,{status:"complete",calls:2,reads:3,message:"已核查重点商品"});
+    b.until=Date.now()/1000+3600;
+    focus.judgment = {finding:"投放下降后仍有需求。",advice:"保留观察。",risk:"运费可能增加。",
+      review:"下周核查采购。",sources:["补货查证清单"]};
+    focus.restock = {source:"model",product:"TEST-UK-White",verdict:"建议小批量补货",rationale:"长期仍有需求，近期利润较薄。",
+      next:"先核对合并发运的增量成本。",review:"报价齐备后再评估。",gaps:["运费报价","采购单价"],
+      simulation:["合并发运测算 <strong>未下单</strong>"],previous:"上期未恢复供应。",evidence:["90 天售出 46 件"]};
+    const other = b.tracking[3];
+    Object.assign(other,{asin:"B000000007",item_ids:[],restock:{...focus.restock,source:"rules",product:"Other",
+      verdict:"证据不足，继续调查",simulation:[],previous:undefined,gaps:["在途批次"]}});
+  });
+  await button("刷新团队").click();
+  const stock = briefing.locator(".pb-restock").first();
+  await stock.getByText(/TEST-UK-White.*建议小批量补货/).waitFor();
+  await briefing.getByText("本期无需你操作").waitFor();
+  assert.equal(await briefing.locator(".pb-case:visible").count(),1);
+  for (const text of ["大模型研判 · 补货跟进","长期仍有需求","合并发运的增量成本","报价齐备","采购单价","上期未恢复供应"]) {
+    assert.ok((await stock.innerText()).includes(text),text);
+  }
+  assert.ok(!(await stock.innerText()).includes("货件入仓进度"));
+  await stock.getByText("查看补货模拟（未执行）").click();
+  await stock.getByText("合并发运测算 <strong>未下单</strong>").waitFor();
+  assert.equal(await stock.locator(".pb-simulation strong").count(),0);
+  await stock.getByText("查看引用依据与规则判断").click();
+  for (const text of ["90 天售出 46 件","投放下降后仍有需求","补货查证清单","等待签收"]) {
+    assert.ok((await stock.innerText()).includes(text),text);
+  }
+  for (const width of [1480,390]) {
+    await p.setViewportSize({width,height:920});
+    if (width < 720) await p.locator(".sb.collapsed").waitFor();
+    for (const css of [".em-desk",".profit-brief",".pb-restock",".pb-simulation"]) await fit(css);
+  }
+  await briefing.getByText(/其他跟进 · 7 项/).click();
+  await p.getByLabel("搜索其他跟进").fill("在途批次");
+  const fallback = briefing.locator(".pb-list .pb-restock");
+  await fallback.getByText(/Other.*证据不足/).waitFor();
+  await fallback.getByText(/规则判断 · 持续跟进/).waitFor();
+  assert.equal(await fallback.locator(".pb-simulation").count(),0);
+  await p.setViewportSize({width:1480,height:920});
+  await stock.getByText("查看关联诊断与只读调查").click();
+  await stock.getByRole("button",{name:"只读调查"}).click();
+  const draftStock = await p.locator(".em-chat textarea").first().inputValue();
+  assert.ok(draftStock.includes("TEST-UK-White") && draftStock.includes("合并发运测算") && !draftStock.includes("Other"));
+  assert.equal(await p.evaluate(()=>!!window.__lastChatBody),false);
+  await p.locator(".em-head a").click();
+  await link("报告与试跑").click();
+  await p.locator(".rp .pb-restock").getByText(/TEST-UK-White.*建议小批量补货/).waitFor();
+  await p.locator(".em-head a").click();
+  await briefing.waitFor();
+  await p.evaluate(() => {
+    const b=window.result.brief;
+    b.decisions=b.tracking.splice(0,3);
+    window.tasks.lx_advisory.last.decision_count=3;
+  });
+  await button("刷新团队").click();
+  await briefing.getByText("本期有 3 件事需要你决定").waitFor();
+  assert.equal(await briefing.locator(".pb-case:visible").count(),3);
+  assert.equal(await briefing.locator(".pb-restock:visible").count(),0);
   await p.evaluate(() => {
     window.tasks.lx_advisory.last=window.original.run;
     window.result=window.original.result;

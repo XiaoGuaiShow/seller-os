@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from app.services import lingxing_products as goods
+from app.services import lingxing_products as goods, lingxing_restock
 from app.services import lingxing_service as gateway
 from app.services.auto_reports import model
 
@@ -163,6 +163,15 @@ def _stock(card: dict, rows: list, wanted: set) -> dict:
                 "share": _quantity(r.get("share_type")),
                 "name": str(r.get("product_name") or "")[:60],
             }
+            if asin in card.get("restock_history", {}):
+                identity = {k: r.get(k) for k in ("sku", "msku", "fnsku")}
+                parent = card["portfolio"]["children"][asin]["parent_asin"]
+                if (r.get("parent_asin") == parent and
+                        all(isinstance(v, str) and v.strip() == v and 0 < len(v) <= 128 for v in identity.values())):
+                    result[asin].update(identity=True, **identity)
+                value = r.get("afn_inbound_working_quantity")
+                if value is not None:
+                    result[asin]["working"] = _quantity(value)
         except ValueError:
             result[asin] = {"gap": "库存可售或在途字段缺失"}
     return result
@@ -190,6 +199,7 @@ async def investigate(card: dict, prior: tuple | None, stop: int) -> None:
             row["stock"] is not None
             and 0 <= row["stock"] < row["units"]
             and row["profit"] > 0
+            or row.get("shortage")
             or asin in port.get("idle", ())
             or row["parent_asin"] in probe["prior"]
             or (row["kind"] == goods.AD and port["parents"][row["parent_asin"]].get("target"))
@@ -258,7 +268,7 @@ def _case(card, parent, signals):
     children = {a: port["children"][a] for _, a in signals if a in port["children"]}
     sales = {a: r for a, r in children.items() if r["refunds"] or r["returns_n"]}
     priority = any(i["level"] == "high" for i, _ in signals)
-    low = [a for i, a in signals if i["group"] == "库存与资金" and a in children and children[a]["units"] > 0]
+    low = [a for i, a in signals if i["group"] == "库存与资金" and a in children and (children[a]["units"] > 0 or children[a].get("shortage"))]
     asin = (low or list(sales) or list(children) or [parent])[0]
     stock = probe.get("stock", {})
     after = probe.get("after", {})
@@ -311,7 +321,7 @@ def _case(card, parent, signals):
         risk = "可售不足可能影响销售，仓间转运和共享库存不能重复相加。"
         if not snap or snap.get("gap"):
             title, action = "待核实可售库存", "先确认可售与在途，暂不追加补货。"
-        elif snap["available"] >= row["units"]:
+        elif snap["available"] > 0 and snap["available"] >= row["units"]:
             title, action = "可售已覆盖本期销量", "本轮无需追加补货。"
             if not blocked and len(signals) == 1:
                 state, review = "archived", ""
@@ -414,6 +424,15 @@ def _case(card, parent, signals):
         "item_ids": [i["id"] for i, _ in signals],
         "repeat": same,
     }
+    if low and asin in card.get("restock_history", {}) and state != "archived" and not p.get("hold") and "数据复核" not in groups:
+        assessment = lingxing_restock.evaluate(card, asin, previous if same else None)
+        result.update(restock=assessment, title="补货跟进", next=assessment["next"], review=assessment["review"])
+        if children[asin].get("shortage") and not children[asin]["units"]:
+            result["summary"] = "本期销量和期末可售均为零，需结合缺货前的有货日判断需求。"
+        snap = stock.get(asin, {})
+        if snap.get("identity") and not any(snap[k] for k in ("available", "total", "shipped", "receiving", "share")):
+            rank = -2 if children[asin]["units"] > 0 and children[asin]["profit"] > 0 else -1
+        state = "tracking"
     return state, rank, result
 
 
@@ -522,6 +541,7 @@ def build(scope: dict, items: list, *, freeze=False, muted=None) -> dict:
                 "pnl": p["profit"],
                 "raised": raised,
                 "ids": case["item_ids"],
+                **({"restock": case["restock"]["verdict"]} if "restock" in case else {}),
                 "inventory": any(i["group"] == "库存与资金" for i, _ in signals),
             }
     for sid, card in cards.items():

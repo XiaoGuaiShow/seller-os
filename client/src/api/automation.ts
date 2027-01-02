@@ -15,6 +15,10 @@ export type ReportItem = {
 
 export type ProfitCase = {
   judgment?: { finding: string; advice: string; risk: string; review: string; sources: string[] };
+  restock?: {
+    source: "model" | "rules"; product?: string; verdict: string; rationale: string; next: string; review: string;
+    evidence: string[]; gaps: string[]; simulation?: string[]; previous?: string;
+  };
   key: string; shop: string; sid: number; parent: string; asin: string; title: string; summary: string;
   evidence: string[]; next: string; risk: string; review: string; item_ids: string[]; repeat: boolean;
 };
