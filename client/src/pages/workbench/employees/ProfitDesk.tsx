@@ -31,7 +31,10 @@ function ageInDays(period: string, at: number) {
   return days >= 0 ? days : null;
 }
 
-function investigation(item: ReportItem, runId: string, at: number, entry?: ProfitCase) {
+function investigation(item: ReportItem, runId: string, at: number, related?: ProfitCase) {
+  // 同一父体可能包含多个变体。仅将代表商品的补货判断附到它自己的调查草稿。
+  const entry = related?.restock && !item.facts.some(f => f.label === "ASIN" && f.value === related.asin) ? undefined : related;
+  const restock = entry?.restock;
   return [
     "请只读调查该商品，先核对店铺 SID、父子 ASIN 和观察期，在同店同币种下核查最新数据。",
     "区分已证实的事实、待验证的原因与缺失的依据，再给出建议、负责岗位和复查时间。不要建单或执行任何变更。",
@@ -40,6 +43,9 @@ function investigation(item: ReportItem, runId: string, at: number, entry?: Prof
       依据: item.why, 数据: item.facts.map(f => [f.label, f.value]),
       同父体简报: entry && { 代表商品: entry.asin, 规则判断: entry.summary, 已查依据: entry.evidence,
         规则建议: entry.next, 风险: entry.risk, 待核: entry.review,
+        补货研判: restock && { 商品: restock.product, 来源: restock.source === "model" ? "大模型" : "规则",
+          结论: restock.verdict, 理由: restock.rationale, 证据: restock.evidence, 待核实: restock.gaps,
+          下一步: restock.next, 复查条件: restock.review, 上期复盘: restock.previous, 补货模拟未执行: restock.simulation },
         大模型研判: entry.judgment && { 判断: entry.judgment.finding, 建议: entry.judgment.advice,
           风险: entry.judgment.risk, 复查: entry.judgment.review, 引用依据: entry.judgment.sources } } }),
   ].join("\n");
@@ -152,7 +158,7 @@ function Latest({ step, generatedAt, investigate }: { step: AutoStep; generatedA
   });
   const at = report.at;
   const brief = report.brief;
-  const judged = brief ? [...brief.decisions, ...brief.tracking, ...brief.archived].filter(e => e.judgment) : [];
+  const judged = brief ? [...brief.decisions, ...brief.tracking, ...brief.archived].filter(e => e.judgment || e.restock) : [];
   const original = items.length ? <Findings {...{ items, runId: id, at, investigate, judged }} /> : null;
   const current = at > 0 && generatedAt >= at && new Date(at * 1000).toDateString() === new Date(generatedAt * 1000).toDateString();
   return <>

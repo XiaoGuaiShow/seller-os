@@ -210,3 +210,103 @@ async def listing_source(connection, catalog, today, *, force):
         task = asyncio.create_task(read_source(dataset, params, _listings, catalog, connection, force))
         _listing_reads[key] = task
     return await asyncio.shield(task)
+
+
+_WAREHOUSES = "/erp/sc/data/local_inventory/warehouse"
+_STOCK = "/erp/sc/routing/data/local_inventory/inventoryDetails"
+_PO = "/erp/sc/routing/data/local_inventory/purchaseOrderList"
+
+
+async def _directory(kind):
+    rows = await _pages(_WAREHOUSES, {"type": kind, "is_delete": "0"}, lambda x: _quantity(x.get("wid")))
+    result = {}
+    for row in rows:
+        name = _text(row.get("name"))
+        _require(name and _quantity(row.get("type")) == kind and _quantity(row.get("is_delete")) == 0)
+        result[int(row["wid"])] = name
+    return result
+
+
+def _product(row, sid, wid):
+    product, sku = _quantity(row.get("product_id")), _text(row.get("sku"))
+    _require(product and sku and wid)
+    return {"sid": sid, "wid": wid, "product": product, "sku": sku, "fnsku": _text(row.get("fnsku"))}
+
+
+async def _awd(catalog, names):
+    if not names:
+        return []
+    # AWD 明细使用仓名而非仓号，按仓号限定请求，不靠仓名相似度匹配。
+    out = []
+    for wid, name in names.items():
+        rows = await _pages(
+            _AWD,
+            {"wids": str(wid), "search_field": "sku", "is_hide_zero_stock": 0},
+            lambda r: (str(r.get("sid")), r.get("seller_sku"), r.get("fnsku"), r.get("product_id")),
+        )
+        for row in rows:
+            sid = _quantity(row.get("sid"))
+            if str(sid) not in catalog:
+                continue
+            _require(_text(row.get("wname")) == name)
+            out.append(
+                dict(
+                    **_product(row, sid, wid),
+                    name=name,
+                    msku=_text(row.get("seller_sku")),
+                    asin=_text(row.get("asin")),
+                    available=_quantity(row.get("available_distributable_quantity")),
+                    reserved=_quantity(row.get("reserved_distributable_quantity")),
+                    inbound=_quantity(row.get("awd_actual_quantity_shipped")),
+                    marked=_quantity(row.get("awd_quantity_shipped")),
+                    to_fba=_quantity(row.get("awd_to_fba_quantity_shipped")),
+                )
+            )
+    return out
+
+
+async def _inventory(catalog, kind, names):
+    if not names:
+        return []
+    rows = await _pages(
+        _STOCK,
+        {"wid": ",".join(map(str, sorted(names)))},
+        lambda r: (str(r.get("wid")), str(r.get("seller_id")), str(r.get("product_id")), r.get("fnsku")),
+        size=500,
+    )
+    out = []
+    for r in rows:
+        wid, sid = _quantity(r.get("wid")), _quantity(r.get("seller_id"))
+        _require(wid in names)
+        if sid != 0 and str(sid) not in catalog:
+            # 账号级的通用库存只给该主连接管理员单独核对，不能贴给任一站。
+            continue
+        if not (sid and _text(r.get("fnsku"))) and all(
+            _quantity(r.get(k)) == 0
+            for k in ("product_total", "product_valid_num", "product_lock_num", "quantity_receive", "product_onway")
+        ):
+            continue
+        name = names[wid]
+        out.append(
+            dict(
+                **_product(r, sid, wid),
+                name=name,
+                kind=kind,
+                factory=kind == 1 and name.endswith(("工厂仓", "工厂仓库")),
+                total=_quantity(r.get("product_total")),
+                available=_quantity(r.get("product_valid_num")),
+                locked=_quantity(r.get("product_lock_num")),
+                pending=_quantity(r.get("quantity_receive")),
+                transfer=_quantity(r.get("product_onway")),
+            )
+        )
+    return out
+
+
+async def purchase_rows(today):
+    params = {
+        "search_field_time": "update_time",
+        "start_date": str(today - timedelta(days=364)),
+        "end_date": str(today),
+    }
+    return await _pages(_PO, params, lambda r: _text(r.get("order_sn")))

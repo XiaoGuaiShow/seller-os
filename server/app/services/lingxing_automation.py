@@ -20,6 +20,7 @@ import json
 import logging
 import re
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -30,7 +31,7 @@ from app.services import lingxing_advice as advice
 from app.services import lingxing_profit as profit
 from app.services import lingxing_products as goods
 from app.services import lingxing_brief as brief
-from app.services import lingxing_research
+from app.services import lingxing_research, lingxing_restock
 from app.services import lingxing_service as _gw
 
 logger = logging.getLogger("seller_os.services.lingxing_automation")
@@ -180,7 +181,13 @@ async def _collect(sids: List[int], days: int, max_campaigns: int,
                 async with sync_owner.trial_warehouse(stores) as owner:
                     if owner is not None:
                         for sid, store in stores.items():
-                            prepared[sid] = profit.inspect_business(store, days, now, lag, cfg, earlier.get(sid))
+                            if scope.get("restock_enabled"):
+                                from app.services.bi import warehouse
+                                with warehouse.snapshot() if warehouse.db_path().is_file() else nullcontext():
+                                    prepared[sid] = profit.inspect_business(store, days, now, lag, cfg, earlier.get(sid))
+                                    lingxing_restock.history(prepared[sid][0])
+                            else:
+                                prepared[sid] = profit.inspect_business(store, days, now, lag, cfg, earlier.get(sid))
                         scope["verified_sync"] = True
             except (sync_owner.Stopped, ValueError, _gw.LingXingError) as exc:
                 raise _gw.LingXingError("未能核验试用的同步主体、连接或店铺，未使用旧仓数据") from exc
@@ -401,6 +408,8 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
                                 trial_until=cfg.get("lingxing_profit_trial_until", 0),
                                 trial_sp=trial and bool(target or custom))
             connection = lingxing_research.connection_key() if trial else None
+            if connection and cfg.get("lingxing_operate_enabled") is False:
+                run["scope"]["restock_enabled"] = True
             raw_rows = await _collect(sids, days, max_c, lag=lag, scope=run["scope"], cfg=cfg)
             if not trial and _hs.get("lingxing_profit_trial") is True:
                 trial = watch_only = True
@@ -434,6 +443,9 @@ async def run_once(trigger: str = "manual", *, run_id: Optional[str] = None) -> 
                         datetime.now(timezone.utc), advisory_time(), run["scope"]["trial_until"],
                         bool(cfg.get("lingxing_auto_enabled")))
                     rep = profit.report(run, {}, freeze=True)
+                    if run["scope"].get("restock_enabled"):
+                        await lingxing_research.collect_supply(run["scope"], rep["brief"], connection)
+                        rep = profit.report(run, {}, freeze=True)
                     await lingxing_research.assess(run, rep["brief"], connection)
                     run["finished_at"] = datetime.now(timezone.utc).isoformat()
                     run["summary"] = rep["headline"]

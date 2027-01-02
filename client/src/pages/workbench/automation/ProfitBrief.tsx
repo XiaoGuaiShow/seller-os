@@ -39,29 +39,53 @@ function Rules({ entry }: { entry: ProfitCase }) {
   </>;
 }
 
-function Case({ entry, source }: { entry: ProfitCase; source?: Source }) {
-  const { judgment } = entry;
-  return <article className="pb-case">
+function ModelJudgment({ value }: { value: NonNullable<ProfitCase["judgment"]> }) {
+  return <dl>
+    <div><dt>大模型判断</dt><dd>{value.finding}</dd></div>
+    <div><dt>建议</dt><dd>{value.advice}</dd></div>
+    <div><dt>风险</dt><dd>{value.risk}</dd></div>
+    <div><dt>复查</dt><dd>{value.review}</dd></div>
+  </dl>;
+}
+
+function Case({ entry, source, featured }: { entry: ProfitCase; source?: Source; featured?: boolean }) {
+  const { judgment, restock } = entry;
+  const origin = restock ? restock.source === "model" ? "大模型研判" : "规则判断" : !judgment ? "规则判断" : "";
+  return <article className={restock ? "pb-case pb-restock" : "pb-case"}>
     <header>
-      <strong>{entry.title}</strong>
-      <small>{!judgment && "规则判断 · "}{entry.repeat && "持续跟进 · "}{entry.shop} · SID {entry.sid} · 父体 {entry.parent}
+      <strong>{restock ? [restock.product, restock.verdict].filter(Boolean).join(" · ") : entry.title}</strong>
+      <small>{origin && origin + " · "}{featured ? "补货跟进 · " : entry.repeat && "持续跟进 · "}{entry.shop} · SID {entry.sid} · 父体 {entry.parent}
         {entry.asin && entry.asin !== entry.parent && " · " + entry.asin}</small>
     </header>
-    {judgment ? <>
+    {restock && <>
       <dl>
-        <div><dt>大模型判断</dt><dd>{judgment.finding}</dd></div>
-        <div><dt>建议</dt><dd>{judgment.advice}</dd></div>
-        <div><dt>风险</dt><dd>{judgment.risk}</dd></div>
-        <div><dt>复查</dt><dd>{judgment.review}</dd></div>
+        <div><dt>判断理由</dt><dd>{restock.rationale}</dd></div>
+        {!!restock.gaps.length && <div><dt>尚待核实</dt><dd>{restock.gaps.join("、")}</dd></div>}
+        <div><dt>下一步</dt><dd>{restock.next}</dd></div>
+        <div><dt>复查条件</dt><dd>{restock.review}</dd></div>
+        {restock.previous && <div><dt>上期复盘</dt><dd>{restock.previous}</dd></div>}
       </dl>
+      {!!restock.simulation?.length && <details className="pb-basis pb-simulation">
+        <summary>查看补货模拟（未执行）</summary>
+        <ul>{restock.simulation.map((text, i) => <li key={i}>{text}</li>)}</ul>
+      </details>}
+    </>}
+    {!restock && judgment && <ModelJudgment value={judgment} />}
+    {judgment || restock ?
       <details className="pb-basis">
         <summary>查看引用依据与规则判断</summary>
-        <strong>大模型引用依据</strong>
-        <ul>{judgment.sources.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        {!!restock?.evidence.length && <>
+          <strong>补货依据</strong>
+          <ul>{restock.evidence.map((text, i) => <li key={i}>{text}</li>)}</ul>
+        </>}
+        {judgment && <>
+          {restock && <ModelJudgment value={judgment} />}
+          <strong>大模型引用依据</strong>
+          <ul>{judgment.sources.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        </>}
         <strong>规则判断与原始证据</strong>
         <Rules entry={entry} />
-      </details>
-    </> : <Rules entry={entry} />}
+      </details> : <Rules entry={entry} />}
     {source?.(entry)}
   </article>;
 }
@@ -76,6 +100,8 @@ function Cases({ label, entries, source, preview }: {
   const term = query.trim().toLowerCase();
   const first = entries[0];
   const shown = term ? entries.filter(e => [e.title, e.shop, e.sid, e.asin, e.parent, e.summary, e.next, ...e.evidence,
+    e.restock?.product, e.restock?.verdict, e.restock?.rationale, e.restock?.next, e.restock?.review, e.restock?.previous,
+    ...(e.restock?.gaps ?? []), ...(e.restock?.evidence ?? []), ...(e.restock?.simulation ?? []),
     e.judgment?.finding, e.judgment?.advice, e.judgment?.risk, e.judgment?.review, ...(e.judgment?.sources ?? [])]
     .join(" ").toLowerCase().includes(term)) : entries;
   return <details className="pb-list" onToggle={e => setExpanded(e.currentTarget.open)}>
@@ -99,8 +125,10 @@ export default function ProfitBrief({ brief, source, generatedAt, scheduled }: {
   brief: ProfitBriefData; source?: Source; generatedAt?: number; scheduled?: boolean;
 }) {
   const { decisions, tracking, archived, gaps, total, checked, until, next_check } = brief;
-  // 仅在跟进组内优先展示已研判的商品，保留原有决策和复查归属。
-  const following = [...tracking].sort((a, b) => Number(!!b.judgment) - Number(!!a.judgment));
+  // 仅在跟进组内优先展示已研判的补货项，不改变报告里的决策数。
+  const priority = (e: ProfitCase) => e.restock ? e.restock.source === "model" ? 3 : 2 : e.judgment ? 1 : 0;
+  const following = [...tracking].sort((a, b) => priority(b) - priority(a));
+  const featured = decisions.length < 3 && following[0]?.restock ? following.shift() : undefined;
   const end = until > 0 ? beijingTime(until * 1000) : "";
   const expired = !!end && generatedAt !== undefined && until <= generatedAt;
   const next = scheduled && !expired ? next_check : "";
@@ -116,7 +144,8 @@ export default function ProfitBrief({ brief, source, generatedAt, scheduled }: {
         {gaps.slice(1).map((gap, i) => <p key={i}>{gap}</p>)}</details>}
     </Notice>}
     {decisions.map(entry => <Case key={entry.key} {...{ entry, source }} />)}
-    <Cases label="正在跟进" entries={following} source={source} preview={decisions.length < 3} />
+    {featured && <Case entry={featured} key={featured.key} source={source} featured />}
+    <Cases label={featured ? "其他跟进" : "正在跟进"} entries={following} source={source} preview={!featured && decisions.length < 3} />
     <Cases label="已排查" entries={archived} source={source} />
     {(next || end) && <small className="pb-plan">
       {next && <span>复查安排 · {next}</span>}
