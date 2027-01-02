@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { getProfitHistory, getProfitReview, saveProfitReview, type ProfitFeedback, type ProfitHistory,
-  type ProfitReviewData, type ReportItem } from "../../../api/automation";
+  type ProfitBriefData, type ProfitReviewData, type ReportItem } from "../../../api/automation";
 import { Button } from "../../../components/ds";
 import { errText } from "../../../lib/errText";
 import "./ProfitReview.css";
@@ -106,7 +106,9 @@ function FeedbackForm({ item, previous, send, busy }: {
   );
 }
 
-export default function ProfitReview({ runId, visibleItems }: { runId: string; visibleItems: ReportItem[] }) {
+export default function ProfitReview({ runId, visibleItems, brief }: {
+  runId: string; visibleItems: ReportItem[]; brief?: ProfitBriefData;
+}) {
   const [data, setData] = useState<ProfitReviewData>();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
@@ -132,8 +134,20 @@ export default function ProfitReview({ runId, visibleItems }: { runId: string; v
   }
 
   if (!data) return error ? <p role="alert">{error}</p> : null;
-  const visible = new Set(visibleItems.map(it => it.id));
+  const visible = new Map(visibleItems.map(it => [it.id, it]));
+  // 回访依然按原始诊断登记。只在同店、同父体且仍可见时调整选项顺序。
+  const priority = brief?.cadence ? [...brief.decisions, ...(brief.highlights ?? [])] : [];
   const items = data.items.filter(it => visible.has(it.item_id));
+  const ranks = new Map<string, number>();
+  for (const it of items) {
+    const facts = visible.get(it.item_id)?.facts;
+    const rank = priority.findIndex(row => row.item_ids.includes(it.item_id) && String(row.sid) === it.sid &&
+      facts?.some(f => f.label === "店铺 SID" && f.value === it.sid) &&
+      facts.some(f => f.label === "父 ASIN" && f.value === row.parent));
+    if (rank >= 0) ranks.set(it.item_id, rank);
+  }
+  const rankOf = (id: string) => ranks.get(id) ?? priority.length;
+  items.sort((a, b) => rankOf(a.item_id) - rankOf(b.item_id));
   const item = items.find(it => it.item_id === selected) ?? items[0];
   const reviews = new Map(data.reviews.map(row => [row.item_id, row]));
   const previous = item && reviews.get(item.item_id);
@@ -159,6 +173,7 @@ export default function ProfitReview({ runId, visibleItems }: { runId: string; v
         {data.lessons.map((l, i) => <p key={i}>{l.day} · SID {l.sid} · {l.title} · {verdicts[l.verdict]} · {l.note}</p>)}
       </details>}
       {data.history_count > 0 && <History key={data.reviews.map(r => r.revision).join("-")} runId={runId} count={data.history_count} />}
+      {ranks.size > 0 && <p>本期重点诊断已排在反馈列表前面。可逐条登记判断结果、净省时间和核验凭证。</p>}
       {open && item && <>
         {data.day < data.start && <p>本报告已超过 30 天，反馈仅保存在原报告。</p>}
         <label>本次报告事项
@@ -166,7 +181,7 @@ export default function ProfitReview({ runId, visibleItems }: { runId: string; v
             {items.map(it => {
               const row = reviews.get(it.item_id);
               return <option key={it.item_id} value={it.item_id}>
-                {row ? verdicts[row.verdict] : "未登记"} · SID {it.sid} · {it.title}
+                {ranks.has(it.item_id) && "重点 · "}{row ? verdicts[row.verdict] : "未登记"} · SID {it.sid} · {it.title}
               </option>;
             })}
           </select>

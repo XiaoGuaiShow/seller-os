@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
-import type { ProductLine, ProfitBriefData, ProfitCase } from "../../../api/automation";
+import type { ProductLine, ProfitBriefData, ProfitCase, ProfitOutcome } from "../../../api/automation";
 import { Button, Notice } from "../../../components/ds";
 import Icon from "../../../components/Icon";
 import "./ProfitBrief.css";
 
 type Source = (entry: ProfitCase) => ReactNode;
+
+const cadenceLabels = { daily: "每日巡检", weekly: "每周复盘", manual: "手动分析" };
 
 const beijingTime = (ms: number) => new Date(ms).toLocaleString("zh-CN", {
   timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short", hour12: false,
@@ -111,15 +113,24 @@ function ModelJudgment({ value }: { value: NonNullable<ProfitCase["judgment"]> }
   </dl>;
 }
 
-function Case({ entry, source, featured }: { entry: ProfitCase; source?: Source; featured?: boolean }) {
+function Impact({ entry }: { entry: ProfitCase }) {
+  if (!entry.impact && !entry.change) return null;
+  return <span className="pb-impact">
+    {entry.impact && <span>{entry.impact}</span>}
+    {entry.change && <small>{entry.change}</small>}
+  </span>;
+}
+
+function Case({ entry, source, featured, compact }: { entry: ProfitCase; source?: Source; featured?: boolean; compact?: boolean }) {
   const { judgment, restock } = entry;
   const origin = restock ? restock.source === "model" ? "大模型研判" : "规则判断" : !judgment ? "规则判断" : "";
   return <article className={restock ? "pb-case pb-restock" : "pb-case"}>
     <header>
-      <strong>{restock ? [restock.product, restock.verdict].filter(Boolean).join(" · ") : entry.title}</strong>
+      {(!compact || restock) && <strong>{restock ? [restock.product, restock.verdict].filter(Boolean).join(" · ") : entry.title}</strong>}
       <small>{origin && origin + " · "}{featured ? "补货跟进 · " : entry.repeat && "持续跟进 · "}{entry.shop} · SID {entry.sid} · 父体 {entry.parent}
         {entry.asin && entry.asin !== entry.parent && " · " + entry.asin}</small>
     </header>
+    {!compact && <Impact entry={entry} />}
     {entry.line_context && <p>{entry.line_context}</p>}
     {restock && <>
       <dl>
@@ -154,6 +165,46 @@ function Case({ entry, source, featured }: { entry: ProfitCase; source?: Source;
   </article>;
 }
 
+function Highlights({ entries, source }: { entries: ProfitCase[]; source?: Source }) {
+  if (!entries.length) return null;
+  return <section className="pb-highlights" aria-label="AI 优先跟进">
+    <strong>AI 优先跟进</strong>
+    {entries.map(entry => <details className="pb-highlight" key={entry.key}>
+      <summary>
+        <Icon name="chev-right" size={16} />
+        <span>
+          <span className="pb-line-title">
+            <b>{entry.title}</b>
+            <small>{entry.shop} · 父体 {entry.parent}</small>
+          </span>
+          <Impact entry={entry} />
+        </span>
+      </summary>
+      <Case entry={entry} source={source} compact />
+    </details>)}
+  </section>;
+}
+
+function Outcomes({ entries }: { entries: ProfitOutcome[] }) {
+  if (!entries.length) return null;
+  return <details className="pb-list pb-outcomes">
+    <summary><Icon name="chev-right" size={16} />以往建议复查 · {entries.length} 项</summary>
+    <small>前后变化仅供核对。建议是否采纳、实际收益以执行记录和凭证为准。</small>
+    {entries.map((row, index) => <article className="pb-basis" key={index}>
+      <strong>{row.shop} · 父体 {row.parent}{row.asin && row.asin !== row.parent && " · " + row.asin}</strong>
+      <dl>
+        <div><dt>当时建议</dt><dd>{row.advice}</dd></div>
+        {row.review && <div><dt>复查条件</dt><dd>{row.review}</dd></div>}
+        {row.before && <div><dt>当时</dt><dd>{row.before}</dd></div>}
+        {row.after && <div><dt>本期</dt><dd>{row.after}</dd></div>}
+        <div><dt>复查结果</dt><dd>{row.status}</dd></div>
+        {row.feedback && <div><dt>人工反馈</dt><dd>{row.feedback}</dd></div>}
+      </dl>
+      <small>原报告 {row.run_id}</small>
+    </article>)}
+  </details>;
+}
+
 function Cases({ label, entries, source, preview }: {
   label: string; entries: ProfitCase[]; source?: Source; preview?: boolean;
 }) {
@@ -163,7 +214,7 @@ function Cases({ label, entries, source, preview }: {
   if (!entries.length) return null;
   const term = query.trim().toLowerCase();
   const first = entries[0];
-  const shown = term ? entries.filter(e => [e.title, e.shop, e.sid, e.asin, e.parent, e.summary, e.next, e.line_context, ...e.evidence,
+  const shown = term ? entries.filter(e => [e.title, e.shop, e.sid, e.asin, e.parent, e.summary, e.next, e.impact, e.change, e.line_context, ...e.evidence,
     e.restock?.product, e.restock?.verdict, e.restock?.rationale, e.restock?.next, e.restock?.review, e.restock?.previous,
     ...(e.restock?.gaps ?? []), ...(e.restock?.evidence ?? []), ...(e.restock?.simulation ?? []),
     e.judgment?.finding, e.judgment?.advice, e.judgment?.risk, e.judgment?.review, ...(e.judgment?.sources ?? [])]
@@ -189,31 +240,47 @@ export default function ProfitBrief({ brief, source, generatedAt, scheduled }: {
   brief: ProfitBriefData; source?: Source; generatedAt?: number; scheduled?: boolean;
 }) {
   const { decisions, tracking, archived, gaps, total, checked, until, next_check } = brief;
-  // 仅在跟进组内优先展示已研判的补货项，不改变报告里的决策数。
+  const { cadence, coverage, monitor, outcomes, next_daily } = brief;
+  // 新版遵循报告中的经营优先级。补货置顶只用于回放旧报告。
+  const visible = new Set(decisions.map(row => row.key));
+  const highlights = cadence ? (brief.highlights ?? []).filter(row => !visible.has(row.key)) : [];
+  highlights.forEach(row => visible.add(row.key));
   const priority = (e: ProfitCase) => e.restock ? e.restock.source === "model" ? 3 : 2 : e.judgment ? 1 : 0;
-  const following = [...tracking].sort((a, b) => priority(b) - priority(a));
-  const featured = decisions.length < 3 && following[0]?.restock ? following.shift() : undefined;
+  const following = cadence ? tracking.filter(row => !visible.has(row.key)) :
+    [...tracking].sort((a, b) => priority(b) - priority(a));
+  const featured = !cadence && decisions.length < 3 && following[0]?.restock ? following.shift() : undefined;
   const end = until > 0 ? beijingTime(until * 1000) : "";
   const expired = !!end && generatedAt !== undefined && until <= generatedAt;
   const next = scheduled && !expired ? next_check : "";
+  const daily = scheduled && !expired && cadence ? next_daily : "";
   return <section className="profit-brief" aria-label="经营简报">
     <div className="pb-intro">
       <strong>{decisions.length ? `本期有 ${decisions.length} 件事需要你决定` :
+        cadence ? !checked && gaps.length ? "本期数据不足，暂时无法判断" : "本期暂无待决策事项" :
         gaps.length ? checked ? "已核实的事项暂时无需你操作" : "本期数据不足，暂时无法判断" : "本期无需你操作"}</strong>
-      <small>只读试用 · {total} 条原始诊断 · 核查 {checked} 个父体</small>
+      <small>{cadence && cadenceLabels[cadence] + " · "}只读试用 · {total} 条原始诊断 · 核查 {checked} 个父体</small>
     </div>
+    {monitor && <div className="pb-monitor">{monitor}</div>}
     <Analysis analysis={brief.analysis} />
     {!!gaps.length && <Notice tone="warn">{gaps[0]}
       {gaps.length > 1 && <details><summary>其他数据缺口 · {gaps.length - 1} 项</summary>
         {gaps.slice(1).map((gap, i) => <p key={i}>{gap}</p>)}</details>}
     </Notice>}
+    {!!coverage?.length && <details className="pb-basis pb-coverage">
+      <summary>数据归属与覆盖范围</summary>
+      <ul>{coverage.map((text, i) => <li key={i}>{text}</li>)}</ul>
+    </details>}
     {decisions.map(entry => <Case key={entry.key} {...{ entry, source }} />)}
+    <Highlights entries={highlights} source={source} />
+    <Outcomes entries={outcomes ?? []} />
     <ProductLines brief={brief} />
     {featured && <Case entry={featured} key={featured.key} source={source} featured />}
-    <Cases label={featured ? "其他跟进" : "正在跟进"} entries={following} source={source} preview={!featured && decisions.length < 3} />
+    <Cases label={featured || highlights.length ? "其他跟进" : "正在跟进"} entries={following} source={source}
+      preview={!cadence && !featured && decisions.length < 3} />
     <Cases label="已排查" entries={archived} source={source} />
-    {(next || end) && <small className="pb-plan">
-      {next && <span>复查安排 · {next}</span>}
+    {(daily || next || end) && <small className="pb-plan">
+      {daily && <span>下次巡检 · {daily}</span>}
+      {next && <span>{cadence ? "下次周复盘" : "复查安排"} · {next}</span>}
       {end && <span>{expired ? "试用排程已到期" : "本期试用截止"} {end}（北京时间）</span>}
     </small>}
   </section>;

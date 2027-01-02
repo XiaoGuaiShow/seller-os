@@ -27,7 +27,7 @@ def classify(profit: float, ads: float, parent_profit: float) -> str:
     return AD if parent_profit < 0 else UNCERTAIN
 
 
-def details(conn, sid: int, start: date, end: date) -> dict:
+def details(conn, sid: int, start: date, end: date, *, families=None) -> dict:
     """外层先在同一快照核对日历、金额、行数与归属。ASIN 期末库存不能跨日累加。"""
     rows = conn.execute(
         "SELECT asin,parent_asin,COUNT(*) AS days, SUM(volume) AS units, SUM(amount) AS amount, "
@@ -41,6 +41,9 @@ def details(conn, sid: int, start: date, end: date) -> dict:
     )
     children = {}
     for r in rows:
+        # 换父涉及的所有父体已在同一读事务的经营窗口中排除。禁止按 ASIN 覆盖成其中一条。
+        if families is not None and r["parent_asin"] not in families:
+            continue
         row = dict(r)
         for k in ("profit", "amount", "ads", "discount"):
             if row[k] is not None:
@@ -52,14 +55,14 @@ def details(conn, sid: int, start: date, end: date) -> dict:
 def build(conn, store, start, end, families, cfg, window, profiles) -> dict:
     n = (end - start).days + 1
     sid = store["sid"]
-    children = details(conn, sid, start, end)
+    children = details(conn, sid, start, end, families=families)
     first, last = start - timedelta(days=n), start - timedelta(days=1)
     portfolio = {"children": children, "parents": {}, "previous": f"{first} 至 {last}",
                  "days": n, "floor": cfg.get("lingxing_profit_floor", 0.0)}
     previous, history = {}, {}
     try:
         previous, _ = window(store, first, last)
-        history = details(conn, sid, first, last)
+        history = details(conn, sid, first, last, families=previous)
     except (ValueError, sqlite3.Error) as exc:
         portfolio["prior_gap"] = str(exc) if isinstance(exc, ValueError) else "上期经营数据不可读"
     incomplete = {r["parent_asin"] for part in (children, history) for r in part.values() if r["days"] != n}
@@ -213,6 +216,17 @@ def _card_items(card, items, idle):
         for group, title, text, facts, weight in _signals(r, p, port["days"], port["floor"], asin in idle):
             groups[parent, group, title].append((weight, asin, text, facts))
     for parent, p in port["parents"].items():
+        # 即使前一等长期间缺失，日巡仍可依据同归属滚动快照追查退款与库存突变。
+        for asin, event in card.get("rolling_changes", {}).get(parent, {}).get("signals", []):
+            row = port["children"][asin]
+            group = "质量与售后" if event == "refund" else "库存与资金"
+            if any(key[:2] == (parent, group) and any(entry[1] == asin for entry in values)
+                   for key, values in groups.items()):
+                continue
+            title = "滚动期退款增加" if event == "refund" else "期末可售降至零"
+            groups[parent, group, title].append((
+                row["refunds"] if event == "refund" else row["units"], asin,
+                "与上次可比快照核对，滚动窗口可能重叠。先查原始明细。", [("上次截至", card["comparison_end"])]))
         revision = port.get("changes", {}).get(parent)
         if revision and (revision["before"] < 0) != (revision["after"] < 0):
             groups[parent, "数据复核", "历史盈亏方向变化"].append((

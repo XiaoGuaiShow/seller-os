@@ -304,7 +304,7 @@ def collect(card, rows, periods, at, prior=None):
     snapshots = {}
     for key, items in sorted(groups.items()):
         blocked = key[0] in uncertain_categories or any(r["parent_asin"] in uncertain_parents for r in items)
-        line = _line(card, key, items, periods, at, blocked, bool(active))
+        line = _line(card, key, items, periods, at, blocked, bool(active or card.get("partial_portfolio")))
         membership = {i["asin"]: i["parent_asin"] for i in items}
         old = prior[1] if prior else {}
         before = old.get("line_snapshot", {}).get(key[0], {})

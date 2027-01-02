@@ -115,7 +115,8 @@ try {
       if (path === "/automation/runs/lx:a1/profit-review") return response({
         start:"2026-11-01",end:"2026-11-30",day:"2026-11-30",correct:1,wrong:0,pending:0,net_minutes:12,minutes_count:1,
         benefits:[{kind:"avoided_loss",currency:"USD",amount:"40.00",sid:"101"}],lessons:[],history_count:0,reviews:[],
-        items:[{item_id:"a",title:first.title,currency:"USD",sid:"101",period:"最近 7 天"}],
+        items:[{item_id:"b",title:"Demo-UK 核实可售库存",currency:"GBP",sid:"102",period:"最近 7 天"},
+          {item_id:"a",title:first.title,currency:"USD",sid:"101",period:"最近 7 天"}],
       });
       if (path === "/lingxing/operate/tickets") {
         if (window.failTickets === "missing") return response({});
@@ -365,7 +366,86 @@ try {
   await briefing.getByText("分类依据不足，暂不判断").waitFor();
   assert.equal(await briefing.locator(".pb-case:visible").count(),3);
   assert.equal(await briefing.locator(".pb-restock:visible").count(),0);
+  // 新版按冻结的经营优先级显示，重点跟进和需人工决定的事项分开。
   await p.evaluate(() => {
+    const b = window.result.brief;
+    const loss = {...b.decisions[0], key:"101/a", shop:"Demo-US", sid:101, title:"核查退款与成本", item_ids:["a","b"],
+      impact:"父体预估毛利 -24.30 USD，加回广告费后仍亏损 9.60 USD", change:"本期由盈转亏", next:"逐笔核对退款原因。",
+      summary:"退款增多，需核对实际退回情况。", evidence:["同组广告费 14.70 USD"]};
+    const second = {...b.decisions[1], key:"102/second", parent:"B000000012", title:"核查退货原因", item_ids:[],
+      impact:"父体预估毛利 -8.80 GBP"};
+    const restock = b.tracking.find(x => x.restock?.source === "model");
+    Object.assign(b, {cadence:"daily",monitor:"新增两项亏损，继续核对。",next_daily:"明天 09:00",next_check:"周一 09:00",
+      decisions:[],highlights:[loss,second],tracking:[loss,second,b.decisions[2],restock],archived:[],gaps:["有换父商品待核实"],
+      coverage:["Demo-US 唯一归属 12 个活动，另有 1 个跨父体活动。"],
+      outcomes:[{shop:loss.shop,parent:loss.parent,asin:loss.asin,advice:"核对折扣叠加",review:"复查经营费用",
+        before:"上期毛利 12.00 USD",after:"本期毛利 -24.30 USD",status:"继续观察",feedback:"待核实",run_id:"lx:past"},
+        {shop:second.shop,parent:second.parent,asin:second.asin,advice:"核对库存",review:"检查可售量",
+          before:"",after:"",status:"无可比期间",feedback:"",run_id:"lx:past"}]});
+    window.tasks.lx_advisory.when="每周一 09:00 深度复盘 · 每日 09:00 巡检（周检日合并） · 只读至 2027-01-31 23:22";
+    Object.assign(window.tasks.lx_advisory.last,{decision_count:0,verdict:"ok"});
+  });
+  await button("刷新团队").click();
+  await briefing.getByText("本期暂无待决策事项").waitFor();
+  for (const label of ["每日巡检","下次巡检 · 明天 09:00","下次周复盘 · 周一 09:00","新增两项亏损"]) {
+    assert.ok((await briefing.innerText()).includes(label),label);
+  }
+  const highlights = briefing.getByRole("region",{name:"AI 优先跟进"});
+  assert.deepEqual(await highlights.locator("summary .pb-line-title b").allInnerTexts(),["核查退款与成本","核查退货原因"]);
+  assert.ok((await highlights.innerText()).includes("加回广告费后仍亏损 9.60 USD"));
+  assert.ok((await highlights.innerText()).includes("本期由盈转亏"));
+  assert.equal(await briefing.locator(".pb-restock:visible").count(),0);
+  await briefing.getByText("数据归属与覆盖范围").click();
+  await briefing.getByText(/另有 1 个跨父体活动/).waitFor();
+  await highlights.getByText("核查退款与成本",{exact:true}).click();
+  await highlights.getByText("同组广告费 14.70 USD").waitFor();
+  await highlights.getByText("查看关联诊断与只读调查").click();
+  assert.equal(await highlights.locator(".em-finding:visible").count(),1);
+  await briefing.getByText(/以往建议复查 · 2 项/).click();
+  for (const text of ["原报告 lx:past","无可比期间","核对折扣叠加","上期毛利 12.00 USD","本期毛利 -24.30 USD","待核实"]) {
+    assert.ok((await briefing.locator(".pb-outcomes").innerText()).includes(text),text);
+  }
+  await briefing.getByText(/其他跟进 · 2 项/).click();
+  await briefing.locator(".pb-list .pb-case").first().waitFor();
+  assert.deepEqual(await briefing.locator(".pb-list .pb-case > header strong").allInnerTexts(),
+    ["货件入仓进度 2","TEST-UK-White · 建议小批量补货"]);
+  await button("登记反馈").click();
+  const choices = p.locator(".profit-review > label select");
+  assert.equal(await choices.inputValue(),"a");
+  assert.ok((await choices.locator("option[value=a]").textContent()).includes("重点 · "));
+  assert.ok(!(await choices.locator("option[value=b]").textContent()).includes("重点 · "));
+  for (const width of [1480,390]) {
+    await p.setViewportSize({width,height:920});
+    if (width < 720) await p.locator(".sb.collapsed").waitFor();
+    for (const css of [".profit-brief",".pb-highlights",".pb-impact",".pb-coverage",".pb-outcomes",".profit-review"]) await fit(css);
+  }
+  await p.setViewportSize({width:1480,height:920});
+  await link("报告与试跑").click();
+  await p.locator(".rp .pb-highlights").waitFor();
+  await button("时间和参数").click();
+  await p.getByText(/周复盘当天合并为一次深度分析/).waitFor();
+  assert.equal(await p.locator(".auto-set input[type=time]").inputValue(),"09:00");
+  await p.setViewportSize({width:390,height:920});
+  await p.locator(".sb.collapsed").waitFor();
+  for (const css of [".auto-pane",".auto-toggle",".rp .pb-highlights",".rp .profit-brief"]) await fit(css);
+  await p.setViewportSize({width:1480,height:920});
+  await p.locator(".em-head a").click();
+  await briefing.waitFor();
+  await p.evaluate(() => {
+    const b=window.result.brief;
+    b.cadence="weekly";
+    b.decisions=[b.highlights[0]];
+    b.until=Date.now()/1000-60;
+    window.tasks.lx_advisory.last.decision_count=1;
+  });
+  await button("刷新团队").click();
+  await briefing.getByText(/每周复盘 · 只读试用/).waitFor();
+  await briefing.getByText("本期有 1 件事需要你决定").waitFor();
+  assert.equal(await highlights.locator(".pb-highlight").count(),1);
+  assert.ok(!(await briefing.innerText()).includes("下次巡检"));
+  assert.ok(!(await briefing.innerText()).includes("下次周复盘"));
+  await p.evaluate(() => {
+    delete window.tasks.lx_advisory.when;
     window.tasks.lx_advisory.last=window.original.run;
     window.result=window.original.result;
   });

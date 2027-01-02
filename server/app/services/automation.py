@@ -321,7 +321,7 @@ def _step_view(step: Dict[str, Any], ctx: Dict[str, Any], detail: bool = False) 
         elif sid == "lx_advisory":
             runs = _lx_runs(20 if detail else 3)
             from datetime import datetime
-            from app.services.lingxing_automation import advisory_time, schedule_open
+            from app.services.lingxing_automation import advisory_time, daily_trial, schedule_open
             wd, hh, mm = advisory_time()
             v["when"] = f"每周{'一二三四五六日'[wd]} {hh:02d}:{mm:02d}"
             end = cfg.get("lingxing_profit_trial_until")
@@ -330,6 +330,8 @@ def _step_view(step: Dict[str, Any], ctx: Dict[str, Any], detail: bool = False) 
                     enabled = False
                     v.update(state="stopped", when="试用排程已停止", toggle=False)
                 else:
+                    if daily_trial(cfg):
+                        v["when"] += f" 深度复盘 · 每日 {hh:02d}:{mm:02d} 巡检（周检日合并）"
                     v["when"] += " · 只读至 " + datetime.fromtimestamp(end).strftime("%Y-%m-%d %H:%M")
             v["pending"] = sum(1 for t in ctx["tickets"] if t.get("status") == "awaiting_human" and str(t.get("source") or "").startswith("run:"))
         else:

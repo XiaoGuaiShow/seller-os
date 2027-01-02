@@ -189,7 +189,7 @@ export default function ReportView({ rep, text = "", runId, stepId, stepName, se
 
       {isAdmin && stepId === "lx_advisory" && runId.startsWith("lx:") &&
         rep.profit_review &&
-        <ProfitReview key={runId} runId={runId} visibleItems={rep.items} />}
+        <ProfitReview key={runId} runId={runId} visibleItems={rep.items} brief={brief} />}
 
       {brief && diagnostics.length ? <details className="rp-body">
         <summary>查看原始诊断 · {rep.items.length} 条</summary>

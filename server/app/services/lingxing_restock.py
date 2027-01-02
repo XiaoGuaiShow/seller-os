@@ -10,7 +10,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from app.services import inventory_data as inv, lingxing_data, lingxing_service, lingxing_lines
+from app.services import inventory_data as inv, lingxing_data, lingxing_service, lingxing_lines, lingxing_products
 from app.services.bi import warehouse
 
 log = logging.getLogger(__name__)
@@ -272,7 +272,11 @@ async def supplement(scope, brief, guard, muted):
     """同轮最多三个重点缺货商品。原始订单只留在内存中，按核实的店铺和货号提取摘要。"""
     cards = {c["sid"]: c for c in scope["stores"]}
     targets = []
-    for case in brief["tracking"]:
+    candidates = [case for case in brief["tracking"] if case.get("restock")]
+    if scope.get("cadence"):
+        # 经营风险排序不能挤占最有需求的缺货款的供给查证名额。
+        candidates.sort(key=lambda case: lingxing_products.restock_priority(cards[case["sid"]], case["asin"]), reverse=True)
+    for case in candidates:
         if not case.get("restock") or any(i in muted for i in case["item_ids"]):
             continue
         card = cards[case["sid"]]

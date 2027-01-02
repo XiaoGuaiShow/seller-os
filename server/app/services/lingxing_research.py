@@ -248,8 +248,14 @@ def _candidates(brief, scope, muted):
     choices, rows, required = {}, [], []
     cards = {c["sid"]: c for c in scope["stores"] if c.get("portfolio") and c.get("owner")}
     focus = []
+    daily = scope.get("cadence") == "daily"
+    alert_keys = set(brief.get("alerts", []))
+    priorities = {case["key"] for case in brief.get("highlights", [])}
+    important = []
     for group in ("decisions", "tracking"):
         for case in brief[group]:
+            if daily and case["key"] not in alert_keys:
+                continue
             if not case["item_ids"] or any(i in muted for i in case["item_ids"]):
                 continue
             card = cards[case["sid"]]
@@ -278,12 +284,16 @@ def _candidates(brief, scope, muted):
             )
             if group == "decisions":
                 required.append(code)
-            elif case.get("restock") and case["asin"] in card.get("supply", {}):
-                focus.append(code)
+            else:
+                if case["key"] in priorities or daily:
+                    important.append(code)
+                if case.get("restock") and case["asin"] in card.get("supply", {}):
+                    focus.append(code)
             if len(choices) >= 100:
                 break
-    if focus and len(required) < 3:
-        required.append(focus[0])
+    for code in (important if daily else [*important[:1], *focus[:1]]):
+        if code not in required and len(required) < 3:
+            required.append(code)
     return choices, {"required": required, "tools": _TOOLS, "candidates": rows}
 
 
